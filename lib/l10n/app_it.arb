@@ -1431,6 +1431,7 @@
   "journals": "Diari",
   "newJournal": "Nuova voce",
   "newJournalCollection": "Nuova raccolta di diario",
+  "journalEditorSource": "Diario",
   "journalCollection": "Raccolta di diario",
   "untitledJournal": "Voce senza titolo",
   "journalNoEntries": "Nessuna voce di diario trovata.",

@@ -1,7 +1,10 @@
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../app/busymax_surface_colors.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/time_format_scope.dart';
+import 'android_date_picker.dart';
 
 /// Native editor container for BusyMax's ordered, conditional field groups.
 class AndroidEditorGroup extends StatelessWidget {
@@ -9,15 +12,17 @@ class AndroidEditorGroup extends StatelessWidget {
     super.key,
     this.title,
     this.expanded,
+    this.onExpansionChanged,
     required this.children,
   });
   final String? title;
   final bool? expanded;
+  final ValueChanged<bool>? onExpansionChanged;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    if (children.isEmpty) {
+    if (children.isEmpty && expanded == null) {
       return const SizedBox.shrink();
     }
     final fields = Padding(
@@ -61,6 +66,7 @@ class AndroidEditorGroup extends StatelessWidget {
                 title: Text(title!),
                 initiallyExpanded: expanded!,
                 maintainState: true,
+                onExpansionChanged: onExpansionChanged,
                 shape: const Border(),
                 collapsedShape: const Border(),
                 children: [fields],
@@ -68,6 +74,93 @@ class AndroidEditorGroup extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget androidEditorTitleField(
+  String label,
+  TextEditingController controller, {
+  required bool autofocus,
+  bool enabled = true,
+  ValueChanged<String>? onChanged,
+}) => TextFormField(
+  controller: controller,
+  enabled: enabled,
+  autofocus: autofocus,
+  decoration: InputDecoration(labelText: label),
+  onChanged: onChanged,
+);
+
+class AndroidEditorDateRow extends StatelessWidget {
+  const AndroidEditorDateRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.firstDate,
+    required this.lastDate,
+    required this.onChanged,
+  });
+
+  final String label;
+  final DateTime value;
+  final DateTime firstDate;
+  final DateTime lastDate;
+  final ValueChanged<DateTime>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(label),
+    subtitle: Text(
+      DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
+          .format(value),
+    ),
+    leading: const Icon(Icons.event_outlined),
+    enabled: onChanged != null,
+    onTap: onChanged == null
+        ? null
+        : () async {
+            final picked = await showBusyMaxDatePicker(
+              context: context,
+              initialDate: value.isBefore(firstDate)
+                  ? firstDate
+                  : value.isAfter(lastDate)
+                  ? lastDate
+                  : value,
+              firstDate: firstDate,
+              lastDate: lastDate,
+            );
+            if (context.mounted && picked != null) onChanged!(picked);
+          },
+  );
+}
+
+class AndroidEditorTimeRow extends StatelessWidget {
+  const AndroidEditorTimeRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final TimeOfDay value;
+  final ValueChanged<TimeOfDay>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(label),
+    subtitle: Text(formatClockTime(context, value)),
+    leading: const Icon(Icons.schedule),
+    enabled: onChanged != null,
+    onTap: onChanged == null
+        ? null
+        : () async {
+            final picked = await showTimePicker(
+              context: context,
+              initialTime: value,
+            );
+            if (context.mounted && picked != null) onChanged!(picked);
+          },
+  );
 }
 
 /// Category values are edited atomically; punctuation remains part of a value.

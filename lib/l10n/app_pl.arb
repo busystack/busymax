@@ -2112,6 +2112,7 @@
   "journals": "Dzienniki",
   "newJournal": "Nowy wpis",
   "newJournalCollection": "Nowa kolekcja dziennika",
+  "journalEditorSource": "Dziennik",
   "journalCollection": "Kolekcja dziennika",
   "untitledJournal": "Wpis bez tytułu",
   "journalNoEntries": "Nie znaleziono wpisów w dzienniku.",

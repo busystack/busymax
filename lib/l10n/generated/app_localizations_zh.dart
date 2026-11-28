@@ -3932,6 +3932,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get newJournalCollection => '新建日志集合';
 
   @override
+  String get journalEditorSource => '日志';
+
+  @override
   String get journalCollection => '日志集合';
 
   @override
@@ -7978,6 +7981,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get newJournalCollection => '新建日志集合';
+
+  @override
+  String get journalEditorSource => '日志';
 
   @override
   String get journalCollection => '日志集合';
@@ -12027,6 +12033,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get newJournalCollection => '新增日誌集合';
+
+  @override
+  String get journalEditorSource => '日誌';
 
   @override
   String get journalCollection => '日誌集合';

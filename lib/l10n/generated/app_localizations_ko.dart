@@ -4015,6 +4015,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get newJournalCollection => '새 일지 모음';
 
   @override
+  String get journalEditorSource => '일지';
+
+  @override
   String get journalCollection => '일지 모음';
 
   @override

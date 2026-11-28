@@ -1433,6 +1433,39 @@ Color busyMaxGroupedSurfaceColor(
   return Color.alphaBlend(colors.groupedSurface, parent);
 }
 
+Widget busyMaxEditorTitleRow(
+  BuildContext context, {
+  required String label,
+  Key? fieldKey,
+  String? initialValue,
+  TextEditingController? controller,
+  bool autofocus = false,
+  bool enabled = true,
+  ValueChanged<String>? onChanged,
+}) => YaruListTile.square(
+  title: TextFormField(
+    key: fieldKey,
+    initialValue: initialValue,
+    controller: controller,
+    autofocus: autofocus,
+    enabled: enabled,
+    decoration: busyMaxGroupedTextFieldDecoration(context, labelText: label),
+    onChanged: onChanged,
+  ),
+);
+
+class BusyMaxSourceColorDot extends StatelessWidget {
+  const BusyMaxSourceColorDot({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    child: const SizedBox.square(dimension: 10),
+  );
+}
+
 class BusyMaxGroupedList extends StatelessWidget {
   const BusyMaxGroupedList({
     super.key,

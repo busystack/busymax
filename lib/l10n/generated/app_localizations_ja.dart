@@ -4009,6 +4009,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get newJournalCollection => 'ジャーナルコレクションを作成';
 
   @override
+  String get journalEditorSource => 'ジャーナル';
+
+  @override
   String get journalCollection => 'ジャーナルコレクション';
 
   @override

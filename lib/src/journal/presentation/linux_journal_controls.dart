@@ -1,5 +1,10 @@
 import '../../app/busymax_design.dart';
+import '../../app/busymax_dialogs.dart';
+import '../../features/calendar/presentation/event_description_editor.dart';
 import '../../features/tasks/presentation/desktop_date_time_fields.dart';
+import '../../l10n/l10n.dart';
+import '../../providers/busy_provider.dart';
+import '../../schedule/schedule_projection.dart';
 import '../../ui/common/flutter_material.dart';
 
 import 'package:intl/intl.dart';
@@ -10,6 +15,63 @@ import 'journal_controls.dart';
 final class LinuxJournalControls
     implements JournalControls, JournalEditorLayout {
   const LinuxJournalControls();
+
+  @override
+  Widget titleField(
+    String label,
+    TextEditingController controller, {
+    required bool isNew,
+  }) => Builder(
+    builder: (context) => busyMaxEditorTitleRow(
+      context,
+      label: label,
+      controller: controller,
+      autofocus: true,
+    ),
+  );
+
+  @override
+  Widget descriptionField(
+    String label,
+    TextEditingController controller,
+    ValueChanged<String> onChanged, {
+    required Key key,
+  }) => YaruListTile.square(
+    key: key,
+    title: EventDescriptionEditor(
+      provider: BusyProvider.caldav,
+      text: controller.text,
+      contentType: null,
+      html: null,
+      onChanged: (value) => onChanged(value.text),
+    ),
+  );
+
+  @override
+  Widget destination(
+    String label,
+    String selected,
+    List<JournalChoice> choices,
+    ValueChanged<String>? change, {
+    Map<String, String?>? journalColors,
+  }) => BusyMaxComboRow<String>(
+    title: label,
+    leading: Icon(journalColors == null ? YaruIcons.user : YaruIcons.book),
+    values: [for (final choice in choices) choice.id],
+    selected: selected,
+    labelFor: (id) => choices.firstWhere((choice) => choice.id == id).label,
+    onSelected: change ?? (_) {},
+    enabled: change != null && choices.length > 1,
+    selectorLeadingBuilder: journalColors == null
+        ? null
+        : (context, id) => BusyMaxSourceColorDot(
+            color: ScheduleProjection.sourceColor(
+              id,
+              journalColors[id],
+              Theme.of(context).brightness,
+            ),
+          ),
+  );
 
   @override
   Widget input(
@@ -124,17 +186,36 @@ final class LinuxJournalControls
   );
 
   @override
-  Widget group(List<Widget> children) =>
-      BusyMaxGroupedList(filled: true, children: children);
+  Widget group(List<Widget> children, {String? title}) =>
+      BusyMaxGroupedList(title: title, filled: true, children: children);
 
   @override
   Widget timeMode(bool allDay, ValueChanged<bool> change) =>
       BusyMaxTimeModeRow(allDay: allDay, onChanged: change);
 
   @override
-  Widget details(String label, VoidCallback action) => BusyMaxActionRow(
-    title: label,
-    leading: const Icon(YaruIcons.document),
-    onTap: action,
+  Widget details(
+    String label,
+    bool expanded,
+    ValueChanged<bool> onChanged,
+    List<Widget> children,
+  ) => YaruExpandable(
+    header: Text(label),
+    expandIconSemanticLabel: label,
+    isExpanded: expanded,
+    onChange: onChanged,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
   );
+
+  @override
+  Future<String?> promptAttachmentLink(BuildContext context) =>
+      showBusyMaxTextPrompt(
+        context,
+        title: context.l10n.attachments,
+        label: context.l10n.webLink,
+        actionLabel: context.l10n.save,
+      );
 }

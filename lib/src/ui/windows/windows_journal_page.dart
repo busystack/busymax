@@ -2,11 +2,16 @@ import '../../journal/presentation/journal_desktop_files.dart';
 
 import 'package:fluent_ui/fluent_ui.dart';
 
-import '../../../l10n/generated/app_localizations.dart';
 import '../../schedule/schedule_item.dart';
 import '../../app/busymax_window_close.dart';
 import '../../journal/presentation/journal_pane.dart';
+import 'windows_event_attachments_dialog.dart';
+import '../common/busymax_glyph.dart';
+import 'windows_busymax_glyphs.dart';
 import 'windows_time_picker.dart';
+import 'windows_time_zone_dialog.dart';
+import '../../l10n/l10n.dart';
+import '../../schedule/schedule_projection.dart';
 
 final windowsJournalNavigation = BusyMaxWindowCloseCoordinator();
 
@@ -16,19 +21,22 @@ Future<void> showWindowsJournalDialog(
   JournalScheduleItem? item,
   String? sourceId,
   String? accountId,
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (context) => ContentDialog(
-    constraints: const BoxConstraints(maxWidth: 680),
-    title: Text(journalPaneTitle(AppLocalizations.of(context), action)),
-    content: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .66,
-      child: JournalPane(
+}) async {
+  Widget pane(BuildContext context, {bool edit = false, bool? scope}) =>
+      JournalPane(
         action: action,
         item: item,
         sourceId: sourceId,
         accountId: accountId,
+        editOnOpen: edit,
+        initialOccurrenceScope: scope,
+        onEditRequested: edit || action != JournalPaneAction.open
+            ? null
+            : (future) {
+                if (ModalRoute.of(context)?.isCurrent == true) {
+                  Navigator.of(context).pop((future: future));
+                }
+              },
         controls: const _WindowsJournalControls(),
         navigationCoordinator: windowsJournalNavigation,
         files: journalDesktopFiles,
@@ -46,10 +54,43 @@ Future<void> showWindowsJournalDialog(
               }, action.run),
           ],
         ),
+      );
+  Future<void> edit({bool? scope}) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => ContentDialog(
+      constraints: const BoxConstraints(maxWidth: 560, maxHeight: 760),
+      title: Text(
+        action == JournalPaneAction.create
+            ? context.l10n.newJournalEntry
+            : context.l10n.editJournalEntry,
+      ),
+      content: SizedBox(
+        height: (MediaQuery.sizeOf(context).height - 220)
+            .clamp(260, 640)
+            .toDouble(),
+        child: pane(context, edit: true, scope: scope),
       ),
     ),
-  ),
-);
+  );
+  if (action == JournalPaneAction.create) {
+    await edit();
+    return;
+  }
+  final intent = await showDialog<({bool? future})>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => ContentDialog(
+      constraints: const BoxConstraints(maxWidth: 680),
+      title: Text(journalPaneTitle(context.l10n, action)),
+      content: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .66,
+        child: pane(context),
+      ),
+    ),
+  );
+  if (context.mounted && intent != null) await edit(scope: intent.future);
+}
 
 Widget windowsScheduleDetailButton(
   String label,
@@ -72,8 +113,186 @@ Widget windowsScheduleDetailButton(
   ),
 );
 
-final class _WindowsJournalControls implements JournalControls {
+final class _WindowsJournalControls
+    implements JournalControls, JournalEditorLayout {
   const _WindowsJournalControls();
+
+  @override
+  Widget titleField(
+    String label,
+    TextEditingController controller, {
+    required bool isNew,
+  }) => InfoLabel(
+    label: label,
+    child: TextBox(controller: controller, autofocus: true),
+  );
+
+  @override
+  Widget descriptionField(
+    String label,
+    TextEditingController controller,
+    ValueChanged<String> onChanged, {
+    required Key key,
+  }) => InfoLabel(
+    key: key,
+    label: label,
+    child: TextBox(controller: controller, maxLines: 4, onChanged: onChanged),
+  );
+
+  @override
+  Widget destination(
+    String label,
+    String selected,
+    List<JournalChoice> choices,
+    ValueChanged<String>? change, {
+    Map<String, String?>? journalColors,
+  }) => Builder(
+    builder: (context) => InfoLabel(
+      label: label,
+      child: ComboBox<String>(
+        isExpanded: true,
+        value: selected,
+        items: [
+          for (final choice in choices)
+            ComboBoxItem(
+              value: choice.id,
+              child: Row(
+                spacing: 8,
+                children: [
+                  Icon(
+                    windowsBusyMaxGlyph(
+                      journalColors == null
+                          ? BusyMaxGlyph.account
+                          : BusyMaxGlyph.journal,
+                    ),
+                    color: journalColors == null
+                        ? null
+                        : ScheduleProjection.sourceColor(
+                            choice.id,
+                            journalColors[choice.id],
+                            FluentTheme.of(context).brightness,
+                          ),
+                  ),
+                  Flexible(
+                    child: Text(choice.label, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        onChanged: change == null || choices.length < 2
+            ? null
+            : (value) {
+                if (value != null) change(value);
+              },
+      ),
+    ),
+  );
+
+  @override
+  Widget group(List<Widget> children, {String? title}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      if (title != null)
+        InfoLabel(
+          label: title,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: children,
+          ),
+        )
+      else
+        ...children,
+    ],
+  );
+
+  @override
+  Widget timeMode(bool allDay, ValueChanged<bool> change) => Builder(
+    builder: (context) => ToggleSwitch(
+      checked: allDay,
+      onChanged: change,
+      content: Text(context.l10n.allDay),
+    ),
+  );
+
+  @override
+  Widget timeField(
+    String label,
+    DateTime? value,
+    ValueChanged<DateTime> change, {
+    String? timeZone,
+    ValueChanged<String>? onTimeZoneChanged,
+    ValueChanged<bool>? onValidityChanged,
+  }) => Builder(
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        pickTime(label, value, change),
+        if (onTimeZoneChanged != null)
+          InfoLabel(
+            label: context.l10n.selectTimeZone,
+            child: Button(
+              onPressed: () async {
+                final zone = await showWindowsTimeZoneDialog(
+                  context,
+                  selectedTimeZone: timeZone ?? 'UTC',
+                );
+                if (zone != null && context.mounted) onTimeZoneChanged(zone);
+              },
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(timeZone ?? ''),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  @override
+  Widget details(
+    String label,
+    bool expanded,
+    ValueChanged<bool> onChanged,
+    List<Widget> children,
+  ) => Expander(
+    header: Text(label),
+    initiallyExpanded: expanded,
+    onStateChanged: onChanged,
+    content: group(children),
+  );
+
+  @override
+  Future<String?> promptAttachmentLink(BuildContext context) =>
+      showWindowsAttachmentLinkPrompt(context);
+
+  @override
+  Widget editor({
+    required String title,
+    required String closeLabel,
+    required String saveLabel,
+    required VoidCallback close,
+    required VoidCallback? save,
+    required bool locked,
+    required List<Widget> children,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(child: SingleChildScrollView(child: group(children))),
+      const SizedBox(height: 16),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        spacing: 8,
+        children: [
+          Button(onPressed: locked ? null : close, child: Text(closeLabel)),
+          FilledButton(onPressed: save, child: Text(saveLabel)),
+        ],
+      ),
+    ],
+  );
 
   @override
   Widget input(

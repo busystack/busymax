@@ -1431,6 +1431,7 @@
   "journals": "日誌",
   "newJournal": "新增項目",
   "newJournalCollection": "新增日誌集合",
+  "journalEditorSource": "日誌",
   "journalCollection": "日誌集合",
   "untitledJournal": "未命名項目",
   "journalNoEntries": "找不到日誌項目。",

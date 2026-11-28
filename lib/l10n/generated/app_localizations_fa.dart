@@ -4155,6 +4155,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get newJournalCollection => 'مجموعهٔ جدید یادداشت روزانه';
 
   @override
+  String get journalEditorSource => 'یادداشت روزانه';
+
+  @override
   String get journalCollection => 'مجموعهٔ یادداشت روزانه';
 
   @override

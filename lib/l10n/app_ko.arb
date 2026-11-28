@@ -1431,6 +1431,7 @@
   "journals": "일지",
   "newJournal": "새 항목",
   "newJournalCollection": "새 일지 모음",
+  "journalEditorSource": "일지",
   "journalCollection": "일지 모음",
   "untitledJournal": "제목 없는 항목",
   "journalNoEntries": "일지 항목을 찾을 수 없습니다.",

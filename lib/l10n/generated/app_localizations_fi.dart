@@ -4156,6 +4156,9 @@ class AppLocalizationsFi extends AppLocalizations {
   String get newJournalCollection => 'Uusi päiväkirjakokoelma';
 
   @override
+  String get journalEditorSource => 'Päiväkirja';
+
+  @override
   String get journalCollection => 'Päiväkirjakokoelma';
 
   @override

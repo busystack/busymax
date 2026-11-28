@@ -1521,6 +1521,7 @@
   "journals": "یادداشت‌های روزانه",
   "newJournal": "مدخل جدید",
   "newJournalCollection": "مجموعهٔ جدید یادداشت روزانه",
+  "journalEditorSource": "یادداشت روزانه",
   "journalCollection": "مجموعهٔ یادداشت روزانه",
   "untitledJournal": "مدخل بدون عنوان",
   "journalNoEntries": "هیچ مدخلی یافت نشد.",

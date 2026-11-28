@@ -2216,6 +2216,7 @@
   "noScheduleItems": "No events, tasks, or journal entries",
   "newJournal": "New entry",
   "newJournalCollection": "New journal collection",
+  "journalEditorSource": "Journal",
   "journalCollection": "Journal collection",
   "untitledJournal": "Untitled entry",
   "journalNoEntries": "No journal entries found.",

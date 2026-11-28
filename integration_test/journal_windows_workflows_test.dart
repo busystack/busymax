@@ -24,8 +24,18 @@ void main() {
               ),
               matching: find.byType(TextBox),
             ),
-      button: (label, primary) =>
-          find.widgetWithText(primary ? FilledButton : Button, label),
+      button: (label, primary) => label == 'Journal details'
+          ? find.text(label)
+          : find.widgetWithText(
+              primary ? FilledButton : Button,
+              label == 'Close' &&
+                      find
+                          .widgetWithText(Button, 'Cancel')
+                          .evaluate()
+                          .isNotEmpty
+                  ? 'Cancel'
+                  : label,
+            ),
     );
   }
 }

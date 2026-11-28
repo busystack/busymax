@@ -54,7 +54,7 @@ import '../../ui/common/schedule/schedule_presentation.dart';
 import '../../journal/presentation/journal_pane.dart';
 import '../../db/app_database.dart' show DavCollection;
 import '../../dav/storage/dav_collection_capabilities.dart';
-import '../../journal/presentation/material_journal_controls.dart';
+import 'android_journal_controls.dart';
 
 import 'dart:convert';
 
@@ -89,8 +89,8 @@ import '../../features/recurrence/domain/recurrence_editing.dart';
 import '../../features/recurrence/domain/recurrence_rule.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/localized_formatters.dart';
+import '../../l10n/time_format_scope.dart' show formatClockDateTime;
 import '../../l10n/nextcloud_collection_error_description.dart';
-import '../../l10n/time_format_scope.dart';
 import '../../l10n/week_preferences_scope.dart';
 import '../../microsoft_calendar/microsoft_calendar_models.dart';
 import '../../providers/busy_provider.dart';
@@ -1260,77 +1260,106 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     String? sourceId,
     String? accountId,
     DateTime? initialDate,
-  }) => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => Dialog(
-      child: SizedBox(
-        width: 640,
-        height: MediaQuery.sizeOf(context).height * .8,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Text(
-                journalPaneTitle(context.l10n, action),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+  }) async {
+    Widget pane(
+      BuildContext context, {
+      bool editOnOpen = false,
+      bool? initialOccurrenceScope,
+    }) => JournalPane(
+      action: action,
+      item: item,
+      sourceId: sourceId,
+      accountId: accountId,
+      initialDate: initialDate,
+      editOnOpen: editOnOpen,
+      initialOccurrenceScope: initialOccurrenceScope,
+      onEditRequested: editOnOpen || action != JournalPaneAction.open
+          ? null
+          : (future) {
+              if (ModalRoute.of(context)?.isCurrent == true) {
+                Navigator.of(context).pop((future: future));
+              }
+            },
+      controls: const AndroidJournalControls(),
+      openScheduleItem: _openJournalScheduleReference,
+      onRefresh: (scope) async {
+        final account = await ref
+            .read(accountsRepositoryProvider)
+            .accountById(scope.accountId!);
+        if (!context.mounted || account == null) return;
+        if (!await ensureAndroidLocalNetworkAccess(
+              context,
+              account.authority,
+            ) ||
+            !context.mounted) {
+          return;
+        }
+        await refreshFromAndroid(context, ref, scope);
+      },
+      files: const JournalFileActions(
+        read: _readJournalFile,
+        export: _exportJournalFile,
+        exportDraft: _exportJournalDraft,
+        pickAttachment: _pickJournalAttachment,
+        saveAttachment: _saveJournalAttachment,
+        exportCollection: _exportJournalCollection,
+      ),
+      onClose: () => Navigator.of(context).pop(),
+      detailActions: (actions) => Wrap(
+        spacing: 4,
+        children: [
+          for (final action in actions)
+            IconButton(
+              tooltip: action.label,
+              icon: Icon(switch (action.icon) {
+                JournalDetailAction.share => Icons.share_outlined,
+                JournalDetailAction.edit => Icons.edit_outlined,
+                JournalDetailAction.delete => Icons.delete_outline,
+                JournalDetailAction.close => Icons.close,
+              }),
+              onPressed: action.run,
             ),
-            Expanded(
-              child: JournalPane(
-                action: action,
-                item: item,
-                sourceId: sourceId,
-                accountId: accountId,
-                initialDate: initialDate,
-                controls: const MaterialJournalControls(),
-                openScheduleItem: _openJournalScheduleReference,
-                onRefresh: (scope) async {
-                  final account = await ref
-                      .read(accountsRepositoryProvider)
-                      .accountById(scope.accountId!);
-                  if (!context.mounted || account == null) return;
-                  if (!await ensureAndroidLocalNetworkAccess(
-                        context,
-                        account.authority,
-                      ) ||
-                      !context.mounted) {
-                    return;
-                  }
-                  await refreshFromAndroid(context, ref, scope);
-                },
-                files: const JournalFileActions(
-                  read: _readJournalFile,
-                  export: _exportJournalFile,
-                  exportDraft: _exportJournalDraft,
-                  pickAttachment: _pickJournalAttachment,
-                  saveAttachment: _saveJournalAttachment,
-                  exportCollection: _exportJournalCollection,
-                ),
-                onClose: () => Navigator.of(context).pop(),
-                detailActions: (actions) => Wrap(
-                  spacing: 4,
-                  children: [
-                    for (final action in actions)
-                      IconButton(
-                        tooltip: action.label,
-                        icon: Icon(switch (action.icon) {
-                          JournalDetailAction.share => Icons.share_outlined,
-                          JournalDetailAction.edit => Icons.edit_outlined,
-                          JournalDetailAction.delete => Icons.delete_outline,
-                          JournalDetailAction.close => Icons.close,
-                        }),
-                        onPressed: action.run,
-                      ),
-                  ],
+        ],
+      ),
+    );
+
+    Future<void> edit({bool? scope}) => Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) =>
+            pane(context, editOnOpen: true, initialOccurrenceScope: scope),
+      ),
+    );
+
+    if (action == JournalPaneAction.create) {
+      await edit();
+      return;
+    }
+
+    final intent = await showDialog<({bool? future})>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        child: SizedBox(
+          width: 640,
+          height: MediaQuery.sizeOf(context).height * .8,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Text(
+                  journalPaneTitle(context.l10n, action),
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-            ),
-          ],
+              Expanded(child: pane(context)),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+    if (context.mounted && intent != null) await edit(scope: intent.future);
+  }
 
   void _movePeriod(ScheduleViewMode mode, int direction) {
     setState(() {
@@ -4390,66 +4419,41 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
 
     final zone = start ? _draft.startTimeZone : _draft.endTimeZone;
     return [
-      ListTile(
-        title: Text(start ? context.l10n.startDate : context.l10n.endDate),
-        subtitle: Text(
-          DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
-              .format(value),
-        ),
-        leading: const Icon(Icons.event_outlined),
-        enabled: _canChangeTiming,
-        onTap: !_canChangeTiming
-            ? null
-            : () async {
-                final date = await showBusyMaxDatePicker(
-                  context: context,
-                  initialDate: value,
-                  firstDate: DateTime(1970),
-                  lastDate: DateTime(2200),
-                );
-                if (date != null && mounted) {
-                  update(
-                    DateTime(
-                      date.year,
-                      date.month,
-                      date.day,
-                      value.hour,
-                      value.minute,
-                      value.second,
-                      value.millisecond,
-                      value.microsecond,
-                    ),
-                  );
-                }
-              },
+      AndroidEditorDateRow(
+        label: start ? context.l10n.startDate : context.l10n.endDate,
+        value: value,
+        firstDate: DateTime(1970),
+        lastDate: DateTime(2200),
+        onChanged: _canChangeTiming
+            ? (date) => update(
+                DateTime(
+                  date.year,
+                  date.month,
+                  date.day,
+                  value.hour,
+                  value.minute,
+                  value.second,
+                  value.millisecond,
+                  value.microsecond,
+                ),
+              )
+            : null,
       ),
       if (!_draft.allDay) ...[
-        ListTile(
-          title: Text(start ? context.l10n.startTime : context.l10n.endTime),
-          subtitle: Text(
-            formatClockTime(context, TimeOfDay.fromDateTime(value)),
-          ),
-          leading: const Icon(Icons.schedule),
-          enabled: _canChangeTiming,
-          onTap: !_canChangeTiming
-              ? null
-              : () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: TimeOfDay.fromDateTime(value),
-                  );
-                  if (time != null && mounted) {
-                    update(
-                      DateTime(
-                        value.year,
-                        value.month,
-                        value.day,
-                        time.hour,
-                        time.minute,
-                      ),
-                    );
-                  }
-                },
+        AndroidEditorTimeRow(
+          label: start ? context.l10n.startTime : context.l10n.endTime,
+          value: TimeOfDay.fromDateTime(value),
+          onChanged: _canChangeTiming
+              ? (time) => update(
+                  DateTime(
+                    value.year,
+                    value.month,
+                    value.day,
+                    time.hour,
+                    time.minute,
+                  ),
+                )
+              : null,
         ),
         ListTile(
           title: Text(context.l10n.selectTimeZone),
@@ -4695,12 +4699,10 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
                   ),
                 AndroidEditorGroup(
                   children: [
-                    TextFormField(
-                      controller: _title,
+                    androidEditorTitleField(
+                      context.l10n.title,
+                      _title,
                       enabled: _canEdit,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.title,
-                      ),
                       autofocus: _draft.eventId == null,
                       onChanged: (v) =>
                           setState(() => _draft = _draft.copyWith(title: v)),

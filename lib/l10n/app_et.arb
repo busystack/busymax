@@ -1609,6 +1609,7 @@
   "journals": "Päevikud",
   "newJournal": "Uus sissekanne",
   "newJournalCollection": "Uus päevikukogu",
+  "journalEditorSource": "Päevik",
   "journalCollection": "Päevikukogu",
   "untitledJournal": "Pealkirjata sissekanne",
   "journalNoEntries": "Päevikukirjeid ei leitud.",

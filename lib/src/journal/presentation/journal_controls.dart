@@ -50,7 +50,7 @@ abstract interface class JournalControls {
   );
 }
 
-/// Host hooks for the desktop editor chrome and native grouped fields.
+/// Adapts journal editing to the host's event and task editor controls.
 abstract interface class JournalEditorLayout {
   Widget editor({
     required String title,
@@ -61,7 +61,25 @@ abstract interface class JournalEditorLayout {
     required bool locked,
     required List<Widget> children,
   });
-  Widget group(List<Widget> children);
+  Widget group(List<Widget> children, {String? title});
+  Widget titleField(
+    String label,
+    TextEditingController controller, {
+    required bool isNew,
+  });
+  Widget descriptionField(
+    String label,
+    TextEditingController controller,
+    ValueChanged<String> onChanged, {
+    required Key key,
+  });
+  Widget destination(
+    String label,
+    String selected,
+    List<JournalChoice> choices,
+    ValueChanged<String>? change, {
+    Map<String, String?>? journalColors,
+  });
   Widget timeMode(bool allDay, ValueChanged<bool> change);
   Widget timeField(
     String label,
@@ -71,5 +89,11 @@ abstract interface class JournalEditorLayout {
     ValueChanged<String>? onTimeZoneChanged,
     ValueChanged<bool>? onValidityChanged,
   });
-  Widget details(String label, VoidCallback action);
+  Widget details(
+    String label,
+    bool expanded,
+    ValueChanged<bool> onChanged,
+    List<Widget> children,
+  );
+  Future<String?> promptAttachmentLink(BuildContext context);
 }

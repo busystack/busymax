@@ -180,12 +180,10 @@ class ScheduleProjection {
 
   static Color colorForItem(ScheduleItem item, Brightness brightness) {
     if (item is JournalScheduleItem) {
-      return _colorFromHex(item.colorHex) ??
-          deterministicSourceColor(item.sourceId, brightness);
+      return sourceColor(item.sourceId, item.colorHex, brightness);
     }
     if (item is CalendarScheduleItem) {
-      return _colorFromHex(item.colorHex) ??
-          deterministicSourceColor(item.sourceId, brightness);
+      return sourceColor(item.sourceId, item.colorHex, brightness);
     }
     if (item is TaskScheduleItem && item.completed) {
       return brightness == Brightness.dark
@@ -196,6 +194,12 @@ class ScheduleProjection {
         ? const Color(0xffc8c8c8)
         : const Color(0xff6b6b6b);
   }
+
+  static Color sourceColor(
+    String id,
+    String? colorHex,
+    Brightness brightness,
+  ) => _colorFromHex(colorHex) ?? deterministicSourceColor(id, brightness);
 
   static Color deterministicSourceColor(String seed, Brightness brightness) {
     const lightPalette = <Color>[

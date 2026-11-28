@@ -1431,6 +1431,7 @@
   "journals": "Diários",
   "newJournal": "Nova entrada",
   "newJournalCollection": "Nova coleção de diário",
+  "journalEditorSource": "Diário",
   "journalCollection": "Coleção de diário",
   "untitledJournal": "Entrada sem título",
   "journalNoEntries": "Não foram encontradas entradas de diário.",

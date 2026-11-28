@@ -4143,6 +4143,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get newJournalCollection => 'New journal collection';
 
   @override
+  String get journalEditorSource => 'Journal';
+
+  @override
   String get journalCollection => 'Journal collection';
 
   @override
@@ -8416,6 +8419,9 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get newJournalCollection => 'Nova coleção de diário';
+
+  @override
+  String get journalEditorSource => 'Diário';
 
   @override
   String get journalCollection => 'Coleção de diário';

@@ -1431,6 +1431,7 @@
   "journals": "日志",
   "newJournal": "新建条目",
   "newJournalCollection": "新建日志集合",
+  "journalEditorSource": "日志",
   "journalCollection": "日志集合",
   "untitledJournal": "无标题条目",
   "journalNoEntries": "未找到日志条目。",

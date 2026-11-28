@@ -1494,6 +1494,7 @@
   "journals": "Journaux",
   "newJournal": "Nouvelle entrée",
   "newJournalCollection": "Nouvelle collection de journaux",
+  "journalEditorSource": "Journal",
   "journalCollection": "Collection de journaux",
   "untitledJournal": "Entrée sans titre",
   "journalNoEntries": "Aucune entrée de journal trouvée.",

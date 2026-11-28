@@ -283,19 +283,15 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
                     BusyMaxGroupedList(
                       filled: true,
                       children: [
-                        YaruListTile.square(
-                          title: TextField(
-                            key: const Key('task-title-field'),
-                            controller: _titleController,
-                            autofocus: widget.isCreate,
-                            enabled: _canWrite,
-                            decoration: busyMaxGroupedTextFieldDecoration(
-                              context,
-                              labelText: l10n.title,
-                            ),
-                            onChanged: (value) =>
-                                _updateDraft(draft.copyWith(title: value)),
-                          ),
+                        busyMaxEditorTitleRow(
+                          context,
+                          label: l10n.title,
+                          fieldKey: const Key('task-title-field'),
+                          controller: _titleController,
+                          autofocus: widget.isCreate,
+                          enabled: _canWrite,
+                          onChanged: (value) =>
+                              _updateDraft(draft.copyWith(title: value)),
                         ),
                       ],
                     ),

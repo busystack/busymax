@@ -4114,6 +4114,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get newJournalCollection => 'नया दैनिकी संग्रह';
 
   @override
+  String get journalEditorSource => 'दैनिकी';
+
+  @override
   String get journalCollection => 'दैनिकी संग्रह';
 
   @override

@@ -1431,6 +1431,7 @@
   "journals": "اليوميات",
   "newJournal": "إدخال جديد",
   "newJournalCollection": "مجموعة يوميات جديدة",
+  "journalEditorSource": "اليوميات",
   "journalCollection": "مجموعة اليوميات",
   "untitledJournal": "إدخال بلا عنوان",
   "journalNoEntries": "لم يتم العثور على إدخالات يوميات.",

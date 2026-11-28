@@ -1431,6 +1431,7 @@
   "journals": "Журналы",
   "newJournal": "Новая запись",
   "newJournalCollection": "Новая коллекция журналов",
+  "journalEditorSource": "Журнал",
   "journalCollection": "Коллекция журналов",
   "untitledJournal": "Запись без названия",
   "journalNoEntries": "Записи журнала не найдены.",

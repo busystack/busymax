@@ -1,0 +1,240 @@
+import 'package:busymax/src/ui/common/flutter_material.dart';
+
+import '../../journal/presentation/journal_controls.dart';
+import '../../journal/presentation/material_journal_controls.dart';
+import '../../l10n/l10n.dart';
+import '../../providers/busy_provider.dart';
+import '../../schedule/schedule_projection.dart';
+import 'android_editor_group.dart';
+import 'android_event_description_editor.dart';
+import 'android_event_attachments_dialog.dart';
+import 'android_time_zone_picker.dart';
+
+final class AndroidJournalControls extends MaterialJournalControls
+    implements JournalEditorLayout {
+  const AndroidJournalControls();
+
+  @override
+  Widget input(
+    String label, {
+    TextEditingController? controller,
+    ValueChanged<String>? onChanged,
+    int lines = 1,
+  }) => TextField(
+    controller: controller,
+    onChanged: onChanged,
+    minLines: lines,
+    maxLines: lines == 1 ? 1 : 8,
+    decoration: InputDecoration(labelText: label),
+  );
+
+  @override
+  Widget choose(
+    String label,
+    String selected,
+    List<JournalChoice> choices,
+    ValueChanged<String> change,
+  ) => _selection(label, selected, choices, change);
+
+  @override
+  Widget titleField(
+    String label,
+    TextEditingController controller, {
+    required bool isNew,
+  }) => androidEditorTitleField(label, controller, autofocus: isNew);
+
+  @override
+  Widget descriptionField(
+    String label,
+    TextEditingController controller,
+    ValueChanged<String> onChanged, {
+    required Key key,
+  }) => AndroidEventDescriptionEditor(
+    key: key,
+    provider: BusyProvider.caldav,
+    text: controller.text,
+    contentType: null,
+    html: null,
+    onChanged: (value) => onChanged(value.text),
+  );
+
+  @override
+  Widget destination(
+    String label,
+    String selected,
+    List<JournalChoice> choices,
+    ValueChanged<String>? change, {
+    Map<String, String?>? journalColors,
+  }) => _selection(
+    label,
+    selected,
+    choices,
+    choices.length > 1 ? change : null,
+    journalColors: journalColors,
+    account: journalColors == null,
+  );
+
+  Widget _selection(
+    String label,
+    String selected,
+    List<JournalChoice> choices,
+    ValueChanged<String>? change, {
+    Map<String, String?>? journalColors,
+    bool account = false,
+  }) => Builder(
+    builder: (context) => DropdownButtonFormField<String>(
+      key: ValueKey((label, selected)),
+      initialValue: selected,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: account ? const Icon(Icons.person_outline) : null,
+      ),
+      items: [
+        for (final choice in choices)
+          DropdownMenuItem(
+            value: choice.id,
+            child: Row(
+              spacing: 8,
+              children: [
+                if (journalColors != null)
+                  Icon(
+                    Icons.book_outlined,
+                    size: 18,
+                    color: ScheduleProjection.sourceColor(
+                      choice.id,
+                      journalColors[choice.id],
+                      Theme.of(context).brightness,
+                    ),
+                  ),
+                Expanded(
+                  child: Text(choice.label, overflow: TextOverflow.ellipsis),
+                ),
+              ],
+            ),
+          ),
+      ],
+      onChanged: change == null
+          ? null
+          : (value) {
+              if (value != null) change(value);
+            },
+    ),
+  );
+
+  @override
+  Widget group(List<Widget> children, {String? title}) =>
+      AndroidEditorGroup(title: title, children: children);
+
+  @override
+  Widget timeMode(bool allDay, ValueChanged<bool> change) => Builder(
+    builder: (context) => SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(context.l10n.allDay),
+      value: allDay,
+      onChanged: change,
+    ),
+  );
+
+  @override
+  Widget pickDate(
+    String label,
+    DateTime? current,
+    ValueChanged<DateTime> change,
+  ) => AndroidEditorDateRow(
+    label: label,
+    value: current ?? DateTime.now(),
+    firstDate: DateTime(1),
+    lastDate: DateTime(9999, 12, 31),
+    onChanged: change,
+  );
+
+  @override
+  Widget timeField(
+    String label,
+    DateTime? value,
+    ValueChanged<DateTime> change, {
+    String? timeZone,
+    ValueChanged<String>? onTimeZoneChanged,
+    ValueChanged<bool>? onValidityChanged,
+  }) => Builder(
+    builder: (context) {
+      final base = value ?? DateTime.now();
+      return Column(
+        children: [
+          AndroidEditorTimeRow(
+            label: label,
+            value: TimeOfDay.fromDateTime(base),
+            onChanged: (time) => change(
+              DateTime.utc(
+                base.year,
+                base.month,
+                base.day,
+                time.hour,
+                time.minute,
+                base.second,
+              ),
+            ),
+          ),
+          if (onTimeZoneChanged != null)
+            ListTile(
+              title: Text(context.l10n.selectTimeZone),
+              subtitle: Text(timeZone ?? ''),
+              leading: const Icon(Icons.public),
+              onTap: () async {
+                final zone = await showAndroidTimeZonePicker(context, timeZone);
+                if (context.mounted && zone != null) onTimeZoneChanged(zone);
+              },
+            ),
+        ],
+      );
+    },
+  );
+
+  @override
+  Widget details(
+    String label,
+    bool expanded,
+    ValueChanged<bool> onChanged,
+    List<Widget> children,
+  ) => AndroidEditorGroup(
+    title: label,
+    expanded: expanded,
+    onExpansionChanged: onChanged,
+    children: children,
+  );
+
+  @override
+  Future<String?> promptAttachmentLink(BuildContext context) =>
+      showAndroidAttachmentLinkPrompt(context);
+
+  @override
+  Widget editor({
+    required String title,
+    required String closeLabel,
+    required String saveLabel,
+    required VoidCallback close,
+    required VoidCallback? save,
+    required bool locked,
+    required List<Widget> children,
+  }) => Builder(
+    builder: (context) => Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          onPressed: locked ? null : close,
+          icon: const Icon(Icons.close),
+        ),
+        title: Text(title),
+        actions: [TextButton(onPressed: save, child: Text(saveLabel))],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    ),
+  );
+}

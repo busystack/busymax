@@ -4102,6 +4102,9 @@ class AppLocalizationsEt extends AppLocalizations {
   String get newJournalCollection => 'Uus päevikukogu';
 
   @override
+  String get journalEditorSource => 'Päevik';
+
+  @override
   String get journalCollection => 'Päevikukogu';
 
   @override

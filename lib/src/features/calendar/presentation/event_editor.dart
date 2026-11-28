@@ -541,21 +541,15 @@ class _EventEditorState extends ConsumerState<EventEditor> {
             BusyMaxGroupedList(
               filled: true,
               children: [
-                YaruListTile.square(
-                  title: TextFormField(
-                    key: const Key('event-title-field'),
-                    initialValue: _draft.title,
-                    autofocus: true,
-                    decoration: busyMaxGroupedTextFieldDecoration(
-                      context,
-                      labelText: l10n.title,
-                    ),
-                    onChanged: (value) {
-                      setState(() {
-                        _draft = _draft.copyWith(title: value);
-                      });
-                    },
-                  ),
+                busyMaxEditorTitleRow(
+                  context,
+                  label: l10n.title,
+                  fieldKey: const Key('event-title-field'),
+                  initialValue: _draft.title,
+                  autofocus: true,
+                  onChanged: (value) {
+                    setState(() => _draft = _draft.copyWith(title: value));
+                  },
                 ),
                 YaruListTile.square(
                   title: TextFormField(
@@ -1110,7 +1104,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       labelFor: (value) => sourcesById[value]!.summary,
       selectorLeadingBuilder: (context, value) {
         final source = sourcesById[value]!;
-        return _CalendarSourceDot(color: _calendarSourceColor(context, source));
+        return BusyMaxSourceColorDot(
+          color: _calendarSourceColor(context, source),
+        );
       },
       onSelected: (value) => _selectCalendarSource(sourcesById[value]!),
     );
@@ -2254,20 +2250,6 @@ bool _isFloatingDavTime(
   required String? timeZone,
 }) {
   return !allDay && (timeZone?.trim().isEmpty ?? true) && (provider.isDav);
-}
-
-class _CalendarSourceDot extends StatelessWidget {
-  const _CalendarSourceDot({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: const SizedBox.square(dimension: 10),
-    );
-  }
 }
 
 Color _calendarSourceColor(BuildContext context, CalendarSourceEntity source) {

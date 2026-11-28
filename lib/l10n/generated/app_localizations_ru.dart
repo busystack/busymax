@@ -4162,6 +4162,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get newJournalCollection => 'Новая коллекция журналов';
 
   @override
+  String get journalEditorSource => 'Журнал';
+
+  @override
   String get journalCollection => 'Коллекция журналов';
 
   @override

@@ -1431,6 +1431,7 @@
   "journals": "Päiväkirjat",
   "newJournal": "Uusi merkintä",
   "newJournalCollection": "Uusi päiväkirjakokoelma",
+  "journalEditorSource": "Päiväkirja",
   "journalCollection": "Päiväkirjakokoelma",
   "untitledJournal": "Nimetön merkintä",
   "journalNoEntries": "Päiväkirjamerkintöjä ei löytynyt.",

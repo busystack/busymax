@@ -1431,6 +1431,7 @@
   "journals": "दैनिकी",
   "newJournal": "नई प्रविष्टि",
   "newJournalCollection": "नया दैनिकी संग्रह",
+  "journalEditorSource": "दैनिकी",
   "journalCollection": "दैनिकी संग्रह",
   "untitledJournal": "बिना शीर्षक की प्रविष्टि",
   "journalNoEntries": "दैनिकी की कोई प्रविष्टि नहीं मिली।",

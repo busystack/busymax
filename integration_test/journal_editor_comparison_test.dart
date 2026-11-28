@@ -1,0 +1,214 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:busymax/src/android/android_app.dart';
+import 'package:busymax/src/android/android_notifications.dart';
+import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/app_router.dart';
+import 'package:busymax/src/app/busymax_app.dart';
+import 'package:busymax/src/app/linux/linux_header_style.dart';
+import 'package:busymax/src/app/windows/windows_busymax_app.dart';
+import 'package:busymax/src/config/build_config.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
+import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/journal/journal_repository.dart';
+import 'package:busymax/src/schedule/schedule_view_mode.dart';
+import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:fluent_ui/fluent_ui.dart' as fluent;
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../test/support/local_journal_fixture.dart';
+import '../test/support/memory_settings_store.dart';
+import '../test/support/schedule_parity_fixture.dart';
+import 'support/journal_workflow.dart' show waitJournalWidget;
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  const fluentPreview = bool.fromEnvironment('BUSYMAX_FLUENT_EDITOR_PREVIEW');
+  final windows = Platform.isWindows || fluentPreview;
+  final platform = windows
+      ? 'windows'
+      : Platform.isAndroid
+      ? 'android'
+      : 'linux';
+  testWidgets('$platform Schedule editor comparison in light and dark', (
+    tester,
+  ) async {
+    final database = AppDatabase.memoryForTests();
+    await tester.runAsync(() async {
+      await seedScheduleParityFixture(database);
+      final journal = await seedLocalJournalCollection(
+        database,
+        displayName: 'Field notes',
+      );
+      await (database.update(database.davCollections)
+            ..where((row) => row.id.equals(journal.id)))
+          .write(const DavCollectionsCompanion(color: Value('#7c58b0')));
+      final day = DateTime.now()
+          .toIso8601String()
+          .substring(0, 10)
+          .replaceAll('-', '');
+      final dated = IcalDocument.parse(
+        'BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\n'
+        'DTSTART:${day}T103000\r\nEND:VJOURNAL\r\nEND:VCALENDAR\r\n',
+      ).calendarComponents.single;
+      await JournalRepository(database).create(
+        journal,
+        title: 'Journal editor comparison',
+        start: dated.firstProperty('DTSTART'),
+        descriptions: const [
+          DavRawPropertyValue(value: 'Notes from the morning visit.'),
+          DavRawPropertyValue(
+            value: 'Additional details kept in Journal Details.',
+          ),
+        ],
+      );
+    });
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        initialAppSettingsProvider.overrideWithValue(
+          AppSettings.defaults().copyWith(
+            scheduleViewMode: ScheduleViewMode.agenda,
+            androidScheduleViewMode: ScheduleViewMode.agenda,
+          ),
+        ),
+        localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),
+        if (Platform.isAndroid) ...[
+          buildConfigProvider.overrideWithValue(BuildConfig.forAndroid()),
+          androidNotificationServiceProvider.overrideWith((ref) {
+            final service = AndroidNotificationService(
+              database: database,
+              settings: AppSettings.defaults,
+            );
+            ref.onDispose(service.dispose);
+            return service;
+          }),
+        ],
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await database.close();
+    });
+    if (windows) {
+      windowsAppRouter.go('/schedule');
+    } else if (Platform.isLinux) {
+      container.read(appRouterProvider).go('/schedule');
+    }
+    final captureKey = GlobalKey();
+    tester.testTextInput.register();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: captureKey,
+        child: UncontrolledProviderScope(
+          container: container,
+          child: windows
+              ? const WindowsBusyMaxApp()
+              : Platform.isAndroid
+              ? const AndroidBusyMaxApp()
+              : const LinuxBusyMaxApp(),
+        ),
+      ),
+    );
+    final folder = await tester.runAsync(() async {
+      final override = Platform.environment['BUSYMAX_EDITOR_REVIEW_DIR'];
+      return Directory(
+        override ?? '${(await getTemporaryDirectory()).path}/editor-comparison',
+      )..createSync(recursive: true);
+    });
+    Future<void> capture(String name) async {
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        final surface =
+            captureKey.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await surface.toImage(
+          pixelRatio: tester.view.devicePixelRatio,
+        );
+        try {
+          final data = (await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          ))!;
+          await File('${folder!.path}/$platform-$name.png')
+              .writeAsBytes(data.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
+      });
+      debugPrint('EDITOR_COMPARISON $platform $name CAPTURED');
+    }
+
+    Future<void> create(String label) async {
+      if (!windows && Platform.isLinux) {
+        final trigger = find.byKey(const ValueKey('schedule-create-button'));
+        await waitJournalWidget(tester, trigger);
+        final menu = tester.widget<BusyMaxLinuxHeaderMenuButton<dynamic>>(
+          trigger,
+        );
+        final entry = menu.entries.singleWhere((entry) => entry.label == label);
+        expect(entry.enabled, isTrue);
+        (menu as dynamic).onSelected(entry.value);
+      } else {
+        final trigger = windows
+            ? find.widgetWithText(fluent.DropDownButton, 'Create')
+            : find.byTooltip('Create');
+        await waitJournalWidget(tester, trigger);
+        await tester.tap(trigger);
+        final entry = find.text(label).hitTestable();
+        await waitJournalWidget(tester, entry);
+        await tester.tap(entry);
+      }
+      await waitJournalWidget(tester, find.text(label));
+      await waitJournalWidget(tester, find.byType(EditableText).hitTestable());
+    }
+
+    Future<void> close(String label) async {
+      final cancel = Platform.isAndroid
+          ? find.byTooltip('Close').hitTestable()
+          : find.text('Cancel').hitTestable();
+      await waitJournalWidget(tester, cancel);
+      await tester.tap(cancel.first);
+      await waitJournalWidget(tester, find.text(label), absent: true);
+    }
+
+    final settings = container.read(appSettingsControllerProvider.notifier);
+    for (final theme in [
+      BusyMaxThemeModePreference.light,
+      BusyMaxThemeModePreference.dark,
+    ]) {
+      await tester.runAsync(() => settings.setThemeModePreference(theme));
+      await tester.pumpAndSettle();
+      for (final (label, id) in [
+        ('New event', 'event-new'),
+        ('New task', 'task-new'),
+        ('New journal entry', 'journal-new'),
+      ]) {
+        await create(label);
+        if (id == 'journal-new') {
+          expect(find.text('No date'), findsWidgets);
+          expect(find.text('Add description'), findsNothing);
+          expect(find.text('Status'), findsNothing);
+        }
+        await capture('${theme.name}-$id');
+        await close(label);
+      }
+      final item = find.text('Journal editor comparison').hitTestable();
+      await waitJournalWidget(tester, item);
+      await tester.tap(item.first);
+      final edit = find.byTooltip('Edit journal entry');
+      await waitJournalWidget(tester, edit);
+      await tester.tap(edit);
+      await waitJournalWidget(tester, find.byType(EditableText).hitTestable());
+      await capture('${theme.name}-journal-edit');
+      await close('Edit journal entry');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

@@ -366,13 +366,11 @@ void runJournalWorkflow({
       await _createScheduleJournal(tester, collection);
       await waitJournalWidget(tester, input('Title'));
       await tester.enterText(input('Title'), journalTitle);
-      final addDescription = find.text('Add description');
-      await _editorAction(tester, addDescription);
-      await tester.pump();
-      await _scrollEditorTo(tester, addDescription);
-      final firstDescription = input('Description').last;
-      await _scrollEditorTo(tester, firstDescription, delta: -160);
+      final firstDescription = input('Description').first;
+      await _scrollEditorTo(tester, firstDescription);
       await tester.enterText(firstDescription, 'First body');
+      await _editorAction(tester, button('Journal details', false));
+      final addDescription = find.text('Add description');
       await _editorAction(tester, addDescription);
       await tester.pump();
       await _scrollEditorTo(tester, addDescription);
@@ -1442,7 +1440,7 @@ Future<void> _selectJournalCollection(
   WidgetTester tester,
   DavCollection source,
 ) async {
-  const label = 'Journal collection';
+  const label = 'Journal';
   if (Platform.isLinux) {
     final picker = find.byWidgetPredicate(
       (widget) => widget is BusyMaxComboRow<String> && widget.title == label,

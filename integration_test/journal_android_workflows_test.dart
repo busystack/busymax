@@ -55,7 +55,20 @@ void main() {
     input: (label) => label == 'Search'
         ? journalScheduleSearchInput()
         : journalMaterialInput(label),
-    button: (label, primary) =>
-        find.widgetWithText(primary ? FilledButton : OutlinedButton, label),
+    button: (label, primary) {
+      final appBar = find.byType(AppBar).last;
+      if (label == 'Journal details') return find.text(label);
+      if (label == 'Save' &&
+          find.widgetWithText(AppBar, label).evaluate().isNotEmpty) {
+        return find.descendant(of: appBar, matching: find.text(label));
+      }
+      if (label == 'Close' && find.byTooltip(label).evaluate().isNotEmpty) {
+        return find.byTooltip(label).last;
+      }
+      return find.widgetWithText(
+        primary ? FilledButton : OutlinedButton,
+        label,
+      );
+    },
   );
 }

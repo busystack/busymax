@@ -6892,6 +6892,12 @@ abstract class AppLocalizations {
   /// **'New journal collection'**
   String get newJournalCollection;
 
+  /// No description provided for @journalEditorSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal'**
+  String get journalEditorSource;
+
   /// No description provided for @journalCollection.
   ///
   /// In en, this message translates to:

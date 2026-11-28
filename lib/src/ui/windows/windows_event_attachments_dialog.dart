@@ -271,30 +271,7 @@ class _WindowsEventAttachmentsDialogState
     if (!widget.item.capabilities.canEdit) return;
     if (widget.item.provider == BusyProvider.google ||
         widget.item.provider == BusyProvider.nextcloud) {
-      var enteredUrl = '';
-      final url = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => ContentDialog(
-          title: Text(context.l10n.attachments),
-          content: InfoLabel(
-            label: context.l10n.webLink,
-            child: TextBox(
-              onChanged: (value) => enteredUrl = value,
-              autofocus: true,
-            ),
-          ),
-          actions: [
-            Button(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(context.l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, enteredUrl),
-              child: Text(context.l10n.save),
-            ),
-          ],
-        ),
-      );
+      final url = await showWindowsAttachmentLinkPrompt(context);
       if (url == null || !mounted) return;
       await _changeReference(addFileUrl: url);
       return;
@@ -542,4 +519,31 @@ class _WindowsEventAttachmentsDialogState
       if (mounted) setState(() => _saving = false);
     }
   }
+}
+
+Future<String?> showWindowsAttachmentLinkPrompt(BuildContext context) {
+  var enteredUrl = '';
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) => ContentDialog(
+      title: Text(context.l10n.attachments),
+      content: InfoLabel(
+        label: context.l10n.webLink,
+        child: TextBox(
+          onChanged: (value) => enteredUrl = value,
+          autofocus: true,
+        ),
+      ),
+      actions: [
+        Button(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: Text(context.l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, enteredUrl),
+          child: Text(context.l10n.save),
+        ),
+      ],
+    ),
+  );
 }

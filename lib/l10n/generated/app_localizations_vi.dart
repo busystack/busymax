@@ -4112,6 +4112,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get newJournalCollection => 'Bộ sưu tập nhật ký mới';
 
   @override
+  String get journalEditorSource => 'Nhật ký';
+
+  @override
   String get journalCollection => 'Bộ sưu tập nhật ký';
 
   @override

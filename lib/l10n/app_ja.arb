@@ -1431,6 +1431,7 @@
   "journals": "ジャーナル",
   "newJournal": "新規エントリ",
   "newJournalCollection": "ジャーナルコレクションを作成",
+  "journalEditorSource": "ジャーナル",
   "journalCollection": "ジャーナルコレクション",
   "untitledJournal": "無題のエントリ",
   "journalNoEntries": "ジャーナルのエントリが見つかりません。",

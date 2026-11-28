@@ -2,6 +2,7 @@ import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:yaru/yaru.dart';
 
 import '../../app/busymax_design.dart';
+import '../../app/busymax_dialogs.dart';
 import '../../features/schedule/presentation/schedule_anchored_popover.dart';
 import '../../l10n/l10n.dart';
 import '../../schedule/schedule_item.dart';
@@ -58,37 +59,34 @@ Future<void> showLinuxJournalDialog(
   String? accountId,
   DateTime? initialDate,
   bool? initialOccurrenceScope,
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (context) {
-    final editing =
-        action == JournalPaneAction.create || action == JournalPaneAction.open;
-    final pane = JournalPane(
-      action: action,
-      item: item,
-      sourceId: sourceId,
-      accountId: accountId,
-      initialDate: initialDate,
-      editOnOpen: editing,
-      initialOccurrenceScope: initialOccurrenceScope,
-      controls: const LinuxJournalControls(),
-      files: journalDesktopFiles,
-      onClose: () => Navigator.of(context).pop(),
-      detailActions: _detailActions,
+}) {
+  final editing =
+      action == JournalPaneAction.create || action == JournalPaneAction.open;
+  JournalPane pane(BuildContext context) => JournalPane(
+    action: action,
+    item: item,
+    sourceId: sourceId,
+    accountId: accountId,
+    initialDate: initialDate,
+    editOnOpen: editing,
+    initialOccurrenceScope: initialOccurrenceScope,
+    controls: const LinuxJournalControls(),
+    files: journalDesktopFiles,
+    onClose: () => Navigator.of(context).pop(),
+    detailActions: _detailActions,
+  );
+  if (editing) {
+    return showBusyMaxModalEditorDialog<void>(
+      context,
+      maxWidth: BusyMaxSizes.detailsWidth,
+      maxHeight: 720,
+      builder: pane,
     );
-    if (editing) {
-      return BusyMaxModalEditorSurface(
-        maxWidth: BusyMaxSizes.detailsWidth,
-        insetPadding: const EdgeInsets.all(BusyMaxSpacing.md),
-        child: SizedBox(
-          width: BusyMaxSizes.detailsWidth,
-          height: MediaQuery.sizeOf(context).height * .85,
-          child: pane,
-        ),
-      );
-    }
-    return BusyMaxSurfaceScope(
+  }
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => BusyMaxSurfaceScope(
       role: BusyMaxSurfaceRole.dialog,
       child: Dialog(
         clipBehavior: Clip.antiAlias,
@@ -100,14 +98,14 @@ Future<void> showLinuxJournalDialog(
               BusyMaxDialogTitleBar(
                 title: Text(journalPaneTitle(context.l10n, action)),
               ),
-              Expanded(child: pane),
+              Expanded(child: pane(context)),
             ],
           ),
         ),
       ),
-    );
-  },
-);
+    ),
+  );
+}
 
 Widget _detailActions(
   List<({String label, JournalDetailAction icon, VoidCallback? run})> actions,

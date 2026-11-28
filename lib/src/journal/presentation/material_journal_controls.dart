@@ -2,7 +2,7 @@ import '../../ui/common/flutter_material.dart';
 import 'journal_pane.dart';
 import 'journal_material_pickers.dart';
 
-final class MaterialJournalControls implements JournalControls {
+class MaterialJournalControls implements JournalControls {
   const MaterialJournalControls();
 
   @override

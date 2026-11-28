@@ -4166,6 +4166,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get newJournalCollection => 'مجموعة يوميات جديدة';
 
   @override
+  String get journalEditorSource => 'اليوميات';
+
+  @override
   String get journalCollection => 'مجموعة اليوميات';
 
   @override
