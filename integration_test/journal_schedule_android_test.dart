@@ -116,8 +116,35 @@ void main() {
     expect(find.byIcon(Icons.book_outlined), findsWidgets);
 
     await tester.tap(note);
-    await waitJournalWidget(tester, find.byType(JournalPane));
+    final detailsSheet = find.byKey(
+      const ValueKey('android-schedule-details-scroll'),
+    );
+    await waitJournalWidget(tester, detailsSheet);
     await waitJournalWidget(tester, find.byTooltip('Edit journal entry'));
+    expect(find.byType(JournalPane), findsNothing);
+    expect(
+      find.descendant(of: detailsSheet, matching: find.text('Journal entry')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: detailsSheet, matching: find.text('No date')),
+      findsOneWidget,
+    );
+    final actions = find.descendant(
+      of: detailsSheet,
+      matching: find.byType(IconButton),
+    );
+    expect(actions, findsNWidgets(4));
+    expect(
+      tester.getTopLeft(actions.first).dy,
+      lessThan(
+        tester
+            .getTopLeft(
+              find.descendant(of: detailsSheet, matching: find.text('No date')),
+            )
+            .dy,
+      ),
+    );
     expect(find.byIcon(Icons.edit_outlined), findsWidgets);
     await tester.tap(find.byTooltip('Edit journal entry'));
     final title = find.descendant(
@@ -161,13 +188,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(create);
     await waitJournalWidget(tester, title);
-    expect(
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.text('New journal entry'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(AppBar, 'New journal entry'), findsOneWidget);
     await tester.enterText(title, 'Created on Android Schedule');
     await saveEditor();
     await waitJournalWidget(tester, find.text('Created on Android Schedule'));

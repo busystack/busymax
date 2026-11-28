@@ -121,8 +121,24 @@ void main() {
     expect(Theme.of(tester.element(fixture)).brightness, Brightness.dark);
     await tester.ensureVisible(fixture.first);
     await tester.tap(fixture.first);
-    await waitJournalWidget(tester, find.byType(JournalPane));
+    await waitJournalWidget(
+      tester,
+      find.byKey(const ValueKey('schedule-item-details-scroll')),
+    );
     await waitJournalWidget(tester, find.byTooltip('Edit journal entry'));
+    expect(find.byType(JournalPane), findsNothing);
+    expect(find.text('Journal entry'), findsOneWidget);
+    final popover = find.byType(BusyMaxContentPopoverSurface);
+    final name = find.descendant(of: popover, matching: fixture);
+    final collectionIcon = find.descendant(
+      of: popover,
+      matching: find.byIcon(YaruIcons.book),
+    );
+    expect(collectionIcon, findsOneWidget);
+    expect(
+      tester.getTopLeft(name).dy,
+      lessThan(tester.getTopLeft(collectionIcon).dy),
+    );
     expect(find.byType(BusyMaxContentPopoverSurface), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
     expect(find.byIcon(YaruIcons.pen), findsWidgets);

@@ -1,3 +1,6 @@
+import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/journal/journal_component.dart';
+import 'package:busymax/src/journal/presentation/journal_item_details.dart';
 import 'package:busymax/src/ui/common/schedule/mini_calendar.dart'
     as shared_calendar;
 import 'package:busymax/src/ui/common/schedule/schedule_event_block.dart'
@@ -1615,6 +1618,201 @@ void main() {
 
     expect(await action, ScheduleItemDetailsAction.export);
   });
+
+  testWidgets('event, task and journal details share compact aligned rows', (
+    tester,
+  ) async {
+    final start = DateTime(2026, 1, 15, 10, 30);
+    final entries = <(ScheduleItem, IconData, String)>[
+      (
+        CalendarScheduleItem(
+          id: 'event',
+          accountId: 'account',
+          sourceId: 'calendar',
+          providerCalendarId: 'calendar',
+          provider: BusyProvider.caldav,
+          title: 'Event fixture',
+          allDay: false,
+          start: start,
+          sourceName: 'Source fixture',
+          accountDisplayName: 'Account fixture',
+        ),
+        YaruIcons.calendar,
+        'Event',
+      ),
+      (
+        TaskScheduleItem(
+          id: 'task',
+          accountId: 'account',
+          sourceId: 'tasks',
+          provider: BusyProvider.caldav,
+          completed: false,
+          title: 'Task fixture',
+          allDay: false,
+          start: start,
+          sourceName: 'Source fixture',
+          accountDisplayName: 'Account fixture',
+        ),
+        YaruIcons.task_list,
+        'Task',
+      ),
+      (
+        JournalScheduleItem(
+          id: 'journal',
+          accountId: 'account',
+          sourceId: 'journal',
+          provider: BusyProvider.caldav,
+          title: 'Journal fixture',
+          allDay: false,
+          start: start,
+          sourceName: 'Source fixture',
+          accountDisplayName: 'Account fixture',
+          searchText: '',
+        ),
+        YaruIcons.book,
+        'Journal entry',
+      ),
+    ];
+    final component = JournalComponent(
+      IcalDocument.parse(
+        'BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\n'
+        'STATUS:FINAL\r\nDESCRIPTION:First notes\r\nDESCRIPTION:More notes\r\n'
+        'END:VJOURNAL\r\nEND:VCALENDAR\r\n',
+      ).calendarComponents.single,
+    );
+    for (final (item, sourceIcon, kind) in entries) {
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: Center(
+              child: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showScheduleItemDetailsPopover(
+                    context: context,
+                    anchorContext: context,
+                    item: item,
+                    journal: item is JournalScheduleItem
+                        ? JournalItemDetails(
+                            component: component,
+                            canEdit: true,
+                            canDelete: true,
+                          )
+                        : null,
+                  ),
+                  child: const Text('Open details'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+
+      final scroll = find.byKey(const ValueKey('schedule-item-details-scroll'));
+      expect(
+        tester.widget<SingleChildScrollView>(scroll).padding,
+        const EdgeInsets.all(12),
+      );
+      final heading = tester.getRect(find.text(item.title));
+      final type = tester.getRect(find.text(kind));
+      final clock = tester.getRect(find.byIcon(YaruIcons.clock));
+      final source = tester.getRect(find.byIcon(sourceIcon));
+      final account = tester.getRect(find.byIcon(YaruIcons.user));
+      final close = tester.getRect(find.byIcon(YaruIcons.window_close));
+      final actions = find.byType(BusyMaxPopoverIconButton);
+      expect(actions, findsNWidgets(4));
+      expect(
+        tester.getRect(actions.at(1)).left -
+            tester.getRect(actions.first).right,
+        4,
+      );
+      expect(type.top - heading.bottom, 2);
+      final actionsBottom = tester.getRect(actions.first).bottom;
+      expect(
+        clock.top - (type.bottom > actionsBottom ? type.bottom : actionsBottom),
+        8,
+      );
+      Rect row(IconData icon) => tester.getRect(
+        find.ancestor(of: find.byIcon(icon), matching: find.byType(Row)).first,
+      );
+      expect(source.top - row(YaruIcons.clock).bottom, 4);
+      expect(account.top - row(sourceIcon).bottom, 4);
+      expect(clock.left, source.left);
+      expect(source.left, account.left);
+      expect(heading.left, source.right + 8);
+      expect(close.left, greaterThan(heading.right));
+      if (item is JournalScheduleItem) {
+        expect(find.text('Status: Final'), findsOneWidget);
+        expect(find.text('FINAL'), findsNothing);
+        expect(find.text('First notes'), findsOneWidget);
+        expect(find.text('More notes'), findsOneWidget);
+        expect(find.byTooltip('Edit journal entry'), findsOneWidget);
+      }
+      await tester.tap(find.byIcon(YaruIcons.window_close));
+      await tester.pumpAndSettle();
+      expect(scroll, findsNothing);
+    }
+  });
+
+  testWidgets(
+    'narrow scaled journal details keep title and permission message readable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(285, 645));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const title = 'A long title wrapping over more than one line';
+      const message =
+          'The source changed. Refresh the account to reload the current permissions.';
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(285, 645),
+                textScaler: TextScaler.linear(1.8),
+              ),
+              child: Center(
+                child: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showScheduleItemDetailsPopover(
+                      context: context,
+                      anchorContext: context,
+                      item: const JournalScheduleItem(
+                        id: 'journal',
+                        accountId: 'account',
+                        sourceId: 'journal',
+                        provider: BusyProvider.caldav,
+                        title: title,
+                        allDay: false,
+                        start: null,
+                        sourceName: 'Source fixture',
+                        searchText: '',
+                      ),
+                      journal: const JournalItemDetails(loadError: message),
+                    ),
+                    child: const Text('Open details'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+      final heading = tester.getRect(find.text(title));
+      final close = tester.getRect(find.byType(BusyMaxPopoverIconButton).last);
+      expect(close.bottom, lessThanOrEqualTo(heading.top));
+      expect(close.size, const Size.square(BusyMaxSizes.popoverActionButton));
+      expect(find.text('No date'), findsOneWidget);
+      expect(find.byTooltip('Edit journal entry'), findsNothing);
+      expect(find.byIcon(YaruIcons.trash), findsNothing);
+      expect(tester.widget<Text>(find.text(message)).maxLines, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('invitation details show people, RSVP, and Join meeting', (
     tester,

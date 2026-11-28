@@ -162,9 +162,6 @@ void main() {
         final entry = find.text('Metadata fixture ·');
         await _wait(tester, entry);
         await tester.tap(entry);
-        final edit = find.text('Edit journal entry');
-        await _wait(tester, edit);
-        await tester.tap(edit);
         await _settle(tester);
 
         final technicalLines = [
@@ -748,8 +745,6 @@ void main() {
       final saved = find.textContaining('Saved journal');
       await _wait(tester, saved);
       await tester.tap(saved);
-      await _wait(tester, find.text('Edit journal entry'));
-      await tester.tap(find.text('Edit journal entry'));
       await _wait(tester, find.text('Retained title'));
       expect(field('Title'), findsNothing);
       const rule = 'RRULE:FREQ=DAILY;COUNT=3';
@@ -803,8 +798,6 @@ void main() {
         return id;
       });
       await tester.tap(saved);
-      await _wait(tester, find.text('Edit journal entry'));
-      await tester.tap(find.text('Edit journal entry'));
       await _wait(
         tester,
         find.text('The journal draft could not be saved on this device.'),

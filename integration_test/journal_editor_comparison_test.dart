@@ -271,10 +271,10 @@ void main() {
                 .hitTestable();
         await waitJournalWidget(tester, item);
         await tester.tap(item.first);
+        final edit = find.byTooltip('Edit journal entry');
+        await waitJournalWidget(tester, edit);
+        await tester.tap(edit);
       }
-      final edit = find.byTooltip('Edit journal entry');
-      await waitJournalWidget(tester, edit);
-      await tester.tap(edit);
       await waitJournalWidget(tester, find.byType(EditableText).hitTestable());
       await capture('${theme.name}-journal-edit');
       await close('Edit journal entry');
