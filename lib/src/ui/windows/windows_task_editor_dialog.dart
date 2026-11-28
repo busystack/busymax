@@ -18,6 +18,7 @@ import '../../providers/busy_provider.dart';
 import '../common/busymax_glyph.dart';
 import '../common/editor_state_builder.dart';
 import 'windows_busymax_glyphs.dart';
+import 'windows_editor_fields.dart';
 import 'windows_recurrence_dialog.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
 import 'windows_time_zone_dialog.dart';
@@ -222,13 +223,10 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  InfoLabel(
-                    label: l10n.title,
-                    child: TextBox(
-                      controller: title,
-                      autofocus: true,
-                      onChanged: (_) => setState(() {}),
-                    ),
+                  windowsEditorTitleField(
+                    l10n.title,
+                    title,
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
                   InfoLabel(
@@ -353,10 +351,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                     ),
                   ],
                   const SizedBox(height: 12),
-                  InfoLabel(
-                    label: l10n.notes,
-                    child: TextBox(controller: notes, maxLines: 4),
-                  ),
+                  windowsEditorDescriptionField(l10n.notes, notes),
                   if (capability.supportsReminderDateTime ||
                       capability.supportsRecurrence) ...[
                     const SizedBox(height: 12),

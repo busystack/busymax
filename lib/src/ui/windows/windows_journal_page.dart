@@ -6,6 +6,7 @@ import '../../schedule/schedule_item.dart';
 import '../../app/busymax_window_close.dart';
 import '../../journal/presentation/journal_pane.dart';
 import 'windows_event_attachments_dialog.dart';
+import 'windows_editor_fields.dart';
 import '../common/busymax_glyph.dart';
 import 'windows_busymax_glyphs.dart';
 import 'windows_time_picker.dart';
@@ -34,13 +35,30 @@ Future<void> showWindowsJournalDialog(
             ? null
             : (future) {
                 if (ModalRoute.of(context)?.isCurrent == true) {
-                  Navigator.of(context).pop((future: future));
+                  Navigator.of(
+                    context,
+                    rootNavigator: true,
+                  ).pop((future: future));
                 }
               },
         controls: const _WindowsJournalControls(),
         navigationCoordinator: windowsJournalNavigation,
         files: journalDesktopFiles,
-        onClose: () => Navigator.of(context).pop(),
+        onClose: () => Navigator.of(context, rootNavigator: true).pop(),
+        frameNonEditor: edit
+            ? (child) => ContentDialog(
+                constraints: _journalEditorConstraints,
+                title: Text(
+                  action == JournalPaneAction.create
+                      ? context.l10n.newJournalEntry
+                      : context.l10n.editJournalEntry,
+                ),
+                content: SizedBox(
+                  height: MediaQuery.sizeOf(context).height * .66,
+                  child: child,
+                ),
+              )
+            : null,
         detailActions: (actions) => Wrap(
           spacing: 4,
           runSpacing: 4,
@@ -58,20 +76,7 @@ Future<void> showWindowsJournalDialog(
   Future<void> edit({bool? scope}) => showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => ContentDialog(
-      constraints: const BoxConstraints(maxWidth: 560, maxHeight: 760),
-      title: Text(
-        action == JournalPaneAction.create
-            ? context.l10n.newJournalEntry
-            : context.l10n.editJournalEntry,
-      ),
-      content: SizedBox(
-        height: (MediaQuery.sizeOf(context).height - 220)
-            .clamp(260, 640)
-            .toDouble(),
-        child: pane(context, edit: true, scope: scope),
-      ),
-    ),
+    builder: (context) => pane(context, edit: true, scope: scope),
   );
   if (action == JournalPaneAction.create) {
     await edit();
@@ -113,6 +118,8 @@ Widget windowsScheduleDetailButton(
   ),
 );
 
+const _journalEditorConstraints = BoxConstraints(maxWidth: 560, maxHeight: 760);
+
 final class _WindowsJournalControls
     implements JournalControls, JournalEditorLayout {
   const _WindowsJournalControls();
@@ -122,10 +129,7 @@ final class _WindowsJournalControls
     String label,
     TextEditingController controller, {
     required bool isNew,
-  }) => InfoLabel(
-    label: label,
-    child: TextBox(controller: controller, autofocus: true),
-  );
+  }) => windowsEditorTitleField(label, controller);
 
   @override
   Widget descriptionField(
@@ -133,10 +137,11 @@ final class _WindowsJournalControls
     TextEditingController controller,
     ValueChanged<String> onChanged, {
     required Key key,
-  }) => InfoLabel(
+  }) => windowsEditorDescriptionField(
+    label,
+    controller,
     key: key,
-    label: label,
-    child: TextBox(controller: controller, maxLines: 4, onChanged: onChanged),
+    onChanged: onChanged,
   );
 
   @override
@@ -291,19 +296,13 @@ final class _WindowsJournalControls
     required VoidCallback? save,
     required bool locked,
     required List<Widget> children,
-  }) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(child: SingleChildScrollView(child: group(children))),
-      const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        spacing: 8,
-        children: [
-          Button(onPressed: locked ? null : close, child: Text(closeLabel)),
-          FilledButton(onPressed: save, child: Text(saveLabel)),
-        ],
-      ),
+  }) => ContentDialog(
+    constraints: _journalEditorConstraints,
+    title: Text(title),
+    content: SingleChildScrollView(child: group(children)),
+    actions: [
+      Button(onPressed: locked ? null : close, child: Text(closeLabel)),
+      FilledButton(onPressed: save, child: Text(saveLabel)),
     ],
   );
 

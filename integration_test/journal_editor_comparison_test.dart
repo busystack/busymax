@@ -203,7 +203,13 @@ void main() {
           : find.text('Cancel').hitTestable();
       await waitJournalWidget(tester, cancel);
       await tester.tap(cancel.first);
-      await waitJournalWidget(tester, find.text(label), absent: true);
+      await waitJournalWidget(
+        tester,
+        windows
+            ? find.widgetWithText(fluent.ContentDialog, label)
+            : find.text(label),
+        absent: true,
+      );
     }
 
     final settings = container.read(appSettingsControllerProvider.notifier);

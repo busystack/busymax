@@ -38,6 +38,7 @@ import '../../providers/busy_provider.dart';
 import '../common/busymax_glyph.dart';
 import '../common/editor_state_builder.dart';
 import 'windows_busymax_glyphs.dart';
+import 'windows_editor_fields.dart';
 import 'windows_guest_update_dialog.dart';
 import 'windows_recurrence_dialog.dart';
 import 'windows_time_zone_dialog.dart';
@@ -322,13 +323,10 @@ Future<bool> showWindowsEventEditorDialog(
                       l10n.caldavSchedulingWarning,
                       key: const ValueKey('caldav-scheduling-warning'),
                     ),
-                  InfoLabel(
-                    label: l10n.title,
-                    child: TextBox(
-                      controller: title,
-                      autofocus: true,
-                      onChanged: (_) => setState(() {}),
-                    ),
+                  windowsEditorTitleField(
+                    l10n.title,
+                    title,
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
                   InfoLabel(
@@ -539,10 +537,7 @@ Future<bool> showWindowsEventEditorDialog(
                     ),
                   ),
                   const SizedBox(height: 12),
-                  InfoLabel(
-                    label: l10n.description,
-                    child: TextBox(controller: description, maxLines: 4),
-                  ),
+                  windowsEditorDescriptionField(l10n.description, description),
                   Expander(
                     header: Text('${l10n.reminder} · ${l10n.repeat}'),
                     initiallyExpanded:

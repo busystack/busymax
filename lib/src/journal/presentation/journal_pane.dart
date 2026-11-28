@@ -145,6 +145,7 @@ class JournalPane extends ConsumerStatefulWidget {
     this.onEditRequested,
     required this.onClose,
     this.detailActions,
+    this.frameNonEditor,
     super.key,
   });
 
@@ -164,6 +165,7 @@ class JournalPane extends ConsumerStatefulWidget {
     List<({String label, JournalDetailAction icon, VoidCallback? run})> actions,
   )?
   detailActions;
+  final Widget Function(Widget child)? frameNonEditor;
   final BusyMaxWindowCloseCoordinator? navigationCoordinator;
   final Future<void> Function(BuildContext, ScheduleWorkspaceCommand)?
   openScheduleItem;
@@ -453,6 +455,13 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
 
   @override
   Widget build(BuildContext context) {
+    final pane = _buildPane(context);
+    return pane is _JournalEditor
+        ? pane
+        : widget.frameNonEditor?.call(pane) ?? pane;
+  }
+
+  Widget _buildPane(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final ui = widget.controls;
     final repository = ref.watch(_journalRepository);
