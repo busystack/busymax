@@ -4216,6 +4216,18 @@ class AppLocalizationsEt extends AppLocalizations {
       'Seeria ajarežiimi muutmisel säilivad kohalikud kuupäevad ja kellaajad. Kogu päeva seerias rakendatakse valitud kellaaega igale algsele kuupäevale.';
 
   @override
+  String get journalEntry => 'Päevikusissekanne';
+
+  @override
+  String get journalStatusDraft => 'Mustand';
+
+  @override
+  String get journalStatusFinal => 'Lõplik';
+
+  @override
+  String get journalEditingUnavailable => 'Seda sissekannet ei saa muuta.';
+
+  @override
   String get journalStatus => 'Olek';
 
   @override

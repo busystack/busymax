@@ -4225,6 +4225,18 @@ class AppLocalizationsVi extends AppLocalizations {
       'Đổi chế độ giờ của chuỗi sẽ giữ nguyên ngày và giờ địa phương. Với chuỗi cả ngày, giờ đã chọn sẽ được áp dụng cho từng ngày gốc.';
 
   @override
+  String get journalEntry => 'Mục nhật ký';
+
+  @override
+  String get journalStatusDraft => 'Bản nháp';
+
+  @override
+  String get journalStatusFinal => 'Hoàn chỉnh';
+
+  @override
+  String get journalEditingUnavailable => 'Không thể chỉnh sửa mục này.';
+
+  @override
   String get journalStatus => 'Trạng thái';
 
   @override

@@ -4125,6 +4125,18 @@ class AppLocalizationsKo extends AppLocalizations {
       '반복 일정의 시간 모드를 변경해도 현지 날짜와 시간은 유지됩니다. 종일 반복 일정에서는 선택한 시간이 원래 날짜마다 적용됩니다.';
 
   @override
+  String get journalEntry => '저널 항목';
+
+  @override
+  String get journalStatusDraft => '초안';
+
+  @override
+  String get journalStatusFinal => '최종';
+
+  @override
+  String get journalEditingUnavailable => '이 항목은 편집할 수 없습니다.';
+
+  @override
   String get journalStatus => '상태';
 
   @override

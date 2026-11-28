@@ -44,6 +44,34 @@ final class JournalSnapshot {
     uid: entry.uid,
     recurrenceIdKey: entry.recurrenceIdKey,
   );
+
+  /// Resolve the displayed position from the current resource before showing
+  /// or editing it. A prior Schedule projection may carry an older DAV view.
+  IcalOccurrence resolveOccurrence(IcalOccurrence projected) {
+    final document = IcalSemanticDocument.parse(effectiveRawIcs);
+    final instant = IcalTimeZoneResolver.fromDocument(document)
+        .toUtc(projected.start);
+    final occurrence = IcalRecurrenceExpander()
+        .expand(
+          document,
+          rangeStartUtc: instant,
+          rangeEndUtc: instant.add(const Duration(seconds: 1)),
+        )
+        .where(
+          (item) =>
+              item.occurrenceKey == projected.occurrenceKey &&
+              !item.isCancelled,
+        )
+        .singleOrNull;
+    if (occurrence == null) {
+      throw const DavException(
+        kind: DavErrorKind.conflict,
+        code: 'DavJournalOccurrenceChanged',
+        safeMessage: 'This occurrence changed. Reopen it from Schedule.',
+      );
+    }
+    return occurrence;
+  }
 }
 
 final class JournalOccurrenceDraft {

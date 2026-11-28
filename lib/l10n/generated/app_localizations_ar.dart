@@ -4280,6 +4280,18 @@ class AppLocalizationsAr extends AppLocalizations {
       'يُبقي تغيير نمط وقت السلسلة على التواريخ والأوقات المحلية. في سلسلة الأيام الكاملة، يُطبَّق الوقت المختار على كل تاريخ أصلي.';
 
   @override
+  String get journalEntry => 'إدخال في اليوميات';
+
+  @override
+  String get journalStatusDraft => 'مسودة';
+
+  @override
+  String get journalStatusFinal => 'نهائي';
+
+  @override
+  String get journalEditingUnavailable => 'لا يمكن تحرير هذا الإدخال.';
+
+  @override
   String get journalStatus => 'الحالة';
 
   @override

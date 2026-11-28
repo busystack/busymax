@@ -4256,6 +4256,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Changing a series time mode keeps its local dates and clock times. For an all-day series, the chosen time is applied to every original date.';
 
   @override
+  String get journalEntry => 'Journal entry';
+
+  @override
+  String get journalStatusDraft => 'Draft';
+
+  @override
+  String get journalStatusFinal => 'Final';
+
+  @override
+  String get journalEditingUnavailable =>
+      'Editing is unavailable for this entry.';
+
+  @override
   String get journalStatus => 'Status';
 
   @override

@@ -4266,6 +4266,19 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le changement de mode horaire d’une série conserve ses dates et heures locales. Pour une série sur la journée entière, l’heure choisie s’applique à chaque date d’origine.';
 
   @override
+  String get journalEntry => 'Entrée du journal';
+
+  @override
+  String get journalStatusDraft => 'Brouillon';
+
+  @override
+  String get journalStatusFinal => 'Finale';
+
+  @override
+  String get journalEditingUnavailable =>
+      'Cette entrée ne peut pas être modifiée.';
+
+  @override
   String get journalStatus => 'État';
 
   @override

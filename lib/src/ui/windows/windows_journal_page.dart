@@ -22,101 +22,39 @@ Future<void> showWindowsJournalDialog(
   JournalScheduleItem? item,
   String? sourceId,
   String? accountId,
-}) async {
-  Widget pane(BuildContext context, {bool edit = false, bool? scope}) =>
-      JournalPane(
-        action: action,
-        item: item,
-        sourceId: sourceId,
-        accountId: accountId,
-        editOnOpen: edit,
-        initialOccurrenceScope: scope,
-        onEditRequested: edit || action != JournalPaneAction.open
-            ? null
-            : (future) {
-                if (ModalRoute.of(context)?.isCurrent == true) {
-                  Navigator.of(
-                    context,
-                    rootNavigator: true,
-                  ).pop((future: future));
-                }
-              },
-        controls: const _WindowsJournalControls(),
-        navigationCoordinator: windowsJournalNavigation,
-        files: journalDesktopFiles,
-        onClose: () => Navigator.of(context, rootNavigator: true).pop(),
-        frameNonEditor: edit
-            ? (child) => ContentDialog(
-                constraints: _journalEditorConstraints,
-                title: Text(
-                  action == JournalPaneAction.create
-                      ? context.l10n.newJournalEntry
-                      : context.l10n.editJournalEntry,
-                ),
-                content: SizedBox(
-                  height: MediaQuery.sizeOf(context).height * .66,
-                  child: child,
-                ),
-              )
-            : null,
-        detailActions: (actions) => Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (final action in actions)
-              windowsScheduleDetailButton(action.label, switch (action.icon) {
-                JournalDetailAction.share => FluentIcons.share,
-                JournalDetailAction.edit => FluentIcons.edit,
-                JournalDetailAction.delete => FluentIcons.delete,
-                JournalDetailAction.close => FluentIcons.chrome_close,
-              }, action.run),
-          ],
-        ),
-      );
-  Future<void> edit({bool? scope}) => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => pane(context, edit: true, scope: scope),
-  );
-  if (action == JournalPaneAction.create) {
-    await edit();
-    return;
-  }
-  final intent = await showDialog<({bool? future})>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => ContentDialog(
-      constraints: const BoxConstraints(maxWidth: 680),
-      title: Text(journalPaneTitle(context.l10n, action)),
-      content: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .66,
-        child: pane(context),
-      ),
+  bool? initialOccurrenceScope,
+  Future<void> Function(BuildContext, JournalScheduleItem)? openLinkedJournal,
+}) {
+  final editing =
+      action == JournalPaneAction.open || action == JournalPaneAction.create;
+  Widget frame(BuildContext context, Widget child) => ContentDialog(
+    constraints: editing
+        ? _journalEditorConstraints
+        : const BoxConstraints(maxWidth: 680),
+    title: Text(journalPaneTitle(context.l10n, action)),
+    content: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .66,
+      child: child,
     ),
   );
-  if (context.mounted && intent != null) await edit(scope: intent.future);
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => JournalPane(
+      action: action,
+      item: item,
+      sourceId: sourceId,
+      accountId: accountId,
+      openLinkedJournal: openLinkedJournal,
+      initialOccurrenceScope: initialOccurrenceScope,
+      controls: const _WindowsJournalControls(),
+      navigationCoordinator: windowsJournalNavigation,
+      files: journalDesktopFiles,
+      onClose: () => Navigator.of(context, rootNavigator: true).pop(),
+      frameNonEditor: (child) => frame(context, child),
+    ),
+  );
 }
-
-Widget windowsScheduleDetailButton(
-  String label,
-  IconData glyph,
-  VoidCallback? onPressed,
-) => Tooltip(
-  message: label,
-  child: Semantics(
-    label: label,
-    child: SizedBox.square(
-      dimension: 32,
-      child: IconButton(
-        icon: Icon(glyph, size: 16),
-        style: const ButtonStyle(
-          padding: WidgetStatePropertyAll(EdgeInsets.zero),
-        ),
-        onPressed: onPressed,
-      ),
-    ),
-  ),
-);
 
 const _journalEditorConstraints = BoxConstraints(maxWidth: 560, maxHeight: 760);
 

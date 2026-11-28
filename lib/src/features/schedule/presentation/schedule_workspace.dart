@@ -6,7 +6,10 @@ import '../../../schedule/schedule_creation_destinations.dart';
 import '../../../dav/storage/dav_collection_capabilities.dart';
 import '../../../db/app_database.dart' show DavCollection;
 import '../../../journal/presentation/journal_pane.dart';
+import '../../../journal/presentation/journal_desktop_files.dart';
+import '../../../journal/presentation/journal_item_details.dart';
 import '../../../journal/presentation/linux_journal_dialog.dart';
+import '../../../journal/journal_repository.dart';
 import '../../../schedule/schedule_sidebar_sources.dart';
 import '../../../schedule/schedule_agenda_query.dart';
 
@@ -1792,13 +1795,16 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     List<CalendarSourceEntity> sources, {
     Offset? globalPosition,
   }) async {
-    if (item is JournalScheduleItem) {
-      await showLinuxJournalDetails(
-        context,
-        anchorContext: anchorContext,
-        anchorPoint: globalPosition,
-        item: item,
-      );
+    final journal = item is JournalScheduleItem
+        ? await JournalItemDetails.load(
+            JournalRepository(ref.read(databaseProvider)),
+            item,
+            context.l10n.scheduleUnavailable,
+          )
+        : null;
+    if (!mounted || !anchorContext.mounted) return;
+    if (item is JournalScheduleItem && journal?.hasConflict == true) {
+      await _openJournalEditor(anchorContext, item);
       return;
     }
     final locationDestination = resolveSavedScheduleLocation(
@@ -1811,8 +1817,16 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       item: item,
       locationDestinationFuture: locationDestination,
       anchorPoint: globalPosition,
+      journal: journal,
+      saveJournalAttachment: journal == null
+          ? null
+          : journalDesktopFiles.saveAttachment,
     );
-    if (!mounted || action == null) {
+    if (!mounted || !anchorContext.mounted || action == null) {
+      return;
+    }
+    if (item is JournalScheduleItem && journal != null) {
+      await _handleJournalDetailsAction(anchorContext, item, journal, action);
       return;
     }
     switch (action) {
@@ -1851,6 +1865,75 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         }
       case ScheduleItemDetailsAction.openLocation:
         await _openSavedLocation(await locationDestination);
+      case ScheduleItemDetailsAction.journalReview:
+      case ScheduleItemDetailsAction.journalOccurrence:
+      case ScheduleItemDetailsAction.journalFuture:
+        break;
+    }
+  }
+
+  Future<void> _openJournalEditor(
+    BuildContext parent,
+    JournalScheduleItem item, {
+    bool? scope,
+  }) => showLinuxJournalDialog(
+    parent,
+    JournalPaneAction.open,
+    item: item,
+    initialOccurrenceScope: scope,
+    openLinkedJournal: (anchor, linked) => _openItem(anchor, linked, const []),
+  );
+
+  Future<void> _handleJournalDetailsAction(
+    BuildContext anchorContext,
+    JournalScheduleItem item,
+    JournalItemDetails details,
+    ScheduleItemDetailsAction action,
+  ) async {
+    final parent = anchorContext.mounted ? anchorContext : context;
+    final actions = JournalItemDetailsActions(
+      JournalRepository(ref.read(databaseProvider)),
+      item,
+      journalDesktopFiles,
+    );
+    try {
+      switch (action) {
+        case ScheduleItemDetailsAction.export:
+          await actions.export();
+        case ScheduleItemDetailsAction.delete:
+          final confirmed = await showBusyMaxConfirm(
+            parent,
+            title: parent.l10n.delete,
+            message: parent.l10n.journalDeleteSeries,
+            confirmLabel: parent.l10n.delete,
+            destructive: true,
+          );
+          if (!confirmed || !mounted) return;
+          if (await actions.delete(details.snapshot!) && parent.mounted) {
+            await _openJournalEditor(parent, item);
+          }
+        case ScheduleItemDetailsAction.edit:
+        case ScheduleItemDetailsAction.journalReview:
+        case ScheduleItemDetailsAction.journalOccurrence:
+        case ScheduleItemDetailsAction.journalFuture:
+          await _openJournalEditor(
+            parent,
+            item,
+            scope: switch (action) {
+              ScheduleItemDetailsAction.journalOccurrence => false,
+              ScheduleItemDetailsAction.journalFuture => true,
+              _ => null,
+            },
+          );
+        default:
+          break;
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.journalOperationFailed)),
+        );
+      }
     }
   }
 

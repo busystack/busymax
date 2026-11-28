@@ -4418,6 +4418,18 @@ class AppLocalizationsPl extends AppLocalizations {
       'Zmiana trybu czasu serii zachowuje lokalne daty i godziny. W serii całodniowej wybrana godzina jest stosowana do każdej pierwotnej daty.';
 
   @override
+  String get journalEntry => 'Wpis w dzienniku';
+
+  @override
+  String get journalStatusDraft => 'Wersja robocza';
+
+  @override
+  String get journalStatusFinal => 'Wersja końcowa';
+
+  @override
+  String get journalEditingUnavailable => 'Nie można edytować tego wpisu.';
+
+  @override
   String get journalStatus => 'Stan';
 
   @override

@@ -4256,6 +4256,19 @@ class AppLocalizationsPt extends AppLocalizations {
       'Changing a series time mode keeps its local dates and clock times. For an all-day series, the chosen time is applied to every original date.';
 
   @override
+  String get journalEntry => 'Journal entry';
+
+  @override
+  String get journalStatusDraft => 'Draft';
+
+  @override
+  String get journalStatusFinal => 'Final';
+
+  @override
+  String get journalEditingUnavailable =>
+      'Editing is unavailable for this entry.';
+
+  @override
   String get journalStatus => 'Status';
 
   @override
@@ -8533,6 +8546,18 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   @override
   String get journalSeriesDateModeNotice =>
       'Alterar o modo de hora de uma série mantém as datas e horas locais. Numa série de dia inteiro, a hora escolhida aplica-se a cada data original.';
+
+  @override
+  String get journalEntry => 'Entrada do diário';
+
+  @override
+  String get journalStatusDraft => 'Rascunho';
+
+  @override
+  String get journalStatusFinal => 'Final';
+
+  @override
+  String get journalEditingUnavailable => 'Não é possível editar esta entrada.';
 
   @override
   String get journalStatus => 'Estado';

@@ -4228,6 +4228,19 @@ class AppLocalizationsHi extends AppLocalizations {
       'शृंखला का समय मोड बदलने पर स्थानीय तारीखें और समय बने रहते हैं। पूरे दिन की शृंखला में चुना गया समय हर मूल तारीख पर लागू होता है।';
 
   @override
+  String get journalEntry => 'जर्नल प्रविष्टि';
+
+  @override
+  String get journalStatusDraft => 'मसौदा';
+
+  @override
+  String get journalStatusFinal => 'अंतिम';
+
+  @override
+  String get journalEditingUnavailable =>
+      'इस प्रविष्टि में बदलाव नहीं किया जा सकता।';
+
+  @override
   String get journalStatus => 'स्थिति';
 
   @override

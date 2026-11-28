@@ -4279,6 +4279,18 @@ class AppLocalizationsRu extends AppLocalizations {
       'При смене режима времени серии сохраняются местные даты и время. Для серии на весь день выбранное время применяется к каждой исходной дате.';
 
   @override
+  String get journalEntry => 'Запись в журнале';
+
+  @override
+  String get journalStatusDraft => 'Черновик';
+
+  @override
+  String get journalStatusFinal => 'Окончательная';
+
+  @override
+  String get journalEditingUnavailable => 'Эту запись нельзя редактировать.';
+
+  @override
   String get journalStatus => 'Статус';
 
   @override

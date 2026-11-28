@@ -4268,6 +4268,18 @@ class AppLocalizationsFa extends AppLocalizations {
       'با تغییر حالت زمانی مجموعه، تاریخ‌ها و ساعت‌های محلی حفظ می‌شوند. در مجموعهٔ تمام‌روز، ساعت انتخابی برای هر تاریخ اصلی به‌کار می‌رود.';
 
   @override
+  String get journalEntry => 'یادداشت روزانه';
+
+  @override
+  String get journalStatusDraft => 'پیش‌نویس';
+
+  @override
+  String get journalStatusFinal => 'نهایی';
+
+  @override
+  String get journalEditingUnavailable => 'ویرایش این یادداشت ممکن نیست.';
+
+  @override
   String get journalStatus => 'وضعیت';
 
   @override

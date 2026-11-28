@@ -4267,6 +4267,19 @@ class AppLocalizationsIt extends AppLocalizations {
       'Il cambio della modalità oraria della serie conserva le date e gli orari locali. Per una serie di giornate intere, l’orario scelto si applica a ogni data originale.';
 
   @override
+  String get journalEntry => 'Voce del diario';
+
+  @override
+  String get journalStatusDraft => 'Bozza';
+
+  @override
+  String get journalStatusFinal => 'Definitiva';
+
+  @override
+  String get journalEditingUnavailable =>
+      'Questa voce non può essere modificata.';
+
+  @override
   String get journalStatus => 'Stato';
 
   @override

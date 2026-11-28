@@ -3,6 +3,10 @@ import '../../features/sync/sync_activity_icon.dart';
 import 'windows_sync_feedback.dart';
 import 'windows_journal_page.dart';
 import '../../journal/presentation/journal_pane.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import '../../journal/presentation/journal_item_details.dart';
+import '../../journal/journal_repository.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../schedule/schedule_sidebar_sources.dart'
     show scheduleJournalSourcesProvider;
 import '../../dav/storage/dav_collection_capabilities.dart';
@@ -28,6 +32,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../app/app_bootstrap.dart';
 import '../../app/busymax_shortcuts.dart';
 import '../../app/common/busymax_design_values.dart';
@@ -85,6 +90,27 @@ class WindowsSchedulePage extends ConsumerStatefulWidget {
   ConsumerState<WindowsSchedulePage> createState() =>
       _WindowsSchedulePageState();
 }
+
+Widget windowsScheduleDetailButton(
+  String label,
+  IconData glyph,
+  VoidCallback? onPressed,
+) => Tooltip(
+  message: label,
+  child: Semantics(
+    label: label,
+    child: SizedBox.square(
+      dimension: 32,
+      child: IconButton(
+        icon: Icon(glyph, size: 16),
+        style: const ButtonStyle(
+          padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        ),
+        onPressed: onPressed,
+      ),
+    ),
+  ),
+);
 
 class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   final _searchController = TextEditingController();
@@ -1697,12 +1723,16 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   }
 
   Future<void> _showItemDetails(ScheduleItem item) async {
-    if (item is JournalScheduleItem) {
-      await showWindowsJournalDialog(
-        context,
-        JournalPaneAction.open,
-        item: item,
-      );
+    final journal = item is JournalScheduleItem
+        ? await JournalItemDetails.load(
+            JournalRepository(ref.read(databaseProvider)),
+            item,
+            context.l10n.scheduleUnavailable,
+          )
+        : null;
+    if (!mounted) return;
+    if (item is JournalScheduleItem && journal?.hasConflict == true) {
+      await _openJournalEditor(item);
       return;
     }
     final locationDestination = await resolveSavedScheduleLocation(
@@ -1712,13 +1742,21 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final time = item is CalendarScheduleItem
-        ? scheduleEventIntervalLabel(context, item)
-        : _itemDateLabel(context, item, locale);
+    final time = switch (item) {
+      CalendarScheduleItem() => scheduleEventIntervalLabel(context, item),
+      JournalScheduleItem() => journalItemDateLabel(context, item),
+      TaskScheduleItem() => _itemDateLabel(context, item, locale),
+    };
+    final attachments = journal?.attachments;
+    final detailsTitle = journal?.title ?? item.title;
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => ContentDialog(
-        title: Text(item.title),
+        title: Text(
+          item is JournalScheduleItem && detailsTitle.trim().isEmpty
+              ? l10n.untitledJournal
+              : detailsTitle,
+        ),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1727,8 +1765,13 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
               SelectableText(
                 [
                   time,
-                  ?item.sourceName,
+                  ?(journal?.sourceName ?? item.sourceName),
                   ?item.accountDisplayName,
+                  if (journal != null) ...[
+                    ?journal.status(dialogContext),
+                    ...journal.descriptions,
+                    ...journal.messages(dialogContext),
+                  ],
                   if (item is CalendarScheduleItem)
                     calendarEventDescription(item),
                   if (item is CalendarScheduleItem)
@@ -1740,6 +1783,48 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                   if (item case TaskScheduleItem(:final notes?)) notes,
                 ].where((value) => value.trim().isNotEmpty).join('\n'),
               ),
+              if (journal != null && item is JournalScheduleItem) ...[
+                if (attachments == null)
+                  Text(l10n.attachmentsNotLoaded)
+                else if (attachments.isNotEmpty)
+                  CalDavAttachmentsSection.draft(
+                    attachments: attachments,
+                    saveInline: journalDesktopFiles.saveAttachment,
+                    buttonBuilder: (label, action) =>
+                        Button(onPressed: action, child: Text(label)),
+                  ),
+                if (journal.canReview ||
+                    (journal.canEdit && item.occurrence != null))
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (journal.canReview)
+                        Button(
+                          onPressed: () {
+                            Navigator.pop(dialogContext);
+                            unawaited(_openJournalEditor(item));
+                          },
+                          child: Text(l10n.journalDetails),
+                        ),
+                      if (journal.canEdit && item.occurrence != null)
+                        for (final future in [false, true])
+                          Button(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+                              unawaited(
+                                _openJournalEditor(item, scope: future),
+                              );
+                            },
+                            child: Text(
+                              future
+                                  ? l10n.journalEditFuture
+                                  : l10n.journalEditOccurrence,
+                            ),
+                          ),
+                    ],
+                  ),
+              ],
               if (locationDestination != null) ...[
                 const SizedBox(height: 12),
                 _buildLocationRow(dialogContext, item, locationDestination),
@@ -1860,20 +1945,43 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
           ),
         ),
         actions: [
-          windowsScheduleDetailButton(l10n.export, FluentIcons.share, () {
-            Navigator.pop(dialogContext);
-            unawaited(_export(item));
-          }),
-          if (item.capabilities.canEdit)
+          windowsScheduleDetailButton(
+            l10n.export,
+            FluentIcons.share,
+            journal?.canExport == false
+                ? null
+                : () {
+                    Navigator.pop(dialogContext);
+                    if (item is JournalScheduleItem) {
+                      unawaited(
+                        _runJournalDetailsAction(
+                          item,
+                          (actions) => actions.export(),
+                        ),
+                      );
+                    } else {
+                      unawaited(_export(item));
+                    }
+                  },
+          ),
+          if (journal?.canEdit ?? item.capabilities.canEdit)
             windowsScheduleDetailButton(
-              item is TaskScheduleItem ? l10n.editTask : l10n.editEvent,
+              switch (item) {
+                JournalScheduleItem() => l10n.editJournalEntry,
+                TaskScheduleItem() => l10n.editTask,
+                CalendarScheduleItem() => l10n.editEvent,
+              },
               windowsBusyMaxGlyph(BusyMaxGlyph.edit),
               () {
                 Navigator.pop(dialogContext);
-                unawaited(_edit(item));
+                unawaited(
+                  item is JournalScheduleItem
+                      ? _openJournalEditor(item)
+                      : _edit(item),
+                );
               },
             ),
-          if (item.capabilities.canDelete)
+          if (journal?.canDelete ?? item.capabilities.canDelete)
             windowsScheduleDetailButton(
               switch (item) {
                 CalendarScheduleItem(isNextcloudAttendee: true) =>
@@ -1888,7 +1996,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
               windowsBusyMaxGlyph(BusyMaxGlyph.delete),
               () {
                 Navigator.pop(dialogContext);
-                unawaited(_delete(item));
+                unawaited(
+                  item is JournalScheduleItem && journal != null
+                      ? _deleteJournal(item, journal)
+                      : _delete(item),
+                );
               },
             ),
           windowsScheduleDetailButton(
@@ -1899,6 +2011,67 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
         ],
       ),
     );
+  }
+
+  Future<void> _openJournalEditor(JournalScheduleItem item, {bool? scope}) =>
+      showWindowsJournalDialog(
+        context,
+        JournalPaneAction.open,
+        item: item,
+        initialOccurrenceScope: scope,
+        openLinkedJournal: (_, linked) => _showItemDetails(linked),
+      );
+
+  Future<void> _runJournalDetailsAction(
+    JournalScheduleItem item,
+    Future<void> Function(JournalItemDetailsActions) run,
+  ) async {
+    final actions = JournalItemDetailsActions(
+      JournalRepository(ref.read(databaseProvider)),
+      item,
+      journalDesktopFiles,
+    );
+    try {
+      await run(actions);
+    } on Object {
+      if (!mounted) return;
+      await displayInfoBar(
+        context,
+        builder: (context, close) => InfoBar(
+          title: Text(context.l10n.journalOperationFailed),
+          severity: InfoBarSeverity.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteJournal(
+    JournalScheduleItem item,
+    JournalItemDetails details,
+  ) async {
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ContentDialog(
+        title: Text(dialogContext.l10n.delete),
+        content: Text(dialogContext.l10n.journalDeleteSeries),
+        actions: [
+          Button(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(dialogContext.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(dialogContext.l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (answer != true || !mounted) return;
+    await _runJournalDetailsAction(item, (actions) async {
+      if (await actions.delete(details.snapshot!) && mounted) {
+        await _openJournalEditor(item);
+      }
+    });
   }
 
   Future<void> _openEventWebLink(String value, {bool meeting = false}) async {

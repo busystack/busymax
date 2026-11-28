@@ -28,14 +28,12 @@ import '../../db/app_database.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../features/schedule/presentation/schedule_event_details_format.dart';
 import '../../features/sync/sync_request.dart';
-import '../../l10n/time_format_scope.dart';
 import '../../providers/busy_provider.dart';
 import '../../schedule/schedule_commands.dart';
 import '../../schedule/schedule_item.dart';
 import '../journal_component.dart';
 import '../journal_import_review.dart';
 import '../journal_repository.dart';
-import '../journal_subscription_repository.dart';
 
 import 'journal_controls.dart';
 import 'journal_component_editor.dart';
@@ -115,8 +113,6 @@ enum JournalPaneAction {
   exportCollection,
 }
 
-enum JournalDetailAction { share, edit, delete, close }
-
 String journalPaneTitle(AppLocalizations l10n, JournalPaneAction action) =>
     switch (action) {
       JournalPaneAction.open => l10n.journalDetails,
@@ -140,11 +136,9 @@ class JournalPane extends ConsumerStatefulWidget {
     this.sourceId,
     this.accountId,
     this.initialDate,
-    this.editOnOpen = false,
     this.initialOccurrenceScope,
-    this.onEditRequested,
     required this.onClose,
-    this.detailActions,
+    this.openLinkedJournal,
     this.frameNonEditor,
     super.key,
   });
@@ -157,14 +151,10 @@ class JournalPane extends ConsumerStatefulWidget {
   final String? sourceId;
   final String? accountId;
   final DateTime? initialDate;
-  final bool editOnOpen;
   final bool? initialOccurrenceScope;
-  final ValueChanged<bool?>? onEditRequested;
   final VoidCallback onClose;
-  final Widget Function(
-    List<({String label, JournalDetailAction icon, VoidCallback? run})> actions,
-  )?
-  detailActions;
+  final Future<void> Function(BuildContext, JournalScheduleItem)?
+  openLinkedJournal;
   final Widget Function(Widget child)? frameNonEditor;
   final BusyMaxWindowCloseCoordinator? navigationCoordinator;
   final Future<void> Function(BuildContext, ScheduleWorkspaceCommand)?
@@ -177,12 +167,9 @@ class JournalPane extends ConsumerStatefulWidget {
 class _JournalPaneState extends ConsumerState<JournalPane> {
   String? _error;
   JournalSnapshot? _open;
-  JournalSubscriptionEntry? _subscriptionEntry;
   JournalOccurrenceDraft? _occurrenceEdit;
   DavCollection? _create;
   bool _busy = false;
-  bool _editing = false;
-  bool _confirmReadDelete = false;
   bool _loadingPane = false;
   JournalImportReview? _unassignedImport;
   String? _moveSource;
@@ -211,38 +198,21 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
       switch (action) {
         case JournalPaneAction.open:
           final item = widget.item!;
-          if (item.subscription case final entry?) {
-            if (mounted) setState(() => _subscriptionEntry = entry);
-          } else if (item.entry case final entry?) {
+          if (item.entry case final entry?) {
             final current = await repository.read(entry);
             if (!mounted) return;
-            // Conflicts already have their own review flow. Open it directly
-            // so a blocked journal can be resolved from the item's normal tap.
-            if (widget.onEditRequested case final review?) {
-              final pending = await ref.read(
-                _pending(entry.davObjectId).future,
-              );
-              if (!mounted) return;
-              if (pending?.state == 'conflict') {
-                review(null);
-                return;
-              }
-            }
-            setState(() {
-              _open = current;
-              _editing = widget.editOnOpen;
-            });
             if (widget.initialOccurrenceScope case final future?) {
               final occurrence = item.occurrence;
-              if (occurrence != null) {
+              if (occurrence != null && current.pendingRecovery == null) {
                 final draft = repository.inspectOccurrence(
                   current,
-                  occurrence,
+                  current.resolveOccurrence(occurrence),
                   thisAndFuture: future,
                 );
                 setState(() => _occurrenceEdit = draft);
               }
             }
+            setState(() => _open = current);
           }
         case JournalPaneAction.create:
           final sources = await repository.watchSources().first;
@@ -412,10 +382,33 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
       case LinkedJournal(:final entry):
         final next = await repository.read(entry);
         if (!mounted) return;
+        if (widget.openLinkedJournal case final open?) {
+          final account = await ref
+              .read(accountsRepositoryProvider)
+              .accountById(entry.accountId);
+          if (!mounted || account == null) return;
+          await open(
+            context,
+            JournalScheduleItem(
+              id: entry.componentId,
+              accountId: entry.accountId,
+              provider: account.provider,
+              sourceId: entry.collectionId,
+              sourceName: next.collection.displayName,
+              accountDisplayName: account.displayLabel,
+              title: next.component.title ?? '',
+              start: DateTime.tryParse(entry.startValue ?? '')?.toLocal(),
+              allDay: entry.startKind == IcalTemporalKind.date.name,
+              searchText: entry.searchText,
+              colorHex: next.collection.color,
+              entry: entry,
+            ),
+          );
+          return;
+        }
         setState(() {
           _open = next;
           _occurrenceEdit = null;
-          _editing = false;
         });
       case LinkedXml(:final uri):
         if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
@@ -501,39 +494,15 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
                   editorSource?.journalInventoryComplete == true) &&
               caps?.canAttemptUpdateJournal == true &&
               pending?.state != 'conflict';
-    if (_loadingPane &&
-        current == null &&
-        _create == null &&
-        _subscriptionEntry == null) {
-      return widget.onEditRequested == null
-          ? Center(child: Text(l10n.scheduleLoading))
-          : Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(l10n.scheduleLoading),
-            );
+    if (_loadingPane && current == null && _create == null) {
+      return Center(child: Text(l10n.scheduleLoading));
     }
-
-    if (_subscriptionEntry case final entry?) {
-      return ListView(
-        shrinkWrap: widget.onEditRequested != null,
-        padding: const EdgeInsets.all(16),
+    if (widget.action == JournalPaneAction.open && current == null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(entry.source.summary),
-          Text(l10n.readOnlySharedCollection),
-          Text(entry.journal.title ?? l10n.untitledJournal),
-          Text(entry.journal.start?.rawValue ?? l10n.noDate),
-          if (entry.journal.status case final status?) Text(status),
-          for (final body in entry.journal.descriptions)
-            Text(body.decodedTextValue),
-          if (_error != null) Text(_error!),
-          if (widget.files != null)
-            ui.button(
-              l10n.export,
-              _busy
-                  ? null
-                  : () => _run(() => widget.files!.export(entry.resource())),
-            ),
-          ui.button(l10n.close, _busy ? null : _closeEntry),
+          Text(_error ?? l10n.scheduleUnavailable),
+          ui.button(l10n.close, _closeEntry),
         ],
       );
     }
@@ -556,7 +525,6 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
       final report = const JsonEncoder.withIndent('  ')
           .convert(recovery.toJson());
       return ListView(
-        shrinkWrap: widget.onEditRequested != null,
         padding: const EdgeInsets.all(16),
         children: [
           Text(l10n.journalPendingRecovery),
@@ -668,161 +636,6 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
               ui.button(l10n.close, _busy ? null : _closeEntry),
             ],
           ),
-        ],
-      );
-    }
-
-    if (current != null &&
-        widget.action == JournalPaneAction.open &&
-        !_editing &&
-        (conflict == null || widget.onEditRequested != null)) {
-      final occurrence =
-          widget.item?.entry?.componentId == current.entry.componentId
-          ? widget.item?.occurrence
-          : null;
-      final journal = occurrence == null
-          ? current.component
-          : JournalComponent(occurrence.effectiveComponent.documentComponent);
-      final item = widget.item;
-      final start = item?.entry?.componentId == current.entry.componentId
-          ? item?.start
-          : null;
-      final date = start == null
-          ? journal.start?.rawValue ?? l10n.noDate
-          : DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
-                .format(start);
-      final actions =
-          <({String label, JournalDetailAction icon, VoidCallback? run})>[
-            if (widget.files != null)
-              (
-                label: l10n.export,
-                icon: JournalDetailAction.share,
-                run: _busy
-                    ? null
-                    : () => _run(
-                        () => widget.files!.export(current.effectiveRawIcs),
-                      ),
-              ),
-            (
-              label: l10n.editJournalEntry,
-              icon: JournalDetailAction.edit,
-              run: _busy
-                  ? null
-                  : () {
-                      if (widget.onEditRequested case final open?) {
-                        open(null);
-                      } else {
-                        setState(() => _editing = true);
-                      }
-                    },
-            ),
-            if (caps?.canAttemptDeleteJournal == true)
-              (
-                label: l10n.delete,
-                icon: JournalDetailAction.delete,
-                run: _busy
-                    ? null
-                    : () => setState(() => _confirmReadDelete = true),
-              ),
-            (
-              label: l10n.close,
-              icon: JournalDetailAction.close,
-              run: _busy ? null : _closeEntry,
-            ),
-          ];
-      return ListView(
-        shrinkWrap: widget.onEditRequested != null,
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(journal.title ?? l10n.untitledJournal),
-          Text(current.collection.displayName),
-          Text(
-            [
-              date,
-              if (start != null && item?.allDay == false)
-                BusyMaxTimeFormatScope.of(context).format(start),
-            ].join(' · '),
-          ),
-          if (journal.status case final status?) Text(status),
-          if (pending != null)
-            Text(pending.lastErrorMessage ?? l10n.pendingSync),
-          for (final body in journal.descriptions) Text(body.decodedTextValue),
-          if (!writable) Text(l10n.readOnlySharedCollection),
-          if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
-          if (widget.detailActions case final buildActions?)
-            buildActions(actions)
-          else
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final action in actions)
-                  ui.button(action.label, action.run),
-              ],
-            ),
-          if (_confirmReadDelete) ...[
-            Text(l10n.journalDeleteSeries),
-            Wrap(
-              spacing: 8,
-              children: [
-                ui.button(
-                  l10n.cancel,
-                  () => setState(() => _confirmReadDelete = false),
-                ),
-                ui.button(
-                  l10n.delete,
-                  _busy
-                      ? null
-                      : () => _run(() async {
-                          if (await repository.readDraft(
-                                'entry:${current.entry.componentId}',
-                              ) !=
-                              null) {
-                            if (widget.onEditRequested case final open?) {
-                              open(null);
-                            } else {
-                              setState(() => _editing = true);
-                            }
-                            return;
-                          }
-                          await repository.deleteResource(current);
-                          if (mounted) _closeEntry();
-                        }),
-                ),
-              ],
-            ),
-          ],
-          if (occurrence != null && writable && !_confirmReadDelete)
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final future in [false, true])
-                  ui.button(
-                    future
-                        ? l10n.journalEditFuture
-                        : l10n.journalEditOccurrence,
-                    _busy
-                        ? null
-                        : () => _run(() async {
-                            if (widget.onEditRequested case final open?) {
-                              open(future);
-                              return;
-                            }
-                            final draft = repository.inspectOccurrence(
-                              current,
-                              occurrence,
-                              thisAndFuture: future,
-                            );
-                            if (mounted) {
-                              setState(() {
-                                _occurrenceEdit = draft;
-                                _editing = true;
-                              });
-                            }
-                          }),
-                  ),
-              ],
-            ),
         ],
       );
     }

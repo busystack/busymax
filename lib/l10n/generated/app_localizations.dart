@@ -7102,6 +7102,30 @@ abstract class AppLocalizations {
   /// **'Changing a series time mode keeps its local dates and clock times. For an all-day series, the chosen time is applied to every original date.'**
   String get journalSeriesDateModeNotice;
 
+  /// No description provided for @journalEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal entry'**
+  String get journalEntry;
+
+  /// No description provided for @journalStatusDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get journalStatusDraft;
+
+  /// No description provided for @journalStatusFinal.
+  ///
+  /// In en, this message translates to:
+  /// **'Final'**
+  String get journalStatusFinal;
+
+  /// No description provided for @journalEditingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Editing is unavailable for this entry.'**
+  String get journalEditingUnavailable;
+
   /// No description provided for @journalStatus.
   ///
   /// In en, this message translates to:

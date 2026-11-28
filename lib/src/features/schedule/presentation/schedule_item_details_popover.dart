@@ -5,11 +5,14 @@ import 'package:yaru/yaru.dart';
 
 import '../../../app/busymax_design.dart';
 import '../../../calendar_providers/calendar_description.dart';
+import '../../../dav/ical/ical_attachments.dart';
+import '../../../journal/presentation/journal_item_details.dart';
 import '../../../l10n/l10n.dart';
 import '../../../schedule/schedule_item.dart';
 import '../../../providers/busy_provider.dart';
 import '../../../schedule/schedule_projection.dart';
 import '../../maps/application/external_location_launcher.dart';
+import '../../attachments/presentation/dav_attachments_section.dart';
 import '../application/saved_schedule_location.dart';
 import 'schedule_anchored_popover.dart';
 import 'schedule_event_block.dart';
@@ -27,6 +30,9 @@ enum ScheduleItemDetailsAction {
   tentativeInvitation,
   declineInvitation,
   openLocation,
+  journalReview,
+  journalOccurrence,
+  journalFuture,
 }
 
 Future<ScheduleItemDetailsAction?> showScheduleItemDetailsPopover({
@@ -35,6 +41,8 @@ Future<ScheduleItemDetailsAction?> showScheduleItemDetailsPopover({
   required ScheduleItem item,
   ExternalLocationDestination? locationDestination,
   Future<ExternalLocationDestination?>? locationDestinationFuture,
+  JournalItemDetails? journal,
+  Future<String?> Function(IcalAttachment)? saveJournalAttachment,
   Offset? anchorPoint,
 }) {
   final supportsLocationOpening = scheduleItemSupportsLocationOpening(item);
@@ -46,6 +54,8 @@ Future<ScheduleItemDetailsAction?> showScheduleItemDetailsPopover({
     builder: (context, arrowSide, arrowAlignment) {
       return _ScheduleItemDetailsPopoverCard(
         item: item,
+        journal: journal,
+        saveJournalAttachment: saveJournalAttachment,
         locationDestination: supportsLocationOpening
             ? locationDestination ??
                   projectedScheduleItemLocationDestination(item)
@@ -67,6 +77,8 @@ class _ScheduleItemDetailsPopoverCard extends StatelessWidget {
     required this.locationDestinationFuture,
     required this.arrowSide,
     required this.arrowAlignment,
+    required this.journal,
+    required this.saveJournalAttachment,
   });
 
   final ScheduleItem item;
@@ -74,62 +86,24 @@ class _ScheduleItemDetailsPopoverCard extends StatelessWidget {
   final Future<ExternalLocationDestination?>? locationDestinationFuture;
   final BusyMaxPopoverArrowSide arrowSide;
   final double arrowAlignment;
+  final JournalItemDetails? journal;
+  final Future<String?> Function(IcalAttachment)? saveJournalAttachment;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final itemColor = ScheduleProjection.colorForItem(
-      item,
-      colorScheme.brightness,
-    );
     return Material(
       color: Colors.transparent,
       child: BusyMaxContentPopoverSurface(
         arrowSide: arrowSide,
         arrowAlignment: arrowAlignment,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(BusyMaxSpacing.lg),
+          key: const ValueKey('schedule-item-details-scroll'),
+          padding: const EdgeInsets.all(BusyMaxSpacing.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: BusyMaxSizes.iconSm,
-                    height: BusyMaxSizes.iconSm,
-                    margin: const EdgeInsets.only(top: BusyMaxSpacing.xs),
-                    decoration: BoxDecoration(
-                      color: itemColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: BusyMaxSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          item.title,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: BusyMaxSpacing.xxs),
-                        Text(
-                          _kindLabel(context, item),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: BusyMaxSpacing.sm),
-                  _PopoverActions(item: item),
-                ],
-              ),
+              _ScheduleDetailsHeader(item: item, journal: journal),
               if (item case final CalendarScheduleItem event
                   when event.joinMeetingUrl != null) ...[
                 const SizedBox(height: BusyMaxSpacing.md),
@@ -167,9 +141,11 @@ class _ScheduleItemDetailsPopoverCard extends StatelessWidget {
                 const SizedBox(height: BusyMaxSpacing.md),
                 _InvitationResponseActions(item: event),
               ],
-              const SizedBox(height: BusyMaxSpacing.lg),
+              const SizedBox(height: BusyMaxSpacing.sm),
               _ScheduleItemDetails(
                 item: item,
+                journal: journal,
+                saveJournalAttachment: saveJournalAttachment,
                 locationDestination: locationDestination,
                 locationDestinationFuture: locationDestinationFuture,
               ),
@@ -177,6 +153,81 @@ class _ScheduleItemDetailsPopoverCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ScheduleDetailsHeader extends StatelessWidget {
+  const _ScheduleDetailsHeader({required this.item, required this.journal});
+
+  final ScheduleItem item;
+  final JournalItemDetails? journal;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final summary = journal?.title ?? item.title;
+    final title = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: BusyMaxSpacing.sm,
+      children: [
+        Container(
+          width: BusyMaxSizes.iconSm,
+          height: BusyMaxSizes.iconSm,
+          margin: const EdgeInsets.only(top: BusyMaxSpacing.xs),
+          decoration: BoxDecoration(
+            color: ScheduleProjection.colorForItem(item, theme.brightness),
+            shape: BoxShape.circle,
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: BusyMaxSpacing.xxs,
+            children: [
+              Text(
+                item is JournalScheduleItem && summary.trim().isEmpty
+                    ? context.l10n.untitledJournal
+                    : summary,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(
+                _kindLabel(context, item),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final actions = _PopoverActions(item: item, journal: journal);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final titleWidth = MediaQuery.textScalerOf(context).scale(120);
+        if (constraints.maxWidth <
+            titleWidth + actions.preferredWidth + BusyMaxSpacing.sm) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: BusyMaxSpacing.xs,
+            children: [
+              Align(alignment: AlignmentDirectional.topEnd, child: actions),
+              title,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: BusyMaxSpacing.sm,
+          children: [
+            Expanded(child: title),
+            actions,
+          ],
+        );
+      },
     );
   }
 }
@@ -250,9 +301,18 @@ ScheduleItemDetailsAction? _selectedResponse(String? response) {
 }
 
 class _PopoverActions extends StatelessWidget {
-  const _PopoverActions({required this.item});
+  const _PopoverActions({required this.item, required this.journal});
 
   final ScheduleItem item;
+  final JournalItemDetails? journal;
+
+  bool get canEdit => journal?.canEdit ?? item.capabilities.canEdit;
+  bool get canDelete => journal?.canDelete ?? item.capabilities.canDelete;
+  double get preferredWidth {
+    final count = 2 + (canEdit ? 1 : 0) + (canDelete ? 1 : 0);
+    return count * BusyMaxSizes.popoverActionButton +
+        (count - 1) * BusyMaxSpacing.xs;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -260,17 +320,18 @@ class _PopoverActions extends StatelessWidget {
       BusyMaxPopoverIconButton(
         icon: YaruIcons.share,
         tooltip: context.l10n.export,
-        onPressed: () =>
-            Navigator.of(context).pop(ScheduleItemDetailsAction.export),
+        onPressed: journal?.canExport == false
+            ? null
+            : () => Navigator.of(context).pop(ScheduleItemDetailsAction.export),
       ),
-      if (item.capabilities.canEdit)
+      if (canEdit)
         BusyMaxPopoverIconButton(
           icon: YaruIcons.pen,
           tooltip: _editLabel(context, item),
           onPressed: () =>
               Navigator.of(context).pop(ScheduleItemDetailsAction.edit),
         ),
-      if (item.capabilities.canDelete)
+      if (canDelete)
         BusyMaxPopoverIconButton(
           icon: YaruIcons.trash,
           tooltip: switch (item) {
@@ -290,14 +351,11 @@ class _PopoverActions extends StatelessWidget {
         onPressed: () => Navigator.of(context).pop(),
       ),
     ];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var index = 0; index < actions.length; index += 1) ...[
-          if (index > 0) const SizedBox(width: BusyMaxSpacing.xs),
-          actions[index],
-        ],
-      ],
+    return Wrap(
+      alignment: WrapAlignment.end,
+      spacing: BusyMaxSpacing.xs,
+      runSpacing: BusyMaxSpacing.xs,
+      children: actions,
     );
   }
 }
@@ -307,11 +365,15 @@ class _ScheduleItemDetails extends StatelessWidget {
     required this.item,
     required this.locationDestination,
     required this.locationDestinationFuture,
+    required this.journal,
+    required this.saveJournalAttachment,
   });
 
   final ScheduleItem item;
   final ExternalLocationDestination? locationDestination;
   final Future<ExternalLocationDestination?>? locationDestinationFuture;
+  final JournalItemDetails? journal;
+  final Future<String?> Function(IcalAttachment)? saveJournalAttachment;
 
   @override
   Widget build(BuildContext context) {
@@ -331,6 +393,7 @@ class _ScheduleItemDetails extends StatelessWidget {
     BuildContext context,
     ExternalLocationDestination? destination,
   ) {
+    final attachments = journal?.attachments;
     final details = <Widget>[
       _ScheduleDetailRow(
         icon: YaruIcons.clock,
@@ -339,10 +402,14 @@ class _ScheduleItemDetails extends StatelessWidget {
             : _dateTimeLabel(context, item),
       ),
       _ScheduleDetailRow(
-        icon: item is TaskScheduleItem
-            ? YaruIcons.task_list
-            : YaruIcons.calendar,
-        text: ScheduleProjection.sourceLabelForScheduleItem(item),
+        icon: switch (item) {
+          JournalScheduleItem() => YaruIcons.book,
+          TaskScheduleItem() => YaruIcons.task_list,
+          _ => YaruIcons.calendar,
+        },
+        text:
+            journal?.sourceName ??
+            ScheduleProjection.sourceLabelForScheduleItem(item),
       ),
       if (_accountLabel(item) case final account? when account.isNotEmpty)
         _ScheduleDetailRow(icon: YaruIcons.user, text: account),
@@ -350,20 +417,86 @@ class _ScheduleItemDetails extends StatelessWidget {
         ..._eventDetails(context, item as CalendarScheduleItem, destination),
       if (item is TaskScheduleItem)
         ..._taskDetails(context, item as TaskScheduleItem, destination),
+      if (item case final JournalScheduleItem item)
+        if (journal case final details?) ...[
+          if (details.status(context) case final status?)
+            _ScheduleDetailRow(
+              icon: YaruIcons.information,
+              text: status,
+              maxLines: null,
+            ),
+          for (final description in details.descriptions)
+            _ScheduleDetailRow(
+              icon: YaruIcons.text_editor,
+              text: description,
+              maxLines: null,
+            ),
+          for (final message in details.messages(context))
+            _ScheduleDetailRow(
+              icon: YaruIcons.information,
+              text: message,
+              maxLines: null,
+            ),
+          if (attachments == null)
+            _ScheduleDetailRow(
+              icon: YaruIcons.document,
+              text: context.l10n.attachmentsNotLoaded,
+              maxLines: null,
+            )
+          else if (attachments.isNotEmpty)
+            CalDavAttachmentsSection.draft(
+              attachments: attachments,
+              saveInline: saveJournalAttachment,
+              buttonBuilder: (text, onPressed) => BusyMaxPushButton.standard(
+                onPressed: onPressed,
+                child: Text(text),
+              ),
+            ),
+          if (details.canReview || (details.canEdit && item.occurrence != null))
+            Wrap(
+              spacing: BusyMaxSpacing.xs,
+              runSpacing: BusyMaxSpacing.xs,
+              children: [
+                if (details.canReview)
+                  _journalDetailsButton(
+                    context,
+                    context.l10n.journalDetails,
+                    ScheduleItemDetailsAction.journalReview,
+                  ),
+                if (details.canEdit && item.occurrence != null) ...[
+                  _journalDetailsButton(
+                    context,
+                    context.l10n.journalEditOccurrence,
+                    ScheduleItemDetailsAction.journalOccurrence,
+                  ),
+                  _journalDetailsButton(
+                    context,
+                    context.l10n.journalEditFuture,
+                    ScheduleItemDetailsAction.journalFuture,
+                  ),
+                ],
+              ],
+            ),
+        ],
     ];
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final detail in details) ...[
-          detail,
-          if (detail != details.last) const SizedBox(height: BusyMaxSpacing.sm),
-        ],
-      ],
+      spacing: BusyMaxSpacing.xs,
+      children: details,
     );
   }
 }
+
+Widget _journalDetailsButton(
+  BuildContext context,
+  String label,
+  ScheduleItemDetailsAction action,
+) => BusyMaxPushButton.standard(
+  onPressed: () => Navigator.of(context).pop(action),
+  child: Text(label),
+);
 
 class _ScheduleDetailRow extends StatelessWidget {
   const _ScheduleDetailRow({
@@ -584,7 +717,8 @@ List<Widget> _eventDetails(
         text: '${context.l10n.categories}: ${item.categories.join(', ')}',
       ),
     if (item.descriptionHtml != null &&
-        isHtmlContentType(item.descriptionContentType))
+        isHtmlContentType(item.descriptionContentType) &&
+        calendarEventDescription(item).trim().isNotEmpty)
       _ScheduleDetailRichRow(
         icon: YaruIcons.text_editor,
         html: item.descriptionHtml!,
@@ -756,17 +890,17 @@ String _reminderBeforeLabel(BuildContext context, int minutes) {
   };
 }
 
-String _kindLabel(BuildContext context, ScheduleItem item) {
-  return item is CalendarScheduleItem
-      ? context.l10n.createEventAtTime
-      : context.l10n.createTaskAtDate;
-}
+String _kindLabel(BuildContext context, ScheduleItem item) => switch (item) {
+  CalendarScheduleItem() => context.l10n.createEventAtTime,
+  TaskScheduleItem() => context.l10n.createTaskAtDate,
+  JournalScheduleItem() => context.l10n.journalEntry,
+};
 
-String _editLabel(BuildContext context, ScheduleItem item) {
-  return item is CalendarScheduleItem
-      ? context.l10n.editEvent
-      : context.l10n.editTask;
-}
+String _editLabel(BuildContext context, ScheduleItem item) => switch (item) {
+  CalendarScheduleItem() => context.l10n.editEvent,
+  TaskScheduleItem() => context.l10n.editTask,
+  JournalScheduleItem() => context.l10n.editJournalEntry,
+};
 
 TextSpan _descriptionTextSpan(
   String text,
@@ -815,6 +949,7 @@ TextSpan _descriptionTextSpan(
 }
 
 String _dateTimeLabel(BuildContext context, ScheduleItem item) {
+  if (item is JournalScheduleItem) return journalItemDateLabel(context, item);
   if (item.start == null) {
     return context.l10n.noDate;
   }

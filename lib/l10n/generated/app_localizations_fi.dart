@@ -4271,6 +4271,18 @@ class AppLocalizationsFi extends AppLocalizations {
       'Sarjan aikatilan vaihtaminen säilyttää paikalliset päivämäärät ja kellonajat. Koko päivän sarjassa valittua kellonaikaa käytetään jokaiselle alkuperäiselle päivälle.';
 
   @override
+  String get journalEntry => 'Päiväkirjamerkintä';
+
+  @override
+  String get journalStatusDraft => 'Luonnos';
+
+  @override
+  String get journalStatusFinal => 'Lopullinen';
+
+  @override
+  String get journalEditingUnavailable => 'Tätä merkintää ei voi muokata.';
+
+  @override
   String get journalStatus => 'Tila';
 
   @override

@@ -52,6 +52,9 @@ import 'dart:async';
 import '../../ui/common/schedule/schedule_presentation.dart';
 
 import '../../journal/presentation/journal_pane.dart';
+import '../../journal/presentation/journal_item_details.dart';
+import '../../journal/journal_repository.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../db/app_database.dart' show DavCollection;
 import '../../dav/storage/dav_collection_capabilities.dart';
 import 'android_journal_controls.dart';
@@ -1260,28 +1263,20 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     String? sourceId,
     String? accountId,
     DateTime? initialDate,
-  }) async {
-    Widget pane(
-      BuildContext context, {
-      bool editOnOpen = false,
-      bool? initialOccurrenceScope,
-    }) => JournalPane(
+    bool? initialOccurrenceScope,
+  }) {
+    final editing =
+        action == JournalPaneAction.create || action == JournalPaneAction.open;
+    Widget pane(BuildContext context) => JournalPane(
       action: action,
       item: item,
       sourceId: sourceId,
       accountId: accountId,
       initialDate: initialDate,
-      editOnOpen: editOnOpen,
       initialOccurrenceScope: initialOccurrenceScope,
-      onEditRequested: editOnOpen || action != JournalPaneAction.open
-          ? null
-          : (future) {
-              if (ModalRoute.of(context)?.isCurrent == true) {
-                Navigator.of(context).pop((future: future));
-              }
-            },
       controls: const AndroidJournalControls(),
       openScheduleItem: _openJournalScheduleReference,
+      openLinkedJournal: _showItem,
       onRefresh: (scope) async {
         final account = await ref
             .read(accountsRepositoryProvider)
@@ -1296,47 +1291,22 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         }
         await refreshFromAndroid(context, ref, scope);
       },
-      files: const JournalFileActions(
-        read: _readJournalFile,
-        export: _exportJournalFile,
-        exportDraft: _exportJournalDraft,
-        pickAttachment: _pickJournalAttachment,
-        saveAttachment: _saveJournalAttachment,
-        exportCollection: _exportJournalCollection,
-      ),
+      files: _androidJournalFiles,
       onClose: () => Navigator.of(context).pop(),
-      detailActions: (actions) => Wrap(
-        spacing: 4,
-        children: [
-          for (final action in actions)
-            IconButton(
-              tooltip: action.label,
-              icon: Icon(switch (action.icon) {
-                JournalDetailAction.share => Icons.share_outlined,
-                JournalDetailAction.edit => Icons.edit_outlined,
-                JournalDetailAction.delete => Icons.delete_outline,
-                JournalDetailAction.close => Icons.close,
-              }),
-              onPressed: action.run,
-            ),
-        ],
-      ),
+      frameNonEditor: editing
+          ? (child) => Scaffold(
+              appBar: AppBar(
+                title: Text(journalPaneTitle(context.l10n, action)),
+              ),
+              body: SafeArea(child: child),
+            )
+          : null,
     );
-
-    Future<void> edit({bool? scope}) => Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (context) =>
-            pane(context, editOnOpen: true, initialOccurrenceScope: scope),
-      ),
-    );
-
-    if (action == JournalPaneAction.create) {
-      await edit();
-      return;
+    if (editing) {
+      return Navigator.of(context)
+          .push<void>(MaterialPageRoute(fullscreenDialog: true, builder: pane));
     }
-
-    final intent = await showDialog<({bool? future})>(
+    return showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (context) => Dialog(
@@ -1358,7 +1328,6 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         ),
       ),
     );
-    if (context.mounted && intent != null) await edit(scope: intent.future);
   }
 
   void _movePeriod(ScheduleViewMode mode, int direction) {
@@ -1642,10 +1611,6 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
   }
 
   Future<void> _showItem(BuildContext context, ScheduleItem item) async {
-    if (item is JournalScheduleItem) {
-      await _journalDialog(context, JournalPaneAction.open, item: item);
-      return;
-    }
     if (item is TaskScheduleItem && androidTaskEditorIsActive(context)) {
       await showAndroidTaskEditor(
         context,
@@ -1661,12 +1626,26 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     if (!_openDetails.add(identity)) {
       return;
     }
-    final location = resolveSavedScheduleLocation(
-      item: item,
-      repository: ref.read(locationResolutionRepositoryProvider),
-    );
     var editing = false;
     try {
+      final journal = item is JournalScheduleItem
+          ? await JournalItemDetails.load(
+              JournalRepository(ref.read(databaseProvider)),
+              item,
+              context.l10n.scheduleUnavailable,
+            )
+          : null;
+      if (!context.mounted || !mounted) return;
+      if (item is JournalScheduleItem && journal?.hasConflict == true) {
+        await _journalDialog(context, JournalPaneAction.open, item: item);
+        return;
+      }
+      final attachments = journal?.attachments;
+      final detailsTitle = journal?.title ?? item.title;
+      final location = resolveSavedScheduleLocation(
+        item: item,
+        repository: ref.read(locationResolutionRepositoryProvider),
+      );
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
@@ -1687,9 +1666,12 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        item is CalendarScheduleItem
-                            ? Icons.calendar_today_outlined
-                            : Icons.checklist_outlined,
+                        switch (item) {
+                          JournalScheduleItem() => Icons.book_outlined,
+                          CalendarScheduleItem() =>
+                            Icons.calendar_today_outlined,
+                          TaskScheduleItem() => Icons.checklist_outlined,
+                        },
                         color: ScheduleProjection.colorForItem(
                           item,
                           Theme.of(context).brightness,
@@ -1701,17 +1683,22 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              item.title,
+                              item is JournalScheduleItem &&
+                                      detailsTitle.trim().isEmpty
+                                  ? context.l10n.untitledJournal
+                                  : detailsTitle,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
-                            Text(
-                              item is CalendarScheduleItem
-                                  ? context.l10n.createEventAtTime
-                                  : context.l10n.createTaskAtDate,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
+                            Text(switch (item) {
+                              JournalScheduleItem() =>
+                                context.l10n.journalEntry,
+                              CalendarScheduleItem() =>
+                                context.l10n.createEventAtTime,
+                              TaskScheduleItem() =>
+                                context.l10n.createTaskAtDate,
+                            }, style: Theme.of(context).textTheme.bodySmall),
                           ],
                         ),
                       ),
@@ -1725,16 +1712,35 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                       IconButton(
                         tooltip: context.l10n.export,
                         icon: const Icon(Icons.share_outlined),
-                        onPressed: () => _exportItem(sheetContext, item),
+                        onPressed: journal?.canExport == false
+                            ? null
+                            : () {
+                                if (item is JournalScheduleItem) {
+                                  unawaited(
+                                    _runJournalDetailsAction(
+                                      sheetContext,
+                                      item,
+                                      (actions) => actions.export(),
+                                    ),
+                                  );
+                                } else {
+                                  unawaited(_exportItem(sheetContext, item));
+                                }
+                              },
                       ),
-                      if (item.capabilities.canEdit || item is TaskScheduleItem)
+                      if ((journal?.canEdit ?? item.capabilities.canEdit) ||
+                          item is TaskScheduleItem)
                         IconButton(
                           icon: const Icon(Icons.edit_outlined),
-                          tooltip: item is CalendarScheduleItem
-                              ? context.l10n.editEvent
-                              : item.capabilities.canEdit
-                              ? context.l10n.editTask
-                              : context.l10n.taskDetails,
+                          tooltip: switch (item) {
+                            JournalScheduleItem() =>
+                              context.l10n.editJournalEntry,
+                            CalendarScheduleItem() => context.l10n.editEvent,
+                            TaskScheduleItem() =>
+                              item.capabilities.canEdit
+                                  ? context.l10n.editTask
+                                  : context.l10n.taskDetails,
+                          },
                           onPressed: () async {
                             if (editing) {
                               return;
@@ -1743,6 +1749,12 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                             Navigator.pop(sheetContext);
                             if (item is CalendarScheduleItem) {
                               await _editEvent(context, item);
+                            } else if (item is JournalScheduleItem) {
+                              await _journalDialog(
+                                context,
+                                JournalPaneAction.open,
+                                item: item,
+                              );
                             } else if (item is TaskScheduleItem) {
                               final result = await showAndroidTaskEditor(
                                 context,
@@ -1758,7 +1770,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                             }
                           },
                         ),
-                      if (item.capabilities.canDelete)
+                      if (journal?.canDelete ?? item.capabilities.canDelete)
                         IconButton(
                           icon: const Icon(Icons.delete_outline),
                           tooltip: switch (item) {
@@ -1772,6 +1784,12 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                             _ => context.l10n.delete,
                           },
                           onPressed: () async {
+                            if (item is JournalScheduleItem &&
+                                journal != null) {
+                              Navigator.pop(sheetContext);
+                              await _deleteJournal(context, item, journal);
+                              return;
+                            }
                             if (await _deleteItem(item) &&
                                 sheetContext.mounted) {
                               Navigator.pop(sheetContext);
@@ -1900,6 +1918,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                   const SizedBox(height: 8),
                   if (item is CalendarScheduleItem)
                     Text(scheduleEventIntervalLabel(context, item))
+                  else if (item is JournalScheduleItem)
+                    Text(journalItemDateLabel(context, item))
                   else if (item.start != null)
                     Text(
                       item.allDay
@@ -1915,6 +1935,69 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                   Text(
                     '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? item.accountId}',
                   ),
+                  if (journal != null && item is JournalScheduleItem) ...[
+                    if (journal.status(sheetContext) case final status?)
+                      Text(status),
+                    for (final description in journal.descriptions)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(description),
+                      ),
+                    for (final message in journal.messages(sheetContext))
+                      Text(message),
+                    if (attachments == null)
+                      Text(context.l10n.attachmentsNotLoaded)
+                    else if (attachments.isNotEmpty)
+                      CalDavAttachmentsSection.draft(
+                        attachments: attachments,
+                        saveInline: _androidJournalFiles.saveAttachment,
+                        buttonBuilder: (label, action) => OutlinedButton(
+                          onPressed: action,
+                          child: Text(label),
+                        ),
+                      ),
+                    if (journal.canReview ||
+                        (journal.canEdit && item.occurrence != null))
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          if (journal.canReview)
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pop(sheetContext);
+                                unawaited(
+                                  _journalDialog(
+                                    context,
+                                    JournalPaneAction.open,
+                                    item: item,
+                                  ),
+                                );
+                              },
+                              child: Text(context.l10n.journalDetails),
+                            ),
+                          if (journal.canEdit && item.occurrence != null)
+                            for (final future in [false, true])
+                              TextButton(
+                                onPressed: () {
+                                  Navigator.pop(sheetContext);
+                                  unawaited(
+                                    _journalDialog(
+                                      context,
+                                      JournalPaneAction.open,
+                                      item: item,
+                                      initialOccurrenceScope: future,
+                                    ),
+                                  );
+                                },
+                                child: Text(
+                                  future
+                                      ? context.l10n.journalEditFuture
+                                      : context.l10n.journalEditOccurrence,
+                                ),
+                              ),
+                        ],
+                      ),
+                  ],
                   if (item is CalendarScheduleItem) ...[
                     for (final line in googleStatusDetailLines(
                       context.l10n,
@@ -2164,6 +2247,57 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     } finally {
       _openDetails.remove(identity);
     }
+  }
+
+  Future<void> _runJournalDetailsAction(
+    BuildContext context,
+    JournalScheduleItem item,
+    Future<void> Function(JournalItemDetailsActions) run,
+  ) async {
+    final actions = JournalItemDetailsActions(
+      JournalRepository(ref.read(databaseProvider)),
+      item,
+      _androidJournalFiles,
+    );
+    try {
+      await run(actions);
+    } on Object {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.journalOperationFailed)),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteJournal(
+    BuildContext context,
+    JournalScheduleItem item,
+    JournalItemDetails details,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.l10n.delete),
+        content: Text(dialogContext.l10n.journalDeleteSeries),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(dialogContext.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(dialogContext.l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await _runJournalDetailsAction(context, item, (actions) async {
+      if (await actions.delete(details.snapshot!) && context.mounted) {
+        await _journalDialog(context, JournalPaneAction.open, item: item);
+      }
+    });
   }
 
   Future<bool> _deleteItem(ScheduleItem item) async {
@@ -6844,6 +6978,15 @@ String _eventVisibilityLabel(BuildContext context, String value) =>
       'personal' => context.l10n.sensitivityPersonal,
       _ => value,
     };
+
+const _androidJournalFiles = JournalFileActions(
+  read: _readJournalFile,
+  export: _exportJournalFile,
+  exportDraft: _exportJournalDraft,
+  pickAttachment: _pickJournalAttachment,
+  saveAttachment: _saveJournalAttachment,
+  exportCollection: _exportJournalCollection,
+);
 
 Future<List<int>?> _readJournalFile() async =>
     (await BusyMaxAndroidPlatform.instance.openDocument(

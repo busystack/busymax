@@ -4249,6 +4249,19 @@ class AppLocalizationsDe extends AppLocalizations {
       'Beim Wechsel des Zeitmodus einer Serie bleiben lokale Daten und Uhrzeiten erhalten. Bei einer ganztägigen Serie gilt die gewählte Uhrzeit für jedes ursprüngliche Datum.';
 
   @override
+  String get journalEntry => 'Tagebucheintrag';
+
+  @override
+  String get journalStatusDraft => 'Entwurf';
+
+  @override
+  String get journalStatusFinal => 'Endgültig';
+
+  @override
+  String get journalEditingUnavailable =>
+      'Dieser Eintrag kann nicht bearbeitet werden.';
+
+  @override
   String get journalStatus => 'Stand';
 
   @override

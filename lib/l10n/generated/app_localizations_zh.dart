@@ -4041,6 +4041,18 @@ class AppLocalizationsZh extends AppLocalizations {
       '更改序列的时间模式会保留本地日期和时刻。对于全天序列，所选时刻将应用到每个原始日期。';
 
   @override
+  String get journalEntry => '日志条目';
+
+  @override
+  String get journalStatusDraft => '草稿';
+
+  @override
+  String get journalStatusFinal => '定稿';
+
+  @override
+  String get journalEditingUnavailable => '无法编辑此条目。';
+
+  @override
   String get journalStatus => '状态';
 
   @override
@@ -8090,6 +8102,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get journalSeriesDateModeNotice =>
       '更改序列的时间模式会保留本地日期和时刻。对于全天序列，所选时刻将应用到每个原始日期。';
+
+  @override
+  String get journalEntry => '日志条目';
+
+  @override
+  String get journalStatusDraft => '草稿';
+
+  @override
+  String get journalStatusFinal => '定稿';
+
+  @override
+  String get journalEditingUnavailable => '无法编辑此条目。';
 
   @override
   String get journalStatus => '状态';
@@ -12142,6 +12166,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get journalSeriesDateModeNotice =>
       '變更系列的時間模式會保留本地日期和時間。對於全天系列，選取的時間將套用至每個原始日期。';
+
+  @override
+  String get journalEntry => '日誌項目';
+
+  @override
+  String get journalStatusDraft => '草稿';
+
+  @override
+  String get journalStatusFinal => '定稿';
+
+  @override
+  String get journalEditingUnavailable => '無法編輯此項目。';
 
   @override
   String get journalStatus => '狀態';

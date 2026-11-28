@@ -4121,6 +4121,18 @@ class AppLocalizationsJa extends AppLocalizations {
       'シリーズの時刻形式を変更しても、現地の日付と時刻は保持されます。終日のシリーズでは、選んだ時刻が元の各日付に適用されます。';
 
   @override
+  String get journalEntry => 'ジャーナルエントリ';
+
+  @override
+  String get journalStatusDraft => '下書き';
+
+  @override
+  String get journalStatusFinal => '確定';
+
+  @override
+  String get journalEditingUnavailable => 'このエントリは編集できません。';
+
+  @override
   String get journalStatus => '状態';
 
   @override
