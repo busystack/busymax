@@ -11,15 +11,17 @@ in the calendar views. Timed entries mark a single time and leave free/busy
 availability unchanged. Undated entries appear in Agenda under **No date**.
 Select a journal entry to read it, then use **Edit journal entry** to make changes.
 
-An entry can be undated, all-day, floating, UTC, or tied to a timezone. Add
-separate description blocks for text variants. Each block keeps its own
-language and alternate representation. A final entry remains editable when
-the server grants permission. A cancelled entry keeps its history.
-The date and time controls accept ordinary calendar values. Use **Journal
-details** to review or edit the description parameters and raw date value.
+Pick the Account and Journal for a new entry. The date controls support
+**No date**, **All day**, and a time slot with a start time. Timed entries can
+use floating time, UTC, or a specified timezone. Enter the first description
+directly in the editor. Expand **Journal details** to add more description
+blocks or edit their language and alternate representation. A final entry
+remains editable when the server grants permission. A cancelled entry keeps
+its history.
 
-Use **Details** for repeat rules, reference and publishing properties, and
-nested participant, location, resource and status records. The editor displays
+Use **Journal details** for status, raw date values, repeat rules, reference
+and publishing properties, and nested participant, location, resource and
+status records. The editor displays
 derived values as read-only. It renders styled data as text and performs no
 automatic external fetch. Attachment controls support portable web links and
 inline files. Open a remote link or save an inline file using the entry's
