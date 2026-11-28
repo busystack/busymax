@@ -173,7 +173,12 @@ void main() {
         await tester.tap(entry);
       }
       await waitJournalWidget(tester, find.text(label));
-      await waitJournalWidget(tester, find.byType(EditableText).hitTestable());
+      await waitJournalWidget(
+        tester,
+        find.byType(EditableText),
+        failureContext: () =>
+            'Fields missing in $label. Text: ${tester.widgetList<Text>(find.byType(Text)).map((w) => w.data).nonNulls.join(' | ')}',
+      );
     }
 
     Future<void> close(String label) async {

@@ -29,6 +29,64 @@ Finder field(String name) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets(
+    'the first description is ready to edit and extra ones are disclosed',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      await tester.runAsync(() => seedLocalJournalCollection(db));
+      await tester.binding.setSurfaceSize(const Size(1100, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: _JournalEditorFixture(controls: MaterialJournalControls()),
+            ),
+          ),
+        ),
+      );
+      final create = find.text('New journal entry');
+      await _wait(tester, create);
+      await tester.tap(create);
+      final descriptions = field('Description');
+      await _wait(tester, descriptions);
+      final details = find.text('Journal details');
+      final add = find.text('Add description');
+      expect(descriptions, findsOneWidget);
+      expect(add, findsNothing);
+      expect(find.text('Status'), findsNothing);
+      await tester.enterText(descriptions, 'Primary notes');
+      await tester.tap(details);
+      await _settle(tester);
+      await tester.tap(add);
+      await tester.pump();
+      expect(descriptions, findsNWidgets(2));
+      await tester.enterText(descriptions.last, 'Further notes');
+      await tester.tap(details);
+      await _settle(tester);
+      expect(descriptions, findsOneWidget);
+      expect(
+        tester.widget<TextField>(descriptions).controller!.text,
+        'Primary notes',
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await _wait(tester, create);
+      final repository = JournalRepository(db);
+      final raw = await tester.runAsync(() async {
+        final entry = (await repository.watchEntries().first).single;
+        return (await repository.read(entry)).effectiveRawIcs;
+      });
+      expect(raw, contains('DESCRIPTION:Primary notes\r\n'));
+      expect(raw, contains('DESCRIPTION:Further notes\r\n'));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final readOnly in [false, true]) {
     testWidgets(
       'raw metadata is only visible in Journal Details (${readOnly ? 'read only' : 'editable'})',
