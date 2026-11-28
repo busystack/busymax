@@ -252,7 +252,7 @@ Future<void> _seed(AppDatabase database) async {
   await database.delete(database.calendarEvents).go();
   await (database.delete(
     database.tasks,
-  )..where((row) => row.id.equals('date-only-task').not())).go();
+  )..where((row) => row.id.isNotValue('date-only-task'))).go();
   await (database.update(database.tasks)
         ..where((row) => row.id.equals('date-only-task')))
       .write(const TasksCompanion(title: Value('Leading control task')));
@@ -260,7 +260,7 @@ Future<void> _seed(AppDatabase database) async {
   final eventDay = DateTime(
     today.year,
     today.month,
-    today.day - 1,
+    today.day,
   ).toIso8601String().substring(0, 10);
   await database
       .into(database.calendarEvents)

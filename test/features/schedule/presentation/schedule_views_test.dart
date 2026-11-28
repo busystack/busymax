@@ -1,3 +1,4 @@
+import 'package:busymax/src/ui/common/schedule/schedule_presentation.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/journal/journal_component.dart';
 import 'package:busymax/src/journal/presentation/journal_item_details.dart';
@@ -919,7 +920,7 @@ void main() {
           return false;
         }
         final border = (widget.decoration! as BoxDecoration).border;
-        return border is Border && border.top.width == 2;
+        return border is BorderDirectional && border.top.width == 2;
       }),
     );
     expect(focusedSurface, findsOneWidget);
@@ -1108,7 +1109,8 @@ void main() {
   ) async {
     final selectedDate = DateTime(2026, 1, 15);
     final completed = <bool>[];
-    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    var opened = 0;
+    await tester.binding.setSurfaceSize(const Size(1000, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -1116,7 +1118,7 @@ void main() {
         child: Scaffold(
           body: SizedBox(
             width: 1000,
-            height: 720,
+            height: 960,
             child: ScheduleMonthView(
               range: ScheduleRange.month(
                 selectedDate,
@@ -1139,7 +1141,7 @@ void main() {
               ],
               onDaySelected: (_) {},
               onCreateAtDay: (_, {anchorContext}) {},
-              onItemSelected: (_, _, [_]) {},
+              onItemSelected: (_, _, [_]) => opened++,
               onTaskCompletionChanged: (_, value) => completed.add(value),
             ),
           ),
@@ -1161,6 +1163,16 @@ void main() {
       expect(tester.getRect(sibling).left, tester.getRect(event).left);
       expect(tester.getSize(sibling), tester.getSize(event));
     }
+    double textStart(String title) => tester.getTopLeft(find.text(title)).dx;
+    expect(textStart('Design review'), textStart('Submit report'));
+    expect(textStart('Submit report'), textStart('Daily notes'));
+    for (final chip in [task, event, journal]) {
+      final leading = find.descendant(
+        of: chip,
+        matching: find.byType(ScheduleItemLeading),
+      );
+      expect(tester.getSize(leading).width, 32);
+    }
     expect(
       find.descendant(of: event, matching: find.byIcon(YaruIcons.calendar)),
       findsOneWidget,
@@ -1177,6 +1189,84 @@ void main() {
     await tester.tap(checkbox, kind: PointerDeviceKind.mouse);
     await tester.pump(kDoubleTapTimeout);
     expect(completed, [true]);
+    expect(opened, 0);
+  });
+
+  testWidgets('compact Month preserves the checkbox target in narrow cells', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(336, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final day = DateTime(2026, 1, 1);
+    final changes = <bool>[];
+    var opened = 0;
+    var rescheduled = 0;
+    var completed = false;
+    var writable = true;
+    late StateSetter update;
+    await tester.pumpWidget(
+      localizedTestApp(
+        child: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return ScheduleMonthView(
+                range: ScheduleRange.month(day, firstWeekday: DateTime.monday),
+                selectedDate: day,
+                firstWeekday: DateTime.monday,
+                items: [
+                  TaskScheduleItem(
+                    id: 'narrow',
+                    title: 'Narrow task',
+                    accountId: 'test',
+                    sourceId: 'tasks',
+                    provider: BusyProvider.caldav,
+                    start: day,
+                    allDay: true,
+                    completed: completed,
+                    capabilities: writable
+                        ? ScheduleItemCapabilities.editable
+                        : ScheduleItemCapabilities.readOnly,
+                  ),
+                ],
+                onDaySelected: (_) {},
+                onCreateAtDay: (_, {anchorContext}) {},
+                onItemSelected: (_, _, [_]) => opened++,
+                onReschedule: (_, _) async {
+                  rescheduled++;
+                },
+                onTaskCompletionChanged: (_, value) => setState(() {
+                  changes.add(value);
+                  completed = value;
+                }),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    final leading = find.byType(ScheduleTaskLeading).hitTestable();
+    expect(leading, findsOneWidget);
+    expect(tester.getSize(leading), const Size.square(32));
+    expect(
+      tester.getTopLeft(find.text('Narrow task')).dy,
+      greaterThanOrEqualTo(tester.getRect(leading).bottom),
+    );
+    final target = tester.getRect(leading).centerLeft + const Offset(1, 0);
+    await tester.tapAt(target);
+    await tester.pumpAndSettle();
+    await tester.tap(leading);
+    await tester.pumpAndSettle();
+    expect(changes, [true, false]);
+    update(() => writable = false);
+    await tester.pumpAndSettle();
+    await tester.tapAt(target);
+    await tester.longPress(leading);
+    await tester.pumpAndSettle();
+    expect(changes, [true, false]);
+    expect(opened, 0);
+    expect(rescheduled, 0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('month create button reports its own popover anchor', (
@@ -1487,7 +1577,9 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
-    await tester.tap(selectedChip);
+    await Scrollable.ensureVisible(tester.element(selectedChip), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(selectedChip.hitTestable());
     await tester.pumpAndSettle();
 
     expect(selectedItem?.id, 'all-day-task:1');
@@ -4115,11 +4207,11 @@ void main() {
 
     expect(agenda, contains('ScheduleGroupedList('));
     expect(agenda, isNot(contains('surfaceColor:')));
-    expect(agenda, contains('ScheduleProjection.colorForItem'));
-    expect(
-      agenda,
-      contains('BusyMaxSurfaceColors.of(context).mutedForeground'),
-    );
+    expect(agenda, contains('ScheduleItemLeading('));
+    final controls = File(
+      'lib/src/ui/common/schedule/schedule_presentation.dart',
+    ).readAsStringSync();
+    expect(controls, contains('ScheduleProjection.colorForItem'));
     expect(design, isNot(contains('final Color? surfaceColor;')));
     expect(design, isNot(contains('color: color ?? surfaceColors.control')));
     expect(design, contains('CardTheme.of(context)'));
@@ -5030,7 +5122,7 @@ void main() {
     expect(eventBlock, contains('sourceAccent'));
     expect(taskChip, contains('color: surfaceColors.control'));
     expect(taskChip, contains('color: surfaceColors.divider'));
-    expect(taskChip, contains('ScheduleCheckbox('));
+    expect(taskChip, contains('ScheduleCompactItemContent('));
     expect(taskChip, isNot(contains('selectedColor:')));
     expect(taskChip, isNot(contains('checkmarkColor:')));
     expect(taskChip, isNot(contains('YaruCheckboxTheme')));
@@ -5188,19 +5280,23 @@ void main() {
     expect(nativeRunner, isNot(contains('set_header_navigation_visible')));
   });
 
-  test('agenda task markers distinguish hierarchy without checkbox icons', () {
-    final agenda = File('lib/src/ui/common/schedule/schedule_agenda_view.dart')
-        .readAsStringSync();
+  test(
+    'agenda uses native leading checkboxes and retains hierarchy markers',
+    () {
+      final agenda = File(
+        'lib/src/ui/common/schedule/schedule_agenda_view.dart',
+      ).readAsStringSync();
 
-    expect(agenda, contains('SchedulePresentation.of(context).taskIcon'));
-    expect(agenda, contains('.subdirectoryIcon('));
-    expect(agenda, contains('Icons.account_tree_outlined'));
-    expect(agenda, contains('ScheduleCheckbox('));
-    expect(agenda, isNot(contains('selectedColor:')));
-    expect(agenda, isNot(contains('checkmarkColor:')));
-    expect(agenda, isNot(contains('YaruCheckboxTheme')));
-    expect(agenda, isNot(contains('YaruIcons.checkbox')));
-  });
+      expect(agenda, contains('leading: ScheduleItemLeading('));
+      expect(agenda, contains('.subdirectoryIcon('));
+      expect(agenda, contains('Icons.account_tree_outlined'));
+      expect(agenda, contains('leading: ScheduleTaskLeading('));
+      expect(agenda, isNot(contains('selectedColor:')));
+      expect(agenda, isNot(contains('checkmarkColor:')));
+      expect(agenda, isNot(contains('YaruCheckboxTheme')));
+      expect(agenda, isNot(contains('YaruIcons.checkbox')));
+    },
+  );
 
   test('event editor loads the authoritative calendar event detail', () {
     final workspace = File(
