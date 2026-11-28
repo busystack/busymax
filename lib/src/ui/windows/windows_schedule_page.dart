@@ -1766,7 +1766,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                 [
                   time,
                   ?(journal?.sourceName ?? item.sourceName),
-                  ?item.accountDisplayName,
+                  ?(journal == null
+                      ? item.accountDisplayName
+                      : item.accountDisplayName ??
+                            item.accountEmail ??
+                            item.provider.displayName),
                   if (journal != null) ...[
                     ?journal.status(dialogContext),
                     ...journal.descriptions,

@@ -1933,7 +1933,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                             ),
                     ),
                   Text(
-                    '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? item.accountId}',
+                    '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? (journal == null ? item.accountId : item.provider.displayName)}',
                   ),
                   if (journal != null && item is JournalScheduleItem) ...[
                     if (journal.status(sheetContext) case final status?)

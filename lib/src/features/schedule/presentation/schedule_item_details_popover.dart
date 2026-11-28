@@ -718,7 +718,8 @@ List<Widget> _eventDetails(
       ),
     if (item.descriptionHtml != null &&
         isHtmlContentType(item.descriptionContentType) &&
-        calendarEventDescription(item).trim().isNotEmpty)
+        (description?.isNotEmpty == true ||
+            calendarEventDescription(item).trim().isNotEmpty))
       _ScheduleDetailRichRow(
         icon: YaruIcons.text_editor,
         html: item.descriptionHtml!,
@@ -977,5 +978,5 @@ String? _accountLabel(ScheduleItem item) {
   if (email != null && email.isNotEmpty) {
     return email;
   }
-  return null;
+  return item is JournalScheduleItem ? item.provider.displayName : null;
 }

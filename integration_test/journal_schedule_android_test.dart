@@ -221,6 +221,8 @@ void main() {
       await tester.pump();
       final finder = find.widgetWithText(ListTile, title);
       await tester.scrollUntilVisible(finder, 180, scrollable: list);
+      await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+      await tester.pumpAndSettle();
       expect(finder.hitTestable(), findsOneWidget);
       return finder;
     }

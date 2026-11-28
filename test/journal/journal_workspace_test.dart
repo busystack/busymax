@@ -7,6 +7,9 @@ import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/busymax_window_close.dart';
 import 'package:busymax/src/dav/ical/dav_native_import.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/ical/ical_recurrence.dart';
+import 'package:busymax/src/dav/ical/ical_semantics.dart';
+import 'package:busymax/src/journal/presentation/journal_item_details.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/journal/journal_import_review.dart';
@@ -84,6 +87,108 @@ void main() {
       expect(raw, contains('DESCRIPTION:Primary notes\r\n'));
       expect(raw, contains('DESCRIPTION:Further notes\r\n'));
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test(
+    'details resolve the selected occurrence from the current journal view',
+    () async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      final source = await seedLocalJournalCollection(db);
+      final store = DavObjectRepository(database: db);
+      String resource(String body) => [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//BusyMax//Details test//EN',
+        'BEGIN:VJOURNAL',
+        'UID:details@example.invalid',
+        'DTSTAMP:20261126T000000Z',
+        'DTSTART:20261126T090000Z',
+        'RRULE:FREQ=DAILY;COUNT=2',
+        'SUMMARY:Series',
+        'DESCRIPTION:Master notes',
+        'END:VJOURNAL',
+        'BEGIN:VJOURNAL',
+        'UID:details@example.invalid',
+        'DTSTAMP:20261126T000000Z',
+        'RECURRENCE-ID:20261127T090000Z',
+        'DTSTART:20261127T110000Z',
+        'SUMMARY:Moved entry',
+        'STATUS:FINAL',
+        'DESCRIPTION:$body',
+        'DESCRIPTION:Another visible block',
+        'END:VJOURNAL',
+        'END:VCALENDAR',
+        '',
+      ].join('\r\n');
+      Future<void> write(String body, String tag) =>
+          store.commitConfirmedMutation(
+            accountId: source.accountId,
+            collectionId: source.id,
+            provider: BusyProvider.caldav,
+            canonicalObject: DavPreparedObject.parse(
+              hrefKey: '/source/details.ics',
+              requestUri: Uri.parse(
+                'https://example.invalid/source/details.ics',
+              ),
+              etag: tag,
+              contentType: 'text/calendar',
+              rawIcsBody: resource(body),
+            ),
+            completedAtUtc: DateTime.utc(2026, 11, 28),
+          );
+
+      await write('Obsolete occurrence notes', '"first"');
+      final repository = JournalRepository(db);
+      final entry = (await repository.listEntries()).singleWhere(
+        (row) => row.recurrenceIdKey != null,
+      );
+      final earlierProjection = IcalRecurrenceExpander()
+          .expand(
+            IcalSemanticDocument.parse(resource('Obsolete occurrence notes')),
+            rangeStartUtc: DateTime.utc(2026, 11, 27),
+            rangeEndUtc: DateTime.utc(2026, 11, 28),
+          )
+          .single;
+      await write('Current occurrence notes', '"second"');
+      await (db.update(
+        db.davCollections,
+      )..where((row) => row.id.equals(source.id))).write(
+        const DavCollectionsCompanion(
+          currentUserPrivilegesJson: Value('["{DAV:}read"]'),
+        ),
+      );
+      final details = await JournalItemDetails.load(
+        repository,
+        JournalScheduleItem(
+          id: entry.componentId,
+          accountId: source.accountId,
+          sourceId: source.id,
+          provider: BusyProvider.caldav,
+          title: 'Moved entry',
+          start: DateTime.utc(2026, 11, 27, 11),
+          allDay: false,
+          searchText: '',
+          entry: entry,
+          occurrence: earlierProjection,
+          capabilities: ScheduleItemCapabilities.editable,
+        ),
+        'Unavailable',
+      );
+      expect(details.loadError, isNull);
+      expect(details.title, 'Moved entry');
+      expect(
+        details.occurrence!.start.localValue,
+        DateTime.utc(2026, 11, 27, 11),
+      );
+      expect(details.descriptions, [
+        'Current occurrence notes',
+        'Another visible block',
+      ]);
+      expect(details.canEdit, isFalse);
+      expect(details.canDelete, isFalse);
+      expect(details.canExport, isTrue);
     },
   );
 
