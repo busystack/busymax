@@ -215,11 +215,9 @@ void main() {
             ScheduleViewMode.agenda => 'Agenda',
             ScheduleViewMode.year => 'Year',
           };
-          final option = find
-              .widgetWithText(fluent.MenuFlyoutItem, label)
-              .hitTestable();
+          final option = find.text(label).hitTestable();
           await waitJournalWidget(tester, option);
-          await tester.tap(option);
+          await tester.tap(option.last);
           final surface = switch (mode) {
             ScheduleViewMode.day || ScheduleViewMode.week => find.byKey(
               ValueKey('windows-${mode.name}-planner'),
@@ -228,7 +226,7 @@ void main() {
             ScheduleViewMode.agenda => find.text('Agenda'),
             ScheduleViewMode.year => find.byType(WindowsScheduleYearView),
           };
-          await waitJournalWidget(tester, surface.hitTestable());
+          await waitJournalWidget(tester, surface);
         } else {
           await tester.runAsync(
             () => Platform.isAndroid
