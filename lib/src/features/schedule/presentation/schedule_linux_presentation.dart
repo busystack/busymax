@@ -37,8 +37,6 @@ class LinuxSchedulePresentation extends SchedulePresentation {
   @override
   IconData get calendarIcon => YaruIcons.calendar;
   @override
-  double get itemIconSize => 20;
-  @override
   double get leadingExtent => 32;
   @override
   IconData get journalIcon => YaruIcons.book;

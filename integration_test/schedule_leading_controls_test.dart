@@ -260,7 +260,7 @@ Future<void> _seed(AppDatabase database) async {
   final eventDay = DateTime(
     today.year,
     today.month,
-    today.day,
+    today.day + 2,
   ).toIso8601String().substring(0, 10);
   await database
       .into(database.calendarEvents)

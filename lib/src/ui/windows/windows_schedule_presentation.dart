@@ -14,8 +14,6 @@ class WindowsSchedulePresentation extends SchedulePresentation {
   @override
   IconData get journalIcon => windowsBusyMaxGlyph(BusyMaxGlyph.journal);
   @override
-  double get itemIconSize => 20;
-  @override
   double get leadingExtent => 24;
   @override
   double get compactLeadingExtent => leadingExtent;

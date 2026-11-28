@@ -1252,10 +1252,14 @@ void main() {
       tester.getTopLeft(find.text('Narrow task')).dy,
       greaterThanOrEqualTo(tester.getRect(leading).bottom),
     );
+    expect(tester.widget<ScheduleTaskLeading>(leading).onCompleted, isNotNull);
     final target = tester.getRect(leading).centerLeft + const Offset(1, 0);
     await tester.tapAt(target);
+    await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
+    expect(changes, [true]);
     await tester.tap(leading);
+    await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
     expect(changes, [true, false]);
     update(() => writable = false);

@@ -112,7 +112,9 @@ class SchedulePresentation {
   IconData get recurrenceIcon => Icons.repeat;
   IconData itemIcon(ScheduleItem item) =>
       item is JournalScheduleItem ? journalIcon : calendarIcon;
-  double get itemIconSize => Checkbox.width;
+  // Native glyphs reserve space around their outline. A standard 24-pixel
+  // icon box keeps that outline close to the size of the checkbox indicator.
+  double get itemIconSize => 24;
   double get leadingExtent => 40;
   double get compactLeadingExtent => 32;
   double get compactItemHeight =>
