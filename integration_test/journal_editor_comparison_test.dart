@@ -5,6 +5,7 @@ import 'package:busymax/src/android/android_app.dart';
 import 'package:busymax/src/android/android_notifications.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/app_router.dart';
+import 'package:busymax/src/app/app_settings.dart' show CreationDestination;
 import 'package:busymax/src/app/busymax_app.dart';
 import 'package:busymax/src/app/linux/linux_header_style.dart';
 import 'package:busymax/src/app/windows/windows_busymax_app.dart';
@@ -30,7 +31,8 @@ import 'support/journal_workflow.dart' show waitJournalWidget;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  const fluentPreview = bool.fromEnvironment('BUSYMAX_FLUENT_EDITOR_PREVIEW');
+  final fluentPreview =
+      Platform.environment['BUSYMAX_FLUENT_EDITOR_PREVIEW'] == '1';
   final windows = Platform.isWindows || fluentPreview;
   final platform = windows
       ? 'windows'
@@ -43,6 +45,8 @@ void main() {
     final database = AppDatabase.memoryForTests();
     await tester.runAsync(() async {
       await seedScheduleParityFixture(database);
+      await database.delete(database.calendarEvents).go();
+      await database.delete(database.tasks).go();
       final journal = await seedLocalJournalCollection(
         database,
         displayName: 'Field notes',
@@ -77,6 +81,14 @@ void main() {
           AppSettings.defaults().copyWith(
             scheduleViewMode: ScheduleViewMode.agenda,
             androidScheduleViewMode: ScheduleViewMode.agenda,
+            defaultCalendar: const CreationDestination(
+              accountId: 'google:populated',
+              id: 'calendar',
+            ),
+            defaultTaskList: const CreationDestination(
+              accountId: 'google:populated',
+              id: 'visible-list',
+            ),
           ),
         ),
         localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),

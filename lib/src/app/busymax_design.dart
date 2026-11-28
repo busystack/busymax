@@ -3840,19 +3840,38 @@ class BusyMaxTimeModeRow extends StatelessWidget {
     super.key,
     required this.allDay,
     required this.onChanged,
-  });
+  }) : onOptionalChanged = null;
 
-  final bool allDay;
-  final ValueChanged<bool> onChanged;
+  const BusyMaxTimeModeRow.optional({
+    super.key,
+    required this.allDay,
+    required this.onOptionalChanged,
+  }) : onChanged = null;
+
+  final bool? allDay;
+  final ValueChanged<bool>? onChanged;
+  final ValueChanged<bool?>? onOptionalChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (onOptionalChanged case final change?) {
+      return BusyMaxModeSwitcher<bool?>(
+        values: const [null, true, false],
+        selected: allDay,
+        labelFor: (value) => switch (value) {
+          null => l10n.noDate,
+          true => l10n.allDay,
+          false => l10n.timeSlot,
+        },
+        onSelected: change,
+      );
+    }
     return BusyMaxModeSwitcher<bool>(
       values: const [true, false],
-      selected: allDay,
+      selected: allDay!,
       labelFor: (value) => value ? l10n.allDay : l10n.timeSlot,
-      onSelected: onChanged,
+      onSelected: onChanged!,
     );
   }
 }

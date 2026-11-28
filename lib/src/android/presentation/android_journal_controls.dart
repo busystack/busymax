@@ -127,14 +127,26 @@ final class AndroidJournalControls extends MaterialJournalControls
       AndroidEditorGroup(title: title, children: children);
 
   @override
-  Widget timeMode(bool allDay, ValueChanged<bool> change) => Builder(
-    builder: (context) => SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(context.l10n.allDay),
-      value: allDay,
-      onChanged: change,
+  Widget timeMode(bool? allDay, ValueChanged<bool?> change) => Builder(
+    builder: (context) => choose(
+      context.l10n.journalDate,
+      switch (allDay) {
+        null => '',
+        true => 'date',
+        false => 'time',
+      },
+      [
+        (id: '', label: context.l10n.noDate),
+        (id: 'date', label: context.l10n.allDay),
+        (id: 'time', label: context.l10n.timeSlot),
+      ],
+      (value) => change(value == '' ? null : value == 'date'),
     ),
   );
+
+  @override
+  Widget attachmentSection(String label, Widget content) =>
+      group([content], title: label);
 
   @override
   Widget pickDate(

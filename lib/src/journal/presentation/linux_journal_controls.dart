@@ -190,8 +190,12 @@ final class LinuxJournalControls
       BusyMaxGroupedList(title: title, filled: true, children: children);
 
   @override
-  Widget timeMode(bool allDay, ValueChanged<bool> change) =>
-      BusyMaxTimeModeRow(allDay: allDay, onChanged: change);
+  Widget timeMode(bool? allDay, ValueChanged<bool?> change) =>
+      BusyMaxTimeModeRow.optional(allDay: allDay, onOptionalChanged: change);
+
+  @override
+  Widget attachmentSection(String label, Widget content) =>
+      group([YaruListTile.square(title: content)], title: label);
 
   @override
   Widget details(

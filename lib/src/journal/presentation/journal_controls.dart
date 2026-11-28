@@ -80,7 +80,8 @@ abstract interface class JournalEditorLayout {
     ValueChanged<String>? change, {
     Map<String, String?>? journalColors,
   });
-  Widget timeMode(bool allDay, ValueChanged<bool> change);
+  Widget timeMode(bool? allDay, ValueChanged<bool?> change);
+  Widget attachmentSection(String label, Widget content);
   Widget timeField(
     String label,
     DateTime? value,

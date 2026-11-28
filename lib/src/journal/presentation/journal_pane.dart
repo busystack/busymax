@@ -2030,7 +2030,8 @@ class _JournalEditorState extends State<_JournalEditor> {
     }
     final editable = canEdit && !widget.busy;
     final canAdd = editable && _attachments.length < maximumIcalAttachments;
-    return CalDavAttachmentsSection.draft(
+    final section = CalDavAttachmentsSection.draft(
+      showHeading: layout == null,
       attachments: readIcalAttachmentProperties(_attachments),
       buttonBuilder: (label, action) => widget.ui.button(label, action),
       saveInline: widget.files?.saveAttachment,
@@ -2074,6 +2075,7 @@ class _JournalEditorState extends State<_JournalEditor> {
           ? (index) => _changeDraft(() => _attachments.removeAt(index))
           : null,
     );
+    return layout?.attachmentSection(l10n.attachments, section) ?? section;
   }
 
   IcalProperty? _start() {
@@ -2560,30 +2562,15 @@ class _JournalEditorState extends State<_JournalEditor> {
                         (id: 'date', label: l10n.allDay),
                         ..._timeModes(l10n),
                       ], _setDateMode)
-                    else ...[
-                      ui.choose(
-                        l10n.journalDate,
-                        _mode.isEmpty ? '' : 'dated',
-                        [
-                          (id: '', label: l10n.noDate),
-                          (id: 'dated', label: l10n.startDate),
-                        ],
-                        (value) => _setDateMode(value.isEmpty ? '' : 'date'),
+                    else
+                      layout.timeMode(
+                        _mode.isEmpty ? null : _mode == 'date',
+                        (allDay) => _setDateMode(switch (allDay) {
+                          null => '',
+                          true => 'date',
+                          false => _lastTimedMode,
+                        }),
                       ),
-                      if (_mode.isNotEmpty)
-                        layout.timeMode(
-                          _mode == 'date',
-                          (allDay) =>
-                              _setDateMode(allDay ? 'date' : _lastTimedMode),
-                        ),
-                      if (_mode.isNotEmpty && _mode != 'date')
-                        ui.choose(
-                          l10n.selectTimeZone,
-                          _mode,
-                          _timeModes(l10n),
-                          _setDateMode,
-                        ),
-                    ],
                   ]),
                   if (!derivedDate && _mode.isNotEmpty)
                     group([
@@ -2617,6 +2604,13 @@ class _JournalEditorState extends State<_JournalEditor> {
                               (time) =>
                                   _chooseCivilDateTime(time, changeDay: false),
                             ),
+                      if (timed && layout != null)
+                        ui.choose(
+                          l10n.selectTimeZone,
+                          _mode,
+                          _timeModes(l10n),
+                          _setDateMode,
+                        ),
                       if (_mode == 'tzidDateTime' && layout == null)
                         ui.input(l10n.selectTimeZone, controller: _zone),
                     ], heading: l10n.startDateTime),
@@ -2650,7 +2644,7 @@ class _JournalEditorState extends State<_JournalEditor> {
                     ),
                 ],
                 if (canEdit || _attachments.isNotEmpty)
-                  group([_attachmentSection(l10n, layout, canEdit)]),
+                  _attachmentSection(l10n, layout, canEdit),
                 for (final related in widget.relatedEntries)
                   if (related is UnresolvedJournalLink)
                     Text(
