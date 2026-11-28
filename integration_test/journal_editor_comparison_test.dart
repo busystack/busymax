@@ -226,7 +226,7 @@ void main() {
       ]) {
         await create(label);
         if (id == 'journal-new') {
-          expect(find.text('No date'), findsWidgets);
+          await waitJournalWidget(tester, find.text('No date').hitTestable());
           expect(find.text('Add description'), findsNothing);
           expect(find.text('Status'), findsNothing);
         }
