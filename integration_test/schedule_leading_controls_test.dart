@@ -15,6 +15,7 @@ import 'package:busymax/src/ui/common/schedule/schedule_presentation.dart';
 import 'package:busymax/src/platform/common/desktop_services.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax/src/ui/windows/windows_schedule_page.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:flutter/rendering.dart';
@@ -192,11 +193,49 @@ void main() {
         ScheduleViewMode.month,
         ScheduleViewMode.agenda,
       ]) {
-        await tester.runAsync(
-          () => Platform.isAndroid
-              ? settings.setAndroidScheduleViewMode(mode)
-              : settings.setScheduleViewMode(mode),
-        );
+        if (windows) {
+          final menu = find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget is fluent.DropDownButton &&
+                    widget.items.any(
+                      (item) =>
+                          item is fluent.MenuFlyoutItem &&
+                          item.text is Text &&
+                          (item.text as Text).data == 'Agenda',
+                    ),
+              )
+              .hitTestable();
+          await waitJournalWidget(tester, menu);
+          await tester.tap(menu);
+          final label = switch (mode) {
+            ScheduleViewMode.day => 'Day',
+            ScheduleViewMode.week => 'Week',
+            ScheduleViewMode.month => 'Month',
+            ScheduleViewMode.agenda => 'Agenda',
+            ScheduleViewMode.year => 'Year',
+          };
+          final option = find
+              .widgetWithText(fluent.MenuFlyoutItem, label)
+              .hitTestable();
+          await waitJournalWidget(tester, option);
+          await tester.tap(option);
+          final surface = switch (mode) {
+            ScheduleViewMode.day || ScheduleViewMode.week => find.byKey(
+              ValueKey('windows-${mode.name}-planner'),
+            ),
+            ScheduleViewMode.month => find.byType(WindowsScheduleMonthView),
+            ScheduleViewMode.agenda => find.text('Agenda'),
+            ScheduleViewMode.year => find.byType(WindowsScheduleYearView),
+          };
+          await waitJournalWidget(tester, surface.hitTestable());
+        } else {
+          await tester.runAsync(
+            () => Platform.isAndroid
+                ? settings.setAndroidScheduleViewMode(mode)
+                : settings.setScheduleViewMode(mode),
+          );
+        }
         await tester.pumpAndSettle();
         if (mode == ScheduleViewMode.week && Platform.isAndroid) {
           final planner = find.byType(icv.EventsPlanner);
