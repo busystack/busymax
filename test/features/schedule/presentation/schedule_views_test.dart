@@ -4838,8 +4838,14 @@ void main() {
     expect(taskChip, isNot(contains('YaruCheckboxTheme')));
     expect(eventBlock, isNot(contains('Color.alphaBlend(')));
     expect(taskChip, isNot(contains('Color.alphaBlend(')));
-    expect(projection, contains('_colorFromHex(item.colorHex)'));
-    expect(projection, contains('deterministicSourceColor(item.sourceId'));
+    expect(
+      projection,
+      contains('sourceColor(item.sourceId, item.colorHex, brightness)'),
+    );
+    expect(
+      projection,
+      contains('_colorFromHex(colorHex) ?? deterministicSourceColor(id'),
+    );
     expect(projection, isNot(contains('0xff4d7fa8')));
     expect(projection, isNot(contains('0xff8db3d9')));
     expect(projection, isNot(contains('0xff326b88')));
