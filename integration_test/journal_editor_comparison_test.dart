@@ -5,7 +5,6 @@ import 'package:busymax/src/android/android_app.dart';
 import 'package:busymax/src/android/android_notifications.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/app_router.dart';
-import 'package:busymax/src/app/app_settings.dart' show CreationDestination;
 import 'package:busymax/src/app/busymax_app.dart';
 import 'package:busymax/src/app/linux/linux_header_style.dart';
 import 'package:busymax/src/app/windows/windows_busymax_app.dart';
@@ -14,6 +13,7 @@ import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/journal/journal_repository.dart';
+import 'package:busymax/src/platform/common/desktop_services.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:drift/drift.dart' show Value;
@@ -77,6 +77,10 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(database),
+        if (windows)
+          systemAppearanceSourceProvider.overrideWithValue(
+            const _ComparisonAppearance(),
+          ),
         initialAppSettingsProvider.overrideWithValue(
           AppSettings.defaults().copyWith(
             scheduleViewMode: ScheduleViewMode.agenda,
@@ -235,4 +239,20 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox.shrink());
   });
+}
+
+class _ComparisonAppearance implements SystemAppearanceSource {
+  const _ComparisonAppearance();
+
+  @override
+  Color? get accentColor => null;
+
+  @override
+  Brightness get brightness => Brightness.light;
+
+  @override
+  bool get highContrast => false;
+
+  @override
+  Stream<void> get changes => const Stream.empty();
 }
