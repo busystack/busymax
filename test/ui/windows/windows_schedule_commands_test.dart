@@ -708,8 +708,11 @@ void main() {
 }
 
 Future<void> _waitForDetails(WidgetTester tester, Finder finder) async {
-  for (var attempt = 0; attempt < 40 && finder.evaluate().isEmpty; attempt++) {
+  for (var attempt = 0; attempt < 100 && finder.evaluate().isEmpty; attempt++) {
     await tester.pump(const Duration(milliseconds: 50));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
   }
   expect(finder, findsOneWidget);
   await tester.pumpAndSettle();
