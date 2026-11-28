@@ -234,7 +234,10 @@ void main() {
     await tester.tap(find.text('Created from Schedule'));
     await waitJournalWidget(tester, find.byTooltip('Delete'));
     await tester.tap(find.byTooltip('Delete'));
-    final confirm = find.widgetWithText(BusyMaxPushButton, 'Delete');
+    final confirm = find.descendant(
+      of: find.byType(BusyMaxConfirmDialog),
+      matching: find.widgetWithText(ElevatedButton, 'Delete'),
+    );
     await waitJournalWidget(tester, confirm);
     expect(find.byType(BusyMaxConfirmDialog), findsOneWidget);
     await tester.tap(confirm);
