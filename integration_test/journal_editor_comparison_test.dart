@@ -38,6 +38,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final fluentPreview =
       Platform.environment['BUSYMAX_FLUENT_EDITOR_PREVIEW'] == '1';
+  final reviewTheme = Platform.environment['BUSYMAX_EDITOR_REVIEW_THEME'];
   final windows = Platform.isWindows || fluentPreview;
   final platform = windows
       ? 'windows'
@@ -185,8 +186,8 @@ void main() {
         (menu as dynamic).onSelected(entry.value);
       } else {
         final trigger = windows
-            ? find.widgetWithText(fluent.DropDownButton, 'Create')
-            : find.byTooltip('Create');
+            ? find.widgetWithText(fluent.DropDownButton, 'Create').hitTestable()
+            : find.byTooltip('Create').hitTestable();
         await waitJournalWidget(tester, trigger);
         await tester.tap(trigger);
         final entry = find.text(label).hitTestable();
@@ -215,13 +216,14 @@ void main() {
             : find.text(label),
         absent: true,
       );
+      await tester.pumpAndSettle();
     }
 
     final settings = container.read(appSettingsControllerProvider.notifier);
     for (final theme in [
       BusyMaxThemeModePreference.light,
       BusyMaxThemeModePreference.dark,
-    ]) {
+    ].where((theme) => reviewTheme == null || theme.name == reviewTheme)) {
       await tester.runAsync(() => settings.setThemeModePreference(theme));
       await tester.pumpAndSettle();
       for (final (label, id) in [
