@@ -130,6 +130,27 @@ in `build/qualification/journal-ui-followup/manifest.json` and the logs it
 references. The stock Nextcloud storage limitations recorded below still
 apply. Installed release package verification remains open for these changes.
 
+## New and Edit journal editor comparison
+
+The editors reuse the platform event and task components for title,
+destination, timing, description, attachments, and actions. The first
+description is ready to edit when the editor opens. Status, additional
+descriptions, and protocol fields are available in Journal details.
+
+The comparison harness in `integration_test/journal_editor_comparison_test.dart`
+opens New event, New task, New journal entry, and Edit journal entry in
+both themes. The application tree at `dec1e5d95a27` rendered all eight
+cases on Linux X11 and the installed, test-signed Android API 35 QA app.
+The Linux and Android captures use local fixture data. The focused
+regression run passed 308 tests, including the retained descriptions,
+journal draft, source color, and Windows editor checks.
+
+The Windows Fluent preview rendered all eight cases on Linux, using the
+production editor dialogs. Native Windows remains open. The QA VM was saved
+after entering Automatic Repair and no alternate Windows QA runner was
+available. The screenshots, logs, and manifest are in
+`build/qualification/journal-editor-consistency/`.
+
 ## November 28 platform qualification
 
 This run started at BusyMax `975c0149b297106ff4352fb45a9c8881dc9aed98`.
