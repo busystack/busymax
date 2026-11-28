@@ -2127,7 +2127,7 @@ class _JournalEditorState extends State<_JournalEditor> {
 
   List<JournalChoice> _timeModes(AppLocalizations l10n) => [
     (id: 'floatingDateTime', label: l10n.journalFloatingTime),
-    (id: 'utcDateTime', label: 'UTC'),
+    (id: 'utcDateTime', label: DateTime.utc(2000).timeZoneName),
     (id: 'tzidDateTime', label: l10n.journalZonedTime),
   ];
 

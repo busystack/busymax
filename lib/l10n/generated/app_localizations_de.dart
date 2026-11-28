@@ -4134,7 +4134,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get newJournalCollection => 'Neue Journalsammlung';
 
   @override
-  String get journalEditorSource => 'Journal';
+  String get journalEditorSource => 'Tagebuch';
 
   @override
   String get journalCollection => 'Journalsammlung';

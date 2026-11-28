@@ -3208,7 +3208,7 @@ void main() {
     expect(editor, isNot(contains('title: l10n.title')));
     expect(editor, isNot(contains('title: l10n.location')));
     expect(editor, isNot(contains('title: l10n.description')));
-    expect(editor, contains('labelText: l10n.title'));
+    expect(editor, contains('label: l10n.title'));
     expect(editor, isNot(contains('labelText: l10n.eventTitle')));
   });
 
@@ -3216,7 +3216,7 @@ void main() {
     final editor = File(
       'lib/src/features/calendar/presentation/event_editor.dart',
     ).readAsStringSync();
-    final titleLabelIndex = editor.indexOf('labelText: l10n.title');
+    final titleLabelIndex = editor.indexOf('label: l10n.title');
     final locationLabelIndex = editor.indexOf('labelText: l10n.location');
     final destinationGroupIndex = editor.indexOf(
       'children: [_accountRow(), _calendarRow()]',
@@ -3295,7 +3295,7 @@ void main() {
       expect(editor, isNot(contains('menuItemBuilder:')));
       expect(editor, isNot(contains('selectedBuilder:')));
       expect(editor, isNot(contains('_calendarSourceSelectedChoice')));
-      expect(editor, contains('class _CalendarSourceDot'));
+      expect(editor, contains('return BusyMaxSourceColorDot('));
       expect(editor, contains('source.backgroundColor'));
       expect(editor, contains('ScheduleProjection.deterministicSourceColor'));
       expect(editor, isNot(contains('SourcePicker(')));

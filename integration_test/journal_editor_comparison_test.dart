@@ -152,7 +152,14 @@ void main() {
         final menu = tester.widget<BusyMaxLinuxHeaderMenuButton<dynamic>>(
           trigger,
         );
-        final entry = menu.entries.singleWhere((entry) => entry.label == label);
+        final menuLabel = switch (label) {
+          'New event' => 'Event',
+          'New task' => 'Task',
+          _ => label,
+        };
+        final entry = menu.entries.singleWhere(
+          (entry) => entry.label == menuLabel,
+        );
         expect(entry.enabled, isTrue);
         (menu as dynamic).onSelected(entry.value);
       } else {
