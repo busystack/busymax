@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -13,9 +14,13 @@ import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/journal/journal_repository.dart';
+import 'package:busymax/src/journal/presentation/journal_pane.dart';
 import 'package:busymax/src/platform/common/desktop_services.dart';
+import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/schedule/schedule_item.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax/src/ui/windows/windows_journal_page.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:flutter/rendering.dart';
@@ -233,9 +238,38 @@ void main() {
         await capture('${theme.name}-$id');
         await close(label);
       }
-      final item = find.text('Journal editor comparison').hitTestable();
-      await waitJournalWidget(tester, item);
-      await tester.tap(item.first);
+      const journalTitle = 'Journal editor comparison';
+      if (fluentPreview) {
+        final entry = (await tester.runAsync(
+          () => database.select(database.davJournalEntries).getSingle(),
+        ))!;
+        final create = find.widgetWithText(fluent.DropDownButton, 'Create');
+        unawaited(
+          showWindowsJournalDialog(
+            tester.element(create),
+            JournalPaneAction.open,
+            item: JournalScheduleItem(
+              id: entry.componentId,
+              accountId: entry.accountId,
+              provider: BusyProvider.caldav,
+              sourceId: entry.collectionId,
+              title: journalTitle,
+              start: DateTime.now(),
+              allDay: false,
+              searchText: entry.searchText,
+              entry: entry,
+            ),
+          ),
+        );
+      } else {
+        final item =
+            (windows
+                    ? find.widgetWithText(fluent.ListTile, journalTitle)
+                    : find.text(journalTitle))
+                .hitTestable();
+        await waitJournalWidget(tester, item);
+        await tester.tap(item.first);
+      }
       final edit = find.byTooltip('Edit journal entry');
       await waitJournalWidget(tester, edit);
       await tester.tap(edit);
