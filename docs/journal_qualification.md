@@ -151,6 +151,22 @@ after entering Automatic Repair and no alternate Windows QA runner was
 available. The screenshots, logs, and manifest are in
 `build/qualification/journal-editor-consistency/`.
 
+## Shared Schedule item details
+
+Events, tasks, and journals use the existing Schedule details surface on
+each platform. Linux uses the anchored popover and its shared compact header,
+actions, and metadata rows. Windows uses the Fluent details dialog. Android
+uses the Schedule details bottom sheet. Journal dates, status, and pending
+messages use localized details text. The journal editor remains the entry
+point for editing, advanced fields, and recovery.
+
+The application inputs at `9882072` were used for the Linux X11 and Android
+API 35 details comparisons. The Windows Fluent layout was rendered on Linux.
+The comparison shows all three item types in light and dark themes with local
+fixture data. The native Windows QA VM is still saved at its repair state.
+Screenshots, run results, and source and APK identities are in
+`build/qualification/schedule-item-details/`.
+
 ## November 28 platform qualification
 
 This run started at BusyMax `975c0149b297106ff4352fb45a9c8881dc9aed98`.
