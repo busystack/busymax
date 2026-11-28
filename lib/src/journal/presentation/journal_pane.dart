@@ -2295,6 +2295,7 @@ class _JournalEditorState extends State<_JournalEditor> {
     final recovering =
         _hasDraft &&
         (_staleDraft || _unreadableDraft != null || !widget.writable);
+    final canInspectDraft = recovering && _unreadableDraft == null;
     final canEdit =
         widget.writable &&
         !_staleDraft &&
@@ -2501,7 +2502,7 @@ class _JournalEditorState extends State<_JournalEditor> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (draft.derived)
-                              Text(draft.original!.serializeLogicalLine())
+                              Text(draft.original!.decodedTextValue)
                             else ...[
                               ui.input(
                                 l10n.description,
@@ -2569,27 +2570,17 @@ class _JournalEditorState extends State<_JournalEditor> {
                               },
                       ),
                     ),
-                if (recovering && _unreadableDraft == null) ...[
-                  for (final field in _details)
-                    Text(field.toProperty().serializeLogicalLine()),
-                  ...journalReadOnlyChildren(
-                    IcalComponent(
-                      name: 'VJOURNAL',
-                      originalBeginLine: 'BEGIN:VJOURNAL',
-                      originalEndLine: 'END:VJOURNAL',
-                      children: [
-                        for (final child in _children) child.toComponent(),
-                      ],
-                    ),
-                  ),
-                ],
                 ..._occurrenceControls(l10n),
-                if (canEdit) ...[
+                if (canEdit || component != null || canInspectDraft)
                   group([
                     layout?.details(l10n.journalDetails, _toggleDetails) ??
                         ui.button(l10n.journalDetails, _toggleDetails),
                   ]),
-                  if (_showDetails) ...[
+                if (_showDetails) ...[
+                  for (final draft in _descriptions)
+                    if (draft.derived)
+                      Text(draft.original!.serializeLogicalLine()),
+                  if (canEdit) ...[
                     group([
                       if (!derivedDate &&
                           _mode == 'tzidDateTime' &&
@@ -2626,25 +2617,38 @@ class _JournalEditorState extends State<_JournalEditor> {
                       ui: ui,
                       changed: _persistDraft,
                     ),
+                  ] else ...[
+                    if (canInspectDraft) ...[
+                      for (final field in _details)
+                        Text(field.toProperty().serializeLogicalLine()),
+                      ...journalReadOnlyChildren(
+                        IcalComponent(
+                          name: 'VJOURNAL',
+                          originalBeginLine: 'BEGIN:VJOURNAL',
+                          originalEndLine: 'END:VJOURNAL',
+                          children: [
+                            for (final child in _children) child.toComponent(),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (component != null)
+                      ...journalReadOnlyChildren(component),
                   ],
+                  if (component != null)
+                    for (final property in component.properties)
+                      if (!const {
+                            'SUMMARY',
+                            'DESCRIPTION',
+                            'DTSTART',
+                            'STATUS',
+                            'ATTACH',
+                          }.contains(property.name) &&
+                          (!canEdit ||
+                              !journalDetailsFields.contains(property.name)))
+                        Text(property.serializeLogicalLine()),
                 ],
                 if (!_hasDraft && widget.move != null) widget.move!,
-                if (snapshot != null) ...[
-                  if (!canEdit || !_showDetails)
-                    ...journalReadOnlyChildren(snapshot.component.component),
-                  for (final property
-                      in snapshot.component.component.properties)
-                    if (!const {
-                          'SUMMARY',
-                          'DESCRIPTION',
-                          'DTSTART',
-                          'STATUS',
-                        }.contains(property.name) &&
-                        (!canEdit ||
-                            !journalDetailsFields.contains(property.name)) &&
-                        property.name != 'ATTACH')
-                      Text(property.serializeLogicalLine()),
-                ],
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,

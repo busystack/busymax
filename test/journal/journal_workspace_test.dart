@@ -7,6 +7,7 @@ import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/busymax_window_close.dart';
 import 'package:busymax/src/dav/ical/dav_native_import.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/journal/journal_import_review.dart';
 import 'package:busymax/src/journal/journal_repository.dart';
@@ -28,6 +29,117 @@ Finder field(String name) => find.byWidgetPredicate(
 );
 
 void main() {
+  for (final readOnly in [false, true]) {
+    testWidgets(
+      'raw metadata is only visible in Journal Details (${readOnly ? 'read only' : 'editable'})',
+      (tester) async {
+        final db = AppDatabase.memoryForTests();
+        addTearDown(db.close);
+        const uid = 'UID:editor-metadata@example.invalid';
+        const stamp = 'DTSTAMP:20261128T000000Z';
+        const extension = 'X-EDITOR-FIXTURE:retained';
+        const nested = 'X-STATUS-FIXTURE:retained';
+        const description = 'DESCRIPTION;DERIVED=TRUE:Derived body';
+        await tester.runAsync(() async {
+          final source = await seedLocalJournalCollection(db);
+          await DavObjectRepository(database: db).commitConfirmedMutation(
+            accountId: source.accountId,
+            collectionId: source.id,
+            provider: BusyProvider.caldav,
+            canonicalObject: DavPreparedObject.parse(
+              hrefKey: '/source/metadata.ics',
+              requestUri: Uri.parse(
+                'https://example.invalid/source/metadata.ics',
+              ),
+              etag: '"metadata"',
+              contentType: 'text/calendar',
+              rawIcsBody: [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//BusyMax//QA//EN',
+                'BEGIN:VJOURNAL',
+                uid,
+                stamp,
+                'SUMMARY:Metadata fixture',
+                'STATUS:FINAL',
+                description,
+                extension,
+                'BEGIN:VSTATUS',
+                'STATUS:FINAL',
+                nested,
+                'END:VSTATUS',
+                'END:VJOURNAL',
+                'END:VCALENDAR',
+                '',
+              ].join('\r\n'),
+            ),
+            completedAtUtc: DateTime.utc(2026, 11, 28),
+          );
+          if (readOnly) {
+            await (db.update(
+              db.davCollections,
+            )..where((row) => row.id.equals(source.id))).write(
+              const DavCollectionsCompanion(
+                currentUserPrivilegesJson: Value('["{DAV:}read"]'),
+              ),
+            );
+          }
+        });
+        await tester.binding.setSurfaceSize(const Size(1100, 1400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [databaseProvider.overrideWithValue(db)],
+            child: const MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: _JournalEditorFixture(
+                  controls: MaterialJournalControls(),
+                ),
+              ),
+            ),
+          ),
+        );
+        final entry = find.text('Metadata fixture ·');
+        await _wait(tester, entry);
+        await tester.tap(entry);
+        final edit = find.text('Edit journal entry');
+        await _wait(tester, edit);
+        await tester.tap(edit);
+        await _settle(tester);
+
+        final technicalLines = [
+          uid,
+          stamp,
+          extension,
+          'VSTATUS',
+          nested,
+          description,
+        ];
+        expect(field('Title'), readOnly ? findsNothing : findsOneWidget);
+        for (final value in technicalLines) {
+          expect(find.text(value), findsNothing);
+        }
+        expect(find.text('Derived body'), findsOneWidget);
+
+        final details = find.text('Journal details');
+        await tester.tap(details);
+        await _settle(tester);
+        for (final value in technicalLines) {
+          expect(find.text(value), findsWidgets);
+        }
+
+        await tester.tap(details);
+        await _settle(tester);
+        for (final value in technicalLines) {
+          expect(find.text(value), findsNothing);
+        }
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   for (final state in ['read only', 'missing', 'revoked in the file picker']) {
     testWidgets(
       'import requires a destination when the invoked source is $state',
@@ -582,6 +694,15 @@ void main() {
       await tester.tap(find.text('Edit journal entry'));
       await _wait(tester, find.text('Retained title'));
       expect(field('Title'), findsNothing);
+      const rule = 'RRULE:FREQ=DAILY;COUNT=3';
+      final details = find.text('Journal details');
+      expect(find.text(rule), findsNothing);
+      expect(find.text('VSTATUS'), findsNothing);
+      await tester.ensureVisible(details);
+      await tester.tap(details);
+      await _settle(tester);
+      expect(find.text(rule), findsOneWidget);
+      expect(find.text('VSTATUS'), findsOneWidget);
       final export = find.text('Export JSON');
       await tester.scrollUntilVisible(
         export,
