@@ -62,6 +62,9 @@ import '../../features/tasks/domain/task_mutation_result.dart';
 import '../common/schedule/schedule_interactions.dart';
 import '../common/schedule/schedule_preview_label.dart';
 import 'windows_schedule_day_week_view.dart';
+import '../common/schedule/schedule_presentation.dart';
+import 'windows_schedule_presentation.dart';
+import '../common/schedule/schedule_live_item.dart';
 import 'windows_event_attachments_dialog.dart';
 import '../../schedule/schedule_range.dart';
 import '../../schedule/schedule_navigation_intent.dart';
@@ -2824,7 +2827,15 @@ class WindowsScheduleMonthView extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final scale = MediaQuery.textScalerOf(context).scale(1);
-                final rowHeight = 30.0 * scale;
+                final contentWidth =
+                    (constraints.maxWidth - 32) / DateTime.daysPerWeek - 12;
+                final rowHeight =
+                    ScheduleCompactItemContent.heightForWidth(
+                      const WindowsSchedulePresentation(),
+                      contentWidth,
+                      18 * scale,
+                    ) +
+                    ScheduleSpacing.xs;
                 final headingHeight = 32.0 * scale;
                 final cellHeight = math.max(
                   headingHeight + rowHeight + 10,
@@ -2941,20 +2952,22 @@ class WindowsScheduleMonthView extends StatelessWidget {
         height: math.min(420, MediaQuery.sizeOf(context).height * .55),
         child: ListView(
           children: [
-            for (final item in dayItems)
-              _CompactScheduleItem(
-                item: item,
-                locale: locale,
-                onCompletion:
-                    item is TaskScheduleItem &&
-                        item.capabilities.canEdit &&
-                        onTaskCompletionChanged != null
-                    ? (value) => onTaskCompletionChanged!(item, value)
-                    : null,
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  onOpen(item);
-                },
+            for (final original in dayItems)
+              ScheduleLiveItem(
+                item: original,
+                builder: (context, item) => _CompactScheduleItem(
+                  item: item,
+                  locale: locale,
+                  onCompletion:
+                      item is TaskScheduleItem &&
+                          onTaskCompletionChanged != null
+                      ? (value) => onTaskCompletionChanged!(item, value)
+                      : null,
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    onOpen(item);
+                  },
+                ),
               ),
           ],
         ),
@@ -3155,10 +3168,10 @@ class _CompactScheduleItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final start = item.start;
-    final task = item is TaskScheduleItem ? item as TaskScheduleItem : null;
-    final label = item.allDay || start == null
-        ? item.title
-        : '${BusyMaxTimeFormatScope.of(context).format(start)} ${item.title}';
+    final time = item.allDay || start == null
+        ? null
+        : BusyMaxTimeFormatScope.of(context).format(start);
+    final label = time == null ? item.title : '$time ${item.title}';
     return Tooltip(
       message: [
         label,
@@ -3169,41 +3182,18 @@ class _CompactScheduleItem extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 3),
         child: Button(
           onPressed: onPressed,
-          child: Row(
-            children: [
-              SizedBox.square(
-                dimension: 16,
-                child: task == null
-                    ? Icon(
-                        windowsBusyMaxGlyph(
-                          item is JournalScheduleItem
-                              ? BusyMaxGlyph.journal
-                              : BusyMaxGlyph.calendar,
-                        ),
-                        size: 16,
-                        color: _compactItemColor(context, item),
-                      )
-                    : Checkbox(
-                        checked: task.completed,
-                        onChanged: onCompletion == null
-                            ? null
-                            : (value) => onCompletion!(value ?? false),
-                      ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: FluentTheme.of(context).typography.caption?.copyWith(
-                    decoration: task?.completed == true
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                ),
-              ),
-            ],
+          style: const ButtonStyle(
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.all(ScheduleSpacing.xxs),
+            ),
+          ),
+          child: ScheduleCompactItemContent(
+            item: item,
+            presentation: const WindowsSchedulePresentation(),
+            titleStyle: FluentTheme.of(context).typography.caption,
+            onCompleted: onCompletion,
+            subtitle: time,
+            subtitleStyle: FluentTheme.of(context).typography.caption,
           ),
         ),
       ),
@@ -3278,23 +3268,11 @@ class _ScheduleItemCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
         child: ListTile(
-          leading: SizedBox.square(
-            dimension: 20,
-            child: task == null
-                ? Icon(
-                    windowsBusyMaxGlyph(
-                      item is JournalScheduleItem
-                          ? BusyMaxGlyph.journal
-                          : BusyMaxGlyph.calendar,
-                    ),
-                    size: 18,
-                  )
-                : Checkbox(
-                    checked: completed,
-                    onChanged: onCompletion == null
-                        ? null
-                        : (value) => onCompletion!(value ?? false),
-                  ),
+          leading: ScheduleItemLeading(
+            item: item,
+            completed: completed,
+            onCompleted: onCompletion,
+            presentation: const WindowsSchedulePresentation(),
           ),
           title: AnimatedDefaultTextStyle(
             duration:

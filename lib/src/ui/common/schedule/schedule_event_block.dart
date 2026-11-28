@@ -54,17 +54,17 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
     final colorScheme = Theme.of(context).colorScheme;
     final item = widget.item;
     final task = item is TaskScheduleItem ? item : null;
-    final toggleTask = task?.capabilities.canEdit == true
-        ? widget.onTaskCompletionChanged
-        : null;
     final surfaceColors = BusyMaxSurfaceColors.of(context);
     final blockHeight = scheduleSafeBlockHeight(widget.height);
     final blockWidth = scheduleSafeBlockWidth(widget.width);
-    final dense = widget.compact || blockHeight < 36;
-    final verticalPadding = dense ? 2.0 : 5.0;
+    final renderer = SchedulePresentation.of(context);
+    final dense =
+        widget.compact ||
+        blockHeight < renderer.compactLeadingExtent + 2 * ScheduleSpacing.xs;
+    final verticalPadding = dense ? ScheduleSpacing.xxs : ScheduleSpacing.xs;
     final contentHeight = blockHeight - verticalPadding * 2;
     final timeRange = _timeRange(context);
-    final showTime = !widget.item.allDay && !dense && contentHeight >= 34;
+    final showTime = !item.allDay && !dense && contentHeight >= 34;
     final titleMaxLines = showTime || contentHeight < 36 ? 1 : 2;
     final tooltipDetails = _tooltipDetails(context);
     final interactive = widget.onTap != null;
@@ -131,7 +131,9 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   padding: EdgeInsets.symmetric(
-                    horizontal: dense ? 6 : 8,
+                    horizontal: dense
+                        ? ScheduleSpacing.xxs
+                        : ScheduleSpacing.sm,
                     vertical: verticalPadding,
                   ),
                   decoration: BoxDecoration(
@@ -139,109 +141,42 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
                         ? surfaceColors.controlActive
                         : surfaceColors.control,
                     borderRadius: BorderRadius.circular(ScheduleRadius.sm),
-                    border: Border(
-                      left: BorderSide(
+                    border: BorderDirectional(
+                      start: BorderSide(
                         color: _showFocusHighlight
                             ? colorScheme.primary
                             : sourceAccent,
                         width: 4,
                       ),
                       top: _showFocusHighlight ? focusBorder : BorderSide.none,
-                      right: _showFocusHighlight
-                          ? focusBorder
-                          : BorderSide.none,
+                      end: _showFocusHighlight ? focusBorder : BorderSide.none,
                       bottom: _showFocusHighlight
                           ? focusBorder
                           : BorderSide.none,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisAlignment: showTime
-                        ? MainAxisAlignment.spaceBetween
-                        : MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.max,
-                    children: [
-                      Flexible(
-                        child: LayoutBuilder(
-                          builder: (context, bounds) {
-                            final iconSize = dense
-                                ? 14.0
-                                : ScheduleSizes.iconSm;
-                            final showIcon = bounds.maxWidth >= iconSize;
-                            return Row(
-                              children: [
-                                if (showIcon) ...[
-                                  SizedBox.square(
-                                    dimension: iconSize,
-                                    child: task == null
-                                        ? Icon(
-                                            SchedulePresentation.of(context)
-                                                .itemIcon(item),
-                                            size: iconSize,
-                                            color: sourceAccent,
-                                          )
-                                        : FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: ScheduleCheckbox(
-                                              value: task.completed,
-                                              onChanged: toggleTask == null
-                                                  ? null
-                                                  : (value) => toggleTask(
-                                                      value ?? false,
-                                                    ),
-                                            ),
-                                          ),
-                                  ),
-                                  if (bounds.maxWidth >=
-                                      iconSize + ScheduleSpacing.xs)
-                                    const SizedBox(width: ScheduleSpacing.xs),
-                                ],
-                                Expanded(
-                                  child: Text(
-                                    item.title.isEmpty &&
-                                            item is JournalScheduleItem
-                                        ? context.l10n.untitledJournal
-                                        : item.title,
-                                    maxLines: titleMaxLines,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: task?.completed == true
-                                              ? colorScheme.onSurfaceVariant
-                                              : colorScheme.onSurface,
-                                          decoration: task?.completed == true
-                                              ? TextDecoration.lineThrough
-                                              : null,
-                                        ),
-                                  ),
-                                ),
-                                if (bounds.maxWidth >= 60 &&
-                                    (item is JournalScheduleItem &&
-                                            item.recurring ||
-                                        item is CalendarScheduleItem &&
-                                            item.providerRecurringEventId !=
-                                                null))
-                                  Icon(
-                                    SchedulePresentation.of(context)
-                                        .recurrenceIcon,
-                                    size: 12,
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                      if (showTime && timeRange.isNotEmpty)
-                        Text(
-                          timeRange,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                    ],
+                  child: ScheduleCompactItemContent(
+                    item: item,
+                    maxLines: titleMaxLines,
+                    titleStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: task?.completed == true
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.onSurface,
+                    ),
+                    onCompleted: widget.onTaskCompletionChanged,
+                    subtitle: showTime ? timeRange : null,
+                    subtitleStyle: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
+                    indicator:
+                        (item is JournalScheduleItem && item.recurring ||
+                            item is CalendarScheduleItem &&
+                                item.providerRecurringEventId != null)
+                        ? Icon(
+                            SchedulePresentation.of(context).recurrenceIcon,
+                            size: 12,
+                          )
+                        : null,
                   ),
                 ),
               ),

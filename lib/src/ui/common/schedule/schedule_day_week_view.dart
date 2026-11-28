@@ -321,7 +321,9 @@ class _ScheduleDayWeekViewState extends State<ScheduleDayWeekView> {
       initialVerticalScrollOffset:
           preservedVerticalOffset ?? visibleMinutes.start * _heightPerMinute,
       daySeparationWidth: 1,
-      dayEventsArranger: const SchedulePlannerEventArranger(),
+      dayEventsArranger: SchedulePlannerEventArranger(
+        minimumTileHeight: _plannerCompactItemHeight(context),
+      ),
       onDayChange: (day) {
         if (_plannerIsActive &&
             !_restoringPlannerGeometry &&
@@ -1386,15 +1388,12 @@ Size _plannerTextSize(BuildContext context, TextStyle style, String text) {
   return size;
 }
 
-double _plannerCompactItemHeight(BuildContext context) =>
-    SchedulePresentation.of(context).touch
-    ? math.max(
-        24,
-        _plannerTextSize(
-              context,
-              Theme.of(context).textTheme.bodySmall!,
-              'Task',
-            ).height +
-            4,
-      )
-    : 24;
+double _plannerCompactItemHeight(BuildContext context) => math.max(
+  SchedulePresentation.of(context).compactItemHeight,
+  _plannerTextSize(
+        context,
+        Theme.of(context).textTheme.bodySmall!,
+        'Task',
+      ).height +
+      2 * ScheduleSpacing.xxs,
+);

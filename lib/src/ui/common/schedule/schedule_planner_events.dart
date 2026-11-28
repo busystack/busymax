@@ -9,9 +9,10 @@ import '../../../schedule/schedule_projection.dart';
 /// Keep the package's conflict/column layout, with enough visual space for two
 /// boundary hit regions and a clickable body even for a five-minute event.
 class SchedulePlannerEventArranger extends icv.SideEventArranger {
-  const SchedulePlannerEventArranger() : super(paddingLeft: 4, paddingRight: 4);
+  const SchedulePlannerEventArranger({this.minimumTileHeight = 22})
+    : super(paddingLeft: 4, paddingRight: 4);
 
-  static const _minimumTileHeight = 22.0;
+  final double minimumTileHeight;
 
   @override
   List<icv.OrganizedEvent> arrange({
@@ -20,31 +21,24 @@ class SchedulePlannerEventArranger extends icv.SideEventArranger {
     required double width,
     required double heightPerMinute,
   }) {
-    if (!events.any((event) => event.eventType == ScheduleItemKind.journal)) {
-      return [
-        for (final tile in super.arrange(
-          events: events,
-          height: height,
-          width: width,
-          heightPerMinute: heightPerMinute,
-        ))
-          icv.OrganizedEvent(
-            startDuration: tile.startDuration,
-            endDuration: tile.endDuration,
-            top: tile.top,
-            bottom: math.min(
-              tile.bottom,
-              height - tile.top - _minimumTileHeight,
-            ),
-            left: tile.left,
-            right: tile.right,
-            event: tile.event,
-          ),
-      ];
+    int minutes(DateTime time) => time.hour * 60 + time.minute;
+    if (!events.any(
+      (event) =>
+          event.eventType == ScheduleItemKind.journal ||
+          (minutes(event.endTime!) - minutes(event.startTime)) *
+                  heightPerMinute <
+              minimumTileHeight,
+    )) {
+      return super.arrange(
+        events: events,
+        height: height,
+        width: width,
+        heightPerMinute: heightPerMinute,
+      );
     }
 
-    // Reserve only the drawn pixels for a journal marker. Feed disposable
-    // layout intervals to the column arranger and return the original events.
+    // Reserve the drawn area for short items as well as point journals. The
+    // column arranger sees visual intervals, while gestures keep original data.
     final layoutDay = DateTime.utc(2000);
     DateTime layoutTime(double pixel) => layoutDay.add(
       Duration(
@@ -62,7 +56,7 @@ class SchedulePlannerEventArranger extends icv.SideEventArranger {
           heightPerMinute;
       final end = event.endTime!;
       final visualEnd = math.max(
-        top + _minimumTileHeight,
+        top + minimumTileHeight,
         journal ? top : (end.hour * 60 + end.minute) * heightPerMinute,
       );
       tiles.add((

@@ -742,7 +742,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                   .setAndroidScheduleViewMode(value),
             ),
             onOpen: (item) => _showItem(context, item),
-            onToggleTask: _toggleTask,
+            onTaskCompletionChanged: _setTaskCompleted,
             taskMutationIntent: _taskMutationIntent,
             taskMutationsInFlight: _taskMutationsInFlight,
             onTaskMutationConsumed: _consumeTaskMutation,
@@ -878,7 +878,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
               key: const ValueKey('android-search-results'),
               items: items.valueOrNull ?? const [],
               onOpen: (item) => _showItem(context, item),
-              onToggleTask: _toggleTask,
+              onTaskCompletionChanged: _setTaskCompleted,
               onToggleChecklist: _toggleChecklist,
               searchCriteria: criteria,
               searchQuery: query,
@@ -2660,9 +2660,11 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     }
   }
 
-  Future<void> _toggleTask(TaskScheduleItem task) async {
+  Future<void> _setTaskCompleted(TaskScheduleItem task, bool completed) async {
     final key = '${task.accountId}\u0000${task.sourceId}\u0000${task.id}';
-    if (!task.capabilities.canEdit || !_taskMutationsInFlight.add(key)) {
+    if (task.completed == completed ||
+        !task.capabilities.canEdit ||
+        !_taskMutationsInFlight.add(key)) {
       return;
     }
     final intent = TaskListMutationIntent(
@@ -2670,7 +2672,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
       accountId: task.accountId,
       taskListId: task.sourceId,
       taskId: task.id,
-      completed: !task.completed,
+      completed: completed,
       occurrenceKey: task.occurrenceKey,
       generation: ++_taskMutationGeneration,
     );
@@ -2682,7 +2684,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             task.sourceId,
             task.id,
             TaskPatchInput.completion(
-              !task.completed,
+              completed,
               includeCompletedTimestamp: false,
               observedOccurrenceKey: task.occurrenceKey,
             ),
@@ -3620,7 +3622,7 @@ class _ScheduleBody extends StatelessWidget {
     required this.onSelectDate,
     required this.onModeChanged,
     required this.onOpen,
-    required this.onToggleTask,
+    required this.onTaskCompletionChanged,
     required this.onCreate,
     required this.onToggleChecklist,
     required this.dayStartMinute,
@@ -3644,7 +3646,7 @@ class _ScheduleBody extends StatelessWidget {
   final ValueChanged<DateTime> onSelectDate;
   final ValueChanged<ScheduleViewMode> onModeChanged;
   final ValueChanged<ScheduleItem> onOpen;
-  final ValueChanged<TaskScheduleItem> onToggleTask;
+  final void Function(TaskScheduleItem, bool) onTaskCompletionChanged;
   final void Function(DateTime start, DateTime? end) onCreate;
   final void Function(TaskScheduleItem, TaskChecklistItemEntity)
   onToggleChecklist;
@@ -3686,10 +3688,15 @@ class _ScheduleBody extends StatelessWidget {
           onCreateAtDay: (date, {anchorContext}) =>
               onCreate(DateTime(date.year, date.month, date.day, 9), null),
           onItemSelected: (_, item, [position]) => onOpen(item),
-          onTaskCompletionChanged: (task, completed) => onToggleTask(task),
+          onTaskCompletionChanged: onTaskCompletionChanged,
           onReschedule: onReschedule,
-          onShowMore: (context, day, items) =>
-              _showAndroidDayItems(context, day, items, onOpen, onToggleTask),
+          onShowMore: (context, day, items) => _showAndroidDayItems(
+            context,
+            day,
+            items,
+            onOpen,
+            onTaskCompletionChanged,
+          ),
         ),
       ),
       ScheduleViewMode.year => GestureDetector(
@@ -3734,7 +3741,7 @@ class _ScheduleBody extends StatelessWidget {
             ? (interval) => onCreate(interval.start, interval.end)
             : null,
         onItemSelected: (_, item, [position]) => onOpen(item),
-        onTaskCompletionChanged: (task, completed) => onToggleTask(task),
+        onTaskCompletionChanged: onTaskCompletionChanged,
         dayStartMinute: dayStartMinute,
         dayEndMinute: dayEndMinute,
         onReschedule: onReschedule,
@@ -3744,7 +3751,7 @@ class _ScheduleBody extends StatelessWidget {
         range: agendaRange,
         items: items,
         onOpen: onOpen,
-        onToggleTask: onToggleTask,
+        onTaskCompletionChanged: onTaskCompletionChanged,
         onToggleChecklist: onToggleChecklist,
         taskMutationIntent: taskMutationIntent,
         taskMutationsInFlight: taskMutationsInFlight,
@@ -3768,7 +3775,7 @@ class _AgendaList extends StatelessWidget {
     this.range,
     required this.items,
     required this.onOpen,
-    required this.onToggleTask,
+    required this.onTaskCompletionChanged,
     this.taskMutationIntent,
     this.taskMutationsInFlight = const {},
     this.onTaskMutationConsumed,
@@ -3789,7 +3796,7 @@ class _AgendaList extends StatelessWidget {
   final String searchQuery;
   final List<ScheduleItem> items;
   final ValueChanged<ScheduleItem> onOpen;
-  final ValueChanged<TaskScheduleItem> onToggleTask;
+  final void Function(TaskScheduleItem, bool) onTaskCompletionChanged;
   final TaskListMutationIntent? taskMutationIntent;
   final Set<String> taskMutationsInFlight;
   final ValueChanged<TaskListMutationIntent>? onTaskMutationConsumed;
@@ -3809,7 +3816,7 @@ class _AgendaList extends StatelessWidget {
           !taskMutationsInFlight.contains(
             '${task.accountId}\u0000${task.sourceId}\u0000${task.id}',
           )) {
-        onToggleTask(task);
+        onTaskCompletionChanged(task, completed);
       }
     },
     onChecklistItemCompletionChanged: (parent, step, completed) {
@@ -3835,7 +3842,7 @@ Future<void> _showAndroidDayItems(
   DateTime day,
   List<ScheduleItem> items,
   ValueChanged<ScheduleItem> onOpen,
-  ValueChanged<TaskScheduleItem> onToggleTask,
+  void Function(TaskScheduleItem, bool) onTaskCompletionChanged,
 ) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
@@ -3882,10 +3889,12 @@ Future<void> _showAndroidDayItems(
                   itemBuilder: (context, index) {
                     final item = current[index];
                     return ListTile(
-                      leading: SchedulePresentation.of(context).itemLeading(
-                        context,
-                        item,
-                        (task, _) => onToggleTask(task),
+                      leading: ScheduleItemLeading(
+                        item: item,
+                        onCompleted: item is TaskScheduleItem
+                            ? (completed) =>
+                                  onTaskCompletionChanged(item, completed)
+                            : null,
                       ),
                       title: Text(
                         item.title,

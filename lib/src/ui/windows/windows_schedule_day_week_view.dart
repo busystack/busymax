@@ -13,10 +13,9 @@ import '../../schedule/schedule_event_rescheduling.dart';
 import '../../schedule/schedule_item.dart';
 import '../../schedule/schedule_projection.dart';
 import '../../schedule/schedule_navigation_intent.dart';
-import '../../app/common/busymax_design_values.dart';
 import '../common/schedule/schedule_interactions.dart';
-import '../common/busymax_glyph.dart';
-import 'windows_busymax_glyphs.dart';
+import '../common/schedule/schedule_presentation.dart';
+import 'windows_schedule_presentation.dart';
 import '../common/schedule/schedule_planner_events.dart';
 import '../common/schedule/schedule_preview_label.dart';
 
@@ -144,6 +143,8 @@ class _WindowsScheduleDayWeekViewState
       context,
       theme.typography.caption ?? const TextStyle(),
     );
+    const presentation = WindowsSchedulePresentation();
+    final compactHeight = presentation.compactItemHeight;
     final hasAllDay = widget.items.any((item) => item.allDay);
     final bar = hasAllDay ? _allDayHeight : 0.0;
     final header = widget.daysShowed == 1 ? 0.0 : 50.0;
@@ -160,7 +161,9 @@ class _WindowsScheduleDayWeekViewState
       heightPerMinute: _heightPerMinute,
       initialVerticalScrollOffset: widget.dayStartMinute * _heightPerMinute,
       daySeparationWidth: 1,
-      dayEventsArranger: const SchedulePlannerEventArranger(),
+      dayEventsArranger: SchedulePlannerEventArranger(
+        minimumTileHeight: compactHeight,
+      ),
       onDayChange: (date) {
         if (plannerKey == _planner && _activeNavigationGeneration == null) {
           widget.onVisibleDateChanged(date);
@@ -191,7 +194,7 @@ class _WindowsScheduleDayWeekViewState
         showMultiDayEvents: false,
         fullDayEventsBarVisibility: hasAllDay,
         fullDayEventsBarHeight: bar,
-        fullDayEventHeight: 24,
+        fullDayEventHeight: compactHeight,
         fullDayBackgroundColor: background,
         fullDayEventsBarLeftWidget: Center(
           child: Text(
@@ -211,7 +214,7 @@ class _WindowsScheduleDayWeekViewState
               for (final event in events)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: _tile(event, 24, width, locale),
+                  child: _tile(event, compactHeight, width, locale),
                 ),
             ],
           ),
@@ -469,65 +472,22 @@ class _WindowsPlannerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
     final color = ScheduleProjection.colorForItem(item, theme.brightness);
-    final task = item is TaskScheduleItem ? item as TaskScheduleItem : null;
     return GestureDetector(
       onSecondaryTapUp: (_) => onOpen(),
       child: Button(
         onPressed: onOpen,
         style: ButtonStyle(
           padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            EdgeInsets.all(ScheduleSpacing.xxs),
           ),
           backgroundColor: WidgetStatePropertyAll(color.withValues(alpha: .23)),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (task != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 4),
-                child: SizedBox(
-                  width: 16,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Checkbox(
-                      checked: task.completed,
-                      onChanged:
-                          task.capabilities.canEdit && onCompleted != null
-                          ? (value) => onCompleted!(value ?? false)
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            if (task == null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 4),
-                child: Icon(
-                  windowsBusyMaxGlyph(
-                    item is JournalScheduleItem
-                        ? BusyMaxGlyph.journal
-                        : BusyMaxGlyph.calendar,
-                  ),
-                  size: 16,
-                  color: color,
-                ),
-              ),
-            Expanded(
-              child: Text(
-                item is JournalScheduleItem && item.title.isEmpty
-                    ? AppLocalizations.of(context).untitledJournal
-                    : item.title,
-                maxLines: height < 36 ? 1 : 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.typography.caption?.copyWith(
-                  decoration: task?.completed == true
-                      ? TextDecoration.lineThrough
-                      : null,
-                ),
-              ),
-            ),
-          ],
+        child: ScheduleCompactItemContent(
+          item: item,
+          presentation: const WindowsSchedulePresentation(),
+          titleStyle: theme.typography.caption,
+          maxLines: height < 36 ? 1 : 3,
+          onCompleted: onCompleted,
         ),
       ),
     );

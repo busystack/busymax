@@ -2,8 +2,10 @@ import 'package:busymax/src/ui/common/flutter_material.dart';
 
 import '../../../schedule/schedule_item.dart';
 import '../../../schedule/schedule_projection.dart';
+import '../../../l10n/l10n.dart';
 
 import '../../../app/busymax_surface_colors.dart';
+import '../../../app/common/busymax_design_values.dart' show BusyMaxMotion;
 import '../../../features/schedule/presentation/schedule_item_selection.dart';
 
 export '../../../app/common/busymax_design_values.dart' show BusyMaxMotion;
@@ -88,7 +90,12 @@ class SchedulePresentation {
               ListTile(
                 title: Text(item.title),
                 onTap: () => Navigator.pop(context, item),
-                leading: itemLeading(context, item, onCompletion),
+                leading: ScheduleItemLeading(
+                  item: item,
+                  onCompleted: item is TaskScheduleItem
+                      ? (completed) => onCompletion(item, completed)
+                      : null,
+                ),
               ),
           ],
         ),
@@ -101,39 +108,16 @@ class SchedulePresentation {
 
   bool get touch => true;
   IconData get calendarIcon => Icons.calendar_today_outlined;
-  IconData get taskIcon => Icons.checklist_outlined;
   IconData get journalIcon => Icons.book_outlined;
   IconData get recurrenceIcon => Icons.repeat;
-  IconData itemIcon(ScheduleItem item) => item is JournalScheduleItem
-      ? journalIcon
-      : item is TaskScheduleItem
-      ? taskIcon
-      : calendarIcon;
-  Widget itemLeading(
-    BuildContext context,
-    ScheduleItem item,
-    void Function(TaskScheduleItem, bool) onCompletion,
-  ) => SizedBox.square(
-    dimension: 24,
-    child: Center(
-      child: item is TaskScheduleItem
-          ? checkbox(
-              context,
-              item.completed,
-              item.capabilities.canEdit
-                  ? (value) => onCompletion(item, value ?? false)
-                  : null,
-            )
-          : Icon(
-              itemIcon(item),
-              color: ScheduleProjection.colorForItem(
-                item,
-                Theme.of(context).brightness,
-              ),
-              size: ScheduleSizes.iconSm,
-            ),
-    ),
-  );
+  IconData itemIcon(ScheduleItem item) =>
+      item is JournalScheduleItem ? journalIcon : calendarIcon;
+  double get itemIconSize => Checkbox.width;
+  double get leadingExtent => 40;
+  double get compactLeadingExtent => 32;
+  double get compactItemHeight =>
+      compactLeadingExtent + 2 * ScheduleSpacing.xxs;
+  Brightness brightness(BuildContext context) => Theme.of(context).brightness;
   IconData get createIcon => Icons.add;
   IconData previousIcon(TextDirection direction) => Icons.chevron_left;
   IconData nextIcon(TextDirection direction) => Icons.chevron_right;
@@ -267,6 +251,234 @@ class ScheduleCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       SchedulePresentation.of(context).checkbox(context, value, onChanged);
+}
+
+/// A uniform leading area for item rows. The task keeps its native checkbox,
+/// including its keyboard behavior, active states, and check animation.
+class ScheduleItemLeading extends StatelessWidget {
+  const ScheduleItemLeading({
+    super.key,
+    required this.item,
+    this.onCompleted,
+    this.completed,
+    this.compact = false,
+    this.presentation,
+  });
+
+  final ScheduleItem item;
+  final ValueChanged<bool>? onCompleted;
+  final bool? completed;
+  final bool compact;
+  final SchedulePresentation? presentation;
+
+  @override
+  Widget build(BuildContext context) => SchedulePresentationScope(
+    presentation: presentation,
+    child: Builder(builder: _build),
+  );
+
+  Widget _build(BuildContext context) {
+    final renderer = SchedulePresentation.of(context);
+    final extent = compact
+        ? renderer.compactLeadingExtent
+        : renderer.leadingExtent;
+    if (item case final TaskScheduleItem task) {
+      return ScheduleTaskLeading(
+        value: completed ?? task.completed,
+        label: task.title,
+        onCompleted: task.capabilities.canEdit ? onCompleted : null,
+        compact: compact,
+      );
+    }
+    return SizedBox.square(
+      dimension: extent,
+      child: Center(
+        child: Icon(
+          renderer.itemIcon(item),
+          size: renderer.itemIconSize,
+          color: ScheduleProjection.colorForItem(
+            item,
+            renderer.brightness(context),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ScheduleTaskLeading extends StatelessWidget {
+  const ScheduleTaskLeading({
+    super.key,
+    required this.value,
+    required this.onCompleted,
+    required this.label,
+    this.compact = false,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onCompleted;
+  final String label;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final renderer = SchedulePresentation.of(context);
+    return SizedBox.square(
+      dimension: compact
+          ? renderer.compactLeadingExtent
+          : renderer.leadingExtent,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        // The native checkbox handles presses on its own surface. The rest of
+        // the leading area belongs to that control, even when it is disabled.
+        onTap: () => onCompleted?.call(!value),
+        onSecondaryTap: () {},
+        onLongPress: () {},
+        child: Center(
+          child: Semantics(
+            label: label,
+            child: ScheduleCheckbox(
+              value: value,
+              onChanged: onCompleted == null
+                  ? null
+                  : (checked) => onCompleted!(checked ?? false),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The layout used inside timed blocks and Month cells. Narrow cells with
+/// enough height put the title below the leading control for every item type.
+class ScheduleCompactItemContent extends StatelessWidget {
+  const ScheduleCompactItemContent({
+    super.key,
+    required this.item,
+    required this.titleStyle,
+    required this.onCompleted,
+    this.subtitle,
+    this.subtitleStyle,
+    this.indicator,
+    this.maxLines = 1,
+    this.presentation,
+  });
+
+  final ScheduleItem item;
+  final TextStyle? titleStyle;
+  final ValueChanged<bool>? onCompleted;
+  final String? subtitle;
+  final TextStyle? subtitleStyle;
+  final Widget? indicator;
+  final int maxLines;
+  final SchedulePresentation? presentation;
+
+  static bool needsStack(SchedulePresentation renderer, double width) =>
+      width <
+      renderer.compactLeadingExtent +
+          ScheduleSpacing.xs +
+          renderer.itemIconSize;
+
+  static double heightForWidth(
+    SchedulePresentation renderer,
+    double width,
+    double lineHeight,
+  ) => needsStack(renderer, width)
+      ? renderer.compactItemHeight + lineHeight + ScheduleSpacing.xs
+      : (renderer.compactItemHeight < lineHeight + 2 * ScheduleSpacing.xxs
+            ? lineHeight + 2 * ScheduleSpacing.xxs
+            : renderer.compactItemHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    final renderer = presentation ?? SchedulePresentation.of(context);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final leading = ScheduleItemLeading(
+          item: item,
+          onCompleted: onCompleted,
+          compact: true,
+          presentation: renderer,
+        );
+        final label = item is JournalScheduleItem && item.title.isEmpty
+            ? context.l10n.untitledJournal
+            : item.title;
+        final completed =
+            item is TaskScheduleItem && (item as TaskScheduleItem).completed;
+        final textStyle = (titleStyle ?? DefaultTextStyle.of(context).style)
+            .copyWith(
+              decoration: completed ? TextDecoration.lineThrough : null,
+            );
+        final title = AnimatedDefaultTextStyle(
+          duration:
+              item is TaskScheduleItem &&
+                  !MediaQuery.disableAnimationsOf(context)
+              ? BusyMaxMotion.taskCompletion
+              : Duration.zero,
+          curve: BusyMaxMotion.presentationCurve,
+          style: textStyle,
+          child: Text(
+            label,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+          ),
+        );
+        if (bounds.hasBoundedHeight &&
+            needsStack(renderer, bounds.maxWidth) &&
+            bounds.maxHeight >=
+                renderer.compactLeadingExtent +
+                    MediaQuery.textScalerOf(context)
+                        .scale(textStyle.fontSize ?? 12) +
+                    ScheduleSpacing.xs) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: leading,
+              ),
+              Expanded(child: title),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: bounds.maxWidth),
+              child: leading,
+            ),
+            if (bounds.maxWidth >
+                renderer.compactLeadingExtent + ScheduleSpacing.xs)
+              const SizedBox(width: ScheduleSpacing.xs),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(child: title),
+                  if (subtitle case final text?
+                      when text.isNotEmpty &&
+                          !needsStack(renderer, bounds.maxWidth))
+                    Flexible(
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: subtitleStyle,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (indicator != null && bounds.maxWidth >= 64) indicator!,
+          ],
+        );
+      },
+    );
+  }
 }
 
 class ScheduleGroupedSurface extends StatelessWidget {
