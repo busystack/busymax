@@ -20,6 +20,8 @@ import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/journal/presentation/journal_pane.dart';
+import 'package:busymax/src/journal/journal_repository.dart';
+import 'package:busymax/src/ui/windows/windows_journal_page.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
@@ -120,6 +122,90 @@ void main() {
     await tester.pumpAndSettle();
     expect(dialog, findsNothing);
   });
+
+  testWidgets(
+    'Fluent journal editor uses native grouped actions and confirms discard',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      final calendar = CalendarRepository(database: db);
+      await _seed(db, calendar);
+      final source = await seedLocalJournalCollection(
+        db,
+        displayName: 'Field notes',
+      );
+      final journals = JournalRepository(db);
+      await _mount(tester, db, calendar, view: ScheduleViewMode.agenda);
+      unawaited(
+        showWindowsJournalDialog(
+          tester.element(find.byType(WindowsSchedulePage)),
+          JournalPaneAction.create,
+          sourceId: source.id,
+          accountId: source.accountId,
+        ),
+      );
+      final editor = find.byType(JournalPane);
+      Finder inside(Finder finder) =>
+          find.descendant(of: editor, matching: finder);
+      final title = inside(
+        find.descendant(
+          of: find.widgetWithText(InfoLabel, 'Title'),
+          matching: find.byType(TextBox),
+        ),
+      );
+      await _waitForDetails(tester, title);
+      expect(
+        inside(find.widgetWithText(ListTile, 'Choose file…')),
+        findsOneWidget,
+      );
+      expect(inside(find.widgetWithText(ListTile, 'Web link')), findsOneWidget);
+
+      final details = inside(find.text('Journal details'));
+      await tester.ensureVisible(details);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(inside(find.text('Status')), findsOneWidget);
+      expect(inside(find.text('Not specified')), findsWidgets);
+      expect(inside(find.text('TZID')), findsNothing);
+      expect(inside(find.text('Property type')), findsNothing);
+
+      await tester.ensureVisible(title);
+      await tester.enterText(title, 'Changes in the Fluent editor');
+      await _waitForDetails(tester, inside(find.text('Cancel')));
+      await tester.tap(inside(find.text('Cancel')));
+      final confirmation = find.widgetWithText(
+        ContentDialog,
+        'Discard changes?',
+      );
+      await _waitForDetails(tester, confirmation);
+      await tester.tap(
+        find.descendant(of: confirmation, matching: find.text('Cancel')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextBox>(title).controller!.text,
+        'Changes in the Fluent editor',
+      );
+
+      await tester.tap(inside(find.text('Cancel')));
+      await _waitForDetails(tester, confirmation);
+      await tester.tap(
+        find.descendant(of: confirmation, matching: find.text('Discard')),
+      );
+      for (
+        var attempt = 0;
+        attempt < 30 && editor.evaluate().isNotEmpty;
+        attempt++
+      ) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
+      expect(editor, findsNothing);
+      expect(await tester.runAsync(journals.listNewDrafts), isEmpty);
+    },
+  );
 
   for (final linux in [false, true]) {
     testWidgets(

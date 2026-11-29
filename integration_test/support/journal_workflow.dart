@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/linux/linux_header_style.dart';
+import 'package:busymax/src/android/presentation/android_editor_group.dart';
+import 'package:busymax/src/features/tasks/presentation/desktop_date_time_fields.dart';
 import 'package:busymax/src/config/build_config.dart';
 import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/db/app_database.dart';
@@ -111,6 +113,34 @@ void runJournalWorkflow({
         ? (jsonDecode(receipt!.readAsStringSync()) as Map)
               .cast<String, Object?>()
         : null;
+    Future<void> interruptEditor() async {
+      final pane = find.byType(JournalPane);
+      await waitJournalWidget(tester, pane);
+      Navigator.of(tester.element(pane)).pop();
+      await waitJournalWidget(tester, pane, absent: true);
+    }
+
+    Future<void> deleteEditorEntry() async {
+      await _editorAction(
+        tester,
+        find.descendant(
+          of: find.byType(JournalPane),
+          matching: find.text('Delete'),
+        ),
+      );
+      final confirmation = find.byWidgetPredicate(
+        (widget) =>
+            widget is BusyMaxConfirmDialog ||
+            widget is AlertDialog ||
+            widget is fluent.ContentDialog,
+      );
+      final delete = find
+          .descendant(of: confirmation, matching: find.text('Delete'))
+          .hitTestable();
+      await waitJournalWidget(tester, delete);
+      await tester.tap(delete.last);
+    }
+
     if (restart == JournalRestartStage.queue) {
       expect(receipt!.existsSync(), isFalse);
       profileDirectory!.createSync(recursive: true);
@@ -254,16 +284,14 @@ void runJournalWorkflow({
         await searchFor(offlineEdit);
         await _tapVisible(tester, journalResultTitle(offlineEdit));
         await enterJournalEditor(tester);
-        await waitJournalWidget(
-          tester,
-          find.text('Draft saved on this device'),
-        );
+        await waitJournalWidget(tester, input('Title'));
+        expect(find.text('Draft saved on this device'), findsNothing);
         expect(inputValue(tester, input('Title')), offlineDraft);
         expect(
           inputValue(tester, input('Description').last),
           'Unsaved description $marker',
         );
-        await _editorAction(tester, button('Close', false));
+        await interruptEditor();
         await searchFor(offlineDeletion, absent: true);
         await tester.enterText(input('Search'), '');
         final editedHref = previous['editedHref'] as String;
@@ -369,7 +397,7 @@ void runJournalWorkflow({
       final firstDescription = input('Description').first;
       await _scrollEditorTo(tester, firstDescription);
       await tester.enterText(firstDescription, 'First body');
-      await _editorAction(tester, button('Journal details', false));
+      await _editorAction(tester, find.text('Technical details'));
       final addDescription = find.text('Add description');
       await _editorAction(tester, addDescription);
       await tester.pump();
@@ -453,7 +481,7 @@ void runJournalWorkflow({
       await waitJournalWidget(tester, input('Title'));
       await tester.enterText(input('Title'), localEditTitle);
       if (restart == null) {
-        await _editorAction(tester, button('Journal details', false));
+        await _editorAction(tester, find.text('Technical details'));
         await tester.pump();
         await _scrollEditorTo(tester, input('COMMENT'));
         await tester.enterText(input('COMMENT'), 'Edited comment');
@@ -467,7 +495,18 @@ void runJournalWorkflow({
         await _scrollEditorTo(tester, input('CONTACT'));
         await tester.enterText(input('CONTACT'), 'Later unfinished contact');
       }
-      await _editorAction(tester, button('Close', false));
+      await _waitForJournalState(tester, () async {
+        final draft = await database
+            .select(database.davJournalDrafts)
+            .getSingleOrNull();
+        final value = draft?.contentJson ?? '';
+        return value.contains(
+              restart == null ? 'Later unfinished contact' : localEditTitle,
+            )
+            ? draft
+            : null;
+      }, () => 'The editor draft did not reach local storage.');
+      await interruptEditor();
       await waitJournalWidget(tester, input('Search'));
       expect(inputValue(tester, input('Search')), 'second body');
       await waitJournalWidget(tester, journalResultTitle(peerTitle));
@@ -564,11 +603,7 @@ void runJournalWorkflow({
         await _tapVisible(tester, journalResultTitle(offlineDeletion));
         await enterJournalEditor(tester);
         await waitJournalWidget(tester, input('Title'));
-        await _editorAction(tester, button('Delete', false));
-        await _editorAction(
-          tester,
-          button('Delete the entire entry and its recurrence?', false),
-        );
+        await deleteEditorEntry();
         await searchFor(offlineDeletion, absent: true);
         await searchFor(offlineEdit);
         await _tapVisible(tester, journalResultTitle(offlineEdit));
@@ -578,7 +613,16 @@ void runJournalWorkflow({
         final description = input('Description').last;
         await _scrollEditorTo(tester, description);
         await tester.enterText(description, 'Unsaved description $marker');
-        await _editorAction(tester, button('Close', false));
+        await _waitForJournalState(tester, () async {
+          final draft = await database
+              .select(database.davJournalDrafts)
+              .getSingleOrNull();
+          return (draft?.contentJson.contains('Unsaved description $marker') ??
+                  false)
+              ? draft
+              : null;
+        }, () => 'The offline editor draft did not reach local storage.');
+        await interruptEditor();
         await waitJournalWidget(tester, input('Search'));
         await tester.runAsync(() async {
           expect(
@@ -820,7 +864,7 @@ void runJournalWorkflow({
         await waitJournalWidget(tester, input('Title'));
         await _selectMoveDestination(tester, destinationTitle);
         await waitJournalWidget(tester, find.text(destinationTitle));
-        await _editorAction(tester, button('Move journal entry', false));
+        await _editorAction(tester, find.text('Move journal entry'));
         await waitJournalWidget(tester, input('Title'), absent: true);
         await refresh();
         final moved = await _waitForJournalState(tester, () async {
@@ -846,19 +890,34 @@ void runJournalWorkflow({
       const dav = 'DAV:';
       final target = collection.requestUri;
       if (!slowCollectionRemoval) {
-        Future<void> scrollToOccurrence(Finder occurrence) async {
-          final occurrenceList = find.descendant(
-            of: find.byWidgetPredicate(
-              (widget) => widget is ListView && widget.primary == false,
-            ),
-            matching: find.byType(Scrollable),
+        Future<void> inspectDate(DateTime day) async {
+          final linux = find.byWidgetPredicate(
+            (widget) => widget is DesktopDateValueRow && widget.label == 'Date',
           );
-          await waitJournalWidget(tester, occurrenceList);
-          await tester.scrollUntilVisible(
-            occurrence,
-            100,
-            scrollable: occurrenceList,
+          final android = find.byWidgetPredicate(
+            (widget) =>
+                widget is AndroidEditorDateRow && widget.label == 'Date',
           );
+          final windows = find.descendant(
+            of: find.widgetWithText(fluent.InfoLabel, 'Date'),
+            matching: find.byType(fluent.DatePicker),
+          );
+          final target = Platform.isLinux
+              ? linux
+              : Platform.isWindows
+              ? windows
+              : android;
+          await _scrollEditorTo(tester, target);
+          if (Platform.isLinux) {
+            tester
+                .widget<DesktopDateValueRow>(linux)
+                .onChanged(day.toIso8601String().substring(0, 10));
+          } else if (Platform.isWindows) {
+            tester.widget<fluent.DatePicker>(windows).onChanged?.call(day);
+          } else {
+            tester.widget<AndroidEditorDateRow>(android).onChanged?.call(day);
+          }
+          await tester.pump();
         }
 
         // A peer supplies a known series and a link to the journal created
@@ -905,8 +964,8 @@ void runJournalWorkflow({
         await enterJournalEditor(tester);
         await waitJournalWidget(tester, input('Title'));
         expect(inputValue(tester, input('Title')), seriesTitle);
-        final link = find.text('Open link · $localEditTitle');
-        await _editorAction(tester, link);
+        await _editorAction(tester, find.text('Journal details'));
+        await _editorAction(tester, find.text(localEditTitle));
         await enterJournalEditor(tester);
         await waitJournalWidget(
           tester,
@@ -931,19 +990,9 @@ void runJournalWorkflow({
           await _tapVisible(tester, series);
           await enterJournalEditor(tester);
           await waitJournalWidget(tester, input('Title'));
-          await _editorAction(tester, find.text('Repeat'));
-          final occurrence = find.byWidgetPredicate(
-            (widget) =>
-                widget is Wrap &&
-                widget.children.whereType<Text>().any(
-                  (label) => label.data == '$dayTwo · $currentTitle',
-                ),
-          );
-          await scrollToOccurrence(occurrence);
-          await _tapVisible(
-            tester,
-            find.descendant(of: occurrence, matching: find.text(action)),
-          );
+          await _editorAction(tester, find.text('Find an occurrence'));
+          await inspectDate(DateTime.parse('$month-02'));
+          await _editorAction(tester, find.text(action).last);
           await waitJournalWidget(tester, input('Title'));
           expect(inputValue(tester, input('Title')), currentTitle);
           await tester.enterText(input('Title'), newTitle);
@@ -978,20 +1027,11 @@ void runJournalWorkflow({
         await _tapVisible(tester, series);
         await enterJournalEditor(tester);
         await waitJournalWidget(tester, input('Title'));
-        await _editorAction(tester, find.text('Repeat'));
-        await scrollToOccurrence(find.text('$dayOne · $seriesTitle'));
-        await scrollToOccurrence(find.text('${prefix}03 · $futureTitle'));
-        final occurrenceHeader = find.byWidgetPredicate(
-          (widget) =>
-              widget is Wrap &&
-              widget.children.whereType<Text>().any(
-                (text) => text.data == month,
-              ),
-        );
-        await _editorAction(
-          tester,
-          find.descendant(of: occurrenceHeader, matching: find.text('Close')),
-        );
+        await _editorAction(tester, find.text('Find an occurrence'));
+        await inspectDate(DateTime.parse('$month-01'));
+        await _scrollEditorTo(tester, find.text(seriesTitle).last);
+        await inspectDate(DateTime.parse('$month-03'));
+        await _scrollEditorTo(tester, find.text(futureTitle).last);
         await _editorAction(tester, button('Close', false));
         await searchFor(localEditTitle);
         record('recurrence-and-journal-link-readback');
@@ -1077,11 +1117,7 @@ void runJournalWorkflow({
       await _tapVisible(tester, journalResultTitle(localEditTitle));
       await enterJournalEditor(tester);
       await waitJournalWidget(tester, input('Title'));
-      await _editorAction(tester, button('Delete', false));
-      await _editorAction(
-        tester,
-        button('Delete the entire entry and its recurrence?', false),
-      );
+      await deleteEditorEntry();
       await waitJournalWidget(tester, input('Search'));
       await waitJournalWidget(
         tester,

@@ -1,3 +1,5 @@
+import 'package:busymax/src/app/busymax_design.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -25,12 +27,9 @@ Future<void> transferLinuxJournalFiles(
   await waitJournalWidget(tester, find.text('fixture.bin'));
 
   final saved = File('${profile.path}/saved-fixture.bin');
-  final attachmentRow = find
-      .ancestor(of: find.text('fixture.bin'), matching: find.byType(Wrap))
-      .first;
   await _tapEditorAction(
     tester,
-    find.descendant(of: attachmentRow, matching: find.text('Save')),
+    find.widgetWithText(BusyMaxActionRow, 'fixture.bin'),
   );
   await tester.runAsync(() => selectLinuxJournalFile(saved, saving: true));
   await waitForLinuxJournalFile(tester, saved);

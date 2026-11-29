@@ -287,12 +287,12 @@ class _JournalComponentEditorState extends State<JournalComponentEditor> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              ui.choose(l10n.journalDetailField, selected, [
+              ui.choose(l10n.journalComponentType, selected, [
                 (id: '', label: '—'),
                 for (final type in types) (id: type, label: type),
               ], (value) => setState(() => selected = value)),
               ui.button(
-                l10n.journalAddField,
+                l10n.journalAddComponent,
                 selected.isEmpty
                     ? null
                     : () {

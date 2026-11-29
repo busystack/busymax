@@ -4152,4 +4152,71 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'タイムゾーン付き時刻';
+
+  @override
+  String get journalRetainedDrafts => 'ローカルのジャーナル下書き';
+
+  @override
+  String get journalDiscardConfirmation => 'このジャーナル項目の未保存の変更を破棄します。';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'この操作では保存済みの項目を使用します。未保存の変更はローカルの下書きに残ります。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => 'キャンセル済み';
+
+  @override
+  String get journalDescriptionSettings => '説明の設定';
+
+  @override
+  String get journalDescriptionLanguage => '言語';
+
+  @override
+  String get journalAlternateRepresentation => '代替表現';
+
+  @override
+  String get journalRelatedItems => '関連項目';
+
+  @override
+  String get journalInspectOccurrences => '繰り返しの項目を探す';
+
+  @override
+  String get journalTechnicalDetails => '技術情報';
+
+  @override
+  String get journalStoredProperties => '保存済みプロパティ';
+
+  @override
+  String get journalAdditionalProperties => '追加のプロパティ';
+
+  @override
+  String get journalAdditionalComponents => '追加の構造化コンポーネント';
+
+  @override
+  String get journalPropertyType => 'プロパティの種類';
+
+  @override
+  String get journalComponentType => 'コンポーネントの種類';
+
+  @override
+  String get journalAddProperty => 'プロパティを追加';
+
+  @override
+  String get journalAddComponent => 'コンポーネントを追加';
+
+  @override
+  String get journalPersonSearch => '名前またはメールアドレス';
+
+  @override
+  String get journalParticipants => '参加者';
+
+  @override
+  String get journalAddParticipant => '参加者を追加';
+
+  @override
+  String get journalTimeReference => '時刻の基準';
 }

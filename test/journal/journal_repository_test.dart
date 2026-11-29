@@ -1,3 +1,5 @@
+import '../support/local_journal_fixture.dart';
+
 import 'package:busymax/src/dav/dav_errors.dart';
 import 'package:busymax/src/dav/ical/dav_native_export.dart';
 import 'package:busymax/src/dav/ical/dav_native_import.dart';
@@ -33,6 +35,58 @@ String journal(List<String> descriptions) => [
 ].join('\r\n');
 
 void main() {
+  test('draft destination and identity update atomically without replacing another draft', () async {
+    final database = AppDatabase.memoryForTests();
+    addTearDown(database.close);
+    final source = await seedLocalJournalCollection(database);
+    final destination = await seedLocalJournalCollection(
+      database,
+      accountId: 'new-account',
+      collectionId: 'destination',
+    );
+    final repository = JournalRepository(database);
+    final id = JournalRepository.newDraftId(source.id);
+    final original = await repository.writeEditorDraft(
+      id: id,
+      collectionId: source.id,
+      baselineDigest: null,
+      contentJson: '{"title":"Sesame"}',
+      previous: null,
+    );
+    final legacy = 'new:${destination.id}';
+    await repository.saveDraft(
+      id: legacy,
+      collectionId: destination.id,
+      baselineDigest: null,
+      contentJson: '{"title":"Independent"}',
+    );
+    final moved = await repository.writeEditorDraft(
+      id: id,
+      collectionId: destination.id,
+      baselineDigest: null,
+      contentJson: original.contentJson,
+      previous: original,
+    );
+    expect(moved.id, original.id);
+    expect(JournalRepository.matchesNewDraft(moved, source.id), isTrue);
+    expect(JournalRepository.matchesNewDraft(moved, destination.id), isTrue);
+    await expectLater(
+      repository.writeEditorDraft(
+        id: id,
+        collectionId: source.id,
+        baselineDigest: null,
+        contentJson: '{"title":"Stale writer"}',
+        previous: original,
+      ),
+      throwsA(isA<DavException>()),
+    );
+    expect(await repository.readDraft(id), moved);
+    expect(
+      (await repository.readDraft(legacy))!.contentJson,
+      contains('Independent'),
+    );
+  });
+
   test('journal references use the original collection for UIDs and exact hrefs for URIs', () async {
     final db = AppDatabase.memoryForTests();
     addTearDown(db.close);

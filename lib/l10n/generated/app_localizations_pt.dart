@@ -4289,6 +4289,75 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Time with a time zone';
+
+  @override
+  String get journalRetainedDrafts => 'Rascunhos locais do diário';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'As alterações não salvas nesta entrada do diário serão descartadas.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Esta ação usa a entrada salva. As alterações não salvas serão mantidas no rascunho local.';
+
+  @override
+  String get journalStatusUnspecified => 'Não especificado';
+
+  @override
+  String get journalStatusCancelled => 'Cancelada';
+
+  @override
+  String get journalDescriptionSettings => 'Configurações da descrição';
+
+  @override
+  String get journalDescriptionLanguage => 'Idioma';
+
+  @override
+  String get journalAlternateRepresentation => 'Representação alternativa';
+
+  @override
+  String get journalRelatedItems => 'Itens relacionados';
+
+  @override
+  String get journalInspectOccurrences => 'Encontrar uma ocorrência';
+
+  @override
+  String get journalTechnicalDetails => 'Detalhes técnicos';
+
+  @override
+  String get journalStoredProperties => 'Propriedades salvas';
+
+  @override
+  String get journalAdditionalProperties => 'Propriedades adicionais';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Componentes estruturados adicionais';
+
+  @override
+  String get journalPropertyType => 'Tipo de propriedade';
+
+  @override
+  String get journalComponentType => 'Tipo de componente';
+
+  @override
+  String get journalAddProperty => 'Adicionar propriedade';
+
+  @override
+  String get journalAddComponent => 'Adicionar componente';
+
+  @override
+  String get journalPersonSearch => 'Nome ou e-mail';
+
+  @override
+  String get journalParticipants => 'Participantes';
+
+  @override
+  String get journalAddParticipant => 'Adicionar participante';
+
+  @override
+  String get journalTimeReference => 'Referência de horário';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -8554,7 +8623,7 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   String get journalStatusDraft => 'Rascunho';
 
   @override
-  String get journalStatusFinal => 'Final';
+  String get journalStatusFinal => 'Finalizada';
 
   @override
   String get journalEditingUnavailable => 'Não é possível editar esta entrada.';
@@ -8580,4 +8649,73 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get journalZonedTime => 'Hora com fuso horário';
+
+  @override
+  String get journalRetainedDrafts => 'Rascunhos locais do diário';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'As alterações não guardadas nesta entrada do diário serão descartadas.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Esta ação utiliza a entrada guardada. As alterações não guardadas serão mantidas no rascunho local.';
+
+  @override
+  String get journalStatusUnspecified => 'Não especificado';
+
+  @override
+  String get journalStatusCancelled => 'Cancelada';
+
+  @override
+  String get journalDescriptionSettings => 'Definições da descrição';
+
+  @override
+  String get journalDescriptionLanguage => 'Idioma';
+
+  @override
+  String get journalAlternateRepresentation => 'Representação alternativa';
+
+  @override
+  String get journalRelatedItems => 'Itens relacionados';
+
+  @override
+  String get journalInspectOccurrences => 'Encontrar uma ocorrência';
+
+  @override
+  String get journalTechnicalDetails => 'Detalhes técnicos';
+
+  @override
+  String get journalStoredProperties => 'Propriedades guardadas';
+
+  @override
+  String get journalAdditionalProperties => 'Propriedades adicionais';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Componentes estruturados adicionais';
+
+  @override
+  String get journalPropertyType => 'Tipo de propriedade';
+
+  @override
+  String get journalComponentType => 'Tipo de componente';
+
+  @override
+  String get journalAddProperty => 'Adicionar propriedade';
+
+  @override
+  String get journalAddComponent => 'Adicionar componente';
+
+  @override
+  String get journalPersonSearch => 'Nome ou endereço de e-mail';
+
+  @override
+  String get journalParticipants => 'Participantes';
+
+  @override
+  String get journalAddParticipant => 'Adicionar participante';
+
+  @override
+  String get journalTimeReference => 'Referência horária';
 }

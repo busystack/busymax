@@ -4072,6 +4072,72 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get journalZonedTime => '带时区的时间';
+
+  @override
+  String get journalRetainedDrafts => '本地日记草稿';
+
+  @override
+  String get journalDiscardConfirmation => '此操作会放弃这条日记中尚未保存的更改。';
+
+  @override
+  String get journalActionUsesSavedEntry => '此操作使用已保存的日记条目。未保存的更改会保留在本地草稿中。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => '已取消';
+
+  @override
+  String get journalDescriptionSettings => '描述设置';
+
+  @override
+  String get journalDescriptionLanguage => '语言';
+
+  @override
+  String get journalAlternateRepresentation => '替代表示';
+
+  @override
+  String get journalRelatedItems => '相关项目';
+
+  @override
+  String get journalInspectOccurrences => '查找一次重复';
+
+  @override
+  String get journalTechnicalDetails => '技术详细信息';
+
+  @override
+  String get journalStoredProperties => '已保存的属性';
+
+  @override
+  String get journalAdditionalProperties => '其他属性';
+
+  @override
+  String get journalAdditionalComponents => '其他结构化组件';
+
+  @override
+  String get journalPropertyType => '属性类型';
+
+  @override
+  String get journalComponentType => '组件类型';
+
+  @override
+  String get journalAddProperty => '添加属性';
+
+  @override
+  String get journalAddComponent => '添加组件';
+
+  @override
+  String get journalPersonSearch => '姓名或电子邮件地址';
+
+  @override
+  String get journalParticipants => '参与者';
+
+  @override
+  String get journalAddParticipant => '添加参与者';
+
+  @override
+  String get journalTimeReference => '时间基准';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -8135,6 +8201,72 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get journalZonedTime => '带时区的时间';
+
+  @override
+  String get journalRetainedDrafts => '本地日记草稿';
+
+  @override
+  String get journalDiscardConfirmation => '此操作会放弃这条日记中尚未保存的更改。';
+
+  @override
+  String get journalActionUsesSavedEntry => '此操作使用已保存的日记条目。未保存的更改会保留在本地草稿中。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => '已取消';
+
+  @override
+  String get journalDescriptionSettings => '描述设置';
+
+  @override
+  String get journalDescriptionLanguage => '语言';
+
+  @override
+  String get journalAlternateRepresentation => '替代表示';
+
+  @override
+  String get journalRelatedItems => '相关项目';
+
+  @override
+  String get journalInspectOccurrences => '查找一次重复';
+
+  @override
+  String get journalTechnicalDetails => '技术详细信息';
+
+  @override
+  String get journalStoredProperties => '已保存的属性';
+
+  @override
+  String get journalAdditionalProperties => '其他属性';
+
+  @override
+  String get journalAdditionalComponents => '其他结构化组件';
+
+  @override
+  String get journalPropertyType => '属性类型';
+
+  @override
+  String get journalComponentType => '组件类型';
+
+  @override
+  String get journalAddProperty => '添加属性';
+
+  @override
+  String get journalAddComponent => '添加组件';
+
+  @override
+  String get journalPersonSearch => '姓名或电子邮件地址';
+
+  @override
+  String get journalParticipants => '参与者';
+
+  @override
+  String get journalAddParticipant => '添加参与者';
+
+  @override
+  String get journalTimeReference => '时间基准';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -12199,4 +12331,70 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get journalZonedTime => '含時區的時間';
+
+  @override
+  String get journalRetainedDrafts => '本機日誌草稿';
+
+  @override
+  String get journalDiscardConfirmation => '這會捨棄此日誌項目中尚未儲存的變更。';
+
+  @override
+  String get journalActionUsesSavedEntry => '此操作使用已儲存的日誌項目。未儲存的變更會保留在本機草稿中。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => '已取消';
+
+  @override
+  String get journalDescriptionSettings => '描述設定';
+
+  @override
+  String get journalDescriptionLanguage => '語言';
+
+  @override
+  String get journalAlternateRepresentation => '替代表示方式';
+
+  @override
+  String get journalRelatedItems => '相關項目';
+
+  @override
+  String get journalInspectOccurrences => '尋找一次重複';
+
+  @override
+  String get journalTechnicalDetails => '技術詳細資料';
+
+  @override
+  String get journalStoredProperties => '已儲存的屬性';
+
+  @override
+  String get journalAdditionalProperties => '其他屬性';
+
+  @override
+  String get journalAdditionalComponents => '其他結構化元件';
+
+  @override
+  String get journalPropertyType => '屬性類型';
+
+  @override
+  String get journalComponentType => '元件類型';
+
+  @override
+  String get journalAddProperty => '新增屬性';
+
+  @override
+  String get journalAddComponent => '新增元件';
+
+  @override
+  String get journalPersonSearch => '姓名或電子郵件地址';
+
+  @override
+  String get journalParticipants => '參與者';
+
+  @override
+  String get journalAddParticipant => '新增參與者';
+
+  @override
+  String get journalTimeReference => '時間基準';
 }

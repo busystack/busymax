@@ -37,7 +37,15 @@ class LinuxSchedulePresentation extends SchedulePresentation {
   @override
   IconData get calendarIcon => YaruIcons.calendar;
   @override
-  double get leadingExtent => 32;
+  double get leadingExtent => 24;
+  @override
+  double get compactLeadingExtent => leadingExtent;
+  @override
+  double get itemIconSize => 20;
+  @override
+  double get compactIndicatorGap => ScheduleSpacing.xxs;
+  @override
+  double get monthEntryGap => ScheduleSpacing.xxs;
   @override
   IconData get journalIcon => YaruIcons.book;
   @override
@@ -58,11 +66,24 @@ class LinuxSchedulePresentation extends SchedulePresentation {
     bool value,
     ValueChanged<bool?>? onChanged,
   ) => BusyMaxYaruFocusBorder(
-    builder: (context, focusNode) => YaruCheckbox(
-      value: value,
-      focusNode: focusNode,
-      hasFocusBorder: false,
-      onChanged: onChanged,
+    builder: (context, focusNode) => ClipRect(
+      child: OverflowBox(
+        minWidth: 32,
+        maxWidth: 32,
+        minHeight: 32,
+        maxHeight: 32,
+        child: Transform.scale(
+          // Yaru lays out a 20-pixel glyph in a 32-pixel control. Keep
+          // the native behavior and fit its painted area inside our 24 px.
+          scale: 16 / 20,
+          child: YaruCheckbox(
+            value: value,
+            focusNode: focusNode,
+            hasFocusBorder: false,
+            onChanged: onChanged,
+          ),
+        ),
+      ),
     ),
   );
   @override
@@ -82,6 +103,9 @@ class LinuxSchedulePresentation extends SchedulePresentation {
         subtitle: row.subtitle,
         subtitleWidget: row.subtitleWidget,
         leading: row.leading,
+        horizontalGap: row.leading is ScheduleItemLeading
+            ? ScheduleSpacing.sm
+            : null,
         trailing: row.trailing,
         onTap: row.onTap,
         onActivated: row.onActivated,

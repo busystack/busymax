@@ -117,6 +117,8 @@ class SchedulePresentation {
   double get itemIconSize => 24;
   double get leadingExtent => 40;
   double get compactLeadingExtent => 32;
+  double get compactIndicatorGap => ScheduleSpacing.xs;
+  double get monthEntryGap => ScheduleSpacing.xs;
   double get compactItemHeight =>
       compactLeadingExtent + 2 * ScheduleSpacing.xxs;
   Brightness brightness(BuildContext context) => Theme.of(context).brightness;
@@ -292,17 +294,44 @@ class ScheduleItemLeading extends StatelessWidget {
         compact: compact,
       );
     }
+    final icon = Icon(
+      renderer.itemIcon(item),
+      size: renderer.itemIconSize,
+      color: ScheduleProjection.colorForItem(
+        item,
+        renderer.brightness(context),
+      ),
+    );
+    final hasDraft =
+        item is JournalScheduleItem &&
+        (item as JournalScheduleItem).hasEditorDraft;
     return SizedBox.square(
       dimension: extent,
       child: Center(
-        child: Icon(
-          renderer.itemIcon(item),
-          size: renderer.itemIconSize,
-          color: ScheduleProjection.colorForItem(
-            item,
-            renderer.brightness(context),
-          ),
-        ),
+        child: hasDraft
+            ? Tooltip(
+                message: context.l10n.journalDraftSaved,
+                child: Stack(
+                  children: [
+                    icon,
+                    PositionedDirectional(
+                      end: 0,
+                      bottom: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.surface,
+                          ),
+                        ),
+                        child: const SizedBox.square(dimension: 7),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : icon,
       ),
     );
   }
@@ -380,7 +409,7 @@ class ScheduleCompactItemContent extends StatelessWidget {
   static bool needsStack(SchedulePresentation renderer, double width) =>
       width <
       renderer.compactLeadingExtent +
-          ScheduleSpacing.xs +
+          renderer.compactIndicatorGap +
           renderer.itemIconSize;
 
   static double heightForWidth(
@@ -452,8 +481,8 @@ class ScheduleCompactItemContent extends StatelessWidget {
               child: leading,
             ),
             if (bounds.maxWidth >
-                renderer.compactLeadingExtent + ScheduleSpacing.xs)
-              const SizedBox(width: ScheduleSpacing.xs),
+                renderer.compactLeadingExtent + renderer.compactIndicatorGap)
+              SizedBox(width: renderer.compactIndicatorGap),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

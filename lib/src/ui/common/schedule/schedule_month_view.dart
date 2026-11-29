@@ -261,14 +261,14 @@ class _MonthDayCell extends StatelessWidget {
                   constraints.maxWidth,
                 );
                 final moreHeight = touch ? _monthMoreHeight(context) : 24.0;
-                const itemGap = ScheduleSpacing.xs;
+                final itemGap = SchedulePresentation.of(context).monthEntryGap;
                 final contentHeight = math.max(
                   0.0,
                   constraints.maxHeight - ScheduleSpacing.xs * 2,
                 );
                 final availableRowsHeight = math.max(
                   0.0,
-                  contentHeight - headerHeight - itemGap,
+                  contentHeight - headerHeight - ScheduleSpacing.xs,
                 );
                 final rowSlots = (availableRowsHeight / (itemHeight + itemGap))
                     .floor();
@@ -286,7 +286,7 @@ class _MonthDayCell extends StatelessWidget {
                 final showOverflow =
                     overflow > 0 && availableRowsHeight >= moreHeight;
 
-                if (contentHeight < headerHeight + itemGap) {
+                if (contentHeight < headerHeight + ScheduleSpacing.xs) {
                   return Padding(
                     padding: const EdgeInsets.all(ScheduleSpacing.xs),
                     child: Align(
@@ -343,9 +343,7 @@ class _MonthDayCell extends StatelessWidget {
                       const SizedBox(height: ScheduleSpacing.xs),
                       for (final item in visible)
                         Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: ScheduleSpacing.xs,
-                          ),
+                          padding: EdgeInsets.only(bottom: itemGap),
                           child: ScheduleEventInteraction(
                             key: ValueKey(
                               'month-${item.accountId}-${item.sourceId}-${item.id}-$day',

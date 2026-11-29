@@ -11,6 +11,10 @@ import '../common/busymax_glyph.dart';
 import 'windows_busymax_glyphs.dart';
 import 'windows_time_picker.dart';
 import 'windows_time_zone_dialog.dart';
+import 'windows_recurrence_dialog.dart';
+import '../../features/recurrence/domain/event_recurrence_codec.dart';
+import '../../features/recurrence/domain/recurrence_rule.dart';
+import '../../providers/busy_provider.dart';
 import '../../l10n/l10n.dart';
 import '../../schedule/schedule_projection.dart';
 
@@ -170,8 +174,161 @@ final class _WindowsJournalControls
   );
 
   @override
-  Widget attachmentSection(String label, Widget content) =>
-      group([content], title: label);
+  Widget actionGroup(List<Widget> children, {String? title}) => Card(
+    padding: EdgeInsets.zero,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Semantics(header: true, child: Text(title)),
+          ),
+        for (final (index, child) in children.indexed) ...[
+          if (index != 0) const Divider(),
+          child,
+        ],
+      ],
+    ),
+  );
+
+  @override
+  Widget actionRow(
+    String label,
+    VoidCallback? action, {
+    String? subtitle,
+    JournalActionIcon? icon,
+    JournalSecondaryAction? remove,
+    bool destructive = false,
+  }) => Builder(
+    builder: (context) => ListTile(
+      title: destructive
+          ? Center(
+              child: Text(
+                label,
+                style: FluentTheme.of(context).typography.bodyStrong
+                    ?.copyWith(color: Colors.red),
+              ),
+            )
+          : Text(label, overflow: TextOverflow.ellipsis),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      leading: icon == null
+          ? null
+          : Icon(switch (icon) {
+              JournalActionIcon.add => FluentIcons.add,
+              JournalActionIcon.file => FluentIcons.attach,
+              JournalActionIcon.link => FluentIcons.link,
+              JournalActionIcon.export => FluentIcons.download,
+              JournalActionIcon.duplicate => FluentIcons.copy,
+              JournalActionIcon.draft => FluentIcons.edit,
+              JournalActionIcon.repeat => windowsBusyMaxGlyph(
+                BusyMaxGlyph.recurrence,
+              ),
+              JournalActionIcon.open => FluentIcons.open_in_new_window,
+              JournalActionIcon.move => FluentIcons.move_to_folder,
+              JournalActionIcon.settings => FluentIcons.settings,
+              JournalActionIcon.person => windowsBusyMaxGlyph(
+                BusyMaxGlyph.account,
+              ),
+              JournalActionIcon.remove => FluentIcons.remove,
+            }),
+      trailing: remove == null
+          ? null
+          : Tooltip(
+              message: remove.label,
+              child: IconButton(
+                icon: const Icon(FluentIcons.delete),
+                onPressed: remove.run,
+              ),
+            ),
+      onPressed: action,
+    ),
+  );
+
+  @override
+  Widget categoryEditor(
+    List<String> values,
+    ValueChanged<List<String>>? change,
+  ) => Builder(
+    builder: (context) => InfoLabel(
+      label: context.l10n.categories,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final value in values)
+            actionRow(
+              value,
+              null,
+              remove: change == null
+                  ? null
+                  : (
+                      label: context.l10n.removeAction,
+                      run: () => change(
+                        values.where((item) => item != value).toList(),
+                      ),
+                    ),
+            ),
+          if (change != null)
+            TextBox(
+              placeholder: context.l10n.addCategory,
+              onSubmitted: (text) {
+                final value = text.trim();
+                if (value.isNotEmpty && !values.contains(value)) {
+                  change([...values, value]);
+                }
+              },
+            ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Future<bool> confirm(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String action,
+    required bool destructive,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => ContentDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            Button(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  @override
+  Future<RecurrenceRule?> editRecurrence(
+    BuildContext context,
+    RecurrenceRule initial,
+    DateTime baseDate, {
+    required bool allDay,
+    required bool floating,
+    required String? timeZone,
+  }) => showWindowsRecurrenceDialog(
+    context,
+    initial: initial,
+    baseDate: baseDate,
+    allDay: allDay,
+    floating: floating,
+    timeZone: timeZone ?? 'UTC',
+    limits: RecurrenceRuleLimits.rfc5545,
+    providerLabel: BusyProvider.caldav.displayName,
+  );
 
   @override
   Widget timeField(

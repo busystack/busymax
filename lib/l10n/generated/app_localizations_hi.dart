@@ -4260,4 +4260,72 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'समय क्षेत्र के साथ समय';
+
+  @override
+  String get journalRetainedDrafts => 'जर्नल के स्थानीय मसौदे';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'इससे इस जर्नल प्रविष्टि के सहेजे नहीं गए बदलाव हट जाएँगे।';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'यह कार्रवाई सहेजी गई प्रविष्टि का उपयोग करती है। आपके सहेजे नहीं गए बदलाव स्थानीय मसौदे में बने रहेंगे।';
+
+  @override
+  String get journalStatusUnspecified => 'निर्दिष्ट नहीं';
+
+  @override
+  String get journalStatusCancelled => 'रद्द';
+
+  @override
+  String get journalDescriptionSettings => 'विवरण की सेटिंग';
+
+  @override
+  String get journalDescriptionLanguage => 'भाषा';
+
+  @override
+  String get journalAlternateRepresentation => 'वैकल्पिक प्रस्तुति';
+
+  @override
+  String get journalRelatedItems => 'संबंधित आइटम';
+
+  @override
+  String get journalInspectOccurrences => 'दोहराव की कोई तारीख खोजें';
+
+  @override
+  String get journalTechnicalDetails => 'तकनीकी विवरण';
+
+  @override
+  String get journalStoredProperties => 'सहेजी गई प्रॉपर्टी';
+
+  @override
+  String get journalAdditionalProperties => 'अतिरिक्त प्रॉपर्टी';
+
+  @override
+  String get journalAdditionalComponents => 'अतिरिक्त संरचित घटक';
+
+  @override
+  String get journalPropertyType => 'प्रॉपर्टी का प्रकार';
+
+  @override
+  String get journalComponentType => 'घटक का प्रकार';
+
+  @override
+  String get journalAddProperty => 'प्रॉपर्टी जोड़ें';
+
+  @override
+  String get journalAddComponent => 'घटक जोड़ें';
+
+  @override
+  String get journalPersonSearch => 'नाम या ईमेल';
+
+  @override
+  String get journalParticipants => 'प्रतिभागी';
+
+  @override
+  String get journalAddParticipant => 'प्रतिभागी जोड़ें';
+
+  @override
+  String get journalTimeReference => 'समय संदर्भ';
 }

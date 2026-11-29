@@ -13,12 +13,14 @@ class AndroidEditorGroup extends StatelessWidget {
     this.title,
     this.expanded,
     this.onExpansionChanged,
+    this.actionRows = false,
     required this.children,
   });
   final String? title;
   final bool? expanded;
   final ValueChanged<bool>? onExpansionChanged;
   final List<Widget> children;
+  final bool actionRows;
 
   @override
   Widget build(BuildContext context) {
@@ -26,12 +28,16 @@ class AndroidEditorGroup extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final fields = Padding(
-      padding: const EdgeInsets.all(12),
+      padding: actionRows ? EdgeInsets.zero : const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i != 0) const SizedBox(height: 12),
+            if (i != 0)
+              if (actionRows)
+                const Divider(height: 1)
+              else
+                const SizedBox(height: 12),
             children[i],
           ],
         ],

@@ -9,6 +9,9 @@ import 'android_editor_group.dart';
 import 'android_event_description_editor.dart';
 import 'android_event_attachments_dialog.dart';
 import 'android_time_zone_picker.dart';
+import 'android_recurrence_dialog.dart';
+import '../../features/recurrence/domain/event_recurrence_codec.dart';
+import '../../features/recurrence/domain/recurrence_rule.dart';
 
 final class AndroidJournalControls extends MaterialJournalControls
     implements JournalEditorLayout {
@@ -145,8 +148,82 @@ final class AndroidJournalControls extends MaterialJournalControls
   );
 
   @override
-  Widget attachmentSection(String label, Widget content) =>
-      group([content], title: label);
+  Widget actionGroup(List<Widget> children, {String? title}) =>
+      AndroidEditorGroup(title: title, actionRows: true, children: children);
+
+  @override
+  Widget actionRow(
+    String label,
+    VoidCallback? action, {
+    String? subtitle,
+    JournalActionIcon? icon,
+    JournalSecondaryAction? remove,
+    bool destructive = false,
+  }) => Builder(
+    builder: (context) => ListTile(
+      title: destructive
+          ? Center(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            )
+          : Text(label),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      leading: icon == null ? null : Icon(journalActionIcon(icon)),
+      trailing: remove == null
+          ? null
+          : IconButton(
+              tooltip: remove.label,
+              icon: const Icon(Icons.delete_outline),
+              onPressed: remove.run,
+            ),
+      onTap: action,
+    ),
+  );
+
+  @override
+  Widget categoryEditor(
+    List<String> values,
+    ValueChanged<List<String>>? change,
+  ) => AndroidCategoryEditor(values: values, onChanged: change);
+
+  @override
+  Future<bool> confirm(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String action,
+    required bool destructive,
+  }) => showMaterialJournalConfirmation(
+    context,
+    title: title,
+    message: message,
+    action: action,
+    destructive: destructive,
+  );
+
+  @override
+  Future<RecurrenceRule?> editRecurrence(
+    BuildContext context,
+    RecurrenceRule initial,
+    DateTime baseDate, {
+    required bool allDay,
+    required bool floating,
+    required String? timeZone,
+  }) => showAndroidRecurrenceDialog(
+    context,
+    initial: initial,
+    baseDate: baseDate,
+    allDay: allDay,
+    floating: floating,
+    timeZone: timeZone,
+    limits: RecurrenceRuleLimits.rfc5545,
+    providerLabel: BusyProvider.caldav.displayName,
+  );
 
   @override
   Widget pickDate(

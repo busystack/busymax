@@ -32,6 +32,61 @@ IcalProperty _dateProperty(String name, String value, {bool date = false}) =>
 
 void main() {
   test(
+    'only persisted editor drafts mark journals in planner and Search',
+    () async {
+      final database = AppDatabase.memoryForTests();
+      addTearDown(database.close);
+      final source = await seedLocalJournalCollection(database);
+      final journals = JournalRepository(database);
+      await journals.create(
+        source,
+        title: 'A journal',
+        status: 'DRAFT',
+        start: _dateProperty('DTSTART', '20261128', date: true),
+        frequency: JournalFrequency.daily,
+      );
+      final entry = (await journals.listEntries()).single;
+      final schedule = ScheduleRepository(database);
+      final range = ScheduleRange.day(DateTime(2026, 11, 28));
+      Future<JournalScheduleItem> projected({bool search = false}) async =>
+          (await schedule.listItems(
+            range: range,
+            filters: ScheduleFilters(
+              includeJournals: true,
+              ignoreDateRange: search,
+            ),
+          )).whereType<JournalScheduleItem>().single;
+      expect((await projected()).hasEditorDraft, isFalse);
+      await journals.saveDraft(
+        id: JournalRepository.newDraftId(source.id),
+        collectionId: source.id,
+        baselineDigest: null,
+        contentJson: '{"title":"Unsubmitted journal"}',
+      );
+      expect((await projected(search: true)).hasEditorDraft, isFalse);
+      final id = JournalRepository.entryDraftId(entry.componentId);
+      final draftChanges = journals.watchEntryDraftIds().take(3).toList();
+      await journals.watchEntryDraftIds().first;
+      await journals.saveDraft(
+        id: id,
+        collectionId: source.id,
+        baselineDigest: 'baseline',
+        contentJson: '{"title":"Unsubmitted change"}',
+      );
+      expect((await projected()).hasEditorDraft, isTrue);
+      expect((await projected(search: true)).hasEditorDraft, isTrue);
+      await journals.discardDraft(id);
+      expect((await projected()).hasEditorDraft, isFalse);
+      expect((await projected(search: true)).hasEditorDraft, isFalse);
+      expect(await draftChanges, [
+        <String>{},
+        {id},
+        <String>{},
+      ]);
+    },
+  );
+
+  test(
     'journal markers share visual collision columns without gaining time',
     () {
       final date = DateTime(2026, 11, 28, 9);

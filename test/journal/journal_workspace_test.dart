@@ -15,6 +15,8 @@ import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/journal/journal_import_review.dart';
 import 'package:busymax/src/journal/journal_repository.dart';
 import 'package:busymax/src/journal/presentation/journal_pane.dart';
+import 'package:busymax/src/journal/presentation/linux_journal_controls.dart';
+import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/journal/presentation/material_journal_controls.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:busymax/src/schedule/schedule_item.dart';
@@ -91,6 +93,84 @@ void main() {
   );
 
   testWidgets(
+    'journal attachment actions run directly from native grouped rows',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      await tester.runAsync(() => seedLocalJournalCollection(db));
+      await tester.binding.setSurfaceSize(const Size(1024, 920));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var picked = 0;
+      final saved = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: _JournalEditorFixture(
+                controls: const LinuxJournalControls(),
+                files: JournalFileActions(
+                  read: () async => null,
+                  export: (_) async {},
+                  pickAttachment: () async {
+                    picked++;
+                    return (name: 'field-note.bin', bytes: [1, 2, 3]);
+                  },
+                  saveAttachment: (attachment) async {
+                    saved.add(attachment.rawValue);
+                    return null;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final launch = find.text('New journal entry');
+      await _wait(tester, launch);
+      await tester.tap(launch);
+      final pick = find.widgetWithText(BusyMaxActionRow, 'Choose file…');
+      final web = find.widgetWithText(BusyMaxActionRow, 'Web link');
+      await _wait(tester, pick);
+      await tester.ensureVisible(pick);
+      await tester.tap(pick);
+      final binary = find.widgetWithText(BusyMaxActionRow, 'field-note.bin');
+      await _wait(tester, binary);
+      expect(picked, 1);
+      await tester.ensureVisible(binary);
+      await tester.tap(binary);
+      await _settle(tester);
+      expect(saved, ['AQID']);
+      await tester.ensureVisible(web);
+      await tester.tap(web);
+      final prompt = find.byType(BusyMaxPromptDialog);
+      await _wait(tester, prompt);
+      await tester.enterText(
+        find.descendant(of: prompt, matching: find.byType(TextField)),
+        'https://example.invalid/field-notes',
+      );
+      await tester.pump();
+      await tester.tap(
+        find.descendant(of: prompt, matching: find.text('Save')),
+      );
+      final link = find.widgetWithText(BusyMaxActionRow, 'field-notes');
+      await _settle(tester);
+      expect(link, findsOneWidget);
+      final remove = find.descendant(
+        of: binary,
+        matching: find.byTooltip('Remove'),
+      );
+      await tester.tap(remove);
+      await _settle(tester);
+      expect(binary, findsNothing);
+      expect(link, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'changing the journal and account keeps the active draft and saves in the selected destination',
     (tester) async {
       final db = AppDatabase.memoryForTests();
@@ -137,7 +217,7 @@ void main() {
       });
       await tester.binding.setSurfaceSize(const Size(1100, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
+      Future<void> startWorkspace() => tester.pumpWidget(
         ProviderScope(
           overrides: [databaseProvider.overrideWithValue(db)],
           child: const MaterialApp(
@@ -149,6 +229,8 @@ void main() {
           ),
         ),
       );
+
+      await startWorkspace();
 
       Finder selector(String label, String selected) =>
           find.byKey(ValueKey((label, selected)));
@@ -174,9 +256,26 @@ void main() {
       await tester.tap(create);
       final title = field('Title');
       final description = field('Description');
+      await _wait(tester, find.text('A separate saved draft'));
+      await tester.tap(create);
       await _wait(tester, title);
-      await tester.enterText(title, 'Keep this title');
-      await _settle(tester);
+      final titlePosition = tester.getTopLeft(title);
+      final descriptionPosition = tester.getTopLeft(description);
+      for (final value in ['Keep', 'Keep this', 'Keep this title']) {
+        await tester.enterText(title, value);
+        await _settle(tester);
+        expect(tester.getTopLeft(title), titlePosition);
+        expect(tester.getTopLeft(description), descriptionPosition);
+        final editable = find.descendant(
+          of: title,
+          matching: find.byType(EditableText),
+        );
+        expect(
+          tester.widget<EditableText>(editable).focusNode.hasFocus,
+          isTrue,
+        );
+        expect(find.text('Draft saved on this device'), findsNothing);
+      }
       await tester.tap(description);
       await tester.pump();
       await tester.enterText(description, 'Keep these notes');
@@ -202,11 +301,15 @@ void main() {
       expectContent();
       expect(selector('Journal', 'different-account-journal'), findsOneWidget);
 
-      await tester.tap(find.text('Close'));
-      await _wait(tester, create);
+      await _settle(tester);
       final draft = await tester.runAsync(
-        () => repository.readDraft('new:source'),
+        () async => (await repository.listNewDrafts()).singleWhere(
+          (draft) => draft.id != 'new:another-journal',
+        ),
       );
+      await tester.pumpWidget(const SizedBox());
+      await startWorkspace();
+      await _wait(tester, create);
       expect(draft?.collectionId, 'different-account-journal');
       await tester.tap(create);
       await _wait(tester, selector('Journal', 'different-account-journal'));
@@ -431,10 +534,22 @@ void main() {
         await tester.tap(details);
         await _settle(tester);
         for (final value in technicalLines) {
+          expect(find.text(value), findsNothing);
+        }
+        expect(find.text('YYYY-MM-DD'), findsNothing);
+        expect(find.text('TZID'), findsNothing);
+        expect(find.text('FINAL'), findsNothing);
+        expect(find.text('Final'), findsWidgets);
+
+        final technical = find.text('Technical details');
+        await tester.ensureVisible(technical);
+        await tester.tap(technical);
+        await _settle(tester);
+        for (final value in technicalLines) {
           expect(find.text(value), findsWidgets);
         }
 
-        await tester.tap(details);
+        await tester.tap(technical);
         await _settle(tester);
         for (final value in technicalLines) {
           expect(find.text(value), findsNothing);
@@ -991,13 +1106,13 @@ void main() {
           ),
         ),
       );
-      final saved = find.textContaining('Saved journal');
+      final saved = find.text('Saved journal ·');
       await _wait(tester, saved);
       await tester.tap(saved);
       await _wait(tester, find.text('Retained title'));
       expect(field('Title'), findsNothing);
       const rule = 'RRULE:FREQ=DAILY;COUNT=3';
-      final details = find.text('Journal details');
+      final details = find.text('Technical details');
       expect(find.text(rule), findsNothing);
       expect(find.text('VSTATUS'), findsNothing);
       await tester.ensureVisible(details);
@@ -1005,7 +1120,7 @@ void main() {
       await _settle(tester);
       expect(find.text(rule), findsOneWidget);
       expect(find.text('VSTATUS'), findsOneWidget);
-      final export = find.text('Export JSON');
+      final export = find.text('Export recovery bundle (JSON)');
       await tester.scrollUntilVisible(
         export,
         250,
@@ -1029,8 +1144,11 @@ void main() {
       );
       expect(jsonEncode(editor['DESCRIPTION']), contains('Retained body'));
       expect(jsonEncode(editor['ATTACH']), contains('draft-attachment'));
-      await tester.ensureVisible(find.text('Close'));
-      await tester.tap(find.text('Close'));
+      final cancel = find.text('Cancel');
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await _wait(tester, find.text('Discard changes?'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
       await _wait(tester, saved);
       const unknownDraft =
           '{"version":9000,"unrecognized":{"early":"keep",'
@@ -1119,11 +1237,10 @@ void main() {
         'The journal draft could not be saved on this device.',
       );
       await _wait(tester, writeFailed);
-      await tester.ensureVisible(find.text('Close'));
-      await tester.tap(find.text('Close'));
-      await _settle(tester);
-      expect(field('Title'), findsOneWidget);
-      await tester.binding.handlePopRoute();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await _wait(tester, find.text('Discard changes?'));
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
       await _settle(tester);
       expect(field('Title'), findsOneWidget);
       router.go('/away');
@@ -1138,9 +1255,11 @@ void main() {
       );
       await tester.ensureVisible(find.text('Retry'));
       await tester.tap(find.text('Retry'));
-      await _wait(tester, find.text('Draft saved on this device'));
-      await tester.ensureVisible(find.text('Close'));
-      await tester.tap(find.text('Close'));
+      await _settle(tester);
+      expect(writeFailed, findsNothing);
+      router.go('/away');
+      await _wait(tester, find.text('Away'));
+      router.go('/journals');
       await _wait(tester, newEntry);
       await tester.tap(newEntry);
       await _wait(tester, field('Title'));

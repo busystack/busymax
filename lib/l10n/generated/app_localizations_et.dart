@@ -4247,4 +4247,73 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Kellaaeg koos ajavööndiga';
+
+  @override
+  String get journalRetainedDrafts => 'Kohalikud päevikumustandid';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'See hülgab selle päevikukirje salvestamata muudatused.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Toiming kasutab salvestatud kirjet. Salvestamata muudatused jäävad kohalikku mustandisse alles.';
+
+  @override
+  String get journalStatusUnspecified => 'Määramata';
+
+  @override
+  String get journalStatusCancelled => 'Tühistatud';
+
+  @override
+  String get journalDescriptionSettings => 'Kirjelduse seaded';
+
+  @override
+  String get journalDescriptionLanguage => 'Keel';
+
+  @override
+  String get journalAlternateRepresentation => 'Alternatiivne esitus';
+
+  @override
+  String get journalRelatedItems => 'Seotud üksused';
+
+  @override
+  String get journalInspectOccurrences => 'Leia kordus';
+
+  @override
+  String get journalTechnicalDetails => 'Tehnilised üksikasjad';
+
+  @override
+  String get journalStoredProperties => 'Salvestatud omadused';
+
+  @override
+  String get journalAdditionalProperties => 'Lisaomadused';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Täiendavad struktureeritud komponendid';
+
+  @override
+  String get journalPropertyType => 'Omaduse tüüp';
+
+  @override
+  String get journalComponentType => 'Komponendi tüüp';
+
+  @override
+  String get journalAddProperty => 'Lisa omadus';
+
+  @override
+  String get journalAddComponent => 'Lisa komponent';
+
+  @override
+  String get journalPersonSearch => 'Nimi või e-posti aadress';
+
+  @override
+  String get journalParticipants => 'Osalejad';
+
+  @override
+  String get journalAddParticipant => 'Lisa osaleja';
+
+  @override
+  String get journalTimeReference => 'Ajaviide';
 }

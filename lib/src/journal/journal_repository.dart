@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -130,6 +131,30 @@ final class JournalRepository {
   final DavObjectRepository _objects;
   final DateTime Function() _nowUtc;
 
+  static String entryDraftId(String componentId) => 'entry:$componentId';
+
+  static String occurrenceDraftId(
+    String componentId,
+    String? recurrenceId,
+    bool thisAndFuture,
+  ) => 'instance:$componentId:$recurrenceId:$thisAndFuture';
+
+  Selectable<String> _entryDraftIds() {
+    final drafts = database.davJournalDrafts;
+    return (database.selectOnly(drafts)
+          ..addColumns([drafts.id])
+          ..where(drafts.id.like('entry:%') | drafts.id.like('instance:%')))
+        .map((row) => row.read(drafts.id)!);
+  }
+
+  Future<Set<String>> listEntryDraftIds() async =>
+      (await _entryDraftIds().get()).toSet();
+
+  Stream<Set<String>> watchEntryDraftIds() => _entryDraftIds()
+      .watch()
+      .map((ids) => ids.toSet())
+      .distinct(const SetEquality<String>().equals);
+
   Future<DavJournalDraft?> readDraft(String id) => (database.select(
     database.davJournalDrafts,
   )..where((draft) => draft.id.equals(id))).getSingleOrNull();
@@ -154,13 +179,58 @@ final class JournalRepository {
         ),
       );
 
+  static String newDraftId(String? openingCollectionId) =>
+      'new:${openingCollectionId ?? ''}:${const Uuid().v4()}';
+
+  Future<List<DavJournalDraft>> listNewDrafts() =>
+      (database.select(database.davJournalDrafts)
+            ..where((draft) => draft.id.like('new:%'))
+            ..orderBy([(draft) => OrderingTerm.asc(draft.id)]))
+          .get();
+
+  static bool matchesNewDraft(DavJournalDraft draft, String collectionId) {
+    if (draft.collectionId == collectionId || draft.id == 'new:$collectionId') {
+      return true;
+    }
+    final prefix = 'new:$collectionId:';
+    return draft.id.startsWith(prefix) &&
+        Uuid.isValidUUID(fromString: draft.id.substring(prefix.length));
+  }
+
+  Future<DavJournalDraft> writeEditorDraft({
+    required String id,
+    required String collectionId,
+    required String? baselineDigest,
+    required String contentJson,
+    required DavJournalDraft? previous,
+  }) => database.transaction(() async {
+    await checkEditorDraft(id, previous);
+    await saveDraft(
+      id: id,
+      collectionId: collectionId,
+      baselineDigest: baselineDigest,
+      contentJson: contentJson,
+    );
+    return (await readDraft(id))!;
+  });
+
+  Future<void> checkEditorDraft(String id, DavJournalDraft? previous) async {
+    if (await readDraft(id) != previous) {
+      throw const DavException(
+        kind: DavErrorKind.conflict,
+        code: 'DavJournalDraftChanged',
+        safeMessage: 'This draft was changed in another editor.',
+      );
+    }
+  }
+
   Future<void> discardDraft(String id) => (database.delete(
     database.davJournalDrafts,
   )..where((draft) => draft.id.equals(id))).go();
 
   /// Copies editor state to the new-entry editor, leaving the original draft
   /// independently recoverable. The user reviews the copy before saving.
-  Future<DavCollection> prepareDraftRecovery(
+  Future<({DavCollection source, String draftId})> prepareDraftRecovery(
     DavCollection source,
     String content,
   ) => database.transaction(() async {
@@ -173,21 +243,15 @@ final class JournalRepository {
         safeMessage: 'Refresh a writable journal collection before recovering the draft.',
       );
     }
-    final id = 'new:${source.id}';
-    if (await readDraft(id) != null) {
-      throw const DavException(
-        kind: DavErrorKind.conflict,
-        code: 'DavExistingNewJournalDraft',
-        safeMessage: 'Save or discard the existing new-entry draft before recovering this one.',
-      );
-    }
-    await saveDraft(
+    final id = newDraftId(live.id);
+    await writeEditorDraft(
       id: id,
       collectionId: live.id,
       baselineDigest: null,
       contentJson: content,
+      previous: null,
     );
-    return live;
+    return (source: live, draftId: id);
   });
 
   Future<bool> hasDrafts(String collectionId) async =>
@@ -648,9 +712,19 @@ final class JournalRepository {
           _property('RRULE', 'FREQ=${frequency.name.toUpperCase()}'),
         ...details.map((property) => property.deepCopy()),
         for (final description in descriptions)
-          _property('DESCRIPTION', description.value, description.parameters),
+          _property(
+            'DESCRIPTION',
+            description.value,
+            description.parameters,
+            description.group,
+          ),
         for (final attachment in attachments)
-          _property('ATTACH', attachment.value, attachment.parameters),
+          _property(
+            'ATTACH',
+            attachment.value,
+            attachment.parameters,
+            attachment.group,
+          ),
         ...children.map((child) => child.deepCopy()),
       ],
     );
@@ -667,6 +741,23 @@ final class JournalRepository {
         rangeStartUtc: DateTime.utc(month.year, month.month),
         rangeEndUtc: DateTime.utc(month.year, month.month + 1),
       );
+
+  List<IcalOccurrence> occurrencesOn(JournalSnapshot snapshot, DateTime date) {
+    final day = DateTime.utc(date.year, date.month, date.day);
+    const margin = Duration(days: 1);
+    return IcalRecurrenceExpander()
+        .expand(
+          IcalSemanticDocument.parse(snapshot.effectiveRawIcs),
+          rangeStartUtc: day.subtract(margin),
+          rangeEndUtc: day.add(const Duration(days: 2)),
+        )
+        .where((occurrence) {
+          final local = occurrence.start.localValue;
+          return (local.year, local.month, local.day) ==
+              (date.year, date.month, date.day);
+        })
+        .toList();
+  }
 
   JournalOccurrenceDraft inspectOccurrence(
     JournalSnapshot source,
@@ -1526,8 +1617,9 @@ IcalProperty _property(
   String name,
   String value, [
   List<IcalParameter> parameters = const [],
+  String? group,
 ]) => IcalProperty(
-  group: null,
+  group: group,
   name: name,
   parameters: parameters,
   rawValue: value,

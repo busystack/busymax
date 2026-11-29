@@ -203,6 +203,8 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
     return <String>[
       widget.item.title,
       scheduleTimeRange(context, widget.item),
+      if (event is JournalScheduleItem && event.hasEditorDraft)
+        context.l10n.journalDraftSaved,
       if (event is CalendarScheduleItem && event.location?.isNotEmpty == true)
         event.location!,
       ScheduleProjection.sourceLabelForScheduleItem(widget.item),

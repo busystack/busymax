@@ -1,3 +1,25 @@
 {
-  "@@locale": "pt"
+  "@@locale": "pt",
+  "journalRetainedDrafts": "Rascunhos locais do diário",
+  "journalDiscardConfirmation": "As alterações não salvas nesta entrada do diário serão descartadas.",
+  "journalActionUsesSavedEntry": "Esta ação usa a entrada salva. As alterações não salvas serão mantidas no rascunho local.",
+  "journalStatusUnspecified": "Não especificado",
+  "journalStatusCancelled": "Cancelada",
+  "journalDescriptionSettings": "Configurações da descrição",
+  "journalDescriptionLanguage": "Idioma",
+  "journalAlternateRepresentation": "Representação alternativa",
+  "journalRelatedItems": "Itens relacionados",
+  "journalInspectOccurrences": "Encontrar uma ocorrência",
+  "journalTechnicalDetails": "Detalhes técnicos",
+  "journalStoredProperties": "Propriedades salvas",
+  "journalAdditionalProperties": "Propriedades adicionais",
+  "journalAdditionalComponents": "Componentes estruturados adicionais",
+  "journalPropertyType": "Tipo de propriedade",
+  "journalComponentType": "Tipo de componente",
+  "journalAddProperty": "Adicionar propriedade",
+  "journalAddComponent": "Adicionar componente",
+  "journalPersonSearch": "Nome ou e-mail",
+  "journalParticipants": "Participantes",
+  "journalAddParticipant": "Adicionar participante",
+  "journalTimeReference": "Referência de horário"
 }

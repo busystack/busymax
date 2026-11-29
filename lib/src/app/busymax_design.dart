@@ -1782,6 +1782,7 @@ class BusyMaxActionRow extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.hoverColor,
+    this.horizontalGap,
   }) : assert(onTap == null || onActivated == null);
 
   final String title;
@@ -1798,6 +1799,7 @@ class BusyMaxActionRow extends StatefulWidget {
   final bool autofocus;
   final FocusNode? focusNode;
   final Color? hoverColor;
+  final double? horizontalGap;
 
   @override
   State<BusyMaxActionRow> createState() => _BusyMaxActionRowState();
@@ -1839,6 +1841,7 @@ class _BusyMaxActionRowState extends State<BusyMaxActionRow> {
         widget.enabled && (widget.onTap != null || widget.onActivated != null);
     final row = YaruListTile.square(
       leading: widget.leading,
+      horizontalGap: widget.horizontalGap ?? BusyMaxSpacing.md,
       title:
           widget.titleWidget ??
           Text(

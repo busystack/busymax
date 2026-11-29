@@ -7167,6 +7167,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Time with a time zone'**
   String get journalZonedTime;
+
+  /// No description provided for @journalRetainedDrafts.
+  ///
+  /// In en, this message translates to:
+  /// **'Local journal drafts'**
+  String get journalRetainedDrafts;
+
+  /// No description provided for @journalDiscardConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'This discards unsaved edits to this journal entry.'**
+  String get journalDiscardConfirmation;
+
+  /// No description provided for @journalActionUsesSavedEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'This action uses the saved entry. Your unsaved edits will be kept in the local draft.'**
+  String get journalActionUsesSavedEntry;
+
+  /// No description provided for @journalStatusUnspecified.
+  ///
+  /// In en, this message translates to:
+  /// **'Not specified'**
+  String get journalStatusUnspecified;
+
+  /// No description provided for @journalStatusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get journalStatusCancelled;
+
+  /// No description provided for @journalDescriptionSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Description settings'**
+  String get journalDescriptionSettings;
+
+  /// No description provided for @journalDescriptionLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get journalDescriptionLanguage;
+
+  /// No description provided for @journalAlternateRepresentation.
+  ///
+  /// In en, this message translates to:
+  /// **'Alternate representation'**
+  String get journalAlternateRepresentation;
+
+  /// No description provided for @journalRelatedItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Related items'**
+  String get journalRelatedItems;
+
+  /// No description provided for @journalInspectOccurrences.
+  ///
+  /// In en, this message translates to:
+  /// **'Find an occurrence'**
+  String get journalInspectOccurrences;
+
+  /// No description provided for @journalTechnicalDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get journalTechnicalDetails;
+
+  /// No description provided for @journalStoredProperties.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored properties'**
+  String get journalStoredProperties;
+
+  /// No description provided for @journalAdditionalProperties.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional properties'**
+  String get journalAdditionalProperties;
+
+  /// No description provided for @journalAdditionalComponents.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional structured components'**
+  String get journalAdditionalComponents;
+
+  /// No description provided for @journalPropertyType.
+  ///
+  /// In en, this message translates to:
+  /// **'Property type'**
+  String get journalPropertyType;
+
+  /// No description provided for @journalComponentType.
+  ///
+  /// In en, this message translates to:
+  /// **'Component type'**
+  String get journalComponentType;
+
+  /// No description provided for @journalAddProperty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add property'**
+  String get journalAddProperty;
+
+  /// No description provided for @journalAddComponent.
+  ///
+  /// In en, this message translates to:
+  /// **'Add component'**
+  String get journalAddComponent;
+
+  /// No description provided for @journalPersonSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Name or email'**
+  String get journalPersonSearch;
+
+  /// No description provided for @journalParticipants.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants'**
+  String get journalParticipants;
+
+  /// No description provided for @journalAddParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Add participant'**
+  String get journalAddParticipant;
+
+  /// No description provided for @journalTimeReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Time reference'**
+  String get journalTimeReference;
 }
 
 class _AppLocalizationsDelegate

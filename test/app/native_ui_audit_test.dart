@@ -251,13 +251,12 @@ void main() {
       expect(linuxRenderer, contains('BusyMaxActionRow('));
       expect(scheduleAgenda, isNot(contains('scheduleAgendaRowBackground')));
       expect(scheduleAgenda, isNot(contains('surfaceColor:')));
-      expect(scheduleAgenda, contains('ScheduleProjection.colorForItem'));
-      expect(
-        scheduleAgenda,
-        matches(
-          r'leading: task == null\s*\? _AgendaItemMarker\(item: item\)\s*: ScheduleCheckbox\(',
-        ),
-      );
+      final sharedPresentation = File(
+        'lib/src/ui/common/schedule/schedule_presentation.dart',
+      ).readAsStringSync();
+      expect(scheduleAgenda, contains('leading: ScheduleItemLeading('));
+      expect(sharedPresentation, contains('ScheduleProjection.colorForItem'));
+      expect(sharedPresentation, contains('return ScheduleTaskLeading('));
       expect(scheduleAgenda, isNot(contains('class _AgendaDayHeader')));
       expect(scheduleAgenda, isNot(contains('class _AgendaPlainHeader')));
 

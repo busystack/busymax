@@ -4310,4 +4310,73 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Время с часовым поясом';
+
+  @override
+  String get journalRetainedDrafts => 'Локальные черновики журнала';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Несохранённые изменения этой записи журнала будут удалены.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Для этого действия используется сохранённая запись. Несохранённые изменения останутся в локальном черновике.';
+
+  @override
+  String get journalStatusUnspecified => 'Не указано';
+
+  @override
+  String get journalStatusCancelled => 'Отменено';
+
+  @override
+  String get journalDescriptionSettings => 'Настройки описания';
+
+  @override
+  String get journalDescriptionLanguage => 'Язык';
+
+  @override
+  String get journalAlternateRepresentation => 'Альтернативное представление';
+
+  @override
+  String get journalRelatedItems => 'Связанные элементы';
+
+  @override
+  String get journalInspectOccurrences => 'Найти повторение';
+
+  @override
+  String get journalTechnicalDetails => 'Технические сведения';
+
+  @override
+  String get journalStoredProperties => 'Сохранённые свойства';
+
+  @override
+  String get journalAdditionalProperties => 'Дополнительные свойства';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Дополнительные структурированные компоненты';
+
+  @override
+  String get journalPropertyType => 'Тип свойства';
+
+  @override
+  String get journalComponentType => 'Тип компонента';
+
+  @override
+  String get journalAddProperty => 'Добавить свойство';
+
+  @override
+  String get journalAddComponent => 'Добавить компонент';
+
+  @override
+  String get journalPersonSearch => 'Имя или электронная почта';
+
+  @override
+  String get journalParticipants => 'Участники';
+
+  @override
+  String get journalAddParticipant => 'Добавить участника';
+
+  @override
+  String get journalTimeReference => 'Система отсчёта времени';
 }

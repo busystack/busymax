@@ -4156,4 +4156,71 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get journalZonedTime => '시간대가 있는 시각';
+
+  @override
+  String get journalRetainedDrafts => '로컬 저널 초안';
+
+  @override
+  String get journalDiscardConfirmation => '이 저널 항목의 저장하지 않은 변경 사항이 삭제됩니다.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      '이 작업은 저장된 항목을 사용합니다. 저장하지 않은 변경 사항은 로컬 초안에 유지됩니다.';
+
+  @override
+  String get journalStatusUnspecified => '지정되지 않음';
+
+  @override
+  String get journalStatusCancelled => '취소됨';
+
+  @override
+  String get journalDescriptionSettings => '설명 설정';
+
+  @override
+  String get journalDescriptionLanguage => '언어';
+
+  @override
+  String get journalAlternateRepresentation => '대체 표현';
+
+  @override
+  String get journalRelatedItems => '관련 항목';
+
+  @override
+  String get journalInspectOccurrences => '반복 항목 찾기';
+
+  @override
+  String get journalTechnicalDetails => '기술 세부 정보';
+
+  @override
+  String get journalStoredProperties => '저장된 속성';
+
+  @override
+  String get journalAdditionalProperties => '추가 속성';
+
+  @override
+  String get journalAdditionalComponents => '추가 구조화 구성 요소';
+
+  @override
+  String get journalPropertyType => '속성 유형';
+
+  @override
+  String get journalComponentType => '구성 요소 유형';
+
+  @override
+  String get journalAddProperty => '속성 추가';
+
+  @override
+  String get journalAddComponent => '구성 요소 추가';
+
+  @override
+  String get journalPersonSearch => '이름 또는 이메일';
+
+  @override
+  String get journalParticipants => '참가자';
+
+  @override
+  String get journalAddParticipant => '참가자 추가';
+
+  @override
+  String get journalTimeReference => '시간 기준';
 }

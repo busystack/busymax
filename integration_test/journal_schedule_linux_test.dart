@@ -168,7 +168,19 @@ void main() {
     final details = find.text('Journal details');
     await tester.ensureVisible(details);
     await tester.tap(details);
-    await waitJournalWidget(tester, find.text('YYYY-MM-DD'));
+    await waitJournalWidget(tester, find.text('Status'));
+    expect(find.text('YYYY-MM-DD'), findsNothing);
+    expect(find.text('TZID'), findsNothing);
+    expect(find.text('Property type'), findsNothing);
+    expect(
+      find.widgetWithText(BusyMaxActionRow, 'Choose file…'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(BusyMaxActionRow, 'Web link'), findsOneWidget);
+    expect(
+      find.widgetWithText(BusyMaxActionRow, 'Duplicate entry'),
+      findsOneWidget,
+    );
     await tester.enterText(title, 'Edited in Schedule');
     final save = find.descendant(
       of: find.byType(JournalPane),
@@ -228,9 +240,31 @@ void main() {
     await waitJournalWidget(tester, editAction);
     await tester.tap(editAction);
     await waitJournalWidget(tester, title);
-    await tester.enterText(title, 'Unsubmitted title');
+    final titleLocation = tester.getRect(title);
+    for (final value in ['Unsubmitted', 'Unsubmitted title']) {
+      await tester.enterText(title, value);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(title), titleLocation);
+      expect(find.text('Draft saved on this device'), findsNothing);
+    }
     await tester.tap(find.text('Cancel'));
+    final discardConfirmation = find.byType(BusyMaxConfirmDialog);
+    await waitJournalWidget(tester, discardConfirmation);
+    await tester.tap(
+      find.descendant(of: discardConfirmation, matching: find.text('Cancel')),
+    );
+    expect(
+      tester.widget<TextField>(title).controller!.text,
+      'Unsubmitted title',
+    );
+
+    // Reopen after the route is interrupted while the durable draft exists.
+    Navigator.of(tester.element(find.byType(JournalPane))).pop();
     await waitJournalWidget(tester, find.byType(JournalPane), absent: true);
+    await waitJournalWidget(
+      tester,
+      find.byTooltip('Draft saved on this device'),
+    );
     await tester.tap(find.text('Created from Schedule'));
     await waitJournalWidget(tester, find.byTooltip('Delete'));
     await tester.tap(find.byTooltip('Delete'));
@@ -248,19 +282,19 @@ void main() {
       tester.widget<TextField>(title).controller!.text,
       'Unsubmitted title',
     );
-    final discard = find.text('Discard');
-    await tester.scrollUntilVisible(
-      discard,
-      220,
-      scrollable: find
-          .descendant(
-            of: find.byType(JournalPane),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+    final editorDelete = find.widgetWithText(BusyMaxActionRow, 'Delete');
+    expect(tester.widget<BusyMaxActionRow>(editorDelete).destructive, isTrue);
+    await tester.tap(find.text('Cancel'));
+    await waitJournalWidget(tester, discardConfirmation);
+    await tester.tap(
+      find.descendant(of: discardConfirmation, matching: find.text('Discard')),
     );
-    await tester.tap(discard);
     await waitJournalWidget(tester, find.byType(JournalPane), absent: true);
+    await waitJournalWidget(
+      tester,
+      find.byTooltip('Draft saved on this device'),
+      absent: true,
+    );
     await tester.tap(find.text('Created from Schedule'));
     await waitJournalWidget(tester, find.byTooltip('Delete'));
     await tester.tap(find.byTooltip('Delete'));

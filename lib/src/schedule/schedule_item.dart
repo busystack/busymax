@@ -65,6 +65,7 @@ class JournalScheduleItem implements ScheduleItem {
     this.accountEmail,
     this.colorHex,
     this.recurring = false,
+    this.hasEditorDraft = false,
     this.capabilities = ScheduleItemCapabilities.readOnly,
   });
 
@@ -83,6 +84,7 @@ class JournalScheduleItem implements ScheduleItem {
   final String searchText;
   final String? colorHex;
   final bool recurring;
+  final bool hasEditorDraft;
   final DavJournalEntry? entry;
   final JournalSubscriptionEntry? subscription;
   final IcalOccurrence? occurrence;

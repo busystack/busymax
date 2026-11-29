@@ -4288,4 +4288,73 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Hora con zona horaria';
+
+  @override
+  String get journalRetainedDrafts => 'Borradores locales del diario';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Se descartarán los cambios sin guardar de esta entrada del diario.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Esta acción usa la entrada guardada. Los cambios sin guardar se conservarán en el borrador local.';
+
+  @override
+  String get journalStatusUnspecified => 'Sin especificar';
+
+  @override
+  String get journalStatusCancelled => 'Cancelada';
+
+  @override
+  String get journalDescriptionSettings => 'Configuración de la descripción';
+
+  @override
+  String get journalDescriptionLanguage => 'Idioma';
+
+  @override
+  String get journalAlternateRepresentation => 'Representación alternativa';
+
+  @override
+  String get journalRelatedItems => 'Elementos relacionados';
+
+  @override
+  String get journalInspectOccurrences => 'Buscar una ocurrencia';
+
+  @override
+  String get journalTechnicalDetails => 'Detalles técnicos';
+
+  @override
+  String get journalStoredProperties => 'Propiedades guardadas';
+
+  @override
+  String get journalAdditionalProperties => 'Propiedades adicionales';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Componentes estructurados adicionales';
+
+  @override
+  String get journalPropertyType => 'Tipo de propiedad';
+
+  @override
+  String get journalComponentType => 'Tipo de componente';
+
+  @override
+  String get journalAddProperty => 'Añadir propiedad';
+
+  @override
+  String get journalAddComponent => 'Añadir componente';
+
+  @override
+  String get journalPersonSearch => 'Nombre o correo electrónico';
+
+  @override
+  String get journalParticipants => 'Participantes';
+
+  @override
+  String get journalAddParticipant => 'Añadir participante';
+
+  @override
+  String get journalTimeReference => 'Referencia horaria';
 }

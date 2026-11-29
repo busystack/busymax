@@ -111,11 +111,16 @@ class ScheduleRepository {
         .map((_) {});
     return Stream<void>.multi((controller) {
       final databaseSubscription = databaseChanges.listen(controller.add);
+      final draftSubscription = JournalRepository(_database)
+          .watchEntryDraftIds()
+          .skip(1)
+          .listen((_) => controller.add(null), onError: controller.addError);
       final coverageSubscription = _coverageChanges.stream.listen(
         controller.add,
       );
       controller.onCancel = () async {
         await databaseSubscription.cancel();
+        await draftSubscription.cancel();
         await coverageSubscription.cancel();
       };
     });
@@ -383,6 +388,7 @@ class ScheduleRepository {
         byObject.putIfAbsent(entry.davObjectId, () => []).add(entry);
       }
     }
+    final draftIds = await journals.listEntryDraftIds();
     final items = <JournalScheduleItem>[];
     for (final entries in byObject.values) {
       final seed = entries.firstWhere(
@@ -433,6 +439,23 @@ class ScheduleRepository {
             allDay: occurrence.allDay,
             colorHex: source.color,
             recurring: occurrence.recurring,
+            hasEditorDraft:
+                draftIds.contains(
+                  JournalRepository.entryDraftId(entry.componentId),
+                ) ||
+                draftIds.contains(
+                  JournalRepository.entryDraftId(seed.componentId),
+                ) ||
+                (occurrence.identity != null &&
+                    [false, true].any(
+                      (scope) => draftIds.contains(
+                        JournalRepository.occurrenceDraftId(
+                          seed.componentId,
+                          occurrence.identity,
+                          scope,
+                        ),
+                      ),
+                    )),
             capabilities: ScheduleItemCapabilities(
               canEdit: capabilities.canAttemptUpdateJournal,
               canDelete: capabilities.canAttemptDeleteJournal,

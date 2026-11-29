@@ -4302,4 +4302,72 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Aika ja aikavyöhyke';
+
+  @override
+  String get journalRetainedDrafts => 'Paikalliset päiväkirjaluonnokset';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Tämä hylkää päiväkirjamerkinnän tallentamattomat muutokset.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Toiminto käyttää tallennettua merkintää. Tallentamattomat muutokset säilyvät paikallisessa luonnoksessa.';
+
+  @override
+  String get journalStatusUnspecified => 'Ei määritetty';
+
+  @override
+  String get journalStatusCancelled => 'Peruttu';
+
+  @override
+  String get journalDescriptionSettings => 'Kuvauksen asetukset';
+
+  @override
+  String get journalDescriptionLanguage => 'Kieli';
+
+  @override
+  String get journalAlternateRepresentation => 'Vaihtoehtoinen esitysmuoto';
+
+  @override
+  String get journalRelatedItems => 'Liittyvät kohteet';
+
+  @override
+  String get journalInspectOccurrences => 'Etsi toistokerta';
+
+  @override
+  String get journalTechnicalDetails => 'Tekniset tiedot';
+
+  @override
+  String get journalStoredProperties => 'Tallennetut ominaisuudet';
+
+  @override
+  String get journalAdditionalProperties => 'Lisäominaisuudet';
+
+  @override
+  String get journalAdditionalComponents => 'Muut rakenteiset osat';
+
+  @override
+  String get journalPropertyType => 'Ominaisuuden tyyppi';
+
+  @override
+  String get journalComponentType => 'Osan tyyppi';
+
+  @override
+  String get journalAddProperty => 'Lisää ominaisuus';
+
+  @override
+  String get journalAddComponent => 'Lisää osa';
+
+  @override
+  String get journalPersonSearch => 'Nimi tai sähköposti';
+
+  @override
+  String get journalParticipants => 'Osallistujat';
+
+  @override
+  String get journalAddParticipant => 'Lisää osallistuja';
+
+  @override
+  String get journalTimeReference => 'Aikaviite';
 }

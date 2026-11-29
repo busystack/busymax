@@ -2,6 +2,24 @@ import 'package:flutter/widgets.dart';
 
 import '../../dav/ical/dav_native_import.dart';
 import '../../dav/ical/ical_attachments.dart';
+import '../../features/recurrence/domain/recurrence_rule.dart';
+
+enum JournalActionIcon {
+  add,
+  file,
+  link,
+  export,
+  duplicate,
+  draft,
+  repeat,
+  open,
+  move,
+  settings,
+  person,
+  remove,
+}
+
+typedef JournalSecondaryAction = ({String label, VoidCallback run});
 
 typedef JournalChoice = ({String id, String label});
 typedef JournalAttachmentFile = ({String name, List<int> bytes});
@@ -81,7 +99,34 @@ abstract interface class JournalEditorLayout {
     Map<String, String?>? journalColors,
   });
   Widget timeMode(bool? allDay, ValueChanged<bool?> change);
-  Widget attachmentSection(String label, Widget content);
+  Widget actionGroup(List<Widget> children, {String? title});
+  Widget actionRow(
+    String label,
+    VoidCallback? action, {
+    String? subtitle,
+    JournalActionIcon? icon,
+    JournalSecondaryAction? remove,
+    bool destructive = false,
+  });
+  Widget categoryEditor(
+    List<String> values,
+    ValueChanged<List<String>>? change,
+  );
+  Future<bool> confirm(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String action,
+    required bool destructive,
+  });
+  Future<RecurrenceRule?> editRecurrence(
+    BuildContext context,
+    RecurrenceRule initial,
+    DateTime baseDate, {
+    required bool allDay,
+    required bool floating,
+    required String? timeZone,
+  });
   Widget timeField(
     String label,
     DateTime? value,

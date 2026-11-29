@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -123,7 +124,9 @@ void main() {
       await waitJournalWidget(tester, checkbox);
       expect(
         tester.getSize(checkbox.first).width,
-        greaterThanOrEqualTo(windows ? 24 : 30),
+        !windows && Platform.isLinux
+            ? 24
+            : greaterThanOrEqualTo(windows ? 24 : 30),
       );
       final where = tester.getCenter(checkbox.first);
       await tester.tapAt(where);
@@ -294,11 +297,8 @@ Future<void> _seed(AppDatabase database) async {
         ..where((row) => row.id.equals('date-only-task')))
       .write(const TasksCompanion(title: Value('Leading control task')));
   final today = DateTime.now();
-  final eventDay = DateTime(
-    today.year,
-    today.month,
-    today.day + 2,
-  ).toIso8601String().substring(0, 10);
+  final eventStart = DateTime(today.year, today.month, today.day, 9);
+  final eventEnd = eventStart.add(const Duration(hours: 1));
   await database
       .into(database.calendarEvents)
       .insert(
@@ -310,8 +310,8 @@ Future<void> _seed(AppDatabase database) async {
           providerCalendarId: 'calendar',
           providerEventId: 'leading-event',
           title: 'Leading control event',
-          allDay: const Value(true),
-          startDate: Value(eventDay),
+          startDateTime: Value(eventStart.toIso8601String()),
+          endDateTime: Value(eventEnd.toIso8601String()),
           rawJson: const Value('{}'),
           createdAtLocal: 1,
           updatedAtLocal: 1,
@@ -324,19 +324,38 @@ Future<void> _seed(AppDatabase database) async {
   await (database.update(database.davCollections)
         ..where((row) => row.id.equals(source.id)))
       .write(const DavCollectionsCompanion(color: Value('#7c58b0')));
-  final journalDay = DateTime(
-    today.year,
-    today.month,
-    today.day + 1,
-  ).toIso8601String().substring(0, 10).replaceAll('-', '');
+  final journalDay = today
+      .toIso8601String()
+      .substring(0, 10)
+      .replaceAll('-', '');
   final dated = IcalDocument.parse(
     'BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\n'
-    'DTSTART;VALUE=DATE:$journalDay\r\nEND:VJOURNAL\r\nEND:VCALENDAR\r\n',
+    'DTSTART:${journalDay}T091500\r\nEND:VJOURNAL\r\nEND:VCALENDAR\r\n',
   ).calendarComponents.single;
-  await JournalRepository(database).create(
+  final journals = JournalRepository(database);
+  await journals.create(
     source,
     title: 'Leading control journal',
+    status: 'FINAL',
     start: dated.firstProperty('DTSTART'),
+    frequency: JournalFrequency.weekly,
+  );
+  final entry = (await journals.listEntries()).single;
+  await journals.saveDraft(
+    id: JournalRepository.entryDraftId(entry.componentId),
+    collectionId: source.id,
+    baselineDigest: null,
+    contentJson: jsonEncode({
+      'version': 2,
+      'title': 'Leading control journal draft',
+      'date': '${journalDay}T091500',
+      'zone': '',
+      'mode': 'floatingDateTime',
+      'status': 'FINAL',
+      'frequency': 'weekly',
+      'DESCRIPTION': [],
+      'ATTACH': [],
+    }),
   );
 }
 

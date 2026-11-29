@@ -4299,4 +4299,73 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Heure avec fuseau horaire';
+
+  @override
+  String get journalRetainedDrafts => 'Brouillons locaux du journal';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Les modifications non enregistrées de cette entrée du journal seront abandonnées.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Cette action utilise l’entrée enregistrée. Vos modifications non enregistrées resteront dans le brouillon local.';
+
+  @override
+  String get journalStatusUnspecified => 'Non précisé';
+
+  @override
+  String get journalStatusCancelled => 'Annulée';
+
+  @override
+  String get journalDescriptionSettings => 'Paramètres de la description';
+
+  @override
+  String get journalDescriptionLanguage => 'Langue';
+
+  @override
+  String get journalAlternateRepresentation => 'Représentation alternative';
+
+  @override
+  String get journalRelatedItems => 'Éléments liés';
+
+  @override
+  String get journalInspectOccurrences => 'Trouver une occurrence';
+
+  @override
+  String get journalTechnicalDetails => 'Détails techniques';
+
+  @override
+  String get journalStoredProperties => 'Propriétés enregistrées';
+
+  @override
+  String get journalAdditionalProperties => 'Propriétés supplémentaires';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Composants structurés supplémentaires';
+
+  @override
+  String get journalPropertyType => 'Type de propriété';
+
+  @override
+  String get journalComponentType => 'Type de composant';
+
+  @override
+  String get journalAddProperty => 'Ajouter une propriété';
+
+  @override
+  String get journalAddComponent => 'Ajouter un composant';
+
+  @override
+  String get journalPersonSearch => 'Nom ou adresse e-mail';
+
+  @override
+  String get journalParticipants => 'Personnes participantes';
+
+  @override
+  String get journalAddParticipant => 'Ajouter un participant';
+
+  @override
+  String get journalTimeReference => 'Référence horaire';
 }

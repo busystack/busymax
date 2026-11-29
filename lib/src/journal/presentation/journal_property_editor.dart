@@ -410,7 +410,7 @@ class _JournalPropertyEditorState extends State<JournalPropertyEditor> {
           runSpacing: 8,
           children: [
             ui.choose(
-              l10n.journalDetailField,
+              l10n.journalPropertyType,
               choices.contains(selected) ? selected : '',
               [
                 (id: '', label: '—'),
@@ -419,7 +419,7 @@ class _JournalPropertyEditorState extends State<JournalPropertyEditor> {
               (name) => setState(() => selected = name),
             ),
             ui.button(
-              l10n.journalAddField,
+              l10n.journalAddProperty,
               !choices.contains(selected)
                   ? null
                   : () => update(() {

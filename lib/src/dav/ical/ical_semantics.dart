@@ -550,7 +550,7 @@ List<String> _rawValues(IcalComponent component, String name) => component
 
 List<String> _categories(IcalComponent component) => [
   for (final property in component.propertiesNamed('CATEGORIES'))
-    ..._splitEscaped(property.rawValue, ',').map(decodeIcalText),
+    ...decodeIcalTextList(property.rawValue),
 ];
 
 String? _parentUid(IcalComponent component) {
@@ -586,6 +586,9 @@ Map<String, List<String>> _extensionProperties(IcalComponent component) {
   }
   return result;
 }
+
+List<String> decodeIcalTextList(String value) =>
+    _splitEscaped(value, ',').map(decodeIcalText).toList();
 
 List<String> _splitEscaped(String source, String separator) {
   final result = <String>[];

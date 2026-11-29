@@ -4256,4 +4256,72 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Giờ có múi giờ';
+
+  @override
+  String get journalRetainedDrafts => 'Bản nháp nhật ký trên thiết bị';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Các thay đổi chưa lưu của mục nhật ký này sẽ bị hủy.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Thao tác này sử dụng mục đã lưu. Các thay đổi chưa lưu của bạn sẽ được giữ trong bản nháp trên thiết bị.';
+
+  @override
+  String get journalStatusUnspecified => 'Chưa xác định';
+
+  @override
+  String get journalStatusCancelled => 'Đã hủy';
+
+  @override
+  String get journalDescriptionSettings => 'Cài đặt mô tả';
+
+  @override
+  String get journalDescriptionLanguage => 'Ngôn ngữ';
+
+  @override
+  String get journalAlternateRepresentation => 'Cách biểu thị thay thế';
+
+  @override
+  String get journalRelatedItems => 'Mục liên quan';
+
+  @override
+  String get journalInspectOccurrences => 'Tìm một lần lặp';
+
+  @override
+  String get journalTechnicalDetails => 'Chi tiết kỹ thuật';
+
+  @override
+  String get journalStoredProperties => 'Thuộc tính đã lưu';
+
+  @override
+  String get journalAdditionalProperties => 'Thuộc tính bổ sung';
+
+  @override
+  String get journalAdditionalComponents => 'Thành phần có cấu trúc bổ sung';
+
+  @override
+  String get journalPropertyType => 'Loại thuộc tính';
+
+  @override
+  String get journalComponentType => 'Loại thành phần';
+
+  @override
+  String get journalAddProperty => 'Thêm thuộc tính';
+
+  @override
+  String get journalAddComponent => 'Thêm thành phần';
+
+  @override
+  String get journalPersonSearch => 'Tên hoặc email';
+
+  @override
+  String get journalParticipants => 'Người tham gia';
+
+  @override
+  String get journalAddParticipant => 'Thêm người tham gia';
+
+  @override
+  String get journalTimeReference => 'Mốc tham chiếu thời gian';
 }

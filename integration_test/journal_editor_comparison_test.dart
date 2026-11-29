@@ -51,8 +51,18 @@ void main() {
     final database = AppDatabase.memoryForTests();
     await tester.runAsync(() async {
       await seedScheduleParityFixture(database);
-      await database.delete(database.calendarEvents).go();
-      await database.delete(database.tasks).go();
+      await (database.delete(
+        database.calendarEvents,
+      )..where((event) => event.id.isNotValue('all-day-1'))).go();
+      await (database.update(
+        database.calendarEvents,
+      )..where((event) => event.id.equals('all-day-1'))).write(
+        const CalendarEventsCompanion(
+          organizerJson: Value(
+            '{"email":"editor@example.invalid","self":true}',
+          ),
+        ),
+      );
       final journal = await seedLocalJournalCollection(
         database,
         displayName: 'Field notes',
@@ -72,6 +82,7 @@ void main() {
         journal,
         title: 'Journal editor comparison',
         start: dated.firstProperty('DTSTART'),
+        frequency: JournalFrequency.weekly,
         descriptions: const [
           DavRawPropertyValue(value: 'Notes from the morning visit.'),
           DavRawPropertyValue(
@@ -240,6 +251,37 @@ void main() {
         await capture('${theme.name}-$id');
         await close(label);
       }
+      for (final (label, title, id) in [
+        ('Edit event', 'All-day event 1', 'event-edit'),
+        ('Edit Task', 'Date-only task', 'task-edit'),
+      ]) {
+        final row =
+            (windows
+                    ? find.widgetWithText(fluent.ListTile, title)
+                    : find.text(title))
+                .hitTestable();
+        await waitJournalWidget(tester, row);
+        await tester.tap(row.first);
+        final edit = find.byTooltip(label).hitTestable();
+        final editable = find.byType(EditableText).hitTestable();
+        for (
+          var attempt = 0;
+          attempt < 20 &&
+              edit.evaluate().isEmpty &&
+              editable.evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        if (edit.evaluate().isNotEmpty) await tester.tap(edit.first);
+        await waitJournalWidget(
+          tester,
+          editable,
+          failureContext: () => 'Could not open $label for $title',
+        );
+        await capture('${theme.name}-$id');
+        await close(label);
+      }
       const journalTitle = 'Journal editor comparison';
       if (fluentPreview) {
         final entry = (await tester.runAsync(
@@ -277,6 +319,37 @@ void main() {
       }
       await waitJournalWidget(tester, find.byType(EditableText).hitTestable());
       await capture('${theme.name}-journal-edit');
+      Future<void> inspect(
+        String label,
+        String captureId, {
+        Future<void> Function()? expanded,
+      }) async {
+        final disclosure = find.text(label).last;
+        await tester.ensureVisible(disclosure);
+        await tester.tap(disclosure);
+        await tester.pumpAndSettle();
+        await capture('${theme.name}-$captureId');
+        await expanded?.call();
+        await tester.ensureVisible(disclosure);
+        await tester.tap(disclosure);
+        await tester.pumpAndSettle();
+      }
+
+      final attachments = find.text('Web link').last;
+      await tester.ensureVisible(attachments);
+      await capture('${theme.name}-journal-attachments');
+      await inspect(
+        'Journal details',
+        'journal-details',
+        expanded: () async {
+          await inspect('Description settings', 'journal-description-settings');
+          final participants = find.text('Add participant').last;
+          await tester.ensureVisible(participants);
+          await capture('${theme.name}-journal-people');
+        },
+      );
+      await inspect('Find an occurrence', 'journal-occurrences');
+      await inspect('Technical details', 'journal-technical');
       await close('Edit journal entry');
     }
     await tester.pumpWidget(const SizedBox.shrink());

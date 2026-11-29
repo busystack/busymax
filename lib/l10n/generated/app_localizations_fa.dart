@@ -4299,4 +4299,72 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'زمان با منطقهٔ زمانی';
+
+  @override
+  String get journalRetainedDrafts => 'پیش‌نویس‌های محلی دفتر یادداشت';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'با این کار تغییرات ذخیره‌نشدهٔ این یادداشت کنار گذاشته می‌شوند.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'این عمل از یادداشت ذخیره‌شده استفاده می‌کند. تغییرات ذخیره‌نشده در پیش‌نویس محلی باقی می‌مانند.';
+
+  @override
+  String get journalStatusUnspecified => 'مشخص نشده';
+
+  @override
+  String get journalStatusCancelled => 'لغوشده';
+
+  @override
+  String get journalDescriptionSettings => 'تنظیمات توضیح';
+
+  @override
+  String get journalDescriptionLanguage => 'زبان';
+
+  @override
+  String get journalAlternateRepresentation => 'نمایش جایگزین';
+
+  @override
+  String get journalRelatedItems => 'موارد مرتبط';
+
+  @override
+  String get journalInspectOccurrences => 'یافتن یک نوبت تکرار';
+
+  @override
+  String get journalTechnicalDetails => 'جزئیات فنی';
+
+  @override
+  String get journalStoredProperties => 'ویژگی‌های ذخیره‌شده';
+
+  @override
+  String get journalAdditionalProperties => 'ویژگی‌های اضافی';
+
+  @override
+  String get journalAdditionalComponents => 'اجزای ساختاریافتهٔ اضافی';
+
+  @override
+  String get journalPropertyType => 'نوع ویژگی';
+
+  @override
+  String get journalComponentType => 'نوع جزء';
+
+  @override
+  String get journalAddProperty => 'افزودن ویژگی';
+
+  @override
+  String get journalAddComponent => 'افزودن جزء';
+
+  @override
+  String get journalPersonSearch => 'نام یا ایمیل';
+
+  @override
+  String get journalParticipants => 'شرکت‌کنندگان';
+
+  @override
+  String get journalAddParticipant => 'افزودن شرکت‌کننده';
+
+  @override
+  String get journalTimeReference => 'مرجع زمانی';
 }

@@ -10,7 +10,11 @@ import '../../ui/common/flutter_material.dart';
 import 'package:intl/intl.dart';
 import 'package:yaru/yaru.dart';
 
+import '../../features/recurrence/domain/event_recurrence_codec.dart';
+import '../../features/recurrence/domain/recurrence_rule.dart';
+import '../../features/recurrence/presentation/recurrence_editor.dart';
 import 'journal_controls.dart';
+import 'material_journal_controls.dart' show journalActionIcon;
 
 final class LinuxJournalControls
     implements JournalControls, JournalEditorLayout {
@@ -194,8 +198,85 @@ final class LinuxJournalControls
       BusyMaxTimeModeRow.optional(allDay: allDay, onOptionalChanged: change);
 
   @override
-  Widget attachmentSection(String label, Widget content) =>
-      group([YaruListTile.square(title: content)], title: label);
+  Widget actionGroup(List<Widget> children, {String? title}) =>
+      group(children, title: title);
+
+  @override
+  Widget actionRow(
+    String label,
+    VoidCallback? action, {
+    String? subtitle,
+    JournalActionIcon? icon,
+    JournalSecondaryAction? remove,
+    bool destructive = false,
+  }) => Builder(
+    builder: (context) => BusyMaxActionRow(
+      title: label,
+      subtitle: subtitle,
+      leading: icon == null ? null : Icon(journalActionIcon(icon)),
+      trailing: remove == null
+          ? null
+          : YaruIconButton(
+              tooltip: remove.label,
+              icon: const Icon(YaruIcons.trash),
+              onPressed: remove.run,
+            ),
+      titleWidget: destructive
+          ? Center(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            )
+          : null,
+      destructive: destructive,
+      onTap: action,
+    ),
+  );
+
+  @override
+  Widget categoryEditor(
+    List<String> values,
+    ValueChanged<List<String>>? change,
+  ) => _JournalCategories(values: values, change: change);
+
+  @override
+  Future<bool> confirm(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String action,
+    required bool destructive,
+  }) => showBusyMaxConfirm(
+    context,
+    title: title,
+    message: message,
+    confirmLabel: action,
+    destructive: destructive,
+  );
+
+  @override
+  Future<RecurrenceRule?> editRecurrence(
+    BuildContext context,
+    RecurrenceRule initial,
+    DateTime baseDate, {
+    required bool allDay,
+    required bool floating,
+    required String? timeZone,
+  }) => showRecurrenceEditorDialog(
+    context,
+    initial: initial,
+    baseDate: baseDate,
+    minimumDate: baseDate,
+    allDay: allDay,
+    floating: floating,
+    timeZone: timeZone,
+    limits: RecurrenceRuleLimits.rfc5545,
+    useNativeDatePicker: false,
+  );
 
   @override
   Widget details(
@@ -222,4 +303,42 @@ final class LinuxJournalControls
         label: context.l10n.webLink,
         actionLabel: context.l10n.save,
       );
+}
+
+class _JournalCategories extends StatefulWidget {
+  const _JournalCategories({required this.values, required this.change});
+
+  final List<String> values;
+  final ValueChanged<List<String>>? change;
+
+  @override
+  State<_JournalCategories> createState() => _JournalCategoriesState();
+}
+
+class _JournalCategoriesState extends State<_JournalCategories> {
+  bool _adding = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final change = widget.change;
+    if (change == null) return Text(widget.values.join(', '));
+    return BusyMaxCategoryEditorRow(
+      title: l10n.categories,
+      addLabel: l10n.addCategory,
+      categories: widget.values,
+      suggestions: const [],
+      adding: _adding,
+      onAddPressed: () => setState(() => _adding = true),
+      onCancelAdding: () => setState(() => _adding = false),
+      onSubmitted: (text) {
+        final value = text.trim();
+        if (value.isEmpty || widget.values.contains(value)) return;
+        change([...widget.values, value]);
+        setState(() => _adding = false);
+      },
+      onDeleted: (value) =>
+          change(widget.values.where((item) => item != value).toList()),
+    );
+  }
 }

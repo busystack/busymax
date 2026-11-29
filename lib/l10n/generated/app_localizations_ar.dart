@@ -4311,4 +4311,72 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'وقت بمنطقة زمنية';
+
+  @override
+  String get journalRetainedDrafts => 'مسودات اليوميات المحلية';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'سيؤدي هذا إلى تجاهل التعديلات غير المحفوظة على هذا الإدخال.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'يستخدم هذا الإجراء الإدخال المحفوظ. ستبقى تعديلاتك غير المحفوظة في المسودة المحلية.';
+
+  @override
+  String get journalStatusUnspecified => 'غير محدد';
+
+  @override
+  String get journalStatusCancelled => 'ملغى';
+
+  @override
+  String get journalDescriptionSettings => 'إعدادات الوصف';
+
+  @override
+  String get journalDescriptionLanguage => 'اللغة';
+
+  @override
+  String get journalAlternateRepresentation => 'تمثيل بديل';
+
+  @override
+  String get journalRelatedItems => 'العناصر ذات الصلة';
+
+  @override
+  String get journalInspectOccurrences => 'البحث عن تكرار';
+
+  @override
+  String get journalTechnicalDetails => 'التفاصيل التقنية';
+
+  @override
+  String get journalStoredProperties => 'الخصائص المخزنة';
+
+  @override
+  String get journalAdditionalProperties => 'خصائص إضافية';
+
+  @override
+  String get journalAdditionalComponents => 'مكونات منظّمة إضافية';
+
+  @override
+  String get journalPropertyType => 'نوع الخاصية';
+
+  @override
+  String get journalComponentType => 'نوع المكوّن';
+
+  @override
+  String get journalAddProperty => 'إضافة خاصية';
+
+  @override
+  String get journalAddComponent => 'إضافة مكوّن';
+
+  @override
+  String get journalPersonSearch => 'الاسم أو البريد الإلكتروني';
+
+  @override
+  String get journalParticipants => 'المشاركون';
+
+  @override
+  String get journalAddParticipant => 'إضافة مشارك';
+
+  @override
+  String get journalTimeReference => 'المرجع الزمني';
 }

@@ -4300,4 +4300,72 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Ora con fuso orario';
+
+  @override
+  String get journalRetainedDrafts => 'Bozze locali del diario';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Le modifiche non salvate a questa voce del diario verranno scartate.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'L’azione usa la voce salvata. Le modifiche non salvate rimarranno nella bozza locale.';
+
+  @override
+  String get journalStatusUnspecified => 'Non specificato';
+
+  @override
+  String get journalStatusCancelled => 'Annullata';
+
+  @override
+  String get journalDescriptionSettings => 'Impostazioni della descrizione';
+
+  @override
+  String get journalDescriptionLanguage => 'Lingua';
+
+  @override
+  String get journalAlternateRepresentation => 'Rappresentazione alternativa';
+
+  @override
+  String get journalRelatedItems => 'Elementi collegati';
+
+  @override
+  String get journalInspectOccurrences => 'Trova un’occorrenza';
+
+  @override
+  String get journalTechnicalDetails => 'Dettagli tecnici';
+
+  @override
+  String get journalStoredProperties => 'Proprietà salvate';
+
+  @override
+  String get journalAdditionalProperties => 'Proprietà aggiuntive';
+
+  @override
+  String get journalAdditionalComponents => 'Componenti strutturati aggiuntivi';
+
+  @override
+  String get journalPropertyType => 'Tipo di proprietà';
+
+  @override
+  String get journalComponentType => 'Tipo di componente';
+
+  @override
+  String get journalAddProperty => 'Aggiungi proprietà';
+
+  @override
+  String get journalAddComponent => 'Aggiungi componente';
+
+  @override
+  String get journalPersonSearch => 'Nome o indirizzo email';
+
+  @override
+  String get journalParticipants => 'Partecipanti';
+
+  @override
+  String get journalAddParticipant => 'Aggiungi partecipante';
+
+  @override
+  String get journalTimeReference => 'Riferimento orario';
 }

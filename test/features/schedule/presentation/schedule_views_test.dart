@@ -1171,7 +1171,7 @@ void main() {
         of: chip,
         matching: find.byType(ScheduleItemLeading),
       );
-      expect(tester.getSize(leading).width, 32);
+      expect(tester.getSize(leading), const Size.square(24));
     }
     expect(
       find.descendant(of: event, matching: find.byIcon(YaruIcons.calendar)),
@@ -1185,7 +1185,31 @@ void main() {
       of: task,
       matching: find.byType(YaruCheckbox),
     );
-    expect(tester.widget<YaruCheckbox>(checkbox).onChanged, isNotNull);
+    final nativeCheckbox = tester.widget<YaruCheckbox>(checkbox);
+    expect(nativeCheckbox.onChanged, isNotNull);
+    final painted = find
+        .descendant(of: checkbox, matching: find.byType(CustomPaint))
+        .last;
+    expect(tester.getRect(painted).size, const Size.square(16));
+    expect(tester.getSize(task).height, 28);
+    final entries = [
+      tester.getRect(event),
+      tester.getRect(task),
+      tester.getRect(journal),
+    ]..sort((a, b) => a.top.compareTo(b.top));
+    for (var index = 1; index < entries.length; index++) {
+      expect(entries[index].top - entries[index - 1].bottom, 2);
+    }
+    final journalIcon = find.descendant(
+      of: journal,
+      matching: find.byIcon(YaruIcons.book),
+    );
+    expect(tester.getSize(journalIcon), const Size.square(20));
+    nativeCheckbox.focusNode!.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(completed, [true]);
+    completed.clear();
     await tester.tap(checkbox, kind: PointerDeviceKind.mouse);
     await tester.pump(kDoubleTapTimeout);
     expect(completed, [true]);
@@ -1247,7 +1271,7 @@ void main() {
     );
     final leading = find.byType(ScheduleTaskLeading).hitTestable();
     expect(leading, findsOneWidget);
-    expect(tester.getSize(leading), const Size.square(32));
+    expect(tester.getSize(leading), const Size.square(24));
     expect(
       tester.getTopLeft(find.text('Narrow task')).dy,
       greaterThanOrEqualTo(tester.getRect(leading).bottom),

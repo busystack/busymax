@@ -15,6 +15,16 @@ typedef DavAttachmentButtonBuilder = Widget Function(
   VoidCallback? onPressed,
 );
 
+enum DavDraftAttachmentAction { file, link, save }
+
+typedef DavDraftAttachmentRowBuilder = Widget Function(
+  String label,
+  DavDraftAttachmentAction icon,
+  VoidCallback? action, {
+  VoidCallback? remove,
+  String? subtitle,
+});
+
 /// Renders cached DAV attachments or attachments staged in an editor draft.
 class CalDavAttachmentsSection extends ConsumerStatefulWidget {
   const CalDavAttachmentsSection.event({
@@ -28,7 +38,9 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
        draft = null,
        addLink = null,
        pickFile = null,
-       remove = null;
+       remove = null,
+       draftRowBuilder = null,
+       draftGroupBuilder = null;
 
   const CalDavAttachmentsSection.task({
     super.key,
@@ -41,7 +53,9 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
        addLink = null,
        pickFile = null,
        remove = null,
-       showHeading = true;
+       showHeading = true,
+       draftRowBuilder = null,
+       draftGroupBuilder = null;
 
   const CalDavAttachmentsSection.draft({
     super.key,
@@ -51,6 +65,8 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
     this.addLink,
     this.pickFile,
     this.remove,
+    this.draftRowBuilder,
+    this.draftGroupBuilder,
     this.showHeading = true,
   }) : draft = attachments,
        eventId = null,
@@ -65,6 +81,8 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
   final VoidCallback? addLink;
   final VoidCallback? pickFile;
   final ValueChanged<int>? remove;
+  final DavDraftAttachmentRowBuilder? draftRowBuilder;
+  final Widget Function(String, List<Widget>)? draftGroupBuilder;
 
   @override
   ConsumerState<CalDavAttachmentsSection> createState() =>
@@ -82,6 +100,9 @@ class _CalDavAttachmentsSectionState
   @override
   Widget build(BuildContext context) {
     if (widget.draft case final attachments?) {
+      if (widget.draftRowBuilder != null && widget.draftGroupBuilder != null) {
+        return _groupedDraftRows(context, attachments);
+      }
       return _rows(context, attachments);
     }
     final result = widget.task == null
@@ -91,6 +112,59 @@ class _CalDavAttachmentsSectionState
       loading: () => const SizedBox.shrink(),
       error: (_, _) => Text(context.l10n.attachmentsNotLoaded),
       data: (attachments) => _rows(context, attachments),
+    );
+  }
+
+  Widget _groupedDraftRows(
+    BuildContext context,
+    List<IcalAttachment> attachments,
+  ) {
+    final l10n = context.l10n;
+    final row = widget.draftRowBuilder!;
+    final rows = [
+      for (final attachment in attachments)
+        _draftAttachmentRow(context, attachment),
+      if (_failed)
+        row(l10n.operationFailed, DavDraftAttachmentAction.file, null),
+      if (widget.pickFile case final pick?)
+        row(l10n.registrationChooseFile, DavDraftAttachmentAction.file, pick),
+      if (widget.addLink case final link?)
+        row(l10n.webLink, DavDraftAttachmentAction.link, link),
+    ];
+    return rows.isEmpty
+        ? const SizedBox.shrink()
+        : widget.draftGroupBuilder!(l10n.attachments, rows);
+  }
+
+  Widget _draftAttachmentRow(BuildContext context, IcalAttachment attachment) {
+    final l10n = context.l10n;
+    final binary = attachment.kind == IcalAttachmentKind.binary;
+    final link = eventAttachmentLinks([attachment.uri]).firstOrNull;
+    final save = binary && attachment.canSave && widget.saveInline != null;
+    final removable =
+        widget.remove != null &&
+        attachment.parameterValue('DERIVED')?.toUpperCase() != 'TRUE';
+    return KeyedSubtree(
+      key: save ? ValueKey('dav-attachment-save-${attachment.index}') : null,
+      child: widget.draftRowBuilder!(
+        binary
+            ? davAttachmentFileName(attachment)
+            : link?.name ?? attachment.rawValue,
+        binary ? DavDraftAttachmentAction.save : DavDraftAttachmentAction.link,
+        save && !_saving
+            ? () => unawaited(_save(attachment))
+            : link == null
+            ? null
+            : () => unawaited(_open(link.url)),
+        subtitle: save
+            ? l10n.save
+            : link != null
+            ? l10n.openLink
+            : binary && !attachment.canSave
+            ? l10n.attachmentInvalidOrTooLarge
+            : null,
+        remove: removable ? () => widget.remove!(attachment.index) : null,
+      ),
     );
   }
 

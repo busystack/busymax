@@ -1,5 +1,6 @@
 import '../../ui/common/flutter_material.dart';
-import 'journal_pane.dart';
+import '../../l10n/l10n.dart';
+import 'journal_controls.dart';
 import 'journal_material_pickers.dart';
 
 class MaterialJournalControls implements JournalControls {
@@ -71,3 +72,51 @@ class MaterialJournalControls implements JournalControls {
     ValueChanged<DateTime> change,
   ) => journalTimePicker(this, label, current, change);
 }
+
+IconData journalActionIcon(JournalActionIcon icon) => switch (icon) {
+  JournalActionIcon.add => Icons.add,
+  JournalActionIcon.file => Icons.attach_file,
+  JournalActionIcon.link => Icons.link,
+  JournalActionIcon.export => Icons.file_download_outlined,
+  JournalActionIcon.duplicate => Icons.copy_outlined,
+  JournalActionIcon.draft => Icons.edit_outlined,
+  JournalActionIcon.repeat => Icons.repeat,
+  JournalActionIcon.open => Icons.open_in_new,
+  JournalActionIcon.move => Icons.drive_file_move_outlined,
+  JournalActionIcon.settings => Icons.settings_outlined,
+  JournalActionIcon.person => Icons.person_outline,
+  JournalActionIcon.remove => Icons.remove_circle_outline,
+};
+
+Future<bool> showMaterialJournalConfirmation(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String action,
+  required bool destructive,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  )
+                : null,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ??
+    false;

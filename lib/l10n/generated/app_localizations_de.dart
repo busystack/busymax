@@ -4282,4 +4282,72 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Zeit mit Zeitzone';
+
+  @override
+  String get journalRetainedDrafts => 'Lokale Journalentwürfe';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Dadurch werden ungespeicherte Änderungen an diesem Journaleintrag verworfen.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Diese Aktion verwendet den gespeicherten Eintrag. Ihre ungespeicherten Änderungen bleiben im lokalen Entwurf erhalten.';
+
+  @override
+  String get journalStatusUnspecified => 'Nicht angegeben';
+
+  @override
+  String get journalStatusCancelled => 'Abgesagt';
+
+  @override
+  String get journalDescriptionSettings => 'Beschreibungseinstellungen';
+
+  @override
+  String get journalDescriptionLanguage => 'Sprache';
+
+  @override
+  String get journalAlternateRepresentation => 'Alternative Darstellung';
+
+  @override
+  String get journalRelatedItems => 'Verknüpfte Einträge';
+
+  @override
+  String get journalInspectOccurrences => 'Termin der Serie suchen';
+
+  @override
+  String get journalTechnicalDetails => 'Technische Details';
+
+  @override
+  String get journalStoredProperties => 'Gespeicherte Eigenschaften';
+
+  @override
+  String get journalAdditionalProperties => 'Weitere Eigenschaften';
+
+  @override
+  String get journalAdditionalComponents => 'Weitere strukturierte Komponenten';
+
+  @override
+  String get journalPropertyType => 'Eigenschaftstyp';
+
+  @override
+  String get journalComponentType => 'Komponententyp';
+
+  @override
+  String get journalAddProperty => 'Eigenschaft hinzufügen';
+
+  @override
+  String get journalAddComponent => 'Komponente hinzufügen';
+
+  @override
+  String get journalPersonSearch => 'Name oder E-Mail-Adresse';
+
+  @override
+  String get journalParticipants => 'Teilnehmende';
+
+  @override
+  String get journalAddParticipant => 'Person hinzufügen';
+
+  @override
+  String get journalTimeReference => 'Zeitbezug';
 }

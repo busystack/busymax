@@ -4289,4 +4289,72 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get journalZonedTime => 'Time with a time zone';
+
+  @override
+  String get journalRetainedDrafts => 'Local journal drafts';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'This discards unsaved edits to this journal entry.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'This action uses the saved entry. Your unsaved edits will be kept in the local draft.';
+
+  @override
+  String get journalStatusUnspecified => 'Not specified';
+
+  @override
+  String get journalStatusCancelled => 'Cancelled';
+
+  @override
+  String get journalDescriptionSettings => 'Description settings';
+
+  @override
+  String get journalDescriptionLanguage => 'Language';
+
+  @override
+  String get journalAlternateRepresentation => 'Alternate representation';
+
+  @override
+  String get journalRelatedItems => 'Related items';
+
+  @override
+  String get journalInspectOccurrences => 'Find an occurrence';
+
+  @override
+  String get journalTechnicalDetails => 'Technical details';
+
+  @override
+  String get journalStoredProperties => 'Stored properties';
+
+  @override
+  String get journalAdditionalProperties => 'Additional properties';
+
+  @override
+  String get journalAdditionalComponents => 'Additional structured components';
+
+  @override
+  String get journalPropertyType => 'Property type';
+
+  @override
+  String get journalComponentType => 'Component type';
+
+  @override
+  String get journalAddProperty => 'Add property';
+
+  @override
+  String get journalAddComponent => 'Add component';
+
+  @override
+  String get journalPersonSearch => 'Name or email';
+
+  @override
+  String get journalParticipants => 'Participants';
+
+  @override
+  String get journalAddParticipant => 'Add participant';
+
+  @override
+  String get journalTimeReference => 'Time reference';
 }

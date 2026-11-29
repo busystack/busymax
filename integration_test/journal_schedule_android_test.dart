@@ -178,6 +178,29 @@ void main() {
       await waitJournalWidget(tester, find.byType(JournalPane), absent: true);
     }
 
+    final cancel = find.descendant(
+      of: find.byType(JournalPane),
+      matching: find.byTooltip('Close'),
+    );
+    await tester.tap(cancel);
+    final confirmation = find.widgetWithText(AlertDialog, 'Discard changes?');
+    await waitJournalWidget(tester, confirmation);
+    await tester.tap(
+      find.descendant(of: confirmation, matching: find.text('Cancel')),
+    );
+    expect(
+      tester.widget<TextField>(title).controller!.text,
+      'Edited on Android Schedule',
+    );
+    final web = find.widgetWithText(ListTile, 'Web link');
+    await tester.ensureVisible(web);
+    await tester.tap(web);
+    final linkPrompt = find.widgetWithText(AlertDialog, 'Attachments');
+    await waitJournalWidget(tester, linkPrompt);
+    await tester.tap(
+      find.descendant(of: linkPrompt, matching: find.text('Cancel')),
+    );
+    expect(find.widgetWithText(ListTile, 'Choose file…'), findsOneWidget);
     await saveEditor();
     await waitJournalWidget(tester, find.text('Edited on Android Schedule'));
     await tester.tap(find.byTooltip('Create'));
