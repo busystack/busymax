@@ -776,7 +776,13 @@ void runJournalWorkflow({
           await waitJournalWidget(tester, find.text('Blocked by conflict'));
           expect(find.text(localTitle), findsWidgets);
           expect(find.text(remoteTitle), findsWidgets);
-          await _editorAction(tester, button(action, false));
+          final resolution = find
+              .descendant(
+                of: find.byType(JournalPane),
+                matching: find.text(action),
+              )
+              .last;
+          await _editorAction(tester, resolution);
           await waitJournalWidget(
             tester,
             find.byType(JournalPane),
