@@ -1822,13 +1822,13 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
           ? null
           : journalDesktopFiles.saveAttachment,
     );
-    if (!mounted || !anchorContext.mounted || action == null) {
-      return;
-    }
+    if (!mounted || action == null) return;
     if (item is JournalScheduleItem && journal != null) {
+      // A Schedule refresh can replace the row while its details are open.
       await _handleJournalDetailsAction(anchorContext, item, journal, action);
       return;
     }
+    if (!anchorContext.mounted) return;
     switch (action) {
       case ScheduleItemDetailsAction.export:
         await _exportItem(item);

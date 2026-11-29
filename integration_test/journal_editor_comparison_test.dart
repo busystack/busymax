@@ -20,7 +20,10 @@ import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/schedule/schedule_item.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax/src/ui/windows/windows_event_editor_dialog.dart';
 import 'package:busymax/src/ui/windows/windows_journal_page.dart';
+import 'package:busymax/src/ui/windows/windows_schedule_page.dart';
+import 'package:busymax/src/ui/windows/windows_task_details_dialog.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:flutter/rendering.dart';
@@ -255,25 +258,51 @@ void main() {
         ('Edit event', 'All-day event 1', 'event-edit'),
         ('Edit Task', 'Date-only task', 'task-edit'),
       ]) {
-        final row =
-            (windows
-                    ? find.widgetWithText(fluent.ListTile, title)
-                    : find.text(title))
-                .hitTestable();
-        await waitJournalWidget(tester, row);
-        await tester.tap(row.first);
-        final edit = find.byTooltip(label).hitTestable();
         final editable = find.byType(EditableText).hitTestable();
-        for (
-          var attempt = 0;
-          attempt < 20 &&
-              edit.evaluate().isEmpty &&
-              editable.evaluate().isEmpty;
-          attempt++
-        ) {
-          await tester.pump(const Duration(milliseconds: 100));
+        if (fluentPreview) {
+          final anchor = tester.element(find.byType(WindowsSchedulePage));
+          final ref = anchor as WidgetRef;
+          if (id == 'event-edit') {
+            unawaited(
+              showWindowsEventEditorDialog(anchor, ref, eventId: 'all-day-1'),
+            );
+          } else {
+            unawaited(
+              showWindowsTaskDetailsDialog(
+                anchor,
+                ref,
+                const TaskScheduleItem(
+                  id: 'date-only-task',
+                  accountId: 'google:populated',
+                  sourceId: 'visible-list',
+                  provider: BusyProvider.google,
+                  title: 'Date-only task',
+                  completed: false,
+                  allDay: true,
+                ),
+              ),
+            );
+          }
+        } else {
+          final row =
+              (windows
+                      ? find.widgetWithText(fluent.ListTile, title)
+                      : find.text(title))
+                  .hitTestable();
+          await waitJournalWidget(tester, row);
+          await tester.tap(row.first);
+          final edit = find.byTooltip(label).hitTestable();
+          for (
+            var attempt = 0;
+            attempt < 20 &&
+                edit.evaluate().isEmpty &&
+                editable.evaluate().isEmpty;
+            attempt++
+          ) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          if (edit.evaluate().isNotEmpty) await tester.tap(edit.first);
         }
-        if (edit.evaluate().isNotEmpty) await tester.tap(edit.first);
         await waitJournalWidget(
           tester,
           editable,
