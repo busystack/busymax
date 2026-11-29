@@ -1177,13 +1177,11 @@ class BusyMaxPopoverIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
-    this.destructive = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
-  final bool destructive;
 
   @override
   Widget build(BuildContext context) => BusyMaxHeaderIconButton(
@@ -1192,7 +1190,6 @@ class BusyMaxPopoverIconButton extends StatelessWidget {
     onPressed: onPressed,
     iconSize: BusyMaxSizes.popoverActionIcon,
     fixedSize: const Size.square(BusyMaxSizes.popoverActionButton),
-    foregroundColor: destructive ? Theme.of(context).colorScheme.error : null,
   );
 }
 

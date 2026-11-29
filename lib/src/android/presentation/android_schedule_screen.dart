@@ -26,7 +26,6 @@ import '../../schedule/schedule_creation_destinations.dart';
 import '../../features/calendar/domain/event_move_policy.dart';
 import '../../features/calendar/domain/event_timing_policy.dart';
 import 'android_event_description_editor.dart';
-import '../../calendar_providers/calendar_description.dart';
 import 'android_time_zone_picker.dart';
 import '../../schedule/schedule_sidebar_order.dart';
 import '../../schedule/schedule_sidebar_sources.dart';
@@ -1609,590 +1608,709 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(sheetContext).height * .82,
             ),
-            child: SingleChildScrollView(
-              key: const ValueKey('android-schedule-details-scroll'),
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: SelectionArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: LayoutBuilder(
+                  builder: (_, constraints) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(
-                        switch (item) {
-                          JournalScheduleItem() => Icons.book_outlined,
-                          CalendarScheduleItem() =>
-                            Icons.calendar_today_outlined,
-                          TaskScheduleItem() => Icons.checklist_outlined,
-                        },
-                        color: ScheduleProjection.colorForItem(
-                          item,
-                          Theme.of(context).brightness,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item is JournalScheduleItem &&
-                                      detailsTitle.trim().isEmpty
-                                  ? context.l10n.untitledJournal
-                                  : detailsTitle,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.headlineSmall,
-                            ),
-                            Text(switch (item) {
-                              JournalScheduleItem() =>
-                                context.l10n.journalEntry,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            switch (item) {
+                              JournalScheduleItem() => Icons.book_outlined,
                               CalendarScheduleItem() =>
-                                context.l10n.createEventAtTime,
-                              TaskScheduleItem() =>
-                                context.l10n.createTaskAtDate,
-                            }, style: Theme.of(context).textTheme.bodySmall),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      IconButton(
-                        tooltip: context.l10n.export,
-                        icon: const Icon(Icons.share_outlined),
-                        onPressed: journal?.canExport == false
-                            ? null
-                            : () {
-                                if (item is JournalScheduleItem) {
-                                  unawaited(
-                                    _runJournalDetailsAction(
-                                      sheetContext,
-                                      item,
-                                      (actions) => actions.export(),
-                                    ),
-                                  );
-                                } else {
-                                  unawaited(_exportItem(sheetContext, item));
-                                }
-                              },
-                      ),
-                      if ((journal?.canEdit ?? item.capabilities.canEdit) ||
-                          item is TaskScheduleItem)
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined),
-                          tooltip: switch (item) {
-                            JournalScheduleItem() =>
-                              context.l10n.editJournalEntry,
-                            CalendarScheduleItem() => context.l10n.editEvent,
-                            TaskScheduleItem() =>
-                              item.capabilities.canEdit
-                                  ? context.l10n.editTask
-                                  : context.l10n.taskDetails,
-                          },
-                          onPressed: () async {
-                            if (editing) {
-                              return;
-                            }
-                            editing = true;
-                            Navigator.pop(sheetContext);
-                            if (item is CalendarScheduleItem) {
-                              await _editEvent(context, item);
-                            } else if (item is JournalScheduleItem) {
-                              await _journalDialog(
-                                context,
-                                JournalPaneAction.open,
-                                item: item,
-                              );
-                            } else if (item is TaskScheduleItem) {
-                              final result = await showAndroidTaskEditor(
-                                context,
-                                ref,
-                                task: item,
-                                onMutationStarted: _consumeEditorResult,
-                                onMutationCommitted: _consumeEditorResult,
-                                onMutationFailed: _clearEditorMutation,
-                              );
-                              if (result == null) {
-                                return;
-                              }
-                            }
-                          },
-                        ),
-                      if (journal?.canDelete ?? item.capabilities.canDelete)
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: switch (item) {
-                            CalendarScheduleItem(isNextcloudAttendee: true) =>
-                              context.l10n.nextcloudDeclineAndRemove,
-                            CalendarScheduleItem(
-                              isNextcloudMeeting: true,
-                              isOrganizer: true,
-                            ) =>
-                              context.l10n.nextcloudCancelMeeting,
-                            _ => context.l10n.delete,
-                          },
-                          onPressed: () async {
-                            if (item is JournalScheduleItem &&
-                                journal != null) {
-                              Navigator.pop(sheetContext);
-                              await _deleteJournal(context, item, journal);
-                              return;
-                            }
-                            if (await _deleteItem(item) &&
-                                sheetContext.mounted) {
-                              Navigator.pop(sheetContext);
-                            }
-                          },
-                        ),
-                      IconButton(
-                        tooltip: context.l10n.close,
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(sheetContext),
-                      ),
-                    ],
-                  ),
-                  if (item is CalendarScheduleItem && item.canReschedule)
-                    TextButton.icon(
-                      icon: const Icon(Icons.schedule),
-                      label: Text(context.l10n.moveEvent),
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        unawaited(
-                          showAndroidEventTimingActions(
-                            context,
-                            item,
-                            (request) =>
-                                _rescheduleEvent(request, () => mounted),
-                          ),
-                        );
-                      },
-                    ),
-                  if (item is CalendarScheduleItem) ...[
-                    if (item.joinMeetingUrl case final meetingLink?)
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(
-                            _openEventWebLink(meetingLink, meeting: true),
-                          );
-                        },
-                        icon: const Icon(Icons.video_call_outlined),
-                        label: Text(context.l10n.joinMeeting),
-                      ),
-                    if (item.provider == BusyProvider.microsoft &&
-                        item.providerEventId != null)
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(
-                            showAndroidEventAttachmentsDialog(context, item),
-                          );
-                        },
-                        icon: const Icon(Icons.attach_file),
-                        label: Text(context.l10n.attachments),
-                      ),
-                  ],
-                  if (item is CalendarScheduleItem &&
-                      item.canRespondToInvitation) ...[
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                item.currentUserResponse?.toLowerCase() ==
-                                    'accepted'
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                          ),
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            unawaited(
-                              _respondToInvitation(
-                                item,
-                                CalendarInvitationResponse.accept,
-                              ),
-                            );
-                          },
-                          child: Text(context.l10n.acceptInvitation),
-                        ),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                const [
-                                  'tentative',
-                                  'tentativelyaccepted',
-                                ].contains(
-                                  item.currentUserResponse?.toLowerCase(),
-                                )
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                          ),
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            unawaited(
-                              _respondToInvitation(
-                                item,
-                                CalendarInvitationResponse.tentative,
-                              ),
-                            );
-                          },
-                          child: Text(context.l10n.tentativeInvitation),
-                        ),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                item.currentUserResponse?.toLowerCase() ==
-                                    'declined'
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                          ),
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            unawaited(
-                              _respondToInvitation(
-                                item,
-                                CalendarInvitationResponse.decline,
-                              ),
-                            );
-                          },
-                          child: Text(context.l10n.declineInvitation),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  if (item is CalendarScheduleItem)
-                    Text(scheduleEventIntervalLabel(context, item))
-                  else if (item is JournalScheduleItem)
-                    Text(journalItemDateLabel(context, item))
-                  else if (item.start != null)
-                    Text(
-                      item.allDay
-                          ? '${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(item.start!)} · ${context.l10n.allDay}'
-                          : formatClockDateTime(
-                              context,
-                              item.start!,
-                              DateFormat.yMMMd(
-                                Localizations.localeOf(context).toLanguageTag(),
-                              ).format(item.start!),
+                                Icons.calendar_today_outlined,
+                              TaskScheduleItem() => Icons.checklist_outlined,
+                            },
+                            color: ScheduleProjection.colorForItem(
+                              item,
+                              Theme.of(context).brightness,
                             ),
-                    ),
-                  Text(
-                    '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? (journal == null ? item.accountId : item.provider.displayName)}',
-                  ),
-                  if (journal != null && item is JournalScheduleItem) ...[
-                    if (journal.status(sheetContext) case final status?)
-                      Text(status),
-                    for (final description in journal.descriptions)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(description),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxHeight: constraints.maxHeight / 3,
+                                  ),
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    child: Text(
+                                      item is JournalScheduleItem &&
+                                              detailsTitle.trim().isEmpty
+                                          ? context.l10n.untitledJournal
+                                          : detailsTitle,
+                                      style: Theme.of(sheetContext)
+                                          .textTheme
+                                          .headlineSmall,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  switch (item) {
+                                    JournalScheduleItem() =>
+                                      context.l10n.journalEntry,
+                                    CalendarScheduleItem() =>
+                                      context.l10n.createEventAtTime,
+                                    TaskScheduleItem() =>
+                                      context.l10n.createTaskAtDate,
+                                  },
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    for (final message in journal.messages(sheetContext))
-                      Text(message),
-                    if (attachments == null)
-                      Text(context.l10n.attachmentsNotLoaded)
-                    else if (attachments.isNotEmpty)
-                      CalDavAttachmentsSection.draft(
-                        attachments: attachments,
-                        saveInline: androidJournalFiles.saveAttachment,
-                        buttonBuilder: (label, action) => OutlinedButton(
-                          onPressed: action,
-                          child: Text(label),
-                        ),
-                      ),
-                    if (journal.canReview ||
-                        (journal.canEdit && item.occurrence != null))
+                      const SizedBox(height: 16),
                       Wrap(
                         spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          if (journal.canReview)
-                            TextButton(
-                              onPressed: () {
+                          IconButton(
+                            tooltip: context.l10n.export,
+                            icon: const Icon(Icons.share_outlined),
+                            onPressed: journal?.canExport == false
+                                ? null
+                                : () {
+                                    if (item is JournalScheduleItem) {
+                                      unawaited(
+                                        _runJournalDetailsAction(
+                                          sheetContext,
+                                          item,
+                                          (actions) => actions.export(),
+                                        ),
+                                      );
+                                    } else {
+                                      unawaited(
+                                        _exportItem(sheetContext, item),
+                                      );
+                                    }
+                                  },
+                          ),
+                          if ((journal?.canEdit ?? item.capabilities.canEdit) ||
+                              item is TaskScheduleItem)
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined),
+                              tooltip: switch (item) {
+                                JournalScheduleItem() =>
+                                  context.l10n.editJournalEntry,
+                                CalendarScheduleItem() =>
+                                  context.l10n.editEvent,
+                                TaskScheduleItem() =>
+                                  item.capabilities.canEdit
+                                      ? context.l10n.editTask
+                                      : context.l10n.taskDetails,
+                              },
+                              onPressed: () async {
+                                if (editing) {
+                                  return;
+                                }
+                                editing = true;
                                 Navigator.pop(sheetContext);
-                                unawaited(
-                                  _journalDialog(
+                                if (item is CalendarScheduleItem) {
+                                  await _editEvent(context, item);
+                                } else if (item is JournalScheduleItem) {
+                                  await _journalDialog(
                                     context,
                                     JournalPaneAction.open,
                                     item: item,
-                                  ),
-                                );
-                              },
-                              child: Text(context.l10n.journalDetails),
-                            ),
-                          if (journal.canEdit && item.occurrence != null)
-                            for (final future in [false, true])
-                              TextButton(
-                                onPressed: () {
-                                  Navigator.pop(sheetContext);
-                                  unawaited(
-                                    _journalDialog(
-                                      context,
-                                      JournalPaneAction.open,
-                                      item: item,
-                                      initialOccurrenceScope: future,
-                                    ),
                                   );
-                                },
-                                child: Text(
-                                  future
-                                      ? context.l10n.journalEditFuture
-                                      : context.l10n.journalEditOccurrence,
-                                ),
-                              ),
+                                } else if (item is TaskScheduleItem) {
+                                  final result = await showAndroidTaskEditor(
+                                    context,
+                                    ref,
+                                    task: item,
+                                    onMutationStarted: _consumeEditorResult,
+                                    onMutationCommitted: _consumeEditorResult,
+                                    onMutationFailed: _clearEditorMutation,
+                                  );
+                                  if (result == null) {
+                                    return;
+                                  }
+                                }
+                              },
+                            ),
+                          if (journal?.canDelete ?? item.capabilities.canDelete)
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              tooltip: switch (item) {
+                                CalendarScheduleItem(
+                                  isNextcloudAttendee: true,
+                                ) =>
+                                  context.l10n.nextcloudDeclineAndRemove,
+                                CalendarScheduleItem(
+                                  isNextcloudMeeting: true,
+                                  isOrganizer: true,
+                                ) =>
+                                  context.l10n.nextcloudCancelMeeting,
+                                _ => context.l10n.delete,
+                              },
+                              onPressed: () async {
+                                if (item is JournalScheduleItem &&
+                                    journal != null) {
+                                  Navigator.pop(sheetContext);
+                                  await _deleteJournal(context, item, journal);
+                                  return;
+                                }
+                                if (await _deleteItem(item) &&
+                                    sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                }
+                              },
+                            ),
+                          IconButton(
+                            tooltip: context.l10n.close,
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(sheetContext),
+                          ),
                         ],
                       ),
-                  ],
-                  if (item is CalendarScheduleItem) ...[
-                    for (final line in googleStatusDetailLines(
-                      context.l10n,
-                      item.eventType,
-                      item.googleStatusProperties,
-                    ))
-                      Text(line),
-                    FutureBuilder<ExternalLocationDestination?>(
-                      future: location,
-                      initialData: projectedScheduleItemLocationDestination(
-                        item,
-                      ),
-                      builder: (context, snapshot) {
-                        final destination = snapshot.data;
-                        if (destination == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.place),
-                          title: Text(
-                            savedScheduleLocationDisplayText(item, destination),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          key: const ValueKey(
+                            'android-schedule-details-scroll',
                           ),
-                          trailing: const Icon(Icons.open_in_new),
-                          onTap: () async {
-                            try {
-                              final resolved = await location;
-                              final result =
-                                  await const ExternalLocationLauncher(
-                                    platform: _androidLocationPlatform,
-                                  ).open(resolved);
-                              if (result ==
-                                  ExternalLocationLaunchResult.opened) {
-                                return;
-                              }
-                            } on Object {
-                              /* Report failed external handoff below. */
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    this
-                                        .context
-                                        .l10n
-                                        .externalLocationOpenFailed,
-                                  ),
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (item is CalendarScheduleItem &&
+                                  item.canReschedule)
+                                TextButton.icon(
+                                  icon: const Icon(Icons.schedule),
+                                  label: Text(context.l10n.moveEvent),
+                                  onPressed: () {
+                                    Navigator.pop(sheetContext);
+                                    unawaited(
+                                      showAndroidEventTimingActions(
+                                        context,
+                                        item,
+                                        (request) => _rescheduleEvent(
+                                          request,
+                                          () => mounted,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              );
-                            }
-                          },
-                        );
-                      },
-                    ),
-                    if (item.organizer != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.person_outline),
-                        title: Text(
-                          '${context.l10n.organizer}: '
-                          '${scheduleEventPersonName(item.organizer)}',
-                        ),
-                      ),
-                    if (item.currentUserResponse case final response?)
-                      Text(
-                        '${context.l10n.yourResponse}: '
-                        '${scheduleEventResponseLabel(context, response)}',
-                      ),
-                    if (item.isNextcloudAttendee)
-                      Text(context.l10n.nextcloudAttendeeRestrictions),
-                    if (item.mayNotifyParticipants)
-                      Text(context.l10n.caldavSchedulingWarning),
-                    for (final attendee in item.attendees)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.person_outline),
-                        title: Text(
-                          scheduleEventAttendeeLabel(context, attendee),
-                        ),
-                        subtitle: attendee['scheduleStatus'] == null
-                            ? null
-                            : Text(
-                                '${context.l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
+                              if (item is CalendarScheduleItem) ...[
+                                if (item.joinMeetingUrl case final meetingLink?)
+                                  FilledButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        _openEventWebLink(
+                                          meetingLink,
+                                          meeting: true,
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.video_call_outlined),
+                                    label: Text(context.l10n.joinMeeting),
+                                  ),
+                                if (item.provider == BusyProvider.microsoft &&
+                                    item.providerEventId != null)
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        showAndroidEventAttachmentsDialog(
+                                          context,
+                                          item,
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.attach_file),
+                                    label: Text(context.l10n.attachments),
+                                  ),
+                              ],
+                              if (item is CalendarScheduleItem &&
+                                  item.canRespondToInvitation) ...[
+                                const SizedBox(height: 16),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor:
+                                            item.currentUserResponse
+                                                    ?.toLowerCase() ==
+                                                'accepted'
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primaryContainer
+                                            : null,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(
+                                          _respondToInvitation(
+                                            item,
+                                            CalendarInvitationResponse.accept,
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        context.l10n.acceptInvitation,
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor:
+                                            const [
+                                              'tentative',
+                                              'tentativelyaccepted',
+                                            ].contains(
+                                              item.currentUserResponse
+                                                  ?.toLowerCase(),
+                                            )
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primaryContainer
+                                            : null,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(
+                                          _respondToInvitation(
+                                            item,
+                                            CalendarInvitationResponse
+                                                .tentative,
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        context.l10n.tentativeInvitation,
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor:
+                                            item.currentUserResponse
+                                                    ?.toLowerCase() ==
+                                                'declined'
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primaryContainer
+                                            : null,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(
+                                          _respondToInvitation(
+                                            item,
+                                            CalendarInvitationResponse.decline,
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        context.l10n.declineInvitation,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 8),
+                              if (item is CalendarScheduleItem)
+                                Text(scheduleEventIntervalLabel(context, item))
+                              else if (item is JournalScheduleItem)
+                                Text(journalItemDateLabel(context, item))
+                              else if (item.start != null)
+                                Text(
+                                  item.allDay
+                                      ? '${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(item.start!)} · ${context.l10n.allDay}'
+                                      : formatClockDateTime(
+                                          context,
+                                          item.start!,
+                                          DateFormat.yMMMd(
+                                            Localizations.localeOf(context)
+                                                .toLanguageTag(),
+                                          ).format(item.start!),
+                                        ),
+                                ),
+                              Text(
+                                '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? (journal == null ? item.accountId : item.provider.displayName)}',
                               ),
-                      ),
-                    for (final minutes in item.reminderMinutesBeforeStart)
-                      Text(
-                        '${context.l10n.reminder}: ${context.l10n.reminderMinutesBefore(minutes)}',
-                      ),
-                    if (item.categories.isNotEmpty)
-                      Text(
-                        '${context.l10n.categories}: ${item.categories.join(', ')}',
-                      ),
-                    if (calendarEventDescription(item).trim().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: _AndroidEventDescription(item: item),
-                      ),
-                    if (item.eventLinkUrl case final eventLink?)
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(eventLink));
-                        },
-                        icon: const Icon(Icons.open_in_new),
-                        label: Text(context.l10n.eventLink),
-                      ),
-                    for (final uri in calendarEventDescriptionLinks(item))
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(uri.toString()));
-                        },
-                        child: Text(uri.toString()),
-                      ),
-                    if (item.attachmentsMayExist ||
-                        item.attachmentLinks.isNotEmpty)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.attach_file),
-                        title: Text(context.l10n.attachments),
-                      ),
-                    for (final attachment in item.attachmentLinks)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.open_in_new),
-                        title: Text(attachment.name),
-                        subtitle: attachment.mimeType == null
-                            ? null
-                            : Text(attachment.mimeType!),
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(attachment.url));
-                        },
-                      ),
-                    if (item.provider.isDav && item.attachmentsLoaded)
-                      AndroidDavAttachmentsSection.event(
-                        eventId: item.id,
-                        showHeading:
-                            !item.attachmentsMayExist &&
-                            item.attachmentLinks.isEmpty,
-                      ),
-                    if (item.attachmentsMayExist && !item.attachmentsLoaded)
-                      Text(context.l10n.attachmentsNotLoaded),
-                  ],
-                  if (item is TaskScheduleItem) ...[
-                    Text(
-                      item.cancelled
-                          ? context.l10n.taskStatusCancelled
-                          : item.completed
-                          ? context.l10n.taskStatusCompleted
-                          : context.l10n.openStatus,
-                    ),
-                    if (item.due != null)
-                      Text(
-                        '${context.l10n.dueDate}: ${DateFormat.yMMMd().format(item.due!)}',
-                      ),
-                    if (item.reminder != null)
-                      Text(
-                        '${context.l10n.reminder}: ${formatClockDateTime(context, item.reminder!, DateFormat.yMMMd().format(item.reminder!))}',
-                      ),
-                    if (item.provider.isDav)
-                      AndroidDavAttachmentsSection.task(
-                        target: (
-                          accountId: item.accountId,
-                          taskListId: item.sourceId,
-                          taskId: item.id,
-                        ),
-                      ),
-                    if (item.categories.isNotEmpty)
-                      Text(
-                        '${context.l10n.categories}: ${item.categories.join(', ')}',
-                      ),
-                    FutureBuilder<ExternalLocationDestination?>(
-                      future: location,
-                      initialData: projectedScheduleItemLocationDestination(
-                        item,
-                      ),
-                      builder: (context, snapshot) {
-                        final destination = snapshot.data;
-                        if (destination == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.place),
-                          title: Text(
-                            savedScheduleLocationDisplayText(item, destination),
-                          ),
-                          trailing: const Icon(Icons.open_in_new),
-                          onTap: () async {
-                            try {
-                              final resolved = await location;
-                              final result =
-                                  await const ExternalLocationLauncher(
-                                    platform: _androidLocationPlatform,
-                                  ).open(resolved);
-                              if (result ==
-                                  ExternalLocationLaunchResult.opened) {
-                                return;
-                              }
-                            } on Object {
-                              /* Report failed external handoff below. */
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    this
-                                        .context
-                                        .l10n
-                                        .externalLocationOpenFailed,
+                              if (journal != null &&
+                                  item is JournalScheduleItem) ...[
+                                if (journal.status(sheetContext)
+                                    case final status?)
+                                  Text(status),
+                                for (final description in journal.descriptions)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text(description),
                                   ),
+                                for (final message in journal.messages(
+                                  sheetContext,
+                                ))
+                                  Text(message),
+                                if (attachments == null)
+                                  Text(context.l10n.attachmentsNotLoaded)
+                                else if (attachments.isNotEmpty)
+                                  CalDavAttachmentsSection.draft(
+                                    attachments: attachments,
+                                    saveInline:
+                                        androidJournalFiles.saveAttachment,
+                                    buttonBuilder: (label, action) =>
+                                        OutlinedButton(
+                                          onPressed: action,
+                                          child: Text(label),
+                                        ),
+                                  ),
+                                if (journal.canReview ||
+                                    (journal.canEdit &&
+                                        item.occurrence != null))
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      if (journal.canReview)
+                                        TextButton(
+                                          onPressed: () {
+                                            Navigator.pop(sheetContext);
+                                            unawaited(
+                                              _journalDialog(
+                                                context,
+                                                JournalPaneAction.open,
+                                                item: item,
+                                              ),
+                                            );
+                                          },
+                                          child: Text(
+                                            context.l10n.journalDetails,
+                                          ),
+                                        ),
+                                      if (journal.canEdit &&
+                                          item.occurrence != null)
+                                        for (final future in [false, true])
+                                          TextButton(
+                                            onPressed: () {
+                                              Navigator.pop(sheetContext);
+                                              unawaited(
+                                                _journalDialog(
+                                                  context,
+                                                  JournalPaneAction.open,
+                                                  item: item,
+                                                  initialOccurrenceScope:
+                                                      future,
+                                                ),
+                                              );
+                                            },
+                                            child: Text(
+                                              future
+                                                  ? context
+                                                        .l10n
+                                                        .journalEditFuture
+                                                  : context
+                                                        .l10n
+                                                        .journalEditOccurrence,
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                              ],
+                              if (item is CalendarScheduleItem) ...[
+                                for (final line in googleStatusDetailLines(
+                                  context.l10n,
+                                  item.eventType,
+                                  item.googleStatusProperties,
+                                ))
+                                  Text(line),
+                                FutureBuilder<ExternalLocationDestination?>(
+                                  future: location,
+                                  initialData:
+                                      projectedScheduleItemLocationDestination(
+                                        item,
+                                      ),
+                                  builder: (context, snapshot) {
+                                    final destination = snapshot.data;
+                                    if (destination == null) {
+                                      final text = scheduleItemLocationText(
+                                        item,
+                                      );
+                                      return text.trim().isEmpty
+                                          ? const SizedBox.shrink()
+                                          : Text(text);
+                                    }
+                                    return ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.place),
+                                      title: Text(
+                                        savedScheduleLocationDisplayText(
+                                          item,
+                                          destination,
+                                        ),
+                                      ),
+                                      trailing: const Icon(Icons.open_in_new),
+                                      onTap: () async {
+                                        try {
+                                          final resolved = await location;
+                                          final result =
+                                              await const ExternalLocationLauncher(
+                                                platform:
+                                                    _androidLocationPlatform,
+                                              ).open(resolved);
+                                          if (result ==
+                                              ExternalLocationLaunchResult
+                                                  .opened) {
+                                            return;
+                                          }
+                                        } on Object {
+                                          /* Report failed external handoff below. */
+                                        }
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(
+                                            this.context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                this
+                                                    .context
+                                                    .l10n
+                                                    .externalLocationOpenFailed,
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    );
+                                  },
                                 ),
-                              );
-                            }
-                          },
-                        );
-                      },
-                    ),
-                    if (item case TaskScheduleItem(:final notes?)
-                        when notes.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(notes),
-                      ),
-                    for (final link in item.availableSourceLinks)
-                      TextButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(link.url));
-                        },
-                        icon: const Icon(Icons.open_in_new),
-                        label: Text(
-                          link.label?.isNotEmpty == true
-                              ? link.label!
-                              : context.l10n.openInProvider,
+                                if (item.organizer != null)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.person_outline),
+                                    title: Text(
+                                      '${context.l10n.organizer}: '
+                                      '${scheduleEventPersonName(item.organizer)}',
+                                    ),
+                                  ),
+                                if (item.currentUserResponse
+                                    case final response?)
+                                  Text(
+                                    '${context.l10n.yourResponse}: '
+                                    '${scheduleEventResponseLabel(context, response)}',
+                                  ),
+                                if (item.isNextcloudAttendee)
+                                  Text(
+                                    context.l10n.nextcloudAttendeeRestrictions,
+                                  ),
+                                if (item.mayNotifyParticipants)
+                                  Text(context.l10n.caldavSchedulingWarning),
+                                for (final attendee in item.attendees)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.person_outline),
+                                    title: Text(
+                                      scheduleEventAttendeeLabel(
+                                        context,
+                                        attendee,
+                                      ),
+                                    ),
+                                    subtitle: attendee['scheduleStatus'] == null
+                                        ? null
+                                        : Text(
+                                            '${context.l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
+                                          ),
+                                  ),
+                                for (final minutes
+                                    in item.reminderMinutesBeforeStart)
+                                  Text(
+                                    '${context.l10n.reminder}: ${context.l10n.reminderMinutesBefore(minutes)}',
+                                  ),
+                                if (item.categories.isNotEmpty)
+                                  Text(
+                                    '${context.l10n.categories}: ${item.categories.join(', ')}',
+                                  ),
+                                if (calendarEventDescription(item)
+                                    .trim()
+                                    .isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text.rich(
+                                      scheduleEventDescriptionSpan(item),
+                                    ),
+                                  ),
+                                if (item.eventLinkUrl case final eventLink?)
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(_openEventWebLink(eventLink));
+                                    },
+                                    icon: const Icon(Icons.open_in_new),
+                                    label: Text(context.l10n.eventLink),
+                                  ),
+                                for (final uri in calendarEventDescriptionLinks(
+                                  item,
+                                ))
+                                  TextButton(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        _openEventWebLink(uri.toString()),
+                                      );
+                                    },
+                                    child: Text(uri.toString()),
+                                  ),
+                                if (item.attachmentsMayExist ||
+                                    item.attachmentLinks.isNotEmpty)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.attach_file),
+                                    title: Text(context.l10n.attachments),
+                                  ),
+                                for (final attachment in item.attachmentLinks)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.open_in_new),
+                                    title: Text(attachment.name),
+                                    subtitle: attachment.mimeType == null
+                                        ? null
+                                        : Text(attachment.mimeType!),
+                                    onTap: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        _openEventWebLink(attachment.url),
+                                      );
+                                    },
+                                  ),
+                                if (item.provider.isDav &&
+                                    item.attachmentsLoaded)
+                                  AndroidDavAttachmentsSection.event(
+                                    eventId: item.id,
+                                    showHeading:
+                                        !item.attachmentsMayExist &&
+                                        item.attachmentLinks.isEmpty,
+                                  ),
+                                if (item.attachmentsMayExist &&
+                                    !item.attachmentsLoaded)
+                                  Text(context.l10n.attachmentsNotLoaded),
+                              ],
+                              if (item is TaskScheduleItem) ...[
+                                Text(
+                                  item.cancelled
+                                      ? context.l10n.taskStatusCancelled
+                                      : item.completed
+                                      ? context.l10n.taskStatusCompleted
+                                      : context.l10n.openStatus,
+                                ),
+                                if (item.due != null)
+                                  Text(
+                                    '${context.l10n.dueDate}: ${DateFormat.yMMMd().format(item.due!)}',
+                                  ),
+                                if (item.reminder != null)
+                                  Text(
+                                    '${context.l10n.reminder}: ${formatClockDateTime(context, item.reminder!, DateFormat.yMMMd().format(item.reminder!))}',
+                                  ),
+                                if (item.provider.isDav)
+                                  AndroidDavAttachmentsSection.task(
+                                    target: (
+                                      accountId: item.accountId,
+                                      taskListId: item.sourceId,
+                                      taskId: item.id,
+                                    ),
+                                  ),
+                                if (item.categories.isNotEmpty)
+                                  Text(
+                                    '${context.l10n.categories}: ${item.categories.join(', ')}',
+                                  ),
+                                FutureBuilder<ExternalLocationDestination?>(
+                                  future: location,
+                                  initialData:
+                                      projectedScheduleItemLocationDestination(
+                                        item,
+                                      ),
+                                  builder: (context, snapshot) {
+                                    final destination = snapshot.data;
+                                    if (destination == null) {
+                                      final text = scheduleItemLocationText(
+                                        item,
+                                      );
+                                      return text.trim().isEmpty
+                                          ? const SizedBox.shrink()
+                                          : Text(text);
+                                    }
+                                    return ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.place),
+                                      title: Text(
+                                        savedScheduleLocationDisplayText(
+                                          item,
+                                          destination,
+                                        ),
+                                      ),
+                                      trailing: const Icon(Icons.open_in_new),
+                                      onTap: () async {
+                                        try {
+                                          final resolved = await location;
+                                          final result =
+                                              await const ExternalLocationLauncher(
+                                                platform:
+                                                    _androidLocationPlatform,
+                                              ).open(resolved);
+                                          if (result ==
+                                              ExternalLocationLaunchResult
+                                                  .opened) {
+                                            return;
+                                          }
+                                        } on Object {
+                                          /* Report failed external handoff below. */
+                                        }
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(
+                                            this.context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                this
+                                                    .context
+                                                    .l10n
+                                                    .externalLocationOpenFailed,
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    );
+                                  },
+                                ),
+                                if (item case TaskScheduleItem(:final notes?)
+                                    when notes.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text(notes),
+                                  ),
+                                for (final link in item.availableSourceLinks)
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(_openEventWebLink(link.url));
+                                    },
+                                    icon: const Icon(Icons.open_in_new),
+                                    label: Text(
+                                      link.label?.isNotEmpty == true
+                                          ? link.label!
+                                          : context.l10n.openInProvider,
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
-                  ],
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -3802,68 +3920,6 @@ Future<void> _showAndroidDayItems(
     ),
   ),
 );
-
-class _AndroidEventDescription extends StatelessWidget {
-  const _AndroidEventDescription({required this.item});
-  final CalendarScheduleItem item;
-  @override
-  Widget build(BuildContext context) {
-    if (item.descriptionHtml == null) {
-      return SelectableText(calendarEventDescription(item));
-    }
-    final document = htmlCalendarDescriptionDocument(item.descriptionHtml!);
-    final boundaries = <int>{
-      0,
-      document.text.length,
-      for (final range in document.ranges) ...[range.start, range.end],
-    }.toList()..sort();
-    return SelectableText.rich(
-      TextSpan(
-        children: [
-          for (var i = 1; i < boundaries.length; i++)
-            TextSpan(
-              text: document.text.substring(boundaries[i - 1], boundaries[i]),
-              style: TextStyle(
-                fontWeight:
-                    document.ranges.any(
-                      (r) =>
-                          r.start <= boundaries[i - 1] &&
-                          r.end >= boundaries[i] &&
-                          r.styles.contains(
-                            CalendarDescriptionInlineStyle.bold,
-                          ),
-                    )
-                    ? FontWeight.bold
-                    : null,
-                fontStyle:
-                    document.ranges.any(
-                      (r) =>
-                          r.start <= boundaries[i - 1] &&
-                          r.end >= boundaries[i] &&
-                          r.styles.contains(
-                            CalendarDescriptionInlineStyle.italic,
-                          ),
-                    )
-                    ? FontStyle.italic
-                    : null,
-                decoration:
-                    document.ranges.any(
-                      (r) =>
-                          r.start <= boundaries[i - 1] &&
-                          r.end >= boundaries[i] &&
-                          r.styles.contains(
-                            CalendarDescriptionInlineStyle.underline,
-                          ),
-                    )
-                    ? TextDecoration.underline
-                    : null,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 class AndroidEventEditor extends ConsumerStatefulWidget {
   const AndroidEventEditor({

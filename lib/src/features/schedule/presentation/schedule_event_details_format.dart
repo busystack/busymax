@@ -6,6 +6,7 @@ import '../../../calendar_providers/calendar_description.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/time_format_scope.dart';
 import '../../../schedule/schedule_item.dart';
+import '../../calendar/presentation/event_description_controller.dart';
 
 String scheduleEventIntervalLabel(
   BuildContext context,
@@ -51,12 +52,29 @@ String _displayTimeZone(DateTime value) {
   return name.isEmpty || name == 'UTC' ? utcOffset : '$name ($utcOffset)';
 }
 
-String calendarEventDescription(CalendarScheduleItem event) {
+String calendarEventDescription(CalendarScheduleItem event) =>
+    _scheduleEventDescription(event).text;
+
+TextSpan scheduleEventDescriptionSpan(CalendarScheduleItem event) {
+  final document = _scheduleEventDescription(event);
+  return calendarDescriptionTextSpan(document.text, document.ranges);
+}
+
+CalendarDescriptionDocument _scheduleEventDescription(
+  CalendarScheduleItem event,
+) {
   final html = event.descriptionHtml;
   if (html != null && isHtmlContentType(event.descriptionContentType)) {
-    return htmlCalendarDescriptionToPlainText(html);
+    final document = htmlCalendarDescriptionDocument(
+      html,
+      preserveExplicitBreaks: true,
+    );
+    if (document.text.trim().isNotEmpty) return document;
   }
-  return event.description ?? '';
+  return CalendarDescriptionDocument(
+    text: event.description ?? '',
+    ranges: const [],
+  );
 }
 
 List<Uri> calendarEventDescriptionLinks(CalendarScheduleItem event) {

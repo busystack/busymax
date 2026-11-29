@@ -1,12 +1,17 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:busymax/src/android/android_app.dart';
 import 'package:busymax/src/android/android_notifications.dart';
+import 'package:busymax/src/android/presentation/android_tasks_screen.dart'
+    show AndroidTaskEditor;
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/app_router.dart';
 import 'package:busymax/src/app/busymax_app.dart';
+import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/windows/windows_busymax_app.dart';
+import 'package:busymax/src/calendar_providers/calendar_description.dart';
 import 'package:busymax/src/config/build_config.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
@@ -28,6 +33,22 @@ import '../test/support/local_journal_fixture.dart';
 import '../test/support/memory_settings_store.dart';
 import '../test/support/schedule_parity_fixture.dart';
 import 'support/journal_workflow.dart' show waitJournalWidget;
+
+const _eventDescription = 'Discuss the next steps with the team.';
+const _taskDescription = 'Check the schedule and confirm the room.';
+const _journalDescription = 'Notes from the morning visit.';
+const _journalFollowUp = 'Follow up next week.\nEnd of the second description.';
+
+String _longDetails(String opening) => [
+  opening,
+  '',
+  'https://example.invalid/${'reference' * 24}',
+  '',
+  for (var line = 1; line <= 18; line++)
+    'Observation $line. Review the recorded information before the next visit.',
+  '',
+  'End of these details.',
+].join('\n');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -99,15 +120,36 @@ void main() {
             '${(await getTemporaryDirectory()).path}/details-comparison',
       )..createSync(recursive: true);
     });
-    final details = windows
-        ? find.byType(fluent.ContentDialog)
-        : find.byKey(
-            ValueKey(
-              Platform.isAndroid
-                  ? 'android-schedule-details-scroll'
-                  : 'schedule-item-details-scroll',
-            ),
-          );
+    final details = find.byKey(
+      ValueKey(
+        windows
+            ? 'windows-schedule-details-scroll'
+            : Platform.isAndroid
+            ? 'android-schedule-details-scroll'
+            : 'schedule-item-details-scroll',
+      ),
+    );
+    Future<void> capture(String name) async {
+      await tester.runAsync(() async {
+        final surface =
+            captureKey.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await surface.toImage(
+          pixelRatio: tester.view.devicePixelRatio,
+        );
+        try {
+          final data = (await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          ))!;
+          await File('${folder!.path}/$platform-$name.png')
+              .writeAsBytes(data.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
+      });
+      debugPrint('DETAILS_COMPARISON $platform $name CAPTURED');
+    }
+
     final settings = container.read(appSettingsControllerProvider.notifier);
     for (final theme in [
       BusyMaxThemeModePreference.light,
@@ -116,19 +158,21 @@ void main() {
       await tester.runAsync(() => settings.setThemeModePreference(theme));
       await tester.pumpAndSettle();
       for (final (type, title, description) in [
-        ('event', 'Calendar details', 'Discuss the next steps with the team.'),
-        ('task', 'Date-only task', 'Check the schedule and confirm the room.'),
-        ('journal', 'Journal details sample', 'Notes from the morning visit.'),
+        ('event', 'Calendar details', _eventDescription),
+        ('task', 'Date-only task', _taskDescription),
+        ('journal', 'Journal details sample', _journalDescription),
       ]) {
         final row = windows
-            ? find.widgetWithText(fluent.ListTile, title).hitTestable()
-            : find.text(title).hitTestable();
+            ? find.widgetWithText(fluent.ListTile, title)
+            : find.text(title);
         await waitJournalWidget(tester, row);
-        await tester.tap(row.first);
+        await tester.ensureVisible(row.first);
+        await tester.pumpAndSettle();
+        await tester.tap(row.hitTestable().first);
         await waitJournalWidget(tester, details);
         expect(find.byType(JournalPane), findsNothing);
         expect(
-          find.textContaining(description, findRichText: true),
+          find.textContaining(_longDetails(description), findRichText: true),
           findsWidgets,
         );
         if (type == 'journal') {
@@ -137,33 +181,49 @@ void main() {
             findsWidgets,
           );
           expect(
-            find.textContaining('Follow up next week.', findRichText: true),
+            find.textContaining(_journalFollowUp, findRichText: true),
             findsWidgets,
           );
           expect(find.text('FINAL'), findsNothing);
+          expect(find.byTooltip('Edit journal entry'), findsNothing);
         }
         await tester.pumpAndSettle();
-        await tester.runAsync(() async {
-          final surface =
-              captureKey.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary;
-          final image = await surface.toImage(
-            pixelRatio: tester.view.devicePixelRatio,
-          );
-          try {
-            final data = (await image.toByteData(
-              format: ui.ImageByteFormat.png,
-            ))!;
-            await File('${folder!.path}/$platform-${theme.name}-$type.png')
-                .writeAsBytes(data.buffer.asUint8List());
-          } finally {
-            image.dispose();
-          }
-        });
-        debugPrint('DETAILS_COMPARISON $platform ${theme.name} $type CAPTURED');
-        final close = find.byTooltip('Close').hitTestable();
+        final close = find
+            .descendant(
+              of: windows
+                  ? find.byType(fluent.ContentDialog)
+                  : Platform.isAndroid
+                  ? find.byType(BottomSheet)
+                  : find.byType(BusyMaxContentPopoverSurface),
+              matching: find.byTooltip('Close'),
+            )
+            .hitTestable();
         await waitJournalWidget(tester, close);
-        await tester.tap(close.first);
+        final closeRect = tester.getRect(close);
+        await capture('${theme.name}-$type');
+        final scroll = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(of: details, matching: find.byType(Scrollable))
+                  .first,
+            )
+            .position;
+        expect(scroll.maxScrollExtent, greaterThan(0));
+        scroll.jumpTo(scroll.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(close), closeRect);
+        await capture('${theme.name}-$type-scrolled');
+        if (Platform.isAndroid && type == 'task') {
+          final edit = find.byTooltip('Edit Task').hitTestable();
+          await waitJournalWidget(tester, edit);
+          await tester.tap(edit);
+          final editor = find.byType(AndroidTaskEditor);
+          await waitJournalWidget(tester, editor);
+          await tester.binding.handlePopRoute();
+          await waitJournalWidget(tester, editor, absent: true);
+        } else {
+          await tester.tap(close.first);
+        }
         await waitJournalWidget(tester, details, absent: true);
         await tester.pumpAndSettle();
       }
@@ -175,28 +235,78 @@ void main() {
 Future<void> _seed(AppDatabase database) async {
   await seedScheduleParityFixture(
     database,
-    notes: 'Check the schedule and confirm the room.',
+    notes: _longDetails(_taskDescription),
   );
   await database.delete(database.calendarEvents).go();
   final today = DateTime.now();
   final start = DateTime(today.year, today.month, today.day, 11);
+  final timestamp = today.toUtc().toIso8601String();
+  const eventAccount = 'microsoft:details';
+  const eventCalendar = 'details-calendar';
+  await database
+      .into(database.accounts)
+      .insert(
+        AccountsCompanion.insert(
+          id: eventAccount,
+          provider: 'microsoft',
+          authority: 'https://login.microsoftonline.com/common',
+          providerAccountId: 'details',
+          credentialKind: 'oauth',
+          displayName: const Value('Calendar Account'),
+          authState: const Value('signed_in'),
+          createdAtUtc: timestamp,
+          updatedAtUtc: timestamp,
+        ),
+      );
+  await database
+      .into(database.calendarSources)
+      .insert(
+        CalendarSourcesCompanion.insert(
+          id: eventCalendar,
+          accountId: eventAccount,
+          provider: 'microsoft',
+          providerCalendarId: eventCalendar,
+          summary: 'Project calendar',
+          selected: const Value(true),
+          createdAtLocal: 1,
+          updatedAtLocal: 1,
+        ),
+      );
+  final eventDescription = _longDetails(_eventDescription);
   await database
       .into(database.calendarEvents)
       .insert(
         CalendarEventsCompanion.insert(
           id: 'details-reference',
-          accountId: 'google:populated',
-          calendarSourceId: 'calendar',
-          provider: 'google',
-          providerCalendarId: 'calendar',
+          accountId: eventAccount,
+          calendarSourceId: eventCalendar,
+          provider: 'microsoft',
+          providerCalendarId: eventCalendar,
           providerEventId: 'details-reference',
           title: 'Calendar details',
-          description: const Value('Discuss the next steps with the team.'),
+          description: Value(eventDescription),
+          location: Value('North entrance\nBuilding ${'B' * 45}'),
           startDateTime: Value(start.toIso8601String()),
           endDateTime: Value(
             start.add(const Duration(hours: 1)).toIso8601String(),
           ),
-          rawJson: const Value('{}'),
+          rawJson: Value(
+            jsonEncode({
+              'body': {
+                'contentType': 'html',
+                'content': calendarDescriptionToHtml(eventDescription, [
+                  CalendarDescriptionStyleRange(
+                    start: 0,
+                    end: _eventDescription.length,
+                    styles: const {
+                      CalendarDescriptionInlineStyle.bold,
+                      CalendarDescriptionInlineStyle.italic,
+                    },
+                  ),
+                ]),
+              },
+            }),
+          ),
           createdAtLocal: 1,
           updatedAtLocal: 1,
         ),
@@ -218,10 +328,19 @@ Future<void> _seed(AppDatabase database) async {
     title: 'Journal details sample',
     status: 'FINAL',
     start: dated.firstProperty('DTSTART'),
-    descriptions: const [
-      DavRawPropertyValue(value: 'Notes from the morning visit.'),
-      DavRawPropertyValue(value: 'Follow up next week.'),
+    descriptions: [
+      DavRawPropertyValue(
+        value: encodeIcalText(_longDetails(_journalDescription)),
+      ),
+      DavRawPropertyValue(value: encodeIcalText(_journalFollowUp)),
     ],
+  );
+  await (database.update(
+    database.davCollections,
+  )..where((row) => row.id.equals(source.id))).write(
+    const DavCollectionsCompanion(
+      currentUserPrivilegesJson: Value('["{DAV:}read"]'),
+    ),
   );
 }
 

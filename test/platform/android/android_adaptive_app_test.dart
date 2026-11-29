@@ -444,17 +444,15 @@ void main() {
       },
     );
     addTearDown(harness.dispose);
-    final more = find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is TextButton &&
-              widget.child is Text &&
-              RegExp(r'^\+?\d+ more$')
-                  .hasMatch((widget.child as Text).data ?? ''),
-        )
-        .hitTestable();
-    expect(more, findsOneWidget);
-    await tester.tap(more);
+    final more = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextButton &&
+          widget.child is Text &&
+          RegExp(r'^\+?\d+ more$').hasMatch((widget.child as Text).data ?? ''),
+    );
+    await _scrollUntilBuilt(tester, more);
+    expect(more.hitTestable(), findsOneWidget);
+    await tester.tap(more.hitTestable());
     await tester.pumpAndSettle();
     final list = find.descendant(
       of: find.byType(BottomSheet),
@@ -1068,13 +1066,16 @@ void main() {
         backend.tap(row);
         await tester.pumpAndSettle();
         expect(details, findsOneWidget);
+        final sheet = find
+            .ancestor(of: details, matching: find.byType(BottomSheet))
+            .first;
         expect(
-          find.descendant(of: details, matching: find.text('Editable task')),
+          find.descendant(of: sheet, matching: find.text('Editable task')),
           findsOneWidget,
         );
         expect(
           find.descendant(
-            of: details,
+            of: sheet,
             matching: find.text('Other task with the same provider ID'),
           ),
           findsNothing,
@@ -1128,6 +1129,7 @@ void main() {
       find.descendant(of: details, matching: find.textContaining('12:00 AM')),
       findsNothing,
     );
+    await tester.tap(find.byTooltip('Edit Task').hitTestable());
     await _pumpUntilFound(tester, find.byType(AndroidTaskEditor));
     expect(
       find.byType(AndroidScheduleScreen, skipOffstage: false),

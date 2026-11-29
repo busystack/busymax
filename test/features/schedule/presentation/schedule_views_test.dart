@@ -1791,6 +1791,8 @@ void main() {
   testWidgets('event, task and journal details share compact aligned rows', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final start = DateTime(2026, 1, 15, 10, 30);
     final entries = <(ScheduleItem, IconData, String)>[
       (
@@ -1881,7 +1883,18 @@ void main() {
       final scroll = find.byKey(const ValueKey('schedule-item-details-scroll'));
       expect(
         tester.widget<SingleChildScrollView>(scroll).padding,
-        const EdgeInsets.all(12),
+        const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      );
+      expect(
+        tester
+            .state<ScrollableState>(
+              find
+                  .descendant(of: scroll, matching: find.byType(Scrollable))
+                  .first,
+            )
+            .position
+            .maxScrollExtent,
+        0,
       );
       final heading = tester.getRect(find.text(item.title));
       final type = tester.getRect(find.text(kind));
@@ -1982,6 +1995,220 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('rich details preserve explicit breaks and neighboring formatting', () {
+    const event = CalendarScheduleItem(
+      id: 'event',
+      accountId: 'account',
+      sourceId: 'calendar',
+      providerCalendarId: 'calendar',
+      provider: BusyProvider.microsoft,
+      title: 'Formatted event',
+      allDay: false,
+      descriptionContentType: 'html',
+      descriptionHtml: '<div><br><b>First</b><br><br><br><i>Last</i><br></div>',
+    );
+    final description = scheduleEventDescriptionSpan(event);
+    expect(description.toPlainText(), '\nFirst\n\n\nLast\n');
+    final spans = description.children!.whereType<TextSpan>();
+    expect(
+      spans.singleWhere((span) => span.text == 'First').style?.fontWeight,
+      FontWeight.bold,
+    );
+    expect(
+      spans.singleWhere((span) => span.text == 'Last').style?.fontStyle,
+      FontStyle.italic,
+    );
+  });
+
+  testWidgets('read-only details wrap, scroll and copy their full contents', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final url = 'https://example.invalid/${'longPath' * 25}';
+    final location = 'North entrance\nBuilding ${'B' * 90}';
+    final notes =
+        'First paragraph\n\n$url\n${'Another line.\n' * 8}Last paragraph';
+    final title = 'Read-only entry\n${'LongTitle' * 22}';
+    final permission =
+        '${'The current permissions allow reading only. ' * 8}Refresh the source.';
+    const readOnly = ScheduleItemCapabilities.readOnly;
+    final component = JournalComponent(
+      IcalDocument.parse(
+        'BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\n'
+        'DESCRIPTION:${notes.replaceAll('\n', r'\n')}\r\n'
+        'DESCRIPTION:An additional description\\nLast journal line\r\n'
+        'END:VJOURNAL\r\nEND:VCALENDAR\r\n',
+      ).calendarComponents.single,
+    );
+    final items = [
+      CalendarScheduleItem(
+        id: 'event',
+        accountId: 'account',
+        sourceId: 'calendar',
+        providerCalendarId: 'calendar',
+        provider: BusyProvider.caldav,
+        title: title,
+        allDay: false,
+        start: null,
+        location: location,
+        descriptionContentType: 'html',
+        descriptionHtml:
+            '<b>First paragraph</b><br><br>${notes.split('\n').skip(2).join('<br>')}',
+        capabilities: readOnly,
+      ),
+      TaskScheduleItem(
+        id: 'task',
+        accountId: 'account',
+        sourceId: 'tasks',
+        provider: BusyProvider.caldav,
+        completed: false,
+        title: title,
+        allDay: false,
+        start: null,
+        location: location,
+        notes: notes,
+        capabilities: readOnly,
+      ),
+      JournalScheduleItem(
+        id: 'journal',
+        accountId: 'account',
+        sourceId: 'journal',
+        provider: BusyProvider.caldav,
+        title: title,
+        allDay: false,
+        start: null,
+        searchText: '',
+        capabilities: readOnly,
+      ),
+    ];
+
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    for (final item in items) {
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: Center(
+              child: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showScheduleItemDetailsPopover(
+                    context: context,
+                    anchorContext: context,
+                    item: item,
+                    journal: item is JournalScheduleItem
+                        ? JournalItemDetails(
+                            component: component,
+                            loadError: permission,
+                          )
+                        : null,
+                  ),
+                  child: const Text('Open details'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+
+      final body = find.byKey(const ValueKey('schedule-item-details-scroll'));
+      final close = find.byTooltip('Close');
+      final closePosition = tester.getRect(close);
+      final surface = tester.getRect(find.byType(BusyMaxContentPopoverSurface));
+      expect(surface.left, greaterThanOrEqualTo(0));
+      expect(surface.right, lessThanOrEqualTo(320));
+      expect(surface.top, greaterThanOrEqualTo(0));
+      expect(surface.bottom, lessThanOrEqualTo(640));
+      expect(find.byIcon(YaruIcons.trash), findsNothing);
+      expect(find.byIcon(YaruIcons.pen), findsNothing);
+      for (final text in [
+        title,
+        notes,
+        if (item is JournalScheduleItem) ...[
+          permission,
+          'An additional description\nLast journal line',
+        ] else
+          location,
+      ]) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find
+              .descendant(of: find.text(text), matching: find.byType(RichText))
+              .first,
+        );
+        final boxes = RegExp(r'\S+')
+            .allMatches(text)
+            .expand(
+              (part) => paragraph.getBoxesForSelection(
+                TextSelection(baseOffset: part.start, extentOffset: part.end),
+              ),
+            )
+            .toList();
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(boxes.last.bottom, greaterThan(boxes.first.bottom));
+        expect(
+          boxes.every((box) => box.right <= paragraph.size.width + 1),
+          isTrue,
+          reason: 'Visible characters fit the details column (${item.kind}).',
+        );
+      }
+      if (item is CalendarScheduleItem) {
+        final span =
+            tester.widget<Text>(find.text(notes)).textSpan! as TextSpan;
+        expect(
+          (span.children!.first as TextSpan).style?.fontWeight,
+          FontWeight.bold,
+        );
+      }
+
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(of: body, matching: find.byType(Scrollable)).first,
+      );
+      expect(scroll.position.axis, Axis.vertical);
+      expect(scroll.position.maxScrollExtent, greaterThan(0));
+      await tester.drag(body, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, greaterThan(0));
+      expect(tester.getRect(close), closePosition);
+
+      final selectionContext = tester.element(find.text(title));
+      Actions.invoke(
+        selectionContext,
+        const SelectAllTextIntent(SelectionChangedCause.keyboard),
+      );
+      Actions.invoke(selectionContext, CopySelectionTextIntent.copy);
+      await tester.pumpAndSettle();
+      expect(copied, contains(title));
+      expect(copied, contains(notes));
+      if (item is JournalScheduleItem) {
+        expect(
+          copied,
+          contains('An additional description\nLast journal line'),
+        );
+        expect(copied, contains(permission));
+      }
+      copied = null;
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(body, findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets('invitation details show people, RSVP, and Join meeting', (
     tester,
@@ -2364,30 +2591,93 @@ void main() {
     });
 
     testWidgets(
-      'destructive popover action uses the standard button in $brightness mode',
+      'Delete matches the other popover glyphs and meets contrast in $brightness',
       (tester) async {
         final theme = BusyMaxYaruTheme.build(
           brightness: brightness,
           accentColor: const Color(0xFF3584E4),
         );
+        final boundary = GlobalKey();
+        final background = theme.extension<BusyMaxSurfaceColors>()!.popover;
+        var presses = 0;
+        final semantics = tester.ensureSemantics();
         await tester.pumpWidget(
           MaterialApp(
             theme: theme,
             home: Center(
-              child: BusyMaxPopoverIconButton(
-                icon: YaruIcons.trash,
-                tooltip: 'Delete',
-                destructive: true,
-                onPressed: () {},
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RepaintBoundary(
+                    key: boundary,
+                    child: ColoredBox(
+                      color: background,
+                      child: SizedBox.square(
+                        dimension: 50,
+                        child: Center(
+                          child: BusyMaxPopoverIconButton(
+                            icon: YaruIcons.trash,
+                            tooltip: 'Delete',
+                            onPressed: () => presses++,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  BusyMaxPopoverIconButton(
+                    icon: YaruIcons.share,
+                    tooltip: 'Export',
+                    onPressed: () {},
+                  ),
+                ],
               ),
             ),
           ),
         );
-        final button = tester.widget<BusyMaxHeaderIconButton>(
-          find.byType(BusyMaxHeaderIconButton),
+        await tester.pumpAndSettle();
+        final delete = find.byTooltip('Delete');
+        expect(delete, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(delete)
+              .getSemanticsData()
+              .hasAction(ui.SemanticsAction.tap),
+          isTrue,
         );
-        expect(button.foregroundColor, theme.colorScheme.error);
-        expect(button.shape, isNot(isA<CircleBorder>()));
+        Color glyphColor(IconData icon) {
+          final theme = IconTheme.of(tester.element(find.byIcon(icon)));
+          final color = theme.color!;
+          return color.withValues(alpha: color.a * (theme.opacity ?? 1));
+        }
+
+        Future<void> verifyContrast() async {
+          final pixels = await _capturePixels(tester, boundary);
+          final face = _pixelAt(pixels, x: 25, y: 10);
+          final glyph = glyphColor(YaruIcons.trash);
+          expect(glyph, glyphColor(YaruIcons.share));
+          final luminances = [
+            Color.alphaBlend(glyph, face).computeLuminance(),
+            face.computeLuminance(),
+          ]..sort();
+          expect(
+            (luminances.last + 0.05) / (luminances.first + 0.05),
+            greaterThanOrEqualTo(3),
+          );
+        }
+
+        await verifyContrast();
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: tester.getCenter(delete));
+        await tester.pumpAndSettle();
+        await verifyContrast();
+        await mouse.moveTo(Offset.zero);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await verifyContrast();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        expect(presses, 1);
+        semantics.dispose();
       },
     );
   }
@@ -2753,7 +3043,10 @@ void main() {
         .first;
     expect(popover, findsOneWidget);
     expect(tester.getSize(popover).height, lessThanOrEqualTo(276));
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('schedule-item-details-scroll')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -4268,7 +4561,7 @@ void main() {
       expect(popover, contains('BusyMaxPopoverIconButton('));
       expect(popover, contains('BusyMaxContentPopoverSurface('));
       expect(popover, isNot(contains('surfaceColors.popover')));
-      expect(popover, contains('destructive: true'));
+      expect(adapter, isNot(contains('colorScheme.error')));
       expect(popover, isNot(contains('backgroundColor:')));
       expect(popover, isNot(contains('foregroundColor:')));
       expect(popover, isNot(contains('hoverColor:')));

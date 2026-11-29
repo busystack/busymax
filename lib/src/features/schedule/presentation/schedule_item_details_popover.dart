@@ -4,7 +4,6 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:yaru/yaru.dart';
 
 import '../../../app/busymax_design.dart';
-import '../../../calendar_providers/calendar_description.dart';
 import '../../../dav/ical/ical_attachments.dart';
 import '../../../journal/presentation/journal_item_details.dart';
 import '../../../l10n/l10n.dart';
@@ -96,60 +95,90 @@ class _ScheduleItemDetailsPopoverCard extends StatelessWidget {
       child: BusyMaxContentPopoverSurface(
         arrowSide: arrowSide,
         arrowAlignment: arrowAlignment,
-        child: SingleChildScrollView(
-          key: const ValueKey('schedule-item-details-scroll'),
-          padding: const EdgeInsets.all(BusyMaxSpacing.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _ScheduleDetailsHeader(item: item, journal: journal),
-              if (item case final CalendarScheduleItem event
-                  when event.joinMeetingUrl != null) ...[
-                const SizedBox(height: BusyMaxSpacing.md),
-                SizedBox(
-                  width: double.infinity,
-                  child: BusyMaxPushButton.suggested(
-                    onPressed: () =>
-                        Navigator.of(context)
-                            .pop(ScheduleItemDetailsAction.joinMeeting),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+        child: SelectionArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    BusyMaxSpacing.md,
+                    BusyMaxSpacing.md,
+                    BusyMaxSpacing.md,
+                    0,
+                  ),
+                  child: _ScheduleDetailsHeader(
+                    item: item,
+                    journal: journal,
+                    maximumTitleHeight: constraints.maxHeight / 2,
+                  ),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    key: const ValueKey('schedule-item-details-scroll'),
+                    padding: const EdgeInsets.fromLTRB(
+                      BusyMaxSpacing.md,
+                      0,
+                      BusyMaxSpacing.md,
+                      BusyMaxSpacing.md,
+                    ),
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(YaruIcons.video),
-                        const SizedBox(width: BusyMaxSpacing.xs),
-                        Text(context.l10n.joinMeeting),
+                        if (item case final CalendarScheduleItem event
+                            when event.joinMeetingUrl != null) ...[
+                          const SizedBox(height: BusyMaxSpacing.md),
+                          SizedBox(
+                            width: double.infinity,
+                            child: BusyMaxPushButton.suggested(
+                              onPressed: () => Navigator.of(context)
+                                  .pop(ScheduleItemDetailsAction.joinMeeting),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(YaruIcons.video),
+                                  const SizedBox(width: BusyMaxSpacing.xs),
+                                  Flexible(
+                                    child: Text(context.l10n.joinMeeting),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (item case final CalendarScheduleItem event
+                            when event.provider == BusyProvider.microsoft &&
+                                event.providerEventId != null) ...[
+                          const SizedBox(height: BusyMaxSpacing.xs),
+                          BusyMaxPushButton.standard(
+                            onPressed: () =>
+                                Navigator.of(context)
+                                    .pop(ScheduleItemDetailsAction.attachments),
+                            child: Text(context.l10n.attachments),
+                          ),
+                        ],
+                        if (item case final CalendarScheduleItem event
+                            when event.canRespondToInvitation) ...[
+                          const SizedBox(height: BusyMaxSpacing.md),
+                          _InvitationResponseActions(item: event),
+                        ],
+                        const SizedBox(height: BusyMaxSpacing.sm),
+                        _ScheduleItemDetails(
+                          item: item,
+                          journal: journal,
+                          saveJournalAttachment: saveJournalAttachment,
+                          locationDestination: locationDestination,
+                          locationDestinationFuture: locationDestinationFuture,
+                        ),
                       ],
                     ),
                   ),
                 ),
               ],
-              if (item case final CalendarScheduleItem event
-                  when event.provider == BusyProvider.microsoft &&
-                      event.providerEventId != null) ...[
-                const SizedBox(height: BusyMaxSpacing.xs),
-                BusyMaxPushButton.standard(
-                  onPressed: () =>
-                      Navigator.of(context)
-                          .pop(ScheduleItemDetailsAction.attachments),
-                  child: Text(context.l10n.attachments),
-                ),
-              ],
-              if (item case final CalendarScheduleItem event
-                  when event.canRespondToInvitation) ...[
-                const SizedBox(height: BusyMaxSpacing.md),
-                _InvitationResponseActions(item: event),
-              ],
-              const SizedBox(height: BusyMaxSpacing.sm),
-              _ScheduleItemDetails(
-                item: item,
-                journal: journal,
-                saveJournalAttachment: saveJournalAttachment,
-                locationDestination: locationDestination,
-                locationDestinationFuture: locationDestinationFuture,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -158,10 +187,15 @@ class _ScheduleItemDetailsPopoverCard extends StatelessWidget {
 }
 
 class _ScheduleDetailsHeader extends StatelessWidget {
-  const _ScheduleDetailsHeader({required this.item, required this.journal});
+  const _ScheduleDetailsHeader({
+    required this.item,
+    required this.journal,
+    required this.maximumTitleHeight,
+  });
 
   final ScheduleItem item;
   final JournalItemDetails? journal;
+  final double maximumTitleHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -185,13 +219,17 @@ class _ScheduleDetailsHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: BusyMaxSpacing.xxs,
             children: [
-              Text(
-                item is JournalScheduleItem && summary.trim().isEmpty
-                    ? context.l10n.untitledJournal
-                    : summary,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maximumTitleHeight),
+                child: SingleChildScrollView(
+                  primary: false,
+                  child: Text(
+                    item is JournalScheduleItem && summary.trim().isEmpty
+                        ? context.l10n.untitledJournal
+                        : summary,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
               ),
               Text(
                 _kindLabel(context, item),
@@ -341,7 +379,6 @@ class _PopoverActions extends StatelessWidget {
               context.l10n.nextcloudCancelMeeting,
             _ => context.l10n.delete,
           },
-          destructive: true,
           onPressed: () =>
               Navigator.of(context).pop(ScheduleItemDetailsAction.delete),
         ),
@@ -420,28 +457,15 @@ class _ScheduleItemDetails extends StatelessWidget {
       if (item case final JournalScheduleItem item)
         if (journal case final details?) ...[
           if (details.status(context) case final status?)
-            _ScheduleDetailRow(
-              icon: YaruIcons.information,
-              text: status,
-              maxLines: null,
-            ),
+            _ScheduleDetailRow(icon: YaruIcons.information, text: status),
           for (final description in details.descriptions)
-            _ScheduleDetailRow(
-              icon: YaruIcons.text_editor,
-              text: description,
-              maxLines: null,
-            ),
+            _ScheduleDetailRow(icon: YaruIcons.text_editor, text: description),
           for (final message in details.messages(context))
-            _ScheduleDetailRow(
-              icon: YaruIcons.information,
-              text: message,
-              maxLines: null,
-            ),
+            _ScheduleDetailRow(icon: YaruIcons.information, text: message),
           if (attachments == null)
             _ScheduleDetailRow(
               icon: YaruIcons.document,
               text: context.l10n.attachmentsNotLoaded,
-              maxLines: null,
             )
           else if (attachments.isNotEmpty)
             CalDavAttachmentsSection.draft(
@@ -499,79 +523,36 @@ Widget _journalDetailsButton(
 );
 
 class _ScheduleDetailRow extends StatelessWidget {
-  const _ScheduleDetailRow({
+  const _ScheduleDetailRow({required this.icon, required String this.text})
+    : description = null;
+
+  const _ScheduleDetailRow.rich({
     required this.icon,
-    required this.text,
-    this.maxLines = 3,
-  });
+    required TextSpan this.description,
+  }) : text = null;
 
   final IconData icon;
-  final String text;
-  final int? maxLines;
+  final String? text;
+  final TextSpan? description;
 
   @override
   Widget build(BuildContext context) {
-    if (text.trim().isEmpty) {
+    final span = description;
+    if ((span?.toPlainText() ?? text!).trim().isEmpty) {
       return const SizedBox.shrink();
     }
-    final colorScheme = Theme.of(context).colorScheme;
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    final style = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: color);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          icon,
-          size: BusyMaxSizes.iconSm,
-          color: colorScheme.onSurfaceVariant,
-        ),
+        Icon(icon, size: BusyMaxSizes.iconSm, color: color),
         const SizedBox(width: BusyMaxSpacing.sm),
         Expanded(
-          child: Text(
-            text,
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ScheduleDetailRichRow extends StatelessWidget {
-  const _ScheduleDetailRichRow({
-    required this.icon,
-    required this.html,
-    required this.fallbackText,
-  });
-
-  final IconData icon;
-  final String html;
-  final String fallbackText;
-
-  @override
-  Widget build(BuildContext context) {
-    final document = htmlCalendarDescriptionDocument(html);
-    final text = document.text.isEmpty ? fallbackText.trim() : document.text;
-    if (text.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final colorScheme = Theme.of(context).colorScheme;
-    final baseStyle = Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(color: colorScheme.onSurfaceVariant);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          icon,
-          size: BusyMaxSizes.iconSm,
-          color: colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(width: BusyMaxSpacing.sm),
-        Expanded(
-          child: Text.rich(
-            _descriptionTextSpan(text, document.ranges, baseStyle),
-          ),
+          child: span == null
+              ? Text(text!, style: style)
+              : Text.rich(span, style: style),
         ),
       ],
     );
@@ -613,12 +594,13 @@ class _ScheduleLocationDetailRow extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final locationText = SelectableText(
+              final locationText = Text(
                 text,
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: colorScheme.onSurfaceVariant),
               );
-              if (constraints.maxWidth < 320) {
+              if (constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(320)) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -649,7 +631,7 @@ List<Widget> _eventDetails(
   CalendarScheduleItem item,
   ExternalLocationDestination? locationDestination,
 ) {
-  final description = item.description?.trim();
+  final description = scheduleEventDescriptionSpan(item);
   final organizer = _organizerName(item.organizer);
   final attendeeResponses = [
     for (final attendee in item.attendees)
@@ -686,7 +668,6 @@ List<Widget> _eventDetails(
       _ScheduleDetailRow(
         icon: YaruIcons.information,
         text: context.l10n.nextcloudAttendeeRestrictions,
-        maxLines: null,
       ),
     for (final attendee in item.attendees)
       if (attendee['scheduleStatus'] != null)
@@ -694,7 +675,6 @@ List<Widget> _eventDetails(
           icon: YaruIcons.mail_ok,
           text:
               '${context.l10n.nextcloudSchedulingStatus}: ${attendee['email'] ?? ''} · ${attendee['scheduleStatus']}',
-          maxLines: null,
         ),
     if (attendeeResponses.isNotEmpty)
       _ScheduleDetailRow(
@@ -702,7 +682,6 @@ List<Widget> _eventDetails(
         text:
             '${context.l10n.guestResponses}:\n'
             '${attendeeResponses.join('\n')}',
-        maxLines: null,
       ),
     if (item.reminderMinutesBeforeStart.isNotEmpty)
       _ScheduleDetailRow(
@@ -716,20 +695,10 @@ List<Widget> _eventDetails(
         icon: YaruIcons.tag,
         text: '${context.l10n.categories}: ${item.categories.join(', ')}',
       ),
-    if (item.descriptionHtml != null &&
-        isHtmlContentType(item.descriptionContentType) &&
-        (description?.isNotEmpty == true ||
-            calendarEventDescription(item).trim().isNotEmpty))
-      _ScheduleDetailRichRow(
+    if (description.toPlainText().trim().isNotEmpty)
+      _ScheduleDetailRow.rich(
         icon: YaruIcons.text_editor,
-        html: item.descriptionHtml!,
-        fallbackText: description ?? '',
-      )
-    else if (description != null && description.isNotEmpty)
-      _ScheduleDetailRow(
-        icon: YaruIcons.text_editor,
-        text: description,
-        maxLines: null,
+        description: description,
       ),
     for (final uri in calendarEventDescriptionLinks(item))
       _ScheduleWebLinkButton(label: uri.toString(), url: uri.toString()),
@@ -771,7 +740,7 @@ class _ScheduleWebLinkButton extends StatelessWidget {
           SnackBar(content: Text(context.l10n.eventLinkOpenFailed)),
         );
       },
-      child: Text(label, overflow: TextOverflow.ellipsis),
+      child: Text(label),
     ),
   );
 }
@@ -836,7 +805,7 @@ List<Widget> _taskDetails(
   TaskScheduleItem item,
   ExternalLocationDestination? locationDestination,
 ) {
-  final notes = item.notes?.trim();
+  final notes = item.notes;
   return [
     _ScheduleDetailRow(
       icon: item.completed ? YaruIcons.checkmark : Icons.radio_button_unchecked,
@@ -865,7 +834,7 @@ List<Widget> _taskDetails(
         icon: YaruIcons.location,
         text: scheduleItemLocationText(item),
       ),
-    if (notes != null && notes.isNotEmpty)
+    if (notes != null && notes.trim().isNotEmpty)
       _ScheduleDetailRow(icon: YaruIcons.text_editor, text: notes),
     for (final link in item.availableSourceLinks)
       _ScheduleWebLinkButton(
@@ -902,52 +871,6 @@ String _editLabel(BuildContext context, ScheduleItem item) => switch (item) {
   TaskScheduleItem() => context.l10n.editTask,
   JournalScheduleItem() => context.l10n.editJournalEntry,
 };
-
-TextSpan _descriptionTextSpan(
-  String text,
-  List<CalendarDescriptionStyleRange> ranges,
-  TextStyle? baseStyle,
-) {
-  final children = <TextSpan>[];
-  final boundaries = <int>{0, text.length};
-  for (final range in ranges) {
-    if (range.start >= 0 &&
-        range.end <= text.length &&
-        range.start < range.end) {
-      boundaries
-        ..add(range.start)
-        ..add(range.end);
-    }
-  }
-  final sorted = boundaries.toList()..sort();
-  for (var index = 0; index < sorted.length - 1; index += 1) {
-    final start = sorted[index];
-    final end = sorted[index + 1];
-    final styles = <CalendarDescriptionInlineStyle>{};
-    for (final range in ranges) {
-      if (range.start <= start && range.end >= end) {
-        styles.addAll(range.styles);
-      }
-    }
-    children.add(
-      TextSpan(
-        text: text.substring(start, end),
-        style: baseStyle?.copyWith(
-          fontWeight: styles.contains(CalendarDescriptionInlineStyle.bold)
-              ? FontWeight.w700
-              : null,
-          fontStyle: styles.contains(CalendarDescriptionInlineStyle.italic)
-              ? FontStyle.italic
-              : null,
-          decoration: styles.contains(CalendarDescriptionInlineStyle.underline)
-              ? TextDecoration.underline
-              : null,
-        ),
-      ),
-    );
-  }
-  return TextSpan(style: baseStyle, children: children);
-}
 
 String _dateTimeLabel(BuildContext context, ScheduleItem item) {
   if (item is JournalScheduleItem) return journalItemDateLabel(context, item);

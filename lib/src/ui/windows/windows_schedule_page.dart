@@ -1755,200 +1755,212 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => ContentDialog(
-        title: Text(
-          item is JournalScheduleItem && detailsTitle.trim().isEmpty
-              ? l10n.untitledJournal
-              : detailsTitle,
+        title: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(dialogContext).height / 3,
+          ),
+          child: SingleChildScrollView(
+            primary: false,
+            child: SelectableText(
+              item is JournalScheduleItem && detailsTitle.trim().isEmpty
+                  ? l10n.untitledJournal
+                  : detailsTitle,
+            ),
+          ),
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SelectableText(
-                [
-                  time,
-                  ?(journal?.sourceName ?? item.sourceName),
-                  ?(journal == null
-                      ? item.accountDisplayName
-                      : item.accountDisplayName ??
-                            item.accountEmail ??
-                            item.provider.displayName),
-                  if (journal != null) ...[
-                    ?journal.status(dialogContext),
-                    ...journal.descriptions,
-                    ...journal.messages(dialogContext),
-                  ],
-                  if (item is CalendarScheduleItem)
-                    calendarEventDescription(item),
-                  if (item is CalendarScheduleItem)
-                    ...googleStatusDetailLines(
-                      l10n,
-                      item.eventType,
-                      item.googleStatusProperties,
+        content: SelectionArea(
+          child: SingleChildScrollView(
+            key: const ValueKey('windows-schedule-details-scroll'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  [
+                    time,
+                    ?(journal?.sourceName ?? item.sourceName),
+                    ?(journal == null
+                        ? item.accountDisplayName
+                        : item.accountDisplayName ??
+                              item.accountEmail ??
+                              item.provider.displayName),
+                    if (journal != null) ...[
+                      ?journal.status(dialogContext),
+                      ...journal.descriptions,
+                      ...journal.messages(dialogContext),
+                    ],
+                    if (item is CalendarScheduleItem)
+                      ...googleStatusDetailLines(
+                        l10n,
+                        item.eventType,
+                        item.googleStatusProperties,
+                      ),
+                    if (item case TaskScheduleItem(:final notes?)) notes,
+                  ].where((value) => value.trim().isNotEmpty).join('\n'),
+                ),
+                if (item is CalendarScheduleItem &&
+                    calendarEventDescription(item).trim().isNotEmpty)
+                  Text.rich(scheduleEventDescriptionSpan(item)),
+                if (journal != null && item is JournalScheduleItem) ...[
+                  if (attachments == null)
+                    Text(l10n.attachmentsNotLoaded)
+                  else if (attachments.isNotEmpty)
+                    CalDavAttachmentsSection.draft(
+                      attachments: attachments,
+                      saveInline: journalDesktopFiles.saveAttachment,
+                      buttonBuilder: (label, action) =>
+                          Button(onPressed: action, child: Text(label)),
                     ),
-                  if (item case TaskScheduleItem(:final notes?)) notes,
-                ].where((value) => value.trim().isNotEmpty).join('\n'),
-              ),
-              if (journal != null && item is JournalScheduleItem) ...[
-                if (attachments == null)
-                  Text(l10n.attachmentsNotLoaded)
-                else if (attachments.isNotEmpty)
-                  CalDavAttachmentsSection.draft(
-                    attachments: attachments,
-                    saveInline: journalDesktopFiles.saveAttachment,
-                    buttonBuilder: (label, action) =>
-                        Button(onPressed: action, child: Text(label)),
-                  ),
-                if (journal.canReview ||
-                    (journal.canEdit && item.occurrence != null))
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (journal.canReview)
-                        Button(
-                          onPressed: () {
-                            Navigator.pop(dialogContext);
-                            unawaited(_openJournalEditor(item));
-                          },
-                          child: Text(l10n.journalDetails),
-                        ),
-                      if (journal.canEdit && item.occurrence != null)
-                        for (final future in [false, true])
+                  if (journal.canReview ||
+                      (journal.canEdit && item.occurrence != null))
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (journal.canReview)
                           Button(
                             onPressed: () {
                               Navigator.pop(dialogContext);
-                              unawaited(
-                                _openJournalEditor(item, scope: future),
-                              );
+                              unawaited(_openJournalEditor(item));
                             },
-                            child: Text(
-                              future
-                                  ? l10n.journalEditFuture
-                                  : l10n.journalEditOccurrence,
-                            ),
+                            child: Text(l10n.journalDetails),
                           ),
-                    ],
-                  ),
-              ],
-              if (locationDestination != null) ...[
-                const SizedBox(height: 12),
-                _buildLocationRow(dialogContext, item, locationDestination),
-              ] else if (item case CalendarScheduleItem(:final location?)) ...[
-                if (location.trim().isNotEmpty) ...[
+                        if (journal.canEdit && item.occurrence != null)
+                          for (final future in [false, true])
+                            Button(
+                              onPressed: () {
+                                Navigator.pop(dialogContext);
+                                unawaited(
+                                  _openJournalEditor(item, scope: future),
+                                );
+                              },
+                              child: Text(
+                                future
+                                    ? l10n.journalEditFuture
+                                    : l10n.journalEditOccurrence,
+                              ),
+                            ),
+                      ],
+                    ),
+                ],
+                if (locationDestination != null) ...[
                   const SizedBox(height: 12),
-                  SelectableText(location),
+                  _buildLocationRow(dialogContext, item, locationDestination),
+                ] else if (scheduleItemLocationText(item)
+                    .trim()
+                    .isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(scheduleItemLocationText(item)),
                 ],
+                if (item is CalendarScheduleItem) ...[
+                  if (item.joinMeetingUrl case final meetingLink?)
+                    Button(
+                      onPressed: () => unawaited(
+                        _openEventWebLink(meetingLink, meeting: true),
+                      ),
+                      child: Text(l10n.joinMeeting),
+                    ),
+                  if (item.eventLinkUrl case final eventLink?)
+                    Button(
+                      onPressed: () => unawaited(_openEventWebLink(eventLink)),
+                      child: Text(l10n.eventLink),
+                    ),
+                  if (item.attachmentsMayExist ||
+                      item.attachmentLinks.isNotEmpty)
+                    Text(l10n.attachments),
+                  for (final attachment in item.attachmentLinks)
+                    Button(
+                      onPressed: () =>
+                          unawaited(_openEventWebLink(attachment.url)),
+                      child: Text(attachment.name),
+                    ),
+                  if (item.provider.isDav && item.attachmentsLoaded)
+                    WindowsDavAttachmentsSection.event(
+                      eventId: item.id,
+                      showHeading:
+                          !item.attachmentsMayExist &&
+                          item.attachmentLinks.isEmpty,
+                    ),
+                  if (item.attachmentsMayExist && !item.attachmentsLoaded)
+                    Text(l10n.attachmentsNotLoaded),
+                  if (item.provider == BusyProvider.microsoft &&
+                      item.providerEventId != null)
+                    Button(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                        unawaited(
+                          showWindowsEventAttachmentsDialog(context, item),
+                        );
+                      },
+                      child: Text(l10n.attachments),
+                    ),
+                  for (final uri in calendarEventDescriptionLinks(item))
+                    Button(
+                      onPressed: () =>
+                          unawaited(_openEventWebLink(uri.toString())),
+                      child: Text(uri.toString()),
+                    ),
+                  if (item.canSendReply)
+                    Text(l10n.nextcloudAttendeeRestrictions),
+                  if (item.organizer != null)
+                    Text(
+                      '${l10n.organizer}: ${scheduleEventPersonName(item.organizer)}',
+                    ),
+                  if (item.currentUserResponse case final response?)
+                    Text(
+                      '${l10n.yourResponse}: ${scheduleEventResponseLabel(dialogContext, response)}',
+                    ),
+                  for (final attendee in item.attendees) ...[
+                    Text(scheduleEventAttendeeLabel(dialogContext, attendee)),
+                    if (attendee['scheduleStatus'] != null)
+                      Text(
+                        '${l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
+                      ),
+                  ],
+                  if (item.canRespondToInvitation) ...[
+                    if (item.provider == BusyProvider.nextcloud)
+                      Text(l10n.nextcloudSchedulingPending),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (response, label) in [
+                          (
+                            CalendarInvitationResponse.accept,
+                            l10n.acceptInvitation,
+                          ),
+                          (
+                            CalendarInvitationResponse.tentative,
+                            l10n.tentativeInvitation,
+                          ),
+                          (
+                            CalendarInvitationResponse.decline,
+                            l10n.declineInvitation,
+                          ),
+                        ])
+                          Button(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+                              unawaited(_respondToInvitation(item, response));
+                            },
+                            child: Text(label),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+                if (item is TaskScheduleItem)
+                  for (final link in item.availableSourceLinks)
+                    Button(
+                      onPressed: () => unawaited(_openEventWebLink(link.url)),
+                      child: Text(
+                        link.label?.isNotEmpty == true
+                            ? link.label!
+                            : l10n.openInProvider,
+                      ),
+                    ),
               ],
-              if (item is CalendarScheduleItem) ...[
-                if (item.joinMeetingUrl case final meetingLink?)
-                  Button(
-                    onPressed: () => unawaited(
-                      _openEventWebLink(meetingLink, meeting: true),
-                    ),
-                    child: Text(l10n.joinMeeting),
-                  ),
-                if (item.eventLinkUrl case final eventLink?)
-                  Button(
-                    onPressed: () => unawaited(_openEventWebLink(eventLink)),
-                    child: Text(l10n.eventLink),
-                  ),
-                if (item.attachmentsMayExist || item.attachmentLinks.isNotEmpty)
-                  Text(l10n.attachments),
-                for (final attachment in item.attachmentLinks)
-                  Button(
-                    onPressed: () =>
-                        unawaited(_openEventWebLink(attachment.url)),
-                    child: Text(attachment.name),
-                  ),
-                if (item.provider.isDav && item.attachmentsLoaded)
-                  WindowsDavAttachmentsSection.event(
-                    eventId: item.id,
-                    showHeading:
-                        !item.attachmentsMayExist &&
-                        item.attachmentLinks.isEmpty,
-                  ),
-                if (item.attachmentsMayExist && !item.attachmentsLoaded)
-                  Text(l10n.attachmentsNotLoaded),
-                if (item.provider == BusyProvider.microsoft &&
-                    item.providerEventId != null)
-                  Button(
-                    onPressed: () {
-                      Navigator.pop(dialogContext);
-                      unawaited(
-                        showWindowsEventAttachmentsDialog(context, item),
-                      );
-                    },
-                    child: Text(l10n.attachments),
-                  ),
-                for (final uri in calendarEventDescriptionLinks(item))
-                  Button(
-                    onPressed: () =>
-                        unawaited(_openEventWebLink(uri.toString())),
-                    child: Text(uri.toString()),
-                  ),
-                if (item.canSendReply) Text(l10n.nextcloudAttendeeRestrictions),
-                if (item.organizer != null)
-                  SelectableText(
-                    '${l10n.organizer}: ${scheduleEventPersonName(item.organizer)}',
-                  ),
-                if (item.currentUserResponse case final response?)
-                  SelectableText(
-                    '${l10n.yourResponse}: ${scheduleEventResponseLabel(dialogContext, response)}',
-                  ),
-                for (final attendee in item.attendees) ...[
-                  SelectableText(
-                    scheduleEventAttendeeLabel(dialogContext, attendee),
-                  ),
-                  if (attendee['scheduleStatus'] != null)
-                    SelectableText(
-                      '${l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
-                    ),
-                ],
-                if (item.canRespondToInvitation) ...[
-                  if (item.provider == BusyProvider.nextcloud)
-                    Text(l10n.nextcloudSchedulingPending),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (response, label) in [
-                        (
-                          CalendarInvitationResponse.accept,
-                          l10n.acceptInvitation,
-                        ),
-                        (
-                          CalendarInvitationResponse.tentative,
-                          l10n.tentativeInvitation,
-                        ),
-                        (
-                          CalendarInvitationResponse.decline,
-                          l10n.declineInvitation,
-                        ),
-                      ])
-                        Button(
-                          onPressed: () {
-                            Navigator.pop(dialogContext);
-                            unawaited(_respondToInvitation(item, response));
-                          },
-                          child: Text(label),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-              if (item is TaskScheduleItem)
-                for (final link in item.availableSourceLinks)
-                  Button(
-                    onPressed: () => unawaited(_openEventWebLink(link.url)),
-                    child: Text(
-                      link.label?.isNotEmpty == true
-                          ? link.label!
-                          : l10n.openInProvider,
-                    ),
-                  ),
-            ],
+            ),
           ),
         ),
         actions: [
@@ -2119,8 +2131,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final locationText = SelectableText(displayedLocation);
-        if (constraints.maxWidth < 320) {
+        final locationText = Text(displayedLocation);
+        if (constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(320)) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [locationText, const SizedBox(height: 8), action],

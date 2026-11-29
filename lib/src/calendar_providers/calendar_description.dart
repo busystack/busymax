@@ -41,7 +41,10 @@ CalendarDescriptionDocument calendarDescriptionDocumentFromBody({
   return CalendarDescriptionDocument(text: content ?? '', ranges: const []);
 }
 
-CalendarDescriptionDocument htmlCalendarDescriptionDocument(String html) {
+CalendarDescriptionDocument htmlCalendarDescriptionDocument(
+  String html, {
+  bool preserveExplicitBreaks = false,
+}) {
   final withoutHidden = html
       .replaceAll(RegExp(r'<head\b[^>]*>.*?</head>', dotAll: true), '')
       .replaceAll(RegExp(r'<style\b[^>]*>.*?</style>', dotAll: true), '')
@@ -52,6 +55,8 @@ CalendarDescriptionDocument htmlCalendarDescriptionDocument(String html) {
   var bold = 0;
   var italic = 0;
   var underline = 0;
+  int? firstExplicitBreak;
+  int? lastExplicitBreak;
 
   void appendNewline() {
     final text = buffer.toString();
@@ -103,7 +108,13 @@ CalendarDescriptionDocument htmlCalendarDescriptionDocument(String html) {
       final selfClosing = token.endsWith('/>');
       switch (tag) {
         case 'br':
-          appendNewline();
+          if (preserveExplicitBreaks) {
+            firstExplicitBreak ??= buffer.length;
+            lastExplicitBreak = buffer.length;
+            appendText('\n');
+          } else {
+            appendNewline();
+          }
         case 'p':
         case 'div':
         case 'tr':
@@ -139,14 +150,18 @@ CalendarDescriptionDocument htmlCalendarDescriptionDocument(String html) {
     appendText(token);
   }
 
+  final text = buffer.toString();
   return _trimDocument(
     CalendarDescriptionDocument(
-      text: buffer
-          .toString()
-          .replaceAll(RegExp(r'[ \t\f\r]+\n'), '\n')
-          .replaceAll(RegExp(r'\n{3,}'), '\n\n'),
+      text: preserveExplicitBreaks
+          ? text
+          : text
+                .replaceAll(RegExp(r'[ \t\f\r]+\n'), '\n')
+                .replaceAll(RegExp(r'\n{3,}'), '\n\n'),
       ranges: _mergeRanges(ranges),
     ),
+    firstExplicitBreak: firstExplicitBreak,
+    lastExplicitBreak: lastExplicitBreak,
   );
 }
 
@@ -430,15 +445,23 @@ String _tagName(String token) {
 }
 
 CalendarDescriptionDocument _trimDocument(
-  CalendarDescriptionDocument document,
-) {
+  CalendarDescriptionDocument document, {
+  int? firstExplicitBreak,
+  int? lastExplicitBreak,
+}) {
   final text = document.text;
-  final leading = text.length - text.trimLeft().length;
-  final trailing = text.trimRight().length;
-  final trimmed = text.trim();
-  if (trimmed.isEmpty) {
+  final leading = (firstExplicitBreak ?? text.length).clamp(
+    0,
+    text.length - text.trimLeft().length,
+  );
+  final trailing = ((lastExplicitBreak ?? -1) + 1).clamp(
+    text.trimRight().length,
+    text.length,
+  );
+  if (leading >= trailing) {
     return const CalendarDescriptionDocument(text: '', ranges: []);
   }
+  final trimmed = text.substring(leading, trailing);
   return CalendarDescriptionDocument(
     text: trimmed,
     ranges: [
