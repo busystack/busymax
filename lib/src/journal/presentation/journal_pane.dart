@@ -390,6 +390,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
   void _closeEntry() => widget.onClose();
 
   Future<void> _openReference(
+    BuildContext anchorContext,
     JournalSnapshot origin,
     JournalLinkTarget reference,
   ) => _run(() async {
@@ -417,7 +418,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
               .accountById(entry.accountId);
           if (!mounted || account == null) return;
           await open(
-            context,
+            anchorContext.mounted ? anchorContext : context,
             JournalScheduleItem(
               id: entry.componentId,
               accountId: entry.accountId,
@@ -754,7 +755,8 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
         relatedEntries: editing == null
             ? const []
             : ref.watch(_relatedEntries(editing)).valueOrNull ?? const [],
-        openReference: (target) => _openReference(editing!, target),
+        openReference: (anchor, target) =>
+            _openReference(anchor, editing!, target),
         source: editorSource,
         writable: writable,
         busy: _busy,
@@ -1430,7 +1432,7 @@ class _JournalEditor extends StatefulWidget {
   final List<DavCollection> destinationSources;
   final Map<String, String> accountLabels;
   final DateTime? initialDate;
-  final Future<void> Function(JournalLinkTarget) openReference;
+  final Future<void> Function(BuildContext, JournalLinkTarget) openReference;
 
   @override
   State<_JournalEditor> createState() => _JournalEditorState();
@@ -2773,21 +2775,26 @@ class _JournalEditorState extends State<_JournalEditor> {
       if (widget.relatedEntries.isNotEmpty)
         actions([
           for (final linked in widget.relatedEntries)
-            action(
-              linked is UnresolvedJournalLink
-                  ? linked.value
-                  : _linkLabel(linked, l10n),
-              locked || linked is UnresolvedJournalLink
-                  ? null
-                  : () async {
-                      if (await _flushDraft() && mounted) {
-                        await widget.openReference(linked);
-                      }
-                    },
-              icon: JournalActionIcon.link,
-              subtitle: linked is UnresolvedJournalLink
-                  ? l10n.scheduleUnavailable
-                  : null,
+            Builder(
+              builder: (anchor) => action(
+                linked is UnresolvedJournalLink
+                    ? linked.value
+                    : _linkLabel(linked, l10n),
+                locked || linked is UnresolvedJournalLink
+                    ? null
+                    : () async {
+                        if (await _flushDraft() && mounted) {
+                          await widget.openReference(
+                            anchor.mounted ? anchor : context,
+                            linked,
+                          );
+                        }
+                      },
+                icon: JournalActionIcon.link,
+                subtitle: linked is UnresolvedJournalLink
+                    ? l10n.scheduleUnavailable
+                    : null,
+              ),
             ),
         ], heading: l10n.journalRelatedItems),
     ];

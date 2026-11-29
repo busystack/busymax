@@ -978,9 +978,16 @@ void runJournalWorkflow({
             ),
           ),
         );
-        await _scrollEditorTo(tester, input('Description').first);
-        expect(inputValue(tester, input('Description').first), 'First body');
+        final linkedDescription = find
+            .descendant(
+              of: find.byType(JournalPane).last,
+              matching: input('Description'),
+            )
+            .first;
+        await tester.ensureVisible(linkedDescription);
+        expect(inputValue(tester, linkedDescription), 'First body');
         await _tapVisible(tester, button('Close', false).hitTestable().last);
+        await tester.pumpAndSettle();
         await waitJournalWidget(tester, input('Title'));
         expect(inputValue(tester, input('Title')), seriesTitle);
         await _tapVisible(tester, button('Close', false).hitTestable().last);
