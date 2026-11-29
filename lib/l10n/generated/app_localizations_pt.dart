@@ -4291,73 +4291,72 @@ class AppLocalizationsPt extends AppLocalizations {
   String get journalZonedTime => 'Time with a time zone';
 
   @override
-  String get journalRetainedDrafts => 'Rascunhos locais do diário';
+  String get journalRetainedDrafts => 'Local journal drafts';
 
   @override
   String get journalDiscardConfirmation =>
-      'As alterações não salvas nesta entrada do diário serão descartadas.';
+      'This discards unsaved edits to this journal entry.';
 
   @override
   String get journalActionUsesSavedEntry =>
-      'Esta ação usa a entrada salva. As alterações não salvas serão mantidas no rascunho local.';
+      'This action uses the saved entry. Your unsaved edits will be kept in the local draft.';
 
   @override
-  String get journalStatusUnspecified => 'Não especificado';
+  String get journalStatusUnspecified => 'Not specified';
 
   @override
-  String get journalStatusCancelled => 'Cancelada';
+  String get journalStatusCancelled => 'Cancelled';
 
   @override
-  String get journalDescriptionSettings => 'Configurações da descrição';
+  String get journalDescriptionSettings => 'Description settings';
 
   @override
-  String get journalDescriptionLanguage => 'Idioma';
+  String get journalDescriptionLanguage => 'Language';
 
   @override
-  String get journalAlternateRepresentation => 'Representação alternativa';
+  String get journalAlternateRepresentation => 'Alternate representation';
 
   @override
-  String get journalRelatedItems => 'Itens relacionados';
+  String get journalRelatedItems => 'Related items';
 
   @override
-  String get journalInspectOccurrences => 'Encontrar uma ocorrência';
+  String get journalInspectOccurrences => 'Find an occurrence';
 
   @override
-  String get journalTechnicalDetails => 'Detalhes técnicos';
+  String get journalTechnicalDetails => 'Technical details';
 
   @override
-  String get journalStoredProperties => 'Propriedades salvas';
+  String get journalStoredProperties => 'Stored properties';
 
   @override
-  String get journalAdditionalProperties => 'Propriedades adicionais';
+  String get journalAdditionalProperties => 'Additional properties';
 
   @override
-  String get journalAdditionalComponents =>
-      'Componentes estruturados adicionais';
+  String get journalAdditionalComponents => 'Additional structured components';
 
   @override
-  String get journalPropertyType => 'Tipo de propriedade';
+  String get journalPropertyType => 'Property type';
 
   @override
-  String get journalComponentType => 'Tipo de componente';
+  String get journalComponentType => 'Component type';
 
   @override
-  String get journalAddProperty => 'Adicionar propriedade';
+  String get journalAddProperty => 'Add property';
 
   @override
-  String get journalAddComponent => 'Adicionar componente';
+  String get journalAddComponent => 'Add component';
 
   @override
-  String get journalPersonSearch => 'Nome ou e-mail';
+  String get journalPersonSearch => 'Name or email';
 
   @override
-  String get journalParticipants => 'Participantes';
+  String get journalParticipants => 'Participants';
 
   @override
-  String get journalAddParticipant => 'Adicionar participante';
+  String get journalAddParticipant => 'Add participant';
 
   @override
-  String get journalTimeReference => 'Referência de horário';
+  String get journalTimeReference => 'Time reference';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).

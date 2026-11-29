@@ -397,7 +397,7 @@ void runJournalWorkflow({
       final firstDescription = input('Description').first;
       await _scrollEditorTo(tester, firstDescription);
       await tester.enterText(firstDescription, 'First body');
-      await _editorAction(tester, find.text('Technical details'));
+      await _editorAction(tester, find.text('Journal details'));
       final addDescription = find.text('Add description');
       await _editorAction(tester, addDescription);
       await tester.pump();
@@ -515,7 +515,7 @@ void runJournalWorkflow({
       await waitJournalWidget(tester, input('Title'));
       expect(inputValue(tester, input('Title')), localEditTitle);
       if (restart == null) {
-        await _editorAction(tester, button('Journal details', false));
+        await _editorAction(tester, find.text('Technical details'));
         await tester.pump();
         await _scrollEditorTo(tester, input('COMMENT'));
         expect(inputValue(tester, input('COMMENT')), 'Edited comment');

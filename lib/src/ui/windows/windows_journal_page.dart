@@ -206,8 +206,11 @@ final class _WindowsJournalControls
           ? Center(
               child: Text(
                 label,
-                style: FluentTheme.of(context).typography.bodyStrong
-                    ?.copyWith(color: Colors.red),
+                style: FluentTheme.of(context).typography.bodyStrong?.copyWith(
+                  color: FluentTheme.of(context)
+                      .resources
+                      .systemFillColorCritical,
+                ),
               ),
             )
           : Text(label, overflow: TextOverflow.ellipsis),
