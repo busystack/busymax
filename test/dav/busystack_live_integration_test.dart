@@ -56,7 +56,7 @@ void main() {
   }
   sharingTests(enabled);
   test(
-    '$_lifecycleLabel: oversized queued resource is rejected atomically and retained locally',
+    '$_lifecycleLabel: advertised resource limit guards enqueue and replay',
     () async {
       final wire = _PutWire();
       final f = CalDavFixture(
@@ -89,33 +89,68 @@ void main() {
           'END:VTODO',
           '${List.generate(270, (i) => 'X-LARGE-$i:${'x' * 4000}').join('\r\n')}\r\nEND:VTODO',
         );
-        await DavPendingOperationQueue(database: f.database).enqueueCreate(
+        final queue = DavPendingOperationQueue(database: f.database);
+        final objectToCreate = DavNewObject(
+          uid: 'page-1992@example.test',
+          initialMemberName: 'oversized.ics',
+          rawIcs: large,
+          componentType: 'VTODO',
+        );
+        Future<String> enqueue() => queue.enqueueCreate(
           accountId: f.id,
-          collectionId: f.collectionId!,
-          object: DavNewObject(
-            uid: 'page-1992@example.test',
-            initialMemberName: 'oversized.ics',
-            rawIcs: large,
-            componentType: 'VTODO',
+          collectionId: collection.id,
+          object: objectToCreate,
+        );
+        wire.status = null;
+        await expectLater(
+          enqueue(),
+          throwsA(
+            isA<DavException>().having(
+              (e) => e.code,
+              'code',
+              'DavCalendarObjectTooLarge',
+            ),
           ),
         );
+        expect(await f.database.select(f.database.pendingOps).get(), isEmpty);
+        expect(wire.status, isNull);
+
+        // Model a resource staged with a previously higher advertised limit.
+        await f.database
+            .update(f.database.davCollections)
+            .replace(
+              collection.copyWith(
+                maximumResourceSize: const Value(2 * 1024 * 1024),
+              ),
+            );
+        await enqueue();
+        await f.database.update(f.database.davCollections).replace(collection);
+        wire.status = null;
         await f.synchronize();
         final pending = await f.database
             .select(f.database.pendingOps)
             .getSingle();
-        expect(wire.status, 413);
+        expect(wire.status, isNull);
         expect(pending.state, 'failed');
-        expect(pending.lastErrorCode, 'DavMaximumResourceSize');
+        expect(pending.lastErrorCode, 'DavCalendarObjectTooLarge');
         expect(
           (jsonDecode(pending.requestJson) as Map)['rawIcs'].toString().length,
           large.length,
         );
         expect(pending.requestJson.contains('X-LARGE-269:'), isTrue);
+        final oversizedUri = f.createdCollectionUri!.resolve('oversized.ics');
+        final rejected = await f.independentRequest(
+          'PUT',
+          oversizedUri,
+          body: large,
+          headers: const {
+            'If-None-Match': '*',
+            'Content-Type': 'text/calendar; charset=utf-8',
+          },
+        );
+        expect(rejected.statusCode, 413);
         expect(
-          (await f.independentRequest(
-            'GET',
-            f.createdCollectionUri!.resolve('oversized.ics'),
-          )).statusCode,
+          (await f.independentRequest('GET', oversizedUri)).statusCode,
           404,
         );
         final after = await f.independentRequest('GET', target);

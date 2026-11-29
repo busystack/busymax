@@ -776,12 +776,17 @@ void runJournalWorkflow({
           await waitJournalWidget(tester, find.text('Blocked by conflict'));
           expect(find.text(localTitle), findsWidgets);
           expect(find.text(remoteTitle), findsWidgets);
-          final resolution = find
-              .descendant(
-                of: find.byType(JournalPane),
-                matching: find.text(action),
-              )
-              .last;
+          final resolution = find.descendant(
+            of: find.byType(JournalPane),
+            matching: find.widgetWithText(
+              Platform.isAndroid
+                  ? ListTile
+                  : Platform.isWindows
+                  ? fluent.ListTile
+                  : BusyMaxActionRow,
+              action,
+            ),
+          );
           await _editorAction(tester, resolution);
           await waitJournalWidget(
             tester,

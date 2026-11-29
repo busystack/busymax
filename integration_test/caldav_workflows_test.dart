@@ -6,6 +6,7 @@ import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/app/busymax_yaru_theme.dart';
+import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/dav/http/dav_account_http_client.dart';
 import 'package:busymax/src/dav/sync/dav_account_sync_engine.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
@@ -22,8 +23,10 @@ import 'package:integration_test/integration_test.dart';
 
 import '../test/dav/support/caldav_fixture.dart';
 import '../test/dav/support/caldav_qa_targets.dart';
+import '../test/dav/support/nextcloud_extended_fixture.dart';
 import '../test/support/memory_settings_store.dart';
 import 'support/journal_linux_files.dart' show selectLinuxJournalFile;
+import 'support/journal_workflow.dart' show desktopJournalFixture;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -138,7 +141,16 @@ void main() {
           ))!;
           expect(accounts.every((a) => a.provider == 'caldav'), isTrue);
           debugPrint('CalDAV native: account connected; opening event editor');
-          await tester.pumpWidget(app(_EditorActions(f)));
+          await tester.pumpWidget(
+            app(
+              _EditorActions(
+                database: f.database,
+                accountId: f.id,
+                eventCollectionId: f.eventCollectionId!,
+                taskCollectionId: f.collectionId!,
+              ),
+            ),
+          );
           await _until(
             tester,
             () async =>
@@ -225,39 +237,7 @@ void main() {
             );
             expect(response!.statusCode, 200);
             expect(response.body, contains('Native CalDAV'));
-            final component = IcalDocument.parse(response.body)
-                .calendarComponents
-                .singleWhere((component) => component.name != 'VTIMEZONE');
-            final kind = component.name == 'VEVENT' ? 'event' : 'task';
-            final links = readIcalItemLinks(
-              response.body,
-              IcalComponentKey(
-                componentType: component.name,
-                uid: component.firstProperty('UID')!.rawValue,
-              ),
-            );
-            expect(
-              links.url?.rawValue,
-              'https://example.invalid/$kind/project',
-            );
-            expect(
-              links.attachments.map((attachment) => attachment.uri).nonNulls,
-              [
-                'https://example.invalid/$kind/one',
-                'https://example.invalid/$kind/two',
-              ],
-            );
-            if (Platform.isLinux) {
-              expect(
-                links.attachments
-                    .where((attachment) => attachment.canSave)
-                    .map((attachment) => attachment.decode()),
-                [
-                  [0, 1, 128, 255],
-                  [4, 0, 128, 254],
-                ],
-              );
-            }
+            _expectItemLinks(response.body);
           }
           expect(
             await tester.runAsync(
@@ -275,6 +255,138 @@ void main() {
         }
       },
       skip: !enabled,
+    );
+  }
+
+  testWidgets(
+    'Stock Nextcloud native event and task editors preserve URL and attachments',
+    (tester) async {
+      tester.testTextInput.register();
+      addTearDown(tester.testTextInput.unregister);
+      final fixture = (await tester.runAsync(() async {
+        final profile = await desktopJournalFixture('nextcloud');
+        return NextcloudExtendedFixture.open(
+          components: const ['VEVENT', 'VTODO'],
+          environment: {
+            'BUSYMAX_NEXTCLOUD_LIVE_URL': profile['authority'] as String,
+            'BUSYMAX_NEXTCLOUD_LIVE_USERNAME': profile['username'] as String,
+            'BUSYMAX_NEXTCLOUD_LIVE_PASSWORD': profile['password'] as String,
+            'BUSYMAX_NEXTCLOUD_LIVE_TRUST_MODE': 'private_ca',
+            'BUSYMAX_NEXTCLOUD_LIVE_TLS_CERT_PEM': profile['ca'] as String,
+          },
+        );
+      }))!;
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(fixture.database),
+          secretStoreProvider.overrideWithValue(fixture.secrets),
+          localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),
+          localTimeZoneProvider.overrideWithValue('UTC'),
+          networkAvailabilityProvider.overrideWith(
+            (ref) => Stream.value(NetworkAvailability.online),
+          ),
+          desktopWindowServiceProvider.overrideWithValue(
+            const NoOpDesktopWindowService(),
+          ),
+          davAccountSyncEngineFactoryProvider.overrideWithValue(
+            (id) => DavAccountSyncEngine(
+              database: fixture.database,
+              secretStore: fixture.secrets,
+              httpClient: fixture.client,
+              accountId: id,
+            ),
+          ),
+        ],
+      );
+      try {
+        await tester.runAsync(fixture.synchronize);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: BusyMaxYaruTheme.build(
+                brightness: Brightness.light,
+                accentColor: Colors.orange,
+              ),
+              home: Scaffold(
+                body: _EditorActions(
+                  database: fixture.database,
+                  accountId: fixture.id,
+                  eventCollectionId: fixture.collection.id,
+                  taskCollectionId: fixture.collection.id,
+                ),
+              ),
+            ),
+          ),
+        );
+        for (final (kind, titleKey, urlKey, saveLabel) in [
+          ('event', 'event-title-field', 'event-url-field', 'Save'),
+          ('task', 'task-title-field', 'ical-task-url', 'Create'),
+        ]) {
+          await tester.tap(find.byKey(Key('qa-create-$kind')));
+          final title = find.byKey(Key(titleKey));
+          await _until(tester, () async => title.evaluate().isNotEmpty);
+          await tester.enterText(title, 'Native Nextcloud $kind');
+          await _stageItemLinks(tester, find.byKey(Key(urlKey)), kind);
+          await tester.tap(find.text(saveLabel).last);
+          await _until(tester, () async => title.evaluate().isEmpty);
+        }
+        await tester.runAsync(fixture.synchronize);
+        final objects = (await tester.runAsync(
+          () => fixture.database.select(fixture.database.davObjects).get(),
+        ))!.where((object) => object.collectionId == fixture.collection.id);
+        expect(objects, hasLength(2));
+        await tester.runAsync(() async {
+          final remote = await fixture.collections.openContext();
+          for (final object in objects) {
+            final response = await remote.send(
+              'GET',
+              Uri.parse(object.requestUri),
+            );
+            expect(response.statusCode, 200);
+            _expectItemLinks(response.bodyText);
+          }
+        });
+        debugPrint('BUSYMAX_CALDAV_NATIVE_PASS Stock Nextcloud linux');
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        container.dispose();
+        await tester.runAsync(fixture.close);
+      }
+    },
+    skip:
+        !Platform.isLinux ||
+        !Platform.environment.containsKey('BUSYMAX_JOURNAL_LIVE_FIXTURE'),
+  );
+}
+
+void _expectItemLinks(String raw) {
+  final component = IcalDocument.parse(raw).calendarComponents
+      .singleWhere((component) => component.name != 'VTIMEZONE');
+  final kind = component.name == 'VEVENT' ? 'event' : 'task';
+  final links = readIcalItemLinks(
+    raw,
+    IcalComponentKey(
+      componentType: component.name,
+      uid: component.firstProperty('UID')!.rawValue,
+    ),
+  );
+  expect(links.url?.rawValue, 'https://example.invalid/$kind/project');
+  expect(links.attachments.map((attachment) => attachment.uri).nonNulls, [
+    'https://example.invalid/$kind/one',
+    'https://example.invalid/$kind/two',
+  ]);
+  if (Platform.isLinux) {
+    expect(
+      links.attachments
+          .where((attachment) => attachment.canSave)
+          .map((attachment) => attachment.decode()),
+      [
+        [0, 1, 128, 255],
+        [4, 0, 128, 254],
+      ],
     );
   }
 }
@@ -340,8 +452,17 @@ Future<void> _until(
 }
 
 class _EditorActions extends ConsumerWidget {
-  const _EditorActions(this.fixture);
-  final CalDavFixture fixture;
+  const _EditorActions({
+    required this.database,
+    required this.accountId,
+    required this.eventCollectionId,
+    required this.taskCollectionId,
+  });
+
+  final AppDatabase database;
+  final String accountId;
+  final String eventCollectionId;
+  final String taskCollectionId;
   @override
   Widget build(BuildContext context, WidgetRef ref) => Column(
     children: [
@@ -349,17 +470,13 @@ class _EditorActions extends ConsumerWidget {
         key: const Key('qa-create-event'),
         child: const Text('QA event editor'),
         onPressed: () async {
-          final rows = await fixture.database
-              .select(fixture.database.calendarSources)
-              .get();
+          final rows = await database.select(database.calendarSources).get();
           final source = rows.singleWhere(
-            (s) => s.davCollectionId == fixture.eventCollectionId,
+            (s) => s.davCollectionId == eventCollectionId,
           );
           final collection =
-              (await fixture.database
-                      .select(fixture.database.davCollections)
-                      .get())
-                  .singleWhere((c) => c.id == fixture.eventCollectionId);
+              (await database.select(database.davCollections).get())
+                  .singleWhere((c) => c.id == eventCollectionId);
           final accounts = await ref
               .read(accountsRepositoryProvider)
               .watchAccounts()
@@ -368,7 +485,7 @@ class _EditorActions extends ConsumerWidget {
           final result = await showBusyMaxEventEditorDialog(
             context,
             initialDraft: EventEditorDraft.newEvent(
-              accountId: fixture.id,
+              accountId: accountId,
               sourceId: source.id,
               providerCalendarId: source.providerCalendarId,
               start: DateTime(2027, 3, 14, 9),
@@ -390,11 +507,9 @@ class _EditorActions extends ConsumerWidget {
         key: const Key('qa-create-task'),
         child: const Text('QA task editor'),
         onPressed: () async {
-          final lists = await fixture.database
-              .select(fixture.database.taskLists)
-              .get();
+          final lists = await database.select(database.taskLists).get();
           final list = lists.singleWhere(
-            (l) => l.davCollectionId == fixture.collectionId,
+            (l) => l.davCollectionId == taskCollectionId,
           );
           final accounts = await ref
               .read(accountsRepositoryProvider)
@@ -405,7 +520,7 @@ class _EditorActions extends ConsumerWidget {
             context,
             ref: ref,
             accounts: accounts,
-            initialAccountId: fixture.id,
+            initialAccountId: accountId,
             initialListId: list.id,
           );
         },
