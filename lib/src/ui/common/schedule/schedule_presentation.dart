@@ -118,6 +118,8 @@ class SchedulePresentation {
   double get leadingExtent => 40;
   double get compactLeadingExtent => 32;
   double get compactIndicatorGap => ScheduleSpacing.xs;
+  double itemHorizontalInset({required bool dense}) =>
+      dense ? ScheduleSpacing.xxs : ScheduleSpacing.sm;
   double get monthEntryGap => ScheduleSpacing.xs;
   double get compactItemHeight =>
       compactLeadingExtent + 2 * ScheduleSpacing.xxs;

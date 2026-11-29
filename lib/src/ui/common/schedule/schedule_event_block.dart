@@ -131,9 +131,7 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   padding: EdgeInsets.symmetric(
-                    horizontal: dense
-                        ? ScheduleSpacing.xxs
-                        : ScheduleSpacing.sm,
+                    horizontal: renderer.itemHorizontalInset(dense: dense),
                     vertical: verticalPadding,
                   ),
                   decoration: BoxDecoration(

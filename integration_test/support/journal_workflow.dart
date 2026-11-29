@@ -1428,20 +1428,12 @@ Future<void> _closeScheduleSearch(WidgetTester tester) async {
 
 Future<void> enterJournalEditor(WidgetTester tester) async {
   final pane = find.byType(JournalPane);
+  if (pane.evaluate().isEmpty) {
+    final edit = find.byTooltip('Edit journal entry');
+    await waitJournalWidget(tester, edit);
+    await _tapVisible(tester, edit);
+  }
   await waitJournalWidget(tester, pane);
-  final edit = find.byTooltip('Edit journal entry');
-  await waitJournalWidget(
-    tester,
-    edit,
-    failureContext: () => tester
-        .widgetList<Text>(
-          find.descendant(of: pane, matching: find.byType(Text)),
-        )
-        .map((text) => text.data)
-        .whereType<String>()
-        .join(' | '),
-  );
-  await _tapVisible(tester, edit);
 }
 
 Future<void> _createScheduleJournal(

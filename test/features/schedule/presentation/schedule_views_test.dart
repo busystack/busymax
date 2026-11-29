@@ -1216,6 +1216,55 @@ void main() {
     expect(opened, 0);
   });
 
+  testWidgets(
+    'narrow timed and compact Linux entries share the leading and title insets',
+    (tester) async {
+      final day = DateTime(2026, 11, 28);
+      final journal = JournalScheduleItem(
+        id: 'journal-with-draft',
+        accountId: 'caldav:user',
+        provider: BusyProvider.caldav,
+        sourceId: 'journal',
+        title: 'Daily notes',
+        start: day,
+        allDay: false,
+        searchText: '',
+        hasEditorDraft: true,
+      );
+      final items = [..._itemsFor(day), journal];
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: Row(
+              children: [
+                for (final item in items)
+                  ScheduleItemChip(
+                    item: item,
+                    height: item is CalendarScheduleItem ? 54 : 28,
+                    width: 60,
+                    compact: item is! CalendarScheduleItem,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final insets = <double>[];
+      for (final item in items) {
+        final label = find.text(item.title);
+        final block = find.ancestor(
+          of: label,
+          matching: find.byType(shared_event.ScheduleEventBlock),
+        );
+        insets.add(tester.getTopLeft(label).dx - tester.getTopLeft(block).dx);
+      }
+      expect(insets.toSet(), hasLength(1));
+      expect(find.byTooltip('Draft saved on this device'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('compact Month preserves the checkbox target in narrow cells', (
     tester,
   ) async {

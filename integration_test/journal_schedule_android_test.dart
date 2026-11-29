@@ -188,13 +188,15 @@ void main() {
     await tester.tap(
       find.descendant(of: confirmation, matching: find.text('Cancel')),
     );
+    await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(title).controller!.text,
       'Edited on Android Schedule',
     );
     final web = find.widgetWithText(ListTile, 'Web link');
     await tester.ensureVisible(web);
-    await tester.tap(web);
+    await waitJournalWidget(tester, web.hitTestable());
+    await tester.tap(web.hitTestable());
     final linkPrompt = find.widgetWithText(AlertDialog, 'Attachments');
     await waitJournalWidget(tester, linkPrompt);
     await tester.tap(

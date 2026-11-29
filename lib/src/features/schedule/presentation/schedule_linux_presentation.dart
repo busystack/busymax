@@ -45,6 +45,8 @@ class LinuxSchedulePresentation extends SchedulePresentation {
   @override
   double get compactIndicatorGap => ScheduleSpacing.xxs;
   @override
+  double itemHorizontalInset({required bool dense}) => ScheduleSpacing.xxs;
+  @override
   double get monthEntryGap => ScheduleSpacing.xxs;
   @override
   IconData get journalIcon => YaruIcons.book;
