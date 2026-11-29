@@ -168,7 +168,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
   String? _error;
   JournalSnapshot? _open;
   JournalOccurrenceDraft? _occurrenceEdit;
-  DavCollection? _create;
+  DavCollection? _creationSource;
   bool _busy = false;
   bool _loadingPane = false;
   JournalImportReview? _unassignedImport;
@@ -229,7 +229,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
                   .where((source) => source.accountId == widget.accountId)
                   .firstOrNull ??
               writable.firstOrNull;
-          if (mounted) setState(() => _create = source);
+          if (mounted) setState(() => _creationSource = source);
         case JournalPaneAction.import:
           if (await ref.read(_importReviews).watch().first != null) return;
           if (widget.sourceId case final id?) await _loadImport(id);
@@ -458,14 +458,14 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
     final l10n = AppLocalizations.of(context);
     final ui = widget.controls;
     final repository = ref.watch(_journalRepository);
-    final sources =
-        ref.watch(_journalSources).valueOrNull ?? const <DavCollection>[];
+    final loadedSources = ref.watch(_journalSources).valueOrNull;
+    final sources = loadedSources ?? const <DavCollection>[];
     final filteredSource = sources
         .where((source) => source.id == widget.sourceId)
         .firstOrNull;
     final current = _open;
     final editorSource = current == null
-        ? _create
+        ? _creationSource
         : sources.where((s) => s.id == current.collection.id).firstOrNull;
     final caps = editorSource == null
         ? null
@@ -494,7 +494,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
                   editorSource?.journalInventoryComplete == true) &&
               caps?.canAttemptUpdateJournal == true &&
               pending?.state != 'conflict';
-    if (_loadingPane && current == null && _create == null) {
+    if (_loadingPane && current == null && _creationSource == null) {
       return Center(child: Text(l10n.scheduleLoading));
     }
     if (widget.action == JournalPaneAction.open && current == null) {
@@ -640,11 +640,11 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
       );
     }
 
-    if (current != null || _create != null) {
+    if (current != null || _creationSource != null) {
       final occurrence = _occurrenceEdit;
       final editing = occurrence?.component ?? current;
       final draftId = current == null
-          ? 'new:${_create!.id}'
+          ? 'new:${_creationSource!.id}'
           : occurrence == null
           ? 'entry:${current.entry.componentId}'
           : 'instance:${current.entry.componentId}:${editing!.entry.recurrenceIdKey}:${occurrence.thisAndFuture}';
@@ -674,22 +674,13 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
         snapshot: editing,
         initialDate: widget.initialDate,
         destinationSources: current == null
-            ? [
-                for (final source in sources)
-                  if (collectionCapabilitiesFromStored(source)
-                      .canAttemptCreateJournal)
-                    source,
-              ]
+            ? loadedSources ?? [_creationSource!]
             : const [],
         accountLabels: {
           for (final account
               in ref.watch(accountsStreamProvider).valueOrNull ?? const [])
             account.id: account.selectorLabel,
         },
-        changeDestination: (sourceId) => setState(
-          () =>
-              _create = sources.singleWhere((source) => source.id == sourceId),
-        ),
         relatedEntries: editing == null
             ? const []
             : ref.watch(_relatedEntries(editing)).valueOrNull ?? const [],
@@ -806,11 +797,12 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
                 setState(() {
                   _open = null;
                   _occurrenceEdit = null;
-                  _create = live;
+                  _creationSource = live;
                 });
               }),
         save:
             (
+              destination,
               title,
               start,
               status,
@@ -823,7 +815,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
               await repository.database.transaction(() async {
                 if (current == null) {
                   await repository.create(
-                    _create!,
+                    destination!,
                     title: title,
                     start: start,
                     status: status,
@@ -1291,6 +1283,7 @@ class _JournalConflict extends StatelessWidget {
 }
 
 typedef _JournalSave = Future<void> Function(
+  DavCollection? destination,
   String? title,
   IcalProperty? start,
   String? status,
@@ -1330,7 +1323,6 @@ class _JournalEditor extends StatefulWidget {
     this.recoverAsNew,
     this.destinationSources = const [],
     required this.accountLabels,
-    this.changeDestination,
     this.initialDate,
     required this.relatedEntries,
     required this.openReference,
@@ -1363,7 +1355,6 @@ class _JournalEditor extends StatefulWidget {
   final List<JournalLinkTarget> relatedEntries;
   final List<DavCollection> destinationSources;
   final Map<String, String> accountLabels;
-  final ValueChanged<String>? changeDestination;
   final DateTime? initialDate;
   final Future<void> Function(JournalLinkTarget) openReference;
 
@@ -1483,7 +1474,20 @@ class _JournalEditorState extends State<_JournalEditor> {
   late String? _draftBaselineRawIcs = widget.snapshot?.effectiveRawIcs;
   bool _saving = false;
   Future<void> _draftWrite = Future.value();
-  String? _lastDraftContent;
+  ({String? collectionId, String content})? _lastDraft;
+  // The opening collection identifies the draft. The destination is editable.
+  late String? _destinationId = widget.source?.id;
+
+  DavCollection? get _destination => widget.destinationSources
+      .where((source) => source.id == _destinationId)
+      .firstOrNull;
+
+  bool get _writable {
+    if (widget.snapshot != null) return widget.writable;
+    final source = _destination;
+    return source != null &&
+        collectionCapabilitiesFromStored(source).canAttemptCreateJournal;
+  }
 
   late final _baselineDigest = widget.snapshot == null
       ? null
@@ -1506,6 +1510,7 @@ class _JournalEditorState extends State<_JournalEditor> {
         _hasDraft = true;
         _draftDurable = true;
         _staleDraft = draft.baselineDigest != _baselineDigest;
+        if (widget.snapshot == null) _destinationId = draft.collectionId;
         try {
           _restoreDraft(draft.contentJson);
         } on Object {
@@ -1526,7 +1531,7 @@ class _JournalEditorState extends State<_JournalEditor> {
       }
       _draftListenersAttached = true;
     }
-    _lastDraftContent = _draftContent();
+    _lastDraft = (collectionId: _draftCollectionId, content: _draftContent());
     setState(() => _loadingDraft = false);
   }
 
@@ -1669,6 +1674,9 @@ class _JournalEditorState extends State<_JournalEditor> {
     ],
   });
 
+  String? get _draftCollectionId =>
+      widget.snapshot?.collection.id ?? _destinationId;
+
   void _persistDraft({bool retry = false}) {
     if (_loadingDraft ||
         _saving ||
@@ -1677,11 +1685,11 @@ class _JournalEditorState extends State<_JournalEditor> {
         _unreadableDraft != null) {
       return;
     }
-    final collectionId = widget.source?.id ?? widget.snapshot?.collection.id;
+    final collectionId = _draftCollectionId;
     if (collectionId == null) return;
-    final content = _draftContent();
-    if (!retry && content == _lastDraftContent) return;
-    _lastDraftContent = content;
+    final draft = (collectionId: collectionId, content: _draftContent());
+    if (!retry && draft == _lastDraft) return;
+    _lastDraft = draft;
     if (!_hasDraft || _draftDurable) {
       setState(() {
         _hasDraft = true;
@@ -1697,9 +1705,9 @@ class _JournalEditorState extends State<_JournalEditor> {
           id: id,
           collectionId: collectionId,
           baselineDigest: digest,
-          contentJson: content,
+          contentJson: draft.content,
         );
-        if (mounted && _lastDraftContent == content) {
+        if (mounted && _lastDraft == draft) {
           setState(() {
             _draftFailed = false;
             _draftDurable = true;
@@ -1746,7 +1754,7 @@ class _JournalEditorState extends State<_JournalEditor> {
     if (_saving ||
         widget.busy ||
         _staleDraft ||
-        !widget.writable ||
+        !_writable ||
         _draftLoadFailed ||
         _unreadableDraft != null) {
       return;
@@ -1755,9 +1763,10 @@ class _JournalEditorState extends State<_JournalEditor> {
     setState(() => _saving = true);
     try {
       await _draftWrite;
-      if (!mounted || !widget.writable) return;
+      if (!mounted || !_writable) return;
       final oldTitle = widget.snapshot?.component.title;
       await widget.save(
+        _destination,
         _title.text.isEmpty && oldTitle != '' ? null : _title.text,
         _start(),
         _status.isEmpty ? null : _status,
@@ -1961,13 +1970,18 @@ class _JournalEditorState extends State<_JournalEditor> {
   List<Widget> _destinationRows(
     AppLocalizations l10n,
     JournalEditorLayout? layout,
-    bool editable,
+    bool canChange,
   ) {
-    final selected = widget.source ?? widget.snapshot?.collection;
-    if (selected == null) return const [];
+    final selected = widget.snapshot == null
+        ? _destination
+        : widget.source ?? widget.snapshot?.collection;
+    final writableSources = widget.destinationSources.where(
+      (source) =>
+          collectionCapabilitiesFromStored(source).canAttemptCreateJournal,
+    );
     final sources = {
-      for (final source in widget.destinationSources) source.id: source,
-      selected.id: selected,
+      for (final source in writableSources) source.id: source,
+      if (selected != null) selected.id: selected,
     }.values;
     String accountLabel(String id) => widget.accountLabels[id] ?? id;
     final accounts = sources.map((source) => source.accountId).toSet().toList()
@@ -1980,14 +1994,12 @@ class _JournalEditorState extends State<_JournalEditor> {
             );
             return label == 0 ? a.id.compareTo(b.id) : label;
           });
-    final journals = journalsFor(selected.accountId);
     Future<void> change(String id) async {
-      if (id != selected.id && await _flushDraft() && mounted) {
-        widget.changeDestination?.call(id);
-      }
+      if (id == _destinationId || !await _flushDraft() || !mounted) return;
+      setState(() => _destinationId = id);
+      if (_hasDraft) _persistDraft();
     }
 
-    final canChange = editable && widget.changeDestination != null;
     Widget row(
       String label,
       String selected,
@@ -2007,6 +2019,27 @@ class _JournalEditorState extends State<_JournalEditor> {
             : Text(
                 choices.firstWhere((choice) => choice.id == selected).label,
               ));
+    if (selected == null) {
+      return [
+        row(
+          l10n.journalEditorSource,
+          '',
+          [
+            (id: '', label: l10n.scheduleUnavailable),
+            for (final source in sources)
+              (
+                id: source.id,
+                label:
+                    '${accountLabel(source.accountId)} · ${source.displayName}',
+              ),
+          ],
+          (id) {
+            if (id.isNotEmpty) unawaited(change(id));
+          },
+        ),
+      ];
+    }
+    final journals = journalsFor(selected.accountId);
     return [
       row(l10n.account, selected.accountId, [
         for (final id in accounts) (id: id, label: accountLabel(id)),
@@ -2184,14 +2217,11 @@ class _JournalEditorState extends State<_JournalEditor> {
     final l10n = AppLocalizations.of(context);
     final ui = widget.ui;
     final recovering =
-        _hasDraft &&
-        (_staleDraft || _unreadableDraft != null || !widget.writable);
+        _hasDraft && (_staleDraft || _unreadableDraft != null || !_writable);
     final canInspectDraft = recovering && _unreadableDraft == null;
-    final canEdit =
-        widget.writable &&
-        !_staleDraft &&
-        !_draftLoadFailed &&
-        _unreadableDraft == null;
+    final draftEditable =
+        !_staleDraft && !_draftLoadFailed && _unreadableDraft == null;
+    final canEdit = _writable && draftEditable;
     final snapshot = widget.snapshot;
     final component = snapshot?.component.component;
     final title = component?.firstProperty('SUMMARY');
@@ -2334,7 +2364,13 @@ class _JournalEditorState extends State<_JournalEditor> {
                           : displayedTitle,
                     ),
                 ]),
-                group(_destinationRows(l10n, layout, canEdit)),
+                group(
+                  _destinationRows(
+                    l10n,
+                    layout,
+                    snapshot == null && draftEditable,
+                  ),
+                ),
                 if (widget.occurrenceScope case final future?)
                   Text(
                     future

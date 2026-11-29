@@ -90,6 +90,150 @@ void main() {
     },
   );
 
+  testWidgets(
+    'changing the journal and account keeps the active draft and saves in the selected destination',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      final repository = JournalRepository(db);
+      await tester.runAsync(() async {
+        final source = await seedLocalJournalCollection(db);
+        await db
+            .into(db.davCollections)
+            .insert(
+              source
+                  .toCompanion(false)
+                  .copyWith(
+                    id: const Value('another-journal'),
+                    hrefKey: const Value('/dav/another-journal/'),
+                    requestUri: const Value(
+                      'https://example.invalid/dav/another-journal/',
+                    ),
+                    displayName: const Value('Another journal'),
+                  ),
+            );
+        await seedLocalJournalCollection(
+          db,
+          accountId: 'other-account',
+          collectionId: 'different-account-journal',
+          displayName: 'Other account journal',
+        );
+        await repository.saveDraft(
+          id: 'new:another-journal',
+          collectionId: 'another-journal',
+          baselineDigest: null,
+          contentJson: jsonEncode({
+            'version': 2,
+            'title': 'A separate saved draft',
+            'date': '',
+            'zone': '',
+            'mode': '',
+            'status': '',
+            'frequency': '',
+            'DESCRIPTION': [],
+            'ATTACH': [],
+          }),
+        );
+      });
+      await tester.binding.setSurfaceSize(const Size(1100, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: _JournalEditorFixture(controls: MaterialJournalControls()),
+            ),
+          ),
+        ),
+      );
+
+      Finder selector(String label, String selected) =>
+          find.byKey(ValueKey((label, selected)));
+      Future<void> select(String label, String current, String next) async {
+        final dropdown = selector(label, current);
+        await _wait(tester, dropdown);
+        final button = find.descendant(
+          of: dropdown,
+          matching: find.byType(DropdownButton<String>),
+        );
+        final choice = tester
+            .widget<DropdownButton<String>>(button)
+            .items!
+            .singleWhere((item) => item.value == next);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text((choice.child as Text).data!).last);
+        await _wait(tester, selector(label, next));
+      }
+
+      final create = find.text('New journal entry');
+      await _wait(tester, create);
+      await tester.tap(create);
+      final title = field('Title');
+      final description = field('Description');
+      await _wait(tester, title);
+      await tester.enterText(title, 'Keep this title');
+      await _settle(tester);
+      await tester.tap(description);
+      await tester.pump();
+      await tester.enterText(description, 'Keep these notes');
+      await _settle(tester);
+      final controller = tester.widget<TextField>(title).controller;
+      void expectContent() {
+        expect(
+          tester.widget<TextField>(title).controller!.text,
+          'Keep this title',
+        );
+        expect(
+          tester.widget<TextField>(description).controller!.text,
+          'Keep these notes',
+        );
+      }
+
+      expectContent();
+      await select('Journal', 'source', 'another-journal');
+      expect(tester.widget<TextField>(title).controller, same(controller));
+      expectContent();
+      await select('Account', 'qa', 'other-account');
+      expect(tester.widget<TextField>(title).controller, same(controller));
+      expectContent();
+      expect(selector('Journal', 'different-account-journal'), findsOneWidget);
+
+      await tester.tap(find.text('Close'));
+      await _wait(tester, create);
+      final draft = await tester.runAsync(
+        () => repository.readDraft('new:source'),
+      );
+      expect(draft?.collectionId, 'different-account-journal');
+      await tester.tap(create);
+      await _wait(tester, selector('Journal', 'different-account-journal'));
+      expectContent();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await _wait(tester, create);
+      final entry = await tester.runAsync(() async {
+        final row = (await repository.listEntries()).single;
+        return repository.read(row);
+      });
+      expect(entry?.entry.collectionId, 'different-account-journal');
+      expect(entry?.entry.accountId, 'other-account');
+      expect(entry?.effectiveRawIcs, contains('SUMMARY:Keep this title\r\n'));
+      expect(
+        entry?.effectiveRawIcs,
+        contains('DESCRIPTION:Keep these notes\r\n'),
+      );
+      final drafts = await tester.runAsync(
+        () => db.select(db.davJournalDrafts).get(),
+      );
+      expect(drafts?.single.id, 'new:another-journal');
+      expect(drafts?.single.contentJson, contains('A separate saved draft'));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   test(
     'details resolve the selected occurrence from the current journal view',
     () async {
