@@ -14,6 +14,35 @@ void main() {
     expect(document.isDirty, isFalse);
   });
 
+  test('line limits still guard ordinary and explicitly bounded inputs', () {
+    String calendar(String property) =>
+        'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\n'
+        'UID:line-cap\r\n$property\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+    final limitError = throwsA(
+      isA<DavException>().having(
+        (exception) => exception.code,
+        'code',
+        'IcalContentLineLimitExceeded',
+      ),
+    );
+    final text = 'a' * (1024 * 1024);
+    for (final prefix in [
+      'SUMMARY:',
+      'ATTACH:https://example.invalid/',
+      'ATTACH;VALUE=BINARY:',
+      'X-OTHER;VALUE=BINARY;ENCODING=BASE64:',
+    ]) {
+      expect(() => IcalDocument.parse(calendar('$prefix$text')), limitError);
+    }
+    expect(
+      () => IcalDocument.parse(
+        calendar('ATTACH;VALUE=BINARY;ENCODING=BASE64:${'A' * 80}'),
+        maximumUnfoldedLineBytes: 100,
+      ),
+      limitError,
+    );
+  });
+
   test(
     'patching one property preserves recurrence set and unknown content',
     () {

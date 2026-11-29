@@ -3,6 +3,8 @@ import 'dart:convert';
 import '../dav_errors.dart';
 
 const icalDocumentParserVersion = 1;
+const maximumIcalResourceBytes = 16 * 1024 * 1024;
+const _defaultUnfoldedLineBytes = 1024 * 1024;
 
 final class IcalParameter {
   const IcalParameter({
@@ -196,7 +198,7 @@ final class IcalDocument {
 
   factory IcalDocument.parse(
     String source, {
-    int maximumUnfoldedLineBytes = 1024 * 1024,
+    int? maximumUnfoldedLineBytes,
     int maximumComponents = 10000,
     int maximumProperties = 200000,
   }) {
@@ -655,42 +657,60 @@ final class _UnfoldedLine {
   final List<String> physical;
 }
 
-List<_UnfoldedLine> _unfoldLines(
+Iterable<_UnfoldedLine> _unfoldLines(
   String source, {
-  required int maximumUnfoldedLineBytes,
-}) {
-  final physicalLines = source.split(RegExp(r'\r\n|\n|\r'));
-  if (physicalLines.isNotEmpty && physicalLines.last.isEmpty) {
-    physicalLines.removeLast();
-  }
-  final result = <_UnfoldedLine>[];
-  for (final physical in physicalLines) {
-    if ((physical.startsWith(' ') || physical.startsWith('\t')) &&
-        result.isNotEmpty) {
-      final previous = result.removeLast();
-      final logical = '${previous.logical}${physical.substring(1)}';
-      _checkLineLength(logical, maximumUnfoldedLineBytes);
-      result.add(
-        _UnfoldedLine(
-          logical: logical,
-          physical: [...previous.physical, physical],
-        ),
-      );
-    } else {
-      _checkLineLength(physical, maximumUnfoldedLineBytes);
-      result.add(_UnfoldedLine(logical: physical, physical: [physical]));
+  required int? maximumUnfoldedLineBytes,
+}) sync* {
+  final ordinaryLimit = maximumUnfoldedLineBytes ?? _defaultUnfoldedLineBytes;
+  final absoluteLimit = maximumUnfoldedLineBytes ?? maximumIcalResourceBytes;
+  var limit = ordinaryLimit;
+  var bytes = 0;
+  var logical = StringBuffer();
+  var physical = <String>[];
+  for (final line in LineSplitter.split(source)) {
+    final continues =
+        physical.isNotEmpty && (line.startsWith(' ') || line.startsWith('\t'));
+    if (!continues && physical.isNotEmpty) {
+      yield _UnfoldedLine(logical: logical.toString(), physical: physical);
+      logical = StringBuffer();
+      physical = [];
+      limit = ordinaryLimit;
+      bytes = 0;
     }
+    final fragment = continues ? line.substring(1) : line;
+    if (fragment.length > absoluteLimit - bytes) throw _contentLineLimit();
+    bytes += utf8.encode(fragment).length;
+    if (bytes > absoluteLimit) throw _contentLineLimit();
+    logical.write(fragment);
+    if (bytes > limit) {
+      // Keep the regular line cap for property names, parameters, and all
+      // other value types. A binary payload may occupy the resource budget.
+      if (!_hasInlineBinaryHeader(logical.toString(), ordinaryLimit)) {
+        throw _contentLineLimit();
+      }
+      limit = absoluteLimit;
+    }
+    physical.add(line);
   }
-  return result;
+  if (physical.isNotEmpty) {
+    yield _UnfoldedLine(logical: logical.toString(), physical: physical);
+  }
 }
 
-void _checkLineLength(String value, int maximumBytes) {
-  if (utf8.encode(value).length > maximumBytes) {
-    throw _icalError(
-      'IcalContentLineLimitExceeded',
-      'An iCalendar content line exceeded the configured size limit.',
-    );
-  }
+DavException _contentLineLimit() => _icalError(
+  'IcalContentLineLimitExceeded',
+  'An iCalendar content line exceeded the configured size limit.',
+);
+
+bool _hasInlineBinaryHeader(String logical, int ordinaryLimit) {
+  final colon = _findUnquoted(logical, ':');
+  if (colon < 1 || colon >= ordinaryLimit) return false;
+  final header = logical.substring(0, colon + 1);
+  if (utf8.encode(header).length > ordinaryLimit) return false;
+  final property = _parseProperty(_UnfoldedLine(logical: header, physical: []));
+  return property.name == 'ATTACH' &&
+      property.parameterValue('VALUE')?.toUpperCase() == 'BINARY' &&
+      property.parameterValue('ENCODING')?.toUpperCase() == 'BASE64';
 }
 
 IcalProperty _parseProperty(_UnfoldedLine source) {
@@ -815,21 +835,24 @@ List<String> _splitUnquoted(String source, String separator) {
 }
 
 String _foldContentLine(String logical) {
-  final runes = logical.runes.toList(growable: false);
   final lines = <String>[];
   var current = StringBuffer();
   var currentBytes = 0;
   var limit = 75;
-  for (final rune in runes) {
-    final value = String.fromCharCode(rune);
-    final bytes = utf8.encode(value).length;
+  for (final rune in logical.runes) {
+    final bytes = switch (rune) {
+      <= 0x7f => 1,
+      <= 0x7ff => 2,
+      <= 0xffff => 3,
+      _ => 4,
+    };
     if (currentBytes + bytes > limit && currentBytes > 0) {
       lines.add(current.toString());
       current = StringBuffer();
       currentBytes = 0;
       limit = 74;
     }
-    current.write(value);
+    current.writeCharCode(rune);
     currentBytes += bytes;
   }
   lines.add(current.toString());

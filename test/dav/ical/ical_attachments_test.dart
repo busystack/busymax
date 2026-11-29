@@ -44,6 +44,46 @@ ATTACH:https://files.example.test/b.txt
     expect(item.decode(), isEmpty);
   });
 
+  test(
+    'a folded binary attachment can exceed the ordinary content-line cap',
+    () {
+      final bytes = Uint8List(850 * 1024);
+      for (var index = 0; index < bytes.length; index++) {
+        bytes[index] = index % 256;
+      }
+      final document = IcalDocument.parse(_calendar(''));
+      IcalDocumentPatcher(document).replaceRepeatedRaw(
+        target,
+        'ATTACH',
+        [
+          (
+            value: base64Encode(bytes),
+            parameters: const [
+              IcalParameter(
+                name: 'VALUE',
+                values: ['BINARY'],
+                wasQuoted: false,
+              ),
+              IcalParameter(
+                name: 'ENCODING',
+                values: ['BASE64'],
+                wasQuoted: false,
+              ),
+            ],
+          ),
+        ],
+        groups: ['qa'],
+      );
+      final source = document.serialize();
+      expect(utf8.encode(source).length, greaterThan(1024 * 1024));
+      validateIcalResourceSize(source, maximumIcalResourceBytes);
+      final attachment = readIcalAttachments(source, target).single;
+      expect(attachment.property.group, 'qa');
+      expect(attachment.decode(), orderedEquals(bytes));
+      expect(IcalDocument.parse(source).serialize(), source);
+    },
+  );
+
   for (final value in [
     'A',
     'AA',

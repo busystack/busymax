@@ -7,11 +7,12 @@ import '../dav_errors.dart';
 import 'ical_document.dart';
 import 'ical_semantics.dart';
 
+export 'ical_document.dart' show maximumIcalResourceBytes;
+
 // Match the existing decoded calendar-resource bound. Listing attachments never
 // allocates decoded bodies; bytes are allocated only after an explicit Save.
-const maximumIcalAttachmentBytes = 16 * 1024 * 1024;
+const maximumIcalAttachmentBytes = maximumIcalResourceBytes;
 const maximumIcalAttachments = 256;
-const maximumIcalResourceBytes = maximumIcalAttachmentBytes;
 
 void validateIcalResourceSize(String rawIcs, int? collectionLimit) {
   final limit =
