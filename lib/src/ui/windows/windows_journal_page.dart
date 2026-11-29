@@ -50,7 +50,7 @@ Future<void> showWindowsJournalDialog(
       accountId: accountId,
       openLinkedJournal: openLinkedJournal,
       initialOccurrenceScope: initialOccurrenceScope,
-      controls: const _WindowsJournalControls(),
+      controls: const WindowsJournalControls(),
       navigationCoordinator: windowsJournalNavigation,
       files: journalDesktopFiles,
       onClose: () => Navigator.of(context, rootNavigator: true).pop(),
@@ -61,9 +61,9 @@ Future<void> showWindowsJournalDialog(
 
 const _journalEditorConstraints = BoxConstraints(maxWidth: 560, maxHeight: 760);
 
-final class _WindowsJournalControls
+final class WindowsJournalControls
     implements JournalControls, JournalEditorLayout {
-  const _WindowsJournalControls();
+  const WindowsJournalControls();
 
   @override
   Widget titleField(

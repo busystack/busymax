@@ -1,3 +1,9 @@
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import 'windows_journal_page.dart';
 import '../../features/calendar/application/attendee_suggestion_session.dart';
 import '../../features/calendar/application/save_event_draft.dart';
 import '../../features/calendar/domain/event_reminders.dart';
@@ -90,10 +96,21 @@ Future<bool> showWindowsEventEditorDialog(
     return false;
   }
 
+  final storedLinks = detail?.davCollectionId != null
+      ? await AsyncValue.guard(
+          () => ref.read(davEventItemLinksProvider(detail!.id).future),
+        )
+      : null;
+  if (!context.mounted) return false;
   final title = TextEditingController(text: originalDraft?.title);
   final description = TextEditingController(
     text: originalDraft?.editableDescription,
   );
+  final url = TextEditingController(text: originalDraft?.url);
+  final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  List<DavRawPropertyValue>? attachments;
+  String? attachmentsBaseline;
+  DavPendingAttachmentLink? pendingAttachmentLink;
   final location = TextEditingController(text: originalDraft?.location);
   final guestEmail = TextEditingController();
   final categories = TextEditingController(
@@ -231,6 +248,9 @@ Future<bool> showWindowsEventEditorDialog(
       guestEmail.text.isNotEmpty ||
       location.text != initialLocation ||
       locationChange.changed ||
+      url.text != (originalDraft?.url ?? '') ||
+      attachments != null ||
+      (pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       categories.text != initialCategories ||
       start != initialStartValue ||
       end != initialEndValue ||
@@ -256,7 +276,14 @@ Future<bool> showWindowsEventEditorDialog(
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) => EditorStateBuilder(
-      textControllers: [title, description, location, guestEmail, categories],
+      textControllers: [
+        title,
+        description,
+        location,
+        url,
+        guestEmail,
+        categories,
+      ],
       builder: (context, setState) {
         contactsChanges ??= ref
             .read(busyMaxContactsControllerProvider)
@@ -268,6 +295,21 @@ Future<bool> showWindowsEventEditorDialog(
               }
             });
         final l10n = AppLocalizations.of(context);
+        final native =
+            selectedSource.provider.isDav &&
+            selectedSource.davCollectionId != null;
+        final links = storedLinks?.valueOrNull;
+        final canEditLinks =
+            !saving &&
+            (storedLinks == null || links != null) &&
+            (detail == null || detailAllowsTimingEdit(detail)) &&
+            !(selectedSource.provider == BusyProvider.nextcloud &&
+                originalDraft?.isOrganizer == false);
+        final validUrl =
+            !native ||
+            url.text == (originalDraft?.url ?? '') ||
+            url.text.trim().isEmpty ||
+            safeIcalWebUri(url.text) != null;
         final reminderEditor = EventReminderEditor(
           detail?.provider ?? selectedSource.provider,
           reminders,
@@ -537,6 +579,50 @@ Future<bool> showWindowsEventEditorDialog(
                     ),
                   ),
                   const SizedBox(height: 12),
+                  if (native) ...[
+                    InfoLabel(
+                      label: l10n.taskUrl,
+                      child: TextBox(
+                        key: const ValueKey('windows-event-url-field'),
+                        controller: url,
+                        readOnly:
+                            !canEditLinks || links?.url?.isDerived == true,
+                      ),
+                    ),
+                    if (!validUrl)
+                      InfoBar(
+                        title: Text(l10n.invalidTaskUrl),
+                        severity: InfoBarSeverity.warning,
+                      ),
+                    if (storedLinks?.hasError == true)
+                      Text(l10n.attachmentsNotLoaded)
+                    else if (storedLinks == null || links != null)
+                      DavItemAttachmentsEditor(
+                        sectionKey: attachmentsKey,
+                        properties:
+                            attachments
+                                ?.map((value) => value.toProperty('ATTACH'))
+                                .toList() ??
+                            editableAttachmentProperties(links),
+                        layout: const WindowsJournalControls(),
+                        controls: const WindowsJournalControls(),
+                        files: journalDesktopFiles,
+                        pendingLink: pendingAttachmentLink,
+                        onPendingLinkChanged: (pending) =>
+                            setState(() => pendingAttachmentLink = pending),
+                        onChanged: canEditLinks
+                            ? (properties) => setState(() {
+                                attachmentsBaseline ??=
+                                    icalAttachmentInventoryFingerprint(
+                                      editableAttachmentProperties(links),
+                                    );
+                                attachments = properties
+                                    .map(DavRawPropertyValue.fromProperty)
+                                    .toList();
+                              })
+                            : null,
+                      ),
+                  ],
                   windowsEditorDescriptionField(l10n.description, description),
                   Expander(
                     header: Text('${l10n.reminder} · ${l10n.repeat}'),
@@ -1608,9 +1694,17 @@ Future<bool> showWindowsEventEditorDialog(
                 child: Text(l10n.cancel),
               ),
               FilledButton(
-                onPressed: saving || title.text.trim().isEmpty || !validEnd
+                onPressed:
+                    saving ||
+                        title.text.trim().isEmpty ||
+                        !validEnd ||
+                        !validUrl
                     ? null
                     : () async {
+                        if (attachmentsKey.currentState?.finishLink() ==
+                            false) {
+                          return;
+                        }
                         setState(() {
                           saving = true;
                           error = null;
@@ -1648,6 +1742,9 @@ Future<bool> showWindowsEventEditorDialog(
                                     providerCalendarId:
                                         selectedSource.providerCalendarId,
                                     title: title.text.trim(),
+                                    url: url.text,
+                                    attachments: attachments,
+                                    attachmentsBaseline: attachmentsBaseline,
                                     allDay: allDay,
                                     start: effectiveStart,
                                     end: effectiveEnd,
@@ -1999,6 +2096,7 @@ Future<bool> showWindowsEventEditorDialog(
   title.dispose();
   description.dispose();
   location.dispose();
+  url.dispose();
   guestEmail.dispose();
   categories.dispose();
   statusMessage.dispose();

@@ -1,5 +1,6 @@
 import '../dav_errors.dart';
 import '../../features/maps/domain/geographic_point.dart';
+import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
 import '../ical/ical_recurrence.dart';
 import '../ical/ical_semantics.dart';
@@ -12,10 +13,8 @@ import '../nextcloud/nextcloud_scheduling_mutations.dart';
 import '../../core/time/provider_date_time.dart';
 import '../../features/recurrence/domain/series_timing_change.dart';
 
-/// Edits only URI ATTACH properties on one concrete VEVENT. Replacing the
-/// component with a deep copy retains untouched binary ATTACH properties,
-/// grouped properties, parameter spelling, alarms, exceptions, and VTIMEZONE
-/// content exactly as parsed from the original resource.
+/// Legacy provider dialog action using the same repeated-property patch as
+/// the item editor. The draft editor also identifies equal URI rows by index.
 DavMutationPatch? buildDavUriAttachmentPatch({
   required String baselineRawIcs,
   required IcalComponentKey target,
@@ -26,63 +25,41 @@ DavMutationPatch? buildDavUriAttachmentPatch({
       (addUrl == null) == (removeUrl == null)) {
     throw ArgumentError('Specify one VEVENT URI attachment change.');
   }
-  final candidate = addUrl ?? removeUrl!;
-  final uri = Uri.tryParse(candidate.trim());
-  if (uri == null ||
-      uri.host.isEmpty ||
-      uri.userInfo.isNotEmpty ||
-      (addUrl != null
-          ? uri.scheme != 'https'
-          : uri.scheme != 'https' && uri.scheme != 'http')) {
+  final uri = safeIcalWebUri(addUrl ?? removeUrl);
+  if (uri == null || (addUrl != null && uri.scheme != 'https')) {
     throw const FormatException('Attachment URL is not a supported URI.');
   }
   final document = IcalDocument.parse(baselineRawIcs);
   final component = IcalDocumentPatcher(document).requireComponent(target);
-  final replacement = component.deepCopy();
-  bool matchingUri(IcalProperty property) {
-    if (property.name != 'ATTACH' ||
-        property.parameterValue('VALUE')?.toUpperCase() == 'BINARY' ||
-        property.parameterValue('ENCODING')?.toUpperCase() == 'BASE64') {
-      return false;
-    }
-    final parsed = Uri.tryParse(property.rawValue);
-    return parsed != null &&
-        (parsed.scheme == 'https' || parsed.scheme == 'http') &&
-        parsed.host.isNotEmpty &&
-        parsed.userInfo.isEmpty &&
-        parsed.toString() == uri.toString();
-  }
-
-  if (addUrl != null) {
-    if (replacement.propertiesNamed('ATTACH').any(matchingUri)) return null;
-    replacement.children.add(
-      IcalProperty(
-        group: null,
-        name: 'ATTACH',
+  final originals = component.propertiesNamed('ATTACH').toList();
+  final index = readIcalAttachmentProperties(originals).indexWhere(
+    (attachment) =>
+        attachment.isEditable && safeIcalWebUri(attachment.uri) == uri,
+  );
+  if (addUrl == null) {
+    if (index == -1) return null;
+    originals.removeAt(index);
+  } else {
+    if (index != -1) return null;
+    originals.add(
+      DavRawPropertyValue(
+        value: uri.toString(),
         parameters: const [
           IcalParameter(name: 'VALUE', values: ['URI'], wasQuoted: false),
         ],
-        rawValue: uri.toString(),
-        originalPhysicalLines: const [],
-        isDirty: true,
-      ),
+      ).toProperty('ATTACH'),
     );
-  } else {
-    final before = replacement.children.length;
-    replacement.children.removeWhere(
-      (node) => node is IcalProperty && matchingUri(node),
-    );
-    if (replacement.children.length == before) return null;
   }
-  replacement.structurallyDirty = true;
   return DavMutationPatch(
     target: target,
     scope: target.recurrenceIdKey == null
         ? DavMutationScope.object
         : DavMutationScope.recurrenceException,
     operations: [
-      DavPatchOperation.removeComponent(componentKey: target),
-      DavPatchOperation.addComponent(replacement),
+      DavPatchOperation.replaceRepeatedRaw(
+        'ATTACH',
+        originals.map(DavRawPropertyValue.fromProperty).toList(),
+      ),
     ],
   );
 }
@@ -99,6 +76,11 @@ final class DavEventMutationInput {
     this.location,
     this.locationPoint,
     this.locationChanged = false,
+    this.url,
+    this.urlChanged = false,
+    this.observedUrl,
+    this.attachments,
+    this.attachmentsBaseline,
     this.recurrence,
     this.recurrenceChanged = false,
     this.reminders,
@@ -124,6 +106,11 @@ final class DavEventMutationInput {
   final String? location;
   final GeographicPoint? locationPoint;
   final bool locationChanged;
+  final String? url;
+  final bool urlChanged;
+  final String? observedUrl;
+  final List<DavRawPropertyValue>? attachments;
+  final String? attachmentsBaseline;
   final Object? recurrence;
   final bool recurrenceChanged;
   final Object? reminders;
@@ -173,6 +160,10 @@ DavNewObject buildDavEventObject(
     location: _nonEmpty(input.location),
   );
   final operations = <DavPatchOperation>[
+    if (input.url != null && input.url!.trim().isNotEmpty)
+      DavPatchOperation.setRaw('URL', _authoredUrl(input.url)),
+    if (input.attachments case final attachments? when attachments.isNotEmpty)
+      DavPatchOperation.replaceRepeatedRaw('ATTACH', attachments),
     if (input.attendees.isNotEmpty) ...[
       DavPatchOperation.setRaw('ORGANIZER', input.organizerAddress),
       DavPatchOperation.replaceRepeatedRaw(
@@ -295,6 +286,14 @@ DavMutationPatch? buildDavEventUpdatePatch({
   final transparency = _transparency(input.transparency);
   if ((current.transparency ?? '') != (transparency ?? '')) {
     operations.add(DavPatchOperation.setRaw('TRANSP', transparency));
+  }
+  if (!timingOnly && input.urlChanged) {
+    operations.add(_associatedUrlChange(current, input.url, input.observedUrl));
+  }
+  if (input.attachments case final attachments? when !timingOnly) {
+    operations.add(
+      _attachmentChange(current, attachments, input.attachmentsBaseline),
+    );
   }
   if (input.categoriesChanged) {
     operations.add(
@@ -673,6 +672,8 @@ IcalComponent detachedDavEventOccurrence({
       .firstOrNull;
   if (occurrence == null) throw _invalidMutation();
   final result = occurrence.master.documentComponent.deepCopy();
+  const componentLocal = {'URL', 'ATTACH'};
+  final effective = occurrence.effectiveComponent.documentComponent;
   for (final override in [occurrence.inheritedOverride, occurrence.override]) {
     if (override == null) continue;
     final names = override.documentComponent.properties
@@ -680,11 +681,14 @@ IcalComponent detachedDavEventOccurrence({
         .toSet();
     // An explicit venue replaces the inherited GEO even when it has no pin.
     if (names.contains('LOCATION')) names.add('GEO');
+    names.addAll(componentLocal);
     result.children.removeWhere(
       (node) => node is IcalProperty && names.contains(node.name),
     );
     result.children.addAll(
-      override.documentComponent.properties.map((p) => p.deepCopy()),
+      override.documentComponent.properties
+          .where((p) => !componentLocal.contains(p.name))
+          .map((p) => p.deepCopy()),
     );
     if (override.documentComponent.components.isNotEmpty) {
       final types = override.documentComponent.components
@@ -722,6 +726,13 @@ IcalComponent detachedDavEventOccurrence({
         wasQuoted: false,
       ),
   ];
+  if (effective != occurrence.master.documentComponent) {
+    result.children.addAll(
+      effective.properties
+          .where((p) => componentLocal.contains(p.name))
+          .map((p) => p.deepCopy()),
+    );
+  }
   result.children.addAll([
     _property(
       'RECURRENCE-ID',
@@ -925,7 +936,10 @@ DavNewObject buildDavTaskObject(
     if (GeographicPoint.fromJson(fields['locationPoint']) case final point?)
       DavPatchOperation.setRaw('GEO', point.icalValue),
     if (fields.containsKey('taskUrl'))
-      DavPatchOperation.setRaw('URL', _taskUrl(fields['taskUrl'])),
+      DavPatchOperation.setRaw('URL', _authoredUrl(fields['taskUrl'])),
+    if (DavRawPropertyValue.listFromJson(fields['icalAttachments'])
+        case final attachments?)
+      DavPatchOperation.replaceRepeatedRaw('ATTACH', attachments),
     if (fields.containsKey('taskClassification'))
       DavPatchOperation.setRaw(
         'CLASS',
@@ -1057,9 +1071,24 @@ DavMutationPatch? buildDavTaskUpdatePatch({
       ),
     );
   }
-  if (fields.containsKey('taskUrl')) {
+  if (fields.containsKey('taskUrl') &&
+      (fields['taskUrl'] ?? '') != (component.url ?? '')) {
     operations.add(
-      DavPatchOperation.setRaw('URL', _taskUrl(fields['taskUrl'])),
+      _associatedUrlChange(
+        component,
+        fields['taskUrl'],
+        fields['observedTaskUrl'] as String?,
+      ),
+    );
+  }
+  if (DavRawPropertyValue.listFromJson(fields['icalAttachments'])
+      case final attachments?) {
+    operations.add(
+      _attachmentChange(
+        component,
+        attachments,
+        fields['attachmentsBaseline'] as String?,
+      ),
     );
   }
   if (fields.containsKey('taskClassification')) {
@@ -1328,7 +1357,9 @@ DavMutationPatch buildDavRecurringTaskCompletionPatch({
         _property('LOCATION', encodeIcalText(location)),
       if (master.documentComponent.firstProperty('GEO') case final geo?)
         geo.deepCopy(),
-      if (_nonEmpty(master.url) case final url?) _property('URL', url),
+      for (final property in master.documentComponent.properties)
+        if (property.name == 'URL' || property.name == 'ATTACH')
+          property.deepCopy(),
       if (master.priority case final priority?)
         _property('PRIORITY', '$priority'),
       _property('CLASS', master.classification ?? 'PUBLIC'),
@@ -2007,17 +2038,46 @@ int? _taskPriority(Map<String, Object?> fields) {
   };
 }
 
-String? _taskUrl(Object? value) {
-  final text = value?.toString().trim();
-  if (text == null || text.isEmpty) return null;
-  final uri = Uri.tryParse(text);
-  if (text.contains('\r') ||
-      text.contains('\n') ||
-      uri == null ||
-      !uri.hasScheme) {
-    throw _invalidMutation();
+DavPatchOperation _associatedUrlChange(
+  IcalSemanticComponent component,
+  Object? value,
+  String? observed,
+) {
+  final url = _authoredUrl(value);
+  if (observed != null &&
+      (component.url ?? '') != observed &&
+      component.url != url) {
+    throw _staleLinks();
   }
-  return text;
+  return DavPatchOperation.setRaw('URL', url, preserveParameters: true);
+}
+
+DavPatchOperation _attachmentChange(
+  IcalSemanticComponent component,
+  List<DavRawPropertyValue> values,
+  String? observed,
+) {
+  if (observed != null &&
+      observed !=
+          icalAttachmentInventoryFingerprint(
+            component.documentComponent.propertiesNamed('ATTACH'),
+          )) {
+    throw _staleLinks();
+  }
+  return DavPatchOperation.replaceRepeatedRaw('ATTACH', values);
+}
+
+DavException _staleLinks() => const DavException(
+  kind: DavErrorKind.conflict,
+  code: 'DavItemLinksChanged',
+  safeMessage: 'The URL or attachments changed in this calendar item. Reopen the item to review its current content.',
+);
+
+String? _authoredUrl(Object? value) {
+  final text = value?.toString();
+  if (text == null || text.trim().isEmpty) return null;
+  if (safeIcalWebUri(text) == null) throw _invalidMutation();
+  return text.trim();
 }
 
 List<DavPatchOperation> _taskAlarmOperations(

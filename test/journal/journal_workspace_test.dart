@@ -178,7 +178,10 @@ void main() {
       await tester.enterText(url, 'https://example.invalid/field-notes');
       await tester.pump();
       await tester.tap(confirm);
-      final link = find.widgetWithText(BusyMaxActionRow, 'field-notes');
+      final link = find.widgetWithText(
+        BusyMaxActionRow,
+        'https://example.invalid/field-notes',
+      );
       await _settle(tester);
       expect(link, findsOneWidget);
       final remove = find.descendant(
@@ -189,6 +192,50 @@ void main() {
       await _settle(tester);
       expect(binary, findsNothing);
       expect(link, findsOneWidget);
+      final edit = find.descendant(
+        of: link,
+        matching: find.byTooltip('Replace…'),
+      );
+      await tester.tap(edit);
+      await _wait(tester, url);
+      expect(
+        tester.widget<TextField>(url).controller!.text,
+        'https://example.invalid/field-notes',
+      );
+      await tester.enterText(url, 'https://example.invalid/revised');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _wait(tester, find.text('https://example.invalid/revised'));
+      final associated = field('URL');
+      expect(associated, findsOneWidget);
+      await tester.ensureVisible(associated);
+      await tester.enterText(associated, 'https://example.invalid/project');
+      await tester.ensureVisible(web);
+      await tester.tap(web);
+      await _wait(tester, url);
+      await tester.enterText(url, 'https://example.invalid/unfinished');
+      expect(
+        await tester.runAsync(() => db.select(db.pendingOps).get()),
+        isEmpty,
+      );
+      final commit = find.text('Save').hitTestable();
+      await tester.tap(commit);
+      await _settle(tester);
+      final pending = (await tester.runAsync(
+        () => db.select(db.pendingOps).getSingle(),
+      ))!;
+      expect(
+        pending.requestJson,
+        contains('URL:https://example.invalid/project'),
+      );
+      expect(
+        pending.requestJson,
+        contains('ATTACH:https://example.invalid/revised'),
+      );
+      expect(
+        pending.requestJson,
+        contains('ATTACH:https://example.invalid/unfinished'),
+      );
+      expect(pending.requestJson, isNot(contains('AQID')));
       await tester.pumpWidget(const SizedBox());
     },
   );

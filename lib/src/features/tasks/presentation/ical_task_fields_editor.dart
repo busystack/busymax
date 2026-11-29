@@ -32,6 +32,7 @@ class IcalTaskFieldsEditor extends ConsumerStatefulWidget {
     required this.capabilities,
     required this.enabled,
     required this.onChanged,
+    this.canEditUrl = true,
     this.useNativeDatePicker = false,
     this.dialogBarrierColor,
     this.savedLocation,
@@ -43,6 +44,7 @@ class IcalTaskFieldsEditor extends ConsumerStatefulWidget {
   final TaskDetailsDraft draft;
   final TaskCollectionCapabilities capabilities;
   final bool enabled;
+  final bool canEditUrl;
   final ValueChanged<TaskDetailsDraft> onChanged;
   final bool useNativeDatePicker;
   final Color? dialogBarrierColor;
@@ -305,7 +307,7 @@ class _IcalTaskFieldsEditorState extends ConsumerState<IcalTaskFieldsEditor> {
             title: TextField(
               key: const ValueKey('ical-task-url'),
               controller: _urlController,
-              enabled: widget.enabled,
+              readOnly: !widget.enabled || !widget.canEditUrl,
               keyboardType: TextInputType.url,
               decoration: busyMaxGroupedTextFieldDecoration(
                 context,

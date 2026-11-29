@@ -16,6 +16,7 @@ import '../../journal/journal_component.dart';
 import '../../features/accounts/domain/account_connection_state.dart';
 import '../../providers/busy_provider.dart';
 import '../dav_errors.dart';
+import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_timezone.dart';
@@ -206,7 +207,7 @@ final class DavPendingOperationQueue {
       throw _invalidPendingOperation();
     }
     _validateTaskTemporalRange(parsed);
-    _validateJournalCandidate(
+    _validateCalendarCandidate(
       parsed,
       object.rawIcs,
       capabilities.maximumResourceSize,
@@ -324,7 +325,7 @@ final class DavPendingOperationQueue {
         );
         final parsed = IcalSemanticDocument.parse(candidate);
         _validateTaskTemporalRange(parsed);
-        _validateJournalCandidate(
+        _validateCalendarCandidate(
           parsed,
           candidate,
           capabilities.maximumResourceSize,
@@ -359,7 +360,7 @@ final class DavPendingOperationQueue {
     );
     final parsed = IcalSemanticDocument.parse(candidate);
     _validateTaskTemporalRange(parsed);
-    _validateJournalCandidate(
+    _validateCalendarCandidate(
       parsed,
       candidate,
       capabilities.maximumResourceSize,
@@ -420,6 +421,31 @@ final class DavPendingOperationQueue {
     if (!safelyEditable) throw _operationAlreadyPending();
     return _decodePatch(existing)
         .applyTo(existing.baselineRawIcs!, nowUtc: _nowUtc().toUtc());
+  }
+
+  /// The ordinary item view can include unsent edits on the current baseline.
+  /// A later server representation always takes precedence over an old pending
+  /// payload, which is still available through explicit recovery and export.
+  Future<String> visibleRawIcsForObject({
+    required String accountId,
+    required String collectionId,
+    required String objectId,
+  }) async {
+    final context = await _objectContext(accountId, collectionId, objectId);
+    final existing = await _activeObjectOperation(objectId);
+    if (existing == null) return context.object.rawIcsBody;
+    if (isDavCreateLocallyEditable(existing)) {
+      return _decodeCreate(existing.requestJson).rawIcs;
+    }
+    if (existing.operationType == 'dav.update' &&
+        existing.state == DavPendingState.pending.storageValue &&
+        existing.attemptCount == 0 &&
+        existing.baselineEtag == context.object.etag &&
+        existing.baselineRawIcs == context.object.rawIcsBody) {
+      return _decodePatch(existing)
+          .applyTo(context.object.rawIcsBody, nowUtc: _nowUtc().toUtc());
+    }
+    return context.object.rawIcsBody;
   }
 
   /// Reading an export is safe even while an immutable operation is replaying.
@@ -528,7 +554,7 @@ final class DavPendingOperationQueue {
           candidate.dominantComponentType != 'VJOURNAL') {
         throw _operationAlreadyPending();
       }
-      _validateJournalCandidate(
+      _validateCalendarCandidate(
         candidate,
         rawIcs,
         capabilities.maximumResourceSize,
@@ -575,7 +601,7 @@ final class DavPendingOperationQueue {
       operations: [DavPatchOperation.replaceJournalResource(rawIcs)],
     );
     final valid = patch.applyTo(context.object.rawIcsBody, nowUtc: now);
-    _validateJournalCandidate(
+    _validateCalendarCandidate(
       IcalSemanticDocument.parse(valid),
       valid,
       capabilities.maximumResourceSize,
@@ -673,7 +699,7 @@ final class DavPendingOperationQueue {
       operation.accountId,
       _required(operation.davCollectionId),
     );
-    _validateJournalCandidate(
+    _validateCalendarCandidate(
       IcalSemanticDocument.parse(updatedRaw),
       updatedRaw,
       context.collection.maximumResourceSize,
@@ -1304,16 +1330,20 @@ final class DavPendingOperationQueue {
             intendedSourceRaw,
       );
     }
-    if (materializedPatch != null) {
-      if (!_sameTarget(materializedPatch.target, target)) {
-        throw _invalidPendingOperation();
-      }
-      _validateTaskTemporalRange(
-        IcalSemanticDocument.parse(
-          materializedPatch.applyTo(intendedSourceRaw, nowUtc: nowUtc),
-        ),
-      );
+    if (materializedPatch != null &&
+        !_sameTarget(materializedPatch.target, target)) {
+      throw _invalidPendingOperation();
     }
+    final candidate =
+        materializedPatch?.applyTo(intendedSourceRaw, nowUtc: nowUtc) ??
+        intendedSourceRaw;
+    final parsedCandidate = IcalSemanticDocument.parse(candidate);
+    _validateTaskTemporalRange(parsedCandidate);
+    _validateCalendarCandidate(
+      parsedCandidate,
+      candidate,
+      destination.collection.maximumResourceSize,
+    );
 
     final id = _idFactory();
     final now = nowUtc.toIso8601String();
@@ -1924,7 +1954,7 @@ final class DavPendingOperationsReplayer {
       final destination = op.operationType == 'dav.move'
           ? await _requiredDestinationCollection(op)
           : collection;
-      _validateJournalCandidate(
+      _validateCalendarCandidate(
         IcalSemanticDocument.parse(journal),
         journal,
         destination.maximumResourceSize,
@@ -2758,21 +2788,14 @@ final class _DavObjectContext extends _DavContext {
   final DavObject object;
 }
 
-void _validateJournalCandidate(
+void _validateCalendarCandidate(
   IcalSemanticDocument parsed,
   String rawIcs,
   int? maximumResourceSize,
 ) {
+  validateIcalResourceSize(rawIcs, maximumResourceSize);
   if (parsed.dominantComponentType != 'VJOURNAL') return;
   JournalComponent.validateAuthored(parsed);
-  if (maximumResourceSize != null &&
-      utf8.encode(rawIcs).length > maximumResourceSize) {
-    throw const DavException(
-      kind: DavErrorKind.maximumResourceSize,
-      code: 'DavCalendarObjectTooLarge',
-      safeMessage: 'The journal exceeds the collection size limit.',
-    );
-  }
   if (parsed.components.any(
     (entry) => entry.recurrenceRules.any(
       (rule) => RegExp(r'(?:^|;)RSCALE=', caseSensitive: false).hasMatch(rule),

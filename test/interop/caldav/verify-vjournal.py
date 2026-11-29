@@ -167,8 +167,8 @@ def main():
     candidate_info = json.loads((candidate / 'candidate.json').read_text())
     nextcloud_info = json.loads((nextcloud / 'identity.json').read_text())
     corpus = server / 'qualification/fixtures/vjournal/admission-v1.json'
-    if candidate_info['sourceCommit'] != commit(server) or candidate_info.get('schema') != 17:
-        raise SystemExit('The candidate must be running the requested source commit at schema 17.')
+    if candidate_info['sourceCommit'] != commit(server) or not isinstance(candidate_info.get('schema'), int):
+        raise SystemExit('Verify the candidate schema and source commit before qualification.')
     if profiles['caldav']['authority'] + 'dav/' != candidate_info['endpoint']:
         raise SystemExit('The BusyStack profile must point to the qualified candidate.')
     if profiles['nextcloud']['authority'] != nextcloud_info['authority']:

@@ -1633,7 +1633,17 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
   late final _attachments = [
     ...?widget.snapshot?.component.component.propertiesNamed('ATTACH'),
   ];
+  final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
+  JournalPropertyDraft get _url =>
+      _details.firstWhere((field) => field.name == 'URL');
+  bool get _validUrl =>
+      _url.value.text == (_url.original?.rawValue ?? '') ||
+      _url.value.text.trim().isEmpty ||
+      safeIcalWebUri(_url.value.text) != null;
   late final _details = [
+    if (widget.snapshot?.component.component.firstProperty('URL') == null)
+      JournalPropertyDraft('URL', _persistDraft),
     for (final property
         in widget.snapshot?.component.component.properties ??
             const <IcalProperty>[])
@@ -1786,6 +1796,15 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
       }
       rethrow;
     }
+    if (!details.any((field) => field.name == 'URL')) {
+      details.add(JournalPropertyDraft('URL', _persistDraft));
+    }
+    if (data['pendingAttachmentLink'] case final Map pending) {
+      _pendingAttachmentLink = (
+        index: pending['index'] as int?,
+        text: pending['text'] as String,
+      );
+    }
     _title.text = title;
     _date.text = date;
     _zone.text = zone;
@@ -1848,15 +1867,12 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
     'status': _status,
     'frequency': _frequency,
     'details': [for (final field in _details) field.toDraftJson()],
+    if (_pendingAttachmentLink case final pending?)
+      'pendingAttachmentLink': {'index': pending.index, 'text': pending.text},
     'children': [for (final child in _children) child.toDraftJson()],
     'DESCRIPTION': [for (final draft in _descriptions) draft.toRaw().toJson()],
     'ATTACH': [
-      for (final property in _attachments)
-        DavRawPropertyValue(
-          value: property.rawValue,
-          parameters: property.parameters,
-          group: property.group,
-        ).toJson(),
+      for (final property in _attachments) journalDraftPropertyToJson(property),
     ],
   });
 
@@ -1962,6 +1978,9 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
         _unreadableDraft != null) {
       return;
     }
+    if (!_validUrl || _attachmentsKey.currentState?.finishLink() == false) {
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _saving = true);
     try {
@@ -1986,7 +2005,16 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
         _mode.isEmpty || _frequency.isEmpty
             ? null
             : JournalFrequency.values.byName(_frequency),
-        _details.map((field) => field.toProperty(validate: true)).toList(),
+        [
+          for (final field in _details)
+            if (field.name != 'URL' || field.value.text.trim().isNotEmpty)
+              if (field.name != 'URL' ||
+                  field.value.text == field.original?.rawValue)
+                field.toProperty(validate: true)
+              else
+                (field.toProperty(validate: true)
+                  ..rawValue = field.value.text.trim()),
+        ],
         _children.map((child) => child.toComponent(validate: true)).toList(),
       );
     } on FormatException catch (error) {
@@ -2044,86 +2072,33 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
     super.dispose();
   }
 
-  void _addAttachment(String value, List<IcalParameter> parameters) {
-    setState(() {
-      _attachments.add(
-        IcalProperty(
-          group: null,
-          name: 'ATTACH',
-          parameters: parameters,
-          rawValue: value,
-          originalPhysicalLines: const [],
-          isDirty: true,
-        ),
-      );
-    });
-    _persistDraft();
-  }
-
   Widget _attachmentSection(
     AppLocalizations l10n,
     JournalEditorLayout? layout,
     bool canEdit,
   ) {
-    if (_attachments.length > maximumIcalAttachments) {
-      return layout?.actionGroup([
-            layout.actionRow(l10n.attachmentsNotLoaded, null),
-          ], title: l10n.attachments) ??
-          Text(l10n.attachmentsNotLoaded);
+    if (layout == null) {
+      return CalDavAttachmentsSection.draft(
+        attachments: readIcalAttachmentProperties(_attachments),
+        buttonBuilder: (label, action) => widget.ui.button(label, action),
+        saveInline: widget.files?.saveAttachment,
+      );
     }
-    final editable = canEdit && !widget.busy;
-    final canAdd = editable && _attachments.length < maximumIcalAttachments;
-    return CalDavAttachmentsSection.draft(
-      draftGroupBuilder: layout == null
-          ? null
-          : (label, rows) => layout.actionGroup(rows, title: label),
-      draftRowBuilder: layout == null
-          ? null
-          : (label, icon, action, {remove, subtitle}) => layout.actionRow(
-              label,
-              action,
-              subtitle: subtitle,
-              icon: switch (icon) {
-                DavDraftAttachmentAction.file => JournalActionIcon.file,
-                DavDraftAttachmentAction.link => JournalActionIcon.link,
-                DavDraftAttachmentAction.save => JournalActionIcon.export,
-              },
-              remove: remove == null
-                  ? null
-                  : (label: l10n.removeAction, run: remove),
-            ),
-      attachments: readIcalAttachmentProperties(_attachments),
-      buttonBuilder: (label, action) => widget.ui.button(label, action),
-      saveInline: widget.files?.saveAttachment,
-      linkInputBuilder: layout?.inlineInput,
-      addInlineLink: !canAdd
-          ? null
-          : (uri) => _addAttachment(uri.toString(), const []),
-      pickFile: !canAdd || widget.files == null
-          ? null
-          : () => widget.run(() async {
-              final file = await widget.files!.pickAttachment();
-              if (file == null || !mounted) return;
-              _addAttachment(base64.encode(file.bytes), [
-                const IcalParameter(
-                  name: 'VALUE',
-                  values: ['BINARY'],
-                  wasQuoted: false,
-                ),
-                const IcalParameter(
-                  name: 'ENCODING',
-                  values: ['BASE64'],
-                  wasQuoted: false,
-                ),
-                IcalParameter(
-                  name: 'X-FILENAME',
-                  values: [file.name],
-                  wasQuoted: true,
-                ),
-              ]);
-            }),
-      remove: editable
-          ? (index) => _changeDraft(() => _attachments.removeAt(index))
+    return DavItemAttachmentsEditor(
+      sectionKey: _attachmentsKey,
+      properties: _attachments,
+      layout: layout,
+      controls: widget.ui,
+      files: widget.files,
+      pendingLink: _pendingAttachmentLink,
+      onPendingLinkChanged: (pending) =>
+          _changeDraft(() => _pendingAttachmentLink = pending),
+      onChanged: canEdit && !widget.busy
+          ? (properties) => _changeDraft(
+              () => _attachments
+                ..clear()
+                ..addAll(properties),
+            )
           : null,
     );
   }
@@ -3023,6 +2998,7 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
         'CATEGORIES',
         'ORGANIZER',
         'ATTENDEE',
+        'URL',
       }.contains(field.name);
     }
 
@@ -3037,6 +3013,7 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
             'CATEGORIES',
             'ORGANIZER',
             'ATTENDEE',
+            'URL',
           }),
           canEditValue: canEditTechnicalValue,
           changed: _persistDraft,
@@ -3100,7 +3077,11 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
               locked: locked,
               canEdit: canEdit,
               canSave:
-                  canEdit && _writable && !locked && (!timed || _timeValid),
+                  canEdit &&
+                  _writable &&
+                  !locked &&
+                  _validUrl &&
+                  (!timed || _timeValid),
               fields: [
                 group([
                   if (canEdit && !isDerivedJournalProperty(title))
@@ -3117,6 +3098,15 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
                           ? l10n.untitledJournal
                           : displayedTitle,
                     ),
+                  if (canEdit && !isDerivedJournalProperty(_url.original))
+                    ui.input(
+                      l10n.taskUrl,
+                      controller: _url.value,
+                      onChanged: (_) => setState(() {}),
+                    )
+                  else if (_url.value.text.isNotEmpty)
+                    info(l10n.taskUrl, _url.value.text),
+                  if (!_validUrl) message(l10n.invalidTaskUrl),
                 ]),
                 group(
                   _destinationRows(

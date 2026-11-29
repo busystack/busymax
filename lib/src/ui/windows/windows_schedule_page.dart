@@ -1802,10 +1802,12 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                     calendarEventDescription(item).trim().isNotEmpty)
                   Text.rich(scheduleEventDescriptionSpan(item)),
                 if (journal != null && item is JournalScheduleItem) ...[
+                  if (journal.url case final url?) _associatedUrl(url),
                   if (attachments == null)
                     Text(l10n.attachmentsNotLoaded)
                   else if (attachments.isNotEmpty)
                     CalDavAttachmentsSection.draft(
+                      layout: const WindowsJournalControls(),
                       attachments: attachments,
                       saveInline: journalDesktopFiles.saveAttachment,
                       buttonBuilder: (label, action) =>
@@ -1861,10 +1863,14 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                       child: Text(l10n.joinMeeting),
                     ),
                   if (item.eventLinkUrl case final eventLink?)
-                    Button(
-                      onPressed: () => unawaited(_openEventWebLink(eventLink)),
-                      child: Text(l10n.eventLink),
-                    ),
+                    if (item.provider.isDav)
+                      _associatedUrl(eventLink)
+                    else
+                      Button(
+                        onPressed: () =>
+                            unawaited(_openEventWebLink(eventLink)),
+                        child: Text(l10n.eventLink),
+                      ),
                   if (item.attachmentsMayExist ||
                       item.attachmentLinks.isNotEmpty)
                     Text(l10n.attachments),
@@ -1949,7 +1955,16 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                     ),
                   ],
                 ],
-                if (item is TaskScheduleItem)
+                if (item is TaskScheduleItem) ...[
+                  if (item.taskUrl case final url?) _associatedUrl(url),
+                  if (item.hasDavResource)
+                    WindowsDavAttachmentsSection.task(
+                      target: (
+                        accountId: item.accountId,
+                        taskListId: item.sourceId,
+                        taskId: item.id,
+                      ),
+                    ),
                   for (final link in item.availableSourceLinks)
                     Button(
                       onPressed: () => unawaited(_openEventWebLink(link.url)),
@@ -1959,6 +1974,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                             : l10n.openInProvider,
                       ),
                     ),
+                ],
               ],
             ),
           ),
@@ -2092,6 +2108,15 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       }
     });
   }
+
+  Widget _associatedUrl(String url) => ScheduleAssociatedUrlRow(
+    url: url,
+    linkButton: (label, open) => Tooltip(
+      message: label,
+      child: IconButton(icon: const Icon(FluentIcons.link), onPressed: open),
+    ),
+    onOpen: () => unawaited(_openEventWebLink(url)),
+  );
 
   Future<void> _openEventWebLink(String value, {bool meeting = false}) async {
     if (await openScheduleWebLink(value) || !mounted) return;

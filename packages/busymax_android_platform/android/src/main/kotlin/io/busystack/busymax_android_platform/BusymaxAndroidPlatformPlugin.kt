@@ -775,14 +775,33 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
         val pending = pendingDocument ?: return false
         if (requestCode != pending.requestCode) return false
         pendingDocument = null
-        if (resultCode != Activity.RESULT_OK || data?.data == null) { pending.result.success(null); return true }
-        val uri = data.data!!
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            pending.result.success(null)
+            return true
+        }
+        val uri = data.data
+        val clip = data.clipData
+        if (uri == null && (pending !is PendingDocument.Open || clip == null)) {
+            pending.result.success(null)
+            return true
+        }
         executor.execute {
             try {
                 when (pending) {
-                    is PendingDocument.Open -> finishOpenDocument(uri, pending)
-                    is PendingDocument.Create -> finishCreateDocument(uri, pending)
-                    is PendingDocument.Tree -> finishTreeExport(uri, pending)
+                    is PendingDocument.Open -> {
+                        if (pending.attachmentSelection) {
+                            val selections = if (clip != null) {
+                                (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                            } else {
+                                listOfNotNull(uri)
+                            }
+                            finishOpenAttachments(selections, pending)
+                        } else {
+                            finishOpenDocument(requireNotNull(uri), pending)
+                        }
+                    }
+                    is PendingDocument.Create -> finishCreateDocument(requireNotNull(uri), pending)
+                    is PendingDocument.Tree -> finishTreeExport(requireNotNull(uri), pending)
                 }
             } catch (error: Exception) {
                 postError(pending.result, "android/document-failed", "The selected document could not be processed.", error)
@@ -796,18 +815,37 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
         if (pendingDocument != null) return result.error("android/document-in-progress", "A document picker is already open.", null)
         val types = stringList(call.argument<List<*>>("mimeTypes")).ifEmpty { listOf("text/calendar") }
         val max = (call.argument<Number>("maximumBytes")?.toLong() ?: MAX_IMPORT_BYTES).coerceIn(1, MAX_IMPORT_BYTES)
+        val attachments = call.argument<Boolean>("attachmentSelection") == true
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            if (attachments && call.argument<Boolean>("multiple") == true) {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
             addCategory(Intent.CATEGORY_OPENABLE); type = if (types.size == 1) types.first() else "*/*"
             if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-        pendingDocument = PendingDocument.Open(result, max)
+        pendingDocument = PendingDocument.Open(result, max, attachments)
         host.startActivityForResult(intent, OPEN_DOCUMENT_REQUEST)
     }
 
     private fun finishOpenDocument(uri: Uri, pending: PendingDocument.Open) {
         tryPersistPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         postSuccess(pending.result, readDocument(uri, pending.maximumBytes))
+    }
+
+    private fun finishOpenAttachments(uris: List<Uri>, pending: PendingDocument.Open) {
+        var remaining = pending.maximumBytes
+        val files = uris.mapIndexed { index, uri ->
+            try {
+                require(uri.scheme == "content" && index < MAX_EXPORT_RESOURCES)
+                val fields = readDocument(uri, remaining)
+                remaining -= (fields["bytes"] as ByteArray).size
+                fields
+            } catch (_: Exception) {
+                mapOf("name" to runCatching { displayName(uri) }.getOrNull())
+            }
+        }
+        postSuccess(pending.result, files)
     }
 
     private fun readDocumentUri(call: MethodCall, result: MethodChannel.Result) {
@@ -1002,7 +1040,11 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     private data class PendingInteractive(val provider: String, val result: MethodChannel.Result, val requestCode: Int, val authorizationAttemptId: String?)
     private data class ExportResource(val name: String, val bytes: ByteArray)
     private sealed class PendingDocument(val result: MethodChannel.Result, val requestCode: Int) {
-        class Open(result: MethodChannel.Result, val maximumBytes: Long) : PendingDocument(result, OPEN_DOCUMENT_REQUEST)
+        class Open(
+            result: MethodChannel.Result,
+            val maximumBytes: Long,
+            val attachmentSelection: Boolean,
+        ) : PendingDocument(result, OPEN_DOCUMENT_REQUEST)
         class Create(result: MethodChannel.Result, val bytes: ByteArray) : PendingDocument(result, CREATE_DOCUMENT_REQUEST)
         class Tree(result: MethodChannel.Result, val folderName: String, val resources: List<ExportResource>) : PendingDocument(result, OPEN_TREE_REQUEST)
     }

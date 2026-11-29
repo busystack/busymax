@@ -1,3 +1,5 @@
+import 'windows_journal_page.dart';
+
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../../features/attachments/dav_attachment_providers.dart';
@@ -30,11 +32,13 @@ class WindowsDavAttachmentsSection extends StatelessWidget {
             showHeading: showHeading,
             saveInline: saveDavInlineAttachmentToDesktop,
             buttonBuilder: button,
+            layout: const WindowsJournalControls(),
           )
         : CalDavAttachmentsSection.task(
             target: task!,
             saveInline: saveDavInlineAttachmentToDesktop,
             buttonBuilder: button,
+            layout: const WindowsJournalControls(),
           );
   }
 }

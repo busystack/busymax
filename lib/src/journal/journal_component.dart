@@ -6,7 +6,7 @@ import '../dav/ical/ical_semantics.dart';
 const duplicateJournalPositionCode = 'IcalDuplicateJournalRecurrencePosition';
 
 bool isDerivedJournalProperty(IcalProperty? property) =>
-    property?.parameterValue('DERIVED')?.toUpperCase() == 'TRUE';
+    property?.isDerived == true;
 
 /// Identifies the original position independently of its storage key or RANGE.
 String? journalRecurrencePosition(IcalTemporalValue? value) => switch (value) {

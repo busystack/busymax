@@ -394,6 +394,24 @@ void runJournalWorkflow({
       await _createScheduleJournal(tester, collection);
       await waitJournalWidget(tester, input('Title'));
       await tester.enterText(input('Title'), journalTitle);
+      const associatedUrl = 'https://example.invalid/journal';
+      const firstAttachment = 'https://example.invalid/journal-attachment';
+      const secondAttachment = 'https://example.invalid/journal-reference';
+      final url = input('URL');
+      expect(url, findsOneWidget);
+      await _scrollEditorTo(tester, url);
+      await tester.enterText(url, associatedUrl);
+      final web = find.text('Web link').last;
+      await _editorAction(tester, web);
+      final webInput = input('Web link');
+      await waitJournalWidget(tester, webInput);
+      await tester.enterText(webInput, firstAttachment);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await waitJournalWidget(tester, find.text(firstAttachment));
+      await _editorAction(tester, web);
+      await waitJournalWidget(tester, webInput);
+      await tester.enterText(webInput, secondAttachment);
+
       final firstDescription = input('Description').first;
       await _scrollEditorTo(tester, firstDescription);
       await tester.enterText(firstDescription, 'First body');
@@ -451,6 +469,10 @@ void runJournalWorkflow({
       expect(created.body, contains('BEGIN:VJOURNAL'));
       expect(created.body, contains('DESCRIPTION:First body'));
       expect(created.body, contains('DESCRIPTION:Second body'));
+      expect(created.body, contains('URL:$associatedUrl'));
+      expect(created.body, contains('ATTACH:$firstAttachment'));
+      expect(created.body, contains('ATTACH:$secondAttachment'));
+      record('associated-url-and-two-attachments');
       expect(created.body, isNot(contains('DTSTART')));
       record('undated-repeated-description');
       final peerChange = created.body.replaceFirst(

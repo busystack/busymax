@@ -1,3 +1,9 @@
+import '../../dav/dav_errors.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import 'windows_journal_page.dart';
+
 import 'dart:async';
 
 import 'windows_time_picker.dart';
@@ -91,6 +97,9 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
   final title = TextEditingController();
   final notes = TextEditingController();
   final location = TextEditingController();
+  final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  List<DavRawPropertyValue>? attachments;
+  DavPendingAttachmentLink? pendingAttachmentLink;
   final taskUrl = TextEditingController();
   final categories = TextEditingController();
   final settings = ref.read(appSettingsControllerProvider);
@@ -156,7 +165,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
     hideSubtasks: hideSubtasks,
     hideCompletedSubtasks: hideCompletedSubtasks,
     categories: _categories(categories.text),
-  );
+  ).copyWith(attachments: attachments);
   bool hasPendingEdits() =>
       selectedList.id != initialListId ||
       selectedList.accountId != originalAccountId ||
@@ -165,6 +174,8 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
       notes.text.isNotEmpty ||
       location.text.isNotEmpty ||
       taskUrl.text.isNotEmpty ||
+      attachments != null ||
+      (pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       categories.text.isNotEmpty ||
       due != initialDue ||
       start != null ||
@@ -545,6 +556,43 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                       ),
                     ),
                   ],
+                  if (capability.supportsUrl) ...[
+                    const SizedBox(height: 12),
+                    InfoLabel(
+                      label: l10n.taskUrl,
+                      child: TextBox(
+                        controller: taskUrl,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    if (!validUrl)
+                      InfoBar(
+                        title: Text(l10n.invalidTaskUrl),
+                        severity: InfoBarSeverity.warning,
+                      ),
+                  ],
+                  if (capability.supportsUrl)
+                    DavItemAttachmentsEditor(
+                      sectionKey: attachmentsKey,
+                      properties:
+                          attachments
+                              ?.map((value) => value.toProperty('ATTACH'))
+                              .toList() ??
+                          const [],
+                      layout: const WindowsJournalControls(),
+                      controls: const WindowsJournalControls(),
+                      files: journalDesktopFiles,
+                      pendingLink: pendingAttachmentLink,
+                      onPendingLinkChanged: (pending) =>
+                          setState(() => pendingAttachmentLink = pending),
+                      onChanged: !saving && capability.canCreateTasks
+                          ? (properties) => setState(() {
+                              attachments = properties
+                                  .map(DavRawPropertyValue.fromProperty)
+                                  .toList();
+                            })
+                          : null,
+                    ),
                   if (capability.supportsProgressDetails ||
                       capability.supportsOrganizationDetails) ...[
                     const SizedBox(height: 12),
@@ -641,21 +689,6 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                               ),
                             ),
                           ],
-                          if (capability.supportsUrl) ...[
-                            const SizedBox(height: 12),
-                            InfoLabel(
-                              label: l10n.taskUrl,
-                              child: TextBox(
-                                controller: taskUrl,
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            if (!validUrl)
-                              InfoBar(
-                                title: Text(l10n.invalidTaskUrl),
-                                severity: InfoBarSeverity.warning,
-                              ),
-                          ],
                           if (capability.supportsClassification) ...[
                             const SizedBox(height: 12),
                             _StringCombo(
@@ -746,6 +779,10 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                           setState(() => error = l10n.reminderTimeInPast);
                           return;
                         }
+                        if (attachmentsKey.currentState?.finishLink() ==
+                            false) {
+                          return;
+                        }
                         setState(() {
                           saving = true;
                           error = null;
@@ -780,10 +817,15 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                             taskId: taskId,
                           );
                           closeDialog();
-                        } on Object catch (_) {
+                        } on Object catch (failure) {
                           setState(() {
                             saving = false;
-                            error = l10n.operationFailed;
+                            error =
+                                failure is DavException &&
+                                    failure.kind ==
+                                        DavErrorKind.maximumResourceSize
+                                ? failure.safeMessage
+                                : l10n.operationFailed;
                           });
                         }
                       },

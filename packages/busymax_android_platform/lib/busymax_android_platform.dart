@@ -191,6 +191,25 @@ final class BusyMaxAndroidPlatform {
     return value == null ? null : AndroidDocument.fromMap(_stringMap(value));
   }
 
+  Future<List<AndroidAttachmentDocument>> openAttachmentDocuments({
+    required bool multiple,
+    required int maximumBytes,
+  }) async {
+    final values = await _methodChannel.invokeListMethod<Object?>(
+      'openDocument',
+      {
+        'mimeTypes': ['*/*'],
+        'maximumBytes': maximumBytes,
+        'attachmentSelection': true,
+        'multiple': multiple,
+      },
+    );
+    return [
+      for (final value in values ?? const [])
+        AndroidAttachmentDocument.fromMap(_stringMap(value)),
+    ];
+  }
+
   /// Reads a URI BusyMax received through ACTION_VIEW or ACTION_SEND.
   ///
   /// The native side deliberately accepts only content URIs and enforces the
@@ -363,6 +382,21 @@ final class AndroidDocument {
   final Uint8List bytes;
   final String? name;
   final String? mimeType;
+}
+
+final class AndroidAttachmentDocument {
+  const AndroidAttachmentDocument({this.name, this.mimeType, this.bytes});
+
+  factory AndroidAttachmentDocument.fromMap(Map<String, Object?> map) =>
+      AndroidAttachmentDocument(
+        name: map['name'] as String?,
+        mimeType: map['mimeType'] as String?,
+        bytes: map['bytes'] as Uint8List?,
+      );
+
+  final String? name;
+  final String? mimeType;
+  final Uint8List? bytes;
 }
 
 final class AndroidExportResource {

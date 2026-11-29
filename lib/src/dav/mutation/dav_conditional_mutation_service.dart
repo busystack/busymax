@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../../providers/provider_capabilities.dart';
 import '../dav_errors.dart';
 import '../http/dav_http_transport.dart';
+import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_timezone.dart';
@@ -553,6 +554,7 @@ final class DavConditionalMutationService {
       _ => false,
     };
     if (!allowed) throw _readOnlyError(correlationId);
+    validateIcalResourceSize(object.rawIcs, capabilities.maximumResourceSize);
     if (!object.suppressScheduling) {
       schedulingValidator?.call(candidate: object.rawIcs);
     }
@@ -618,6 +620,10 @@ final class DavConditionalMutationService {
                     _sameResourceIdentity(
                       object.rawIcs,
                       canonical.rawIcsBody!,
+                    ) &&
+                    _sameItemLinkProperties(
+                      object.rawIcs,
+                      canonical.rawIcsBody!,
                     )))) {
           return DavMutationResult.succeeded(canonical);
         }
@@ -676,6 +682,7 @@ final class DavConditionalMutationService {
       throw _readOnlyError(correlationId);
     }
     var expectedEtag = baselineEtag;
+    var effectivePatch = patch;
     var comparisonBaseline = baselineRawIcs;
     var candidate = patch.applyTo(baselineRawIcs, nowUtc: _nowUtc());
     DavFetchedMember? lastCurrent;
@@ -702,7 +709,7 @@ final class DavConditionalMutationService {
       final analysis = _conflictAnalyzer.analyzeUpdate(
         baselineRawIcs: baselineRawIcs,
         currentRemoteRawIcs: current.rawIcsBody!,
-        localPatch: patch,
+        localPatch: effectivePatch,
         nowUtc: _nowUtc(),
       );
       if (!analysis.canRetryWithRemoteEtag) {
@@ -715,8 +722,10 @@ final class DavConditionalMutationService {
       expectedEtag = current.etag!;
       comparisonBaseline = current.rawIcsBody!;
       candidate = analysis.mergedRawIcs!;
+      effectivePatch = analysis.rebasedPatch ?? effectivePatch;
     }
     for (var attempt = 0; attempt < maximumConditionalAttempts; attempt += 1) {
+      validateIcalResourceSize(candidate, capabilities.maximumResourceSize);
       schedulingValidator?.call(
         baseline: comparisonBaseline,
         candidate: candidate,
@@ -735,7 +744,17 @@ final class DavConditionalMutationService {
             correlationId: correlationId,
           );
           if (!canonical.missing) {
-            return DavMutationResult.succeeded(canonical);
+            if (_sameItemLinkProperties(candidate, canonical.rawIcsBody!)) {
+              return DavMutationResult.succeeded(canonical);
+            }
+            return DavMutationResult.conflict(
+              _moveConflict('DavConflictCalendarLinksNotPreserved', const {
+                'URL',
+                'ATTACH',
+              }),
+              remoteObject: canonical,
+              localCandidateRawIcs: candidate,
+            );
           }
         }
       } on DavException catch (error) {
@@ -761,7 +780,7 @@ final class DavConditionalMutationService {
       final analysis = _conflictAnalyzer.analyzeUpdate(
         baselineRawIcs: comparisonBaseline,
         currentRemoteRawIcs: current.rawIcsBody!,
-        localPatch: patch,
+        localPatch: effectivePatch,
         nowUtc: _nowUtc(),
       );
       if (!analysis.canRetryWithRemoteEtag) {
@@ -774,6 +793,7 @@ final class DavConditionalMutationService {
       expectedEtag = current.etag!;
       comparisonBaseline = current.rawIcsBody!;
       candidate = analysis.mergedRawIcs!;
+      effectivePatch = analysis.rebasedPatch ?? effectivePatch;
     }
     return DavMutationResult.conflict(
       _retryLimitConflict(patch.changedProperties),
@@ -850,6 +870,16 @@ final class DavConditionalMutationService {
     while (attempt < maximumConditionalAttempts) {
       if (!reconcileBeforeMove) {
         attempt += 1;
+        validateIcalResourceSize(
+          expectedRawIcs,
+          destinationCapabilities.maximumResourceSize,
+        );
+        if (postMovePatch != null) {
+          validateIcalResourceSize(
+            _moveCandidate(expectedRawIcs, postMovePatch, _nowUtc()),
+            destinationCapabilities.maximumResourceSize,
+          );
+        }
         var moveSucceeded = false;
         try {
           final response = await _remoteClient.conditionalMove(
@@ -1130,6 +1160,43 @@ Uri davCreationMemberUri(Uri collectionUri, String memberName) {
       ? collectionUri
       : collectionUri.replace(path: '${collectionUri.path}/');
   return base.resolve(memberName);
+}
+
+bool _sameItemLinkProperties(String intended, String canonical) {
+  const changed = {'URL', 'ATTACH'};
+  try {
+    final before = IcalSemanticDocument.parse(intended);
+    final after = IcalSemanticDocument.parse(canonical);
+    String identity(IcalSemanticComponent entry) =>
+        '${entry.componentType}|${entry.uid}|${entry.recurrenceIdKey}';
+    final entries = {
+      for (final entry in after.components)
+        identity(entry): entry.documentComponent,
+    };
+    for (final entry in before.components) {
+      final original = entry.documentComponent;
+      final stored = entries.remove(identity(entry));
+      if (stored == null) {
+        if (original.properties.any(
+          (property) => changed.contains(property.name),
+        )) {
+          return false;
+        }
+      } else if (changedIcalProperties(
+        original,
+        stored,
+      ).any(changed.contains)) {
+        return false;
+      }
+    }
+    return !entries.values.any(
+      (component) => component.properties.any(
+        (property) => changed.contains(property.name),
+      ),
+    );
+  } on DavException {
+    return false;
+  }
 }
 
 bool _sameSemanticObject(

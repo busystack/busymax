@@ -11,6 +11,7 @@ import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
 import 'package:busymax/src/dav/ical/ical_recurrence.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/discovery/dav_discovery_models.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
@@ -1261,6 +1262,227 @@ void main() {
         final saved = (await calendarRepository.loadEventDetail(savedRow.id))!;
         expect(saved.startTimeZone, detail.startTimeZone);
         expect(saved.endTimeZone, detail.endTimeZone);
+      },
+    );
+  }
+
+  test(
+    'serialized file expansion is checked before queuing a create',
+    () async {
+      await (database.update(
+        database.davCollections,
+      )..where((row) => row.id.equals(_collectionId))).write(
+        const DavCollectionsCompanion(maximumResourceSize: Value(600)),
+      );
+      final values = [
+        DavRawPropertyValue(
+          value: base64.encode(List.filled(455, 0)),
+          parameters: const [
+            IcalParameter(name: 'VALUE', values: ['BINARY'], wasQuoted: false),
+            IcalParameter(
+              name: 'ENCODING',
+              values: ['BASE64'],
+              wasQuoted: false,
+            ),
+          ],
+        ),
+      ];
+      final list = await database.select(database.taskLists).getSingle();
+      final task = TaskDetailsDraft.forCreation(
+        taskListId: list.id,
+        provider: BusyProvider.nextcloud,
+        timeZone: 'UTC',
+        title: 'Task with a large resource',
+      ).copyWith(attachments: values);
+      final error = throwsA(
+        isA<DavException>().having(
+          (value) => value.kind,
+          'kind',
+          DavErrorKind.maximumResourceSize,
+        ),
+      );
+      await expectLater(
+        calendarRepository.createLocalEvent(
+          _newEventDraft().copyWith(
+            title: 'Event with a large resource',
+            attachments: values,
+          ),
+        ),
+        error,
+      );
+      await expectLater(
+        tasksRepository.createTask(
+          list.id,
+          task.toCreateInput(
+            nextcloudTaskCollectionCapabilities,
+            localTimeZone: 'UTC',
+          ),
+        ),
+        error,
+      );
+      expect(await database.select(database.pendingOps).get(), isEmpty);
+      expect(await database.select(database.calendarEvents).get(), isEmpty);
+      expect(await database.select(database.tasks).get(), isEmpty);
+    },
+  );
+
+  for (final type in ['VEVENT', 'VTODO']) {
+    test(
+      '$type repository link drafts survive restart, conditional replay and export',
+      () async {
+        await usePersistentFixture();
+        const associated = 'https://example.test/project';
+        const grouped = DavRawPropertyValue(
+          group: 'item1',
+          value: 'https://example.test/report.pdf',
+          parameters: [
+            IcalParameter(name: 'X-USE', values: ['first'], wasQuoted: false),
+          ],
+        );
+        const duplicate = DavRawPropertyValue(
+          value: 'https://example.test/report.pdf',
+        );
+        const binary = DavRawPropertyValue(
+          value: 'AAEC/w==',
+          parameters: [
+            IcalParameter(name: 'VALUE', values: ['BINARY'], wasQuoted: false),
+            IcalParameter(
+              name: 'ENCODING',
+              values: ['BASE64'],
+              wasQuoted: false,
+            ),
+            IcalParameter(
+              name: 'FMTTYPE',
+              values: ['application/octet-stream'],
+              wasQuoted: false,
+            ),
+            IcalParameter(
+              name: 'X-FILENAME',
+              values: ['résumé.bin'],
+              wasQuoted: true,
+            ),
+          ],
+        );
+        const attachments = [grouped, duplicate, binary];
+        final event = type == 'VEVENT';
+        if (event) {
+          await calendarRepository.createLocalEvent(
+            _newEventDraft().copyWith(
+              title: 'Link fixture',
+              url: associated,
+              attachments: attachments,
+            ),
+          );
+          expect(
+            (await database.select(database.calendarEvents).getSingle())
+                .webLink,
+            associated,
+          );
+        } else {
+          final list = await database.select(database.taskLists).getSingle();
+          final draft = TaskDetailsDraft.forCreation(
+            taskListId: list.id,
+            provider: BusyProvider.nextcloud,
+            timeZone: 'UTC',
+            title: 'Link fixture',
+            taskUrl: associated,
+          ).copyWith(attachments: attachments);
+          await tasksRepository.createTask(
+            list.id,
+            draft.toCreateInput(
+              nextcloudTaskCollectionCapabilities,
+              localTimeZone: 'UTC',
+            ),
+          );
+          expect(
+            (await database.select(database.tasks).getSingle()).taskUrl,
+            associated,
+          );
+        }
+        final pending = await database.select(database.pendingOps).getSingle();
+        final raw = _createRaw(pending);
+        final target = IcalComponentKey(
+          componentType: type,
+          uid: IcalSemanticDocument.parse(raw).primaryUid!,
+        );
+        final draftLinks = readIcalItemLinks(raw, target);
+        expect(draftLinks.url!.rawValue, associated);
+        expect(draftLinks.attachments.last.decode(), [0, 1, 2, 255]);
+        await reopen();
+        final remote = _StatefulTaskTreeRemote([]);
+        expect((await replayTree(remote)).appliedCount, 1);
+        expect(remote.resources.values.single.raw, raw);
+        final edited = [
+          grouped,
+          const DavRawPropertyValue(value: 'https://example.test/another'),
+        ];
+        if (event) {
+          final row = await database
+              .select(database.calendarEvents)
+              .getSingle();
+          final detail = (await calendarRepository.loadEventDetail(row.id))!;
+          await calendarRepository.updateLocalEvent(
+            EventEditorDraft.fromEventDetail(
+              detail,
+            ).copyWith(title: 'Edited fixture', url: '', attachments: edited),
+          );
+          expect(
+            (await database.select(database.calendarEvents).getSingle())
+                .webLink,
+            isNull,
+          );
+        } else {
+          final row = await database.select(database.tasks).getSingle();
+          final entity = TaskEntity.fromRow(row);
+          final draft = TaskDetailsDraft.fromTask(
+            entity,
+            'UTC',
+          ).copyWith(title: 'Edited fixture', taskUrl: '', attachments: edited);
+          await tasksRepository.patchTask(
+            entity.taskListId,
+            entity.id,
+            TaskPatchInput(
+              draft.toPatch(
+                entity,
+                nextcloudTaskCollectionCapabilities,
+                localTimeZone: 'UTC',
+              ),
+            ),
+          );
+          expect(
+            (await database.select(database.tasks).getSingle()).taskUrl,
+            isNull,
+          );
+        }
+        await reopen();
+        expect((await replayTree(remote)).appliedCount, 1);
+        final stored = remote.resources.values.single.raw;
+        expect(readIcalItemLinks(stored, target).url, isNull);
+        expect(
+          readIcalItemLinks(
+            stored,
+            target,
+          ).attachments.map((attachment) => attachment.uri),
+          [grouped.value, edited.last.value],
+        );
+        expect(
+          readIcalItemLinks(stored, target).attachments.first.property.group,
+          'item1',
+        );
+        final String? exported;
+        if (event) {
+          final row = await database
+              .select(database.calendarEvents)
+              .getSingle();
+          exported = await calendarRepository.nativeEventExport(row.id);
+        } else {
+          final row = await database.select(database.tasks).getSingle();
+          exported = await tasksRepository.nativeTaskExport(
+            row.taskListId,
+            row.id,
+          );
+        }
+        expect(exported, stored);
       },
     );
   }

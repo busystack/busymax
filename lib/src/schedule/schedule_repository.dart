@@ -900,13 +900,18 @@ class ScheduleRepository {
               : _eventJoinMeetingUrl(provider, conference, raw),
           eventLinkUrl: restrictedPrivate
               ? null
-              : (_isWebUrl(event.webLink) ? event.webLink : null),
-          attachmentLinks: restrictedPrivate
+              : (event.davCollectionId != null || _isWebUrl(event.webLink)
+                    ? event.webLink
+                    : null),
+          attachmentLinks: restrictedPrivate || event.davCollectionId != null
               ? const []
               : eventAttachmentLinks(detail.attachments),
-          attachmentsLoaded: !restrictedPrivate && detail.attachments is List,
+          attachmentsLoaded:
+              !restrictedPrivate &&
+              (event.davCollectionId != null || detail.attachments is List),
           attachmentsMayExist:
               !restrictedPrivate &&
+              event.davCollectionId == null &&
               (raw['hasAttachments'] == true ||
                   eventAttachmentLinks(detail.attachments).isNotEmpty),
           startTimeZone: event.startTimeZone,
@@ -1261,6 +1266,8 @@ class ScheduleRepository {
           provider == BusyProvider.google &&
           GoogleTaskAssignmentPolicy.fromJson(task.assignmentInfoJson)
               .isAssigned,
+      taskUrl: task.taskUrl,
+      hasDavResource: task.davCollectionId != null,
       originalTaskUrl: provider == BusyProvider.google
           ? GoogleTaskAssignmentPolicy.fromJson(task.assignmentInfoJson)
                 .originalTaskUrl

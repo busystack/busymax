@@ -1452,7 +1452,11 @@ class TasksRepository {
     return result.localId;
   }
 
-  Future<String?> nativeTaskExport(String taskListId, String taskId) async {
+  Future<String?> nativeTaskExport(
+    String taskListId,
+    String taskId, {
+    bool forDisplay = false,
+  }) async {
     final taskList = await _requiredTaskList(taskListId);
     if (taskList.davCollectionId == null) return null;
     final task = await _requiredTask(taskList.id, taskId);
@@ -1461,11 +1465,15 @@ class TasksRepository {
       final create = await _pendingDavCreateForProjection(task.id);
       return create == null ? null : _pendingDavCreateRawIcs(create);
     }
-    return DavPendingOperationQueue(
+    final queue = DavPendingOperationQueue(
       database: _database,
       idFactory: _uuid.v4,
       nowUtc: _nowUtc,
-    ).exportRawIcsForObject(
+    );
+    final read = forDisplay
+        ? queue.visibleRawIcsForObject
+        : queue.exportRawIcsForObject;
+    return read(
       accountId: _accountId,
       collectionId: taskList.davCollectionId!,
       objectId: objectId,

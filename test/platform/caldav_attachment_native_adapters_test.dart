@@ -64,9 +64,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
-      expect(find.text('http.bin'), findsOneWidget);
-      expect(find.text('https.bin'), findsOneWidget);
-      await tester.tap(find.text('Save inline.bin'));
+      expect(find.text('http://files.example.test/http.bin'), findsOneWidget);
+      expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
+      await tester.tap(find.text('inline.bin'));
       await tester.pumpAndSettle();
       expect(calls, hasLength(1));
       expect(calls.single['suggestedName'], 'inline.bin');
@@ -115,9 +115,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(selector.calls, 0);
-      expect(find.text('http.bin'), findsOneWidget);
-      expect(find.text('https.bin'), findsOneWidget);
-      await tester.tap(find.text('Save inline.bin'));
+      expect(find.text('http://files.example.test/http.bin'), findsOneWidget);
+      expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
+      await tester.tap(find.text('inline.bin'));
       await tester.pumpAndSettle();
       expect(selector.calls, 1);
       expect(selector.name, 'inline.bin');

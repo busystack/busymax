@@ -328,6 +328,16 @@ Future<void> _seed(AppDatabase database) async {
     title: 'Journal details sample',
     status: 'FINAL',
     start: dated.firstProperty('DTSTART'),
+    details: [
+      const DavRawPropertyValue(
+        value: 'https://example.invalid/field-notes/project',
+      ).toProperty('URL'),
+    ],
+    attachments: const [
+      DavRawPropertyValue(
+        value: 'https://example.invalid/field-notes/field-map.pdf',
+      ),
+    ],
     descriptions: [
       DavRawPropertyValue(
         value: encodeIcalText(_longDetails(_journalDescription)),

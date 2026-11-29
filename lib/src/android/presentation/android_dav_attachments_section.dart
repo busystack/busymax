@@ -1,3 +1,5 @@
+import 'android_journal_controls.dart';
+
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:busymax_android_platform/busymax_android_platform.dart';
 
@@ -38,11 +40,13 @@ class AndroidDavAttachmentsSection extends StatelessWidget {
             showHeading: showHeading,
             saveInline: _save,
             buttonBuilder: button,
+            layout: const AndroidJournalControls(),
           )
         : CalDavAttachmentsSection.task(
             target: task!,
             saveInline: _save,
             buttonBuilder: button,
+            layout: const AndroidJournalControls(),
           );
   }
 }

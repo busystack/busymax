@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
+import '../dav_errors.dart';
 import 'ical_document.dart';
 import 'ical_semantics.dart';
 
@@ -8,6 +11,49 @@ import 'ical_semantics.dart';
 // allocates decoded bodies; bytes are allocated only after an explicit Save.
 const maximumIcalAttachmentBytes = 16 * 1024 * 1024;
 const maximumIcalAttachments = 256;
+const maximumIcalResourceBytes = maximumIcalAttachmentBytes;
+
+void validateIcalResourceSize(String rawIcs, int? collectionLimit) {
+  final limit =
+      collectionLimit != null && collectionLimit < maximumIcalResourceBytes
+      ? collectionLimit
+      : maximumIcalResourceBytes;
+  if (rawIcs.length <= limit && utf8.encode(rawIcs).length <= limit) return;
+  throw const DavException(
+    kind: DavErrorKind.maximumResourceSize,
+    code: 'DavCalendarObjectTooLarge',
+    safeMessage: 'The calendar item exceeds the resource size limit. Remove or replace attachments and try again.',
+  );
+}
+
+String icalAttachmentPropertyFingerprint(IcalProperty property) =>
+    sha256.convert(utf8.encode(property.serializeLogicalLine())).toString();
+
+String icalAttachmentInventoryFingerprint(Iterable<IcalProperty> properties) =>
+    sha256
+        .convert(
+          utf8.encode(properties.map(icalAttachmentPropertyFingerprint).join()),
+        )
+        .toString();
+
+bool isIcalAbsoluteUri(String value) =>
+    !value.contains(RegExp(r'[\x00-\x20\x7f]')) &&
+    Uri.tryParse(value)?.hasScheme == true;
+
+/// Validates an authored web address without rewriting its URI text.
+Uri? safeIcalWebUri(String? value) {
+  if (value == null || value.contains(RegExp(r'[\x00-\x1f\x7f]'))) return null;
+  final text = value.trim();
+  if (text.contains(RegExp(r'\s|\\|%(?![0-9a-fA-F]{2})'))) return null;
+  final uri = Uri.tryParse(text);
+  if (uri == null ||
+      (uri.scheme != 'https' && uri.scheme != 'http') ||
+      uri.host.isEmpty ||
+      uri.authority.contains('@')) {
+    return null;
+  }
+  return uri;
+}
 
 enum IcalAttachmentKind { uri, binary }
 
@@ -18,6 +64,10 @@ final class IcalAttachment {
 
   final IcalProperty _property;
   final int index;
+  IcalProperty get property => _property.deepCopy();
+
+  bool get isEditable =>
+      !fromAlarm && !_property.isDerived && !_property.isManagedAttachment;
   final bool fromAlarm;
 
   IcalAttachmentKind get kind =>
@@ -42,12 +92,7 @@ final class IcalAttachment {
 
   String get rawValue => _property.rawValue;
 
-  String get mimeType {
-    final value = parameterValue('FMTTYPE');
-    return value != null && _mimeType.hasMatch(value)
-        ? value
-        : 'application/octet-stream';
-  }
+  String get mimeType => icalAttachmentMimeType(parameterValue('FMTTYPE'));
 
   String? get suggestedName =>
       parameterValue('FILENAME') ??
@@ -55,14 +100,18 @@ final class IcalAttachment {
       parameterValue('X-NAME');
 
   String? get uri {
-    if (kind != IcalAttachmentKind.uri || !_validParameters()) return null;
+    if (kind != IcalAttachmentKind.uri ||
+        !_validParameters() ||
+        !isIcalAbsoluteUri(rawValue)) {
+      return null;
+    }
     return rawValue;
   }
 
-  bool get canSave {
-    if (kind != IcalAttachmentKind.binary || !_validParameters()) return false;
-    return _binaryLength(rawValue) != null;
-  }
+  late final bool canSave =
+      kind == IcalAttachmentKind.binary &&
+      _validParameters() &&
+      _binaryLength(rawValue) != null;
 
   Uint8List decode() {
     if (!canSave) throw const FormatException('Invalid inline attachment.');
@@ -90,6 +139,11 @@ final class IcalAttachment {
 final _mimeType = RegExp(
   r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,127}/[A-Za-z0-9!#$%&'*+.^_`|~-]{1,127}$",
 );
+
+String icalAttachmentMimeType(String? value) =>
+    value != null && _mimeType.hasMatch(value)
+    ? value
+    : 'application/octet-stream';
 
 /// Read an explicitly supplied list of ATTACH properties without inheritance.
 List<IcalAttachment> readIcalAttachmentProperties(
@@ -139,16 +193,29 @@ int? _binaryLength(String value) {
   return size;
 }
 
-/// Selects the same master/detached/range attachment source as event projection.
-/// Unspecified attachments on an exception inherit the master's list. No
-/// recurrence rules, temporal values, or resource bytes are changed here.
+typedef IcalItemLinks = ({IcalProperty? url, List<IcalAttachment> attachments});
+
+List<IcalProperty> editableAttachmentProperties(IcalItemLinks? links) => [
+  for (final attachment in links?.attachments ?? const [])
+    if (!attachment.fromAlarm) attachment.property,
+];
+
 List<IcalAttachment> readIcalAttachments(
   String source,
   IcalComponentKey target, {
   String? occurrenceKey,
+}) =>
+    readIcalItemLinks(source, target, occurrenceKey: occurrenceKey).attachments;
+
+/// Selects the effective component's attachments. Detached components own
+/// their URL and ATTACH inventory, including an empty inventory.
+IcalItemLinks readIcalItemLinks(
+  String source,
+  IcalComponentKey target, {
+  String? occurrenceKey,
 }) {
-  if (source.length > maximumIcalAttachmentBytes ||
-      utf8.encode(source).length > maximumIcalAttachmentBytes) {
+  if (source.length > maximumIcalResourceBytes ||
+      utf8.encode(source).length > maximumIcalResourceBytes) {
     throw const FormatException('The calendar resource exceeds the limit.');
   }
   final document = IcalDocument.parse(source);
@@ -192,10 +259,6 @@ List<IcalAttachment> readIcalAttachments(
       }
     }
   }
-  var properties = component.propertiesNamed('ATTACH');
-  if (properties.isEmpty && component != master) {
-    properties = master.propertiesNamed('ATTACH');
-  }
   final result = <IcalAttachment>[];
   void append(IcalProperty property, {bool fromAlarm = false}) {
     if (result.length == maximumIcalAttachments) {
@@ -204,7 +267,7 @@ List<IcalAttachment> readIcalAttachments(
     result.add(IcalAttachment._(property, result.length, fromAlarm));
   }
 
-  for (final property in properties) {
+  for (final property in component.propertiesNamed('ATTACH')) {
     append(property);
   }
   // Preserve the existing projection's alarm inheritance. This only exposes
@@ -218,7 +281,10 @@ List<IcalAttachment> readIcalAttachments(
       append(property, fromAlarm: true);
     }
   }
-  return List.unmodifiable(result);
+  return (
+    url: component.firstProperty('URL')?.deepCopy(),
+    attachments: List.unmodifiable(result),
+  );
 }
 
 DateTime _occurrencePosition(String key, IcalTemporalValue anchor) {

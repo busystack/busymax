@@ -24,6 +24,11 @@ typedef JournalSecondaryAction = ({String label, VoidCallback run});
 
 typedef JournalChoice = ({String id, String label});
 typedef JournalAttachmentFile = ({String name, List<int> bytes});
+typedef DavPickedAttachment = ({
+  String name,
+  List<int>? bytes,
+  String? mimeType,
+});
 
 final class JournalFileActions {
   const JournalFileActions({
@@ -33,6 +38,7 @@ final class JournalFileActions {
     required this.saveAttachment,
     this.exportCollection,
     this.exportDraft,
+    this.pickAttachments,
   });
 
   final Future<List<int>?> Function() read;
@@ -40,6 +46,19 @@ final class JournalFileActions {
   final Future<void> Function(String json)? exportDraft;
   final Future<String?> Function(List<NativeImportResource>)? exportCollection;
   final Future<JournalAttachmentFile?> Function() pickAttachment;
+  final Future<List<DavPickedAttachment>> Function({required bool multiple})?
+  pickAttachments;
+
+  Future<List<DavPickedAttachment>> chooseAttachments({
+    required bool multiple,
+  }) async {
+    if (pickAttachments case final pick?) return pick(multiple: multiple);
+    final file = await pickAttachment();
+    return file == null
+        ? const []
+        : [(name: file.name, bytes: file.bytes, mimeType: null)];
+  }
+
   final Future<String?> Function(IcalAttachment) saveAttachment;
 }
 

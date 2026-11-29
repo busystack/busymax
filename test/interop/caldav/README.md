@@ -250,7 +250,7 @@ belong to the server fixture, not BusyMax.
 
 Build the server image from the JAR produced by a successful clean Maven verify
 on the candidate commit. The preparation command checks its source label,
-image ID and embedded JAR hash. The startup check verifies schema 17. This
+image ID and embedded JAR hash. The startup check verifies the running schema against the candidate commit’s Flyway migrations. This
 candidate uses loopback port 18448. Stop any other task-owned fixture on that
 port before starting the candidate. The already released BusyStack profile
 documented above has its own provenance and workflow.
@@ -444,6 +444,24 @@ Set `BUSYMAX_LINUX_JOURNAL_SLOW_DELETE=1` when running the Linux Nextcloud
 editor test to check collection deletion and refresh with deliberately
 delayed successful responses. The test still requires independent DAV
 readback and local removal. The flag exercises the UI test deadline.
+
+### Event, task and journal URL and attachment admission
+
+Run the item-link corpus with the private combined provider profile from the
+candidate setup above. The corpus writes isolated collections with conditional
+PUTs and compares the independently fetched property inventories and inline
+binary SHA-256 hashes. It records the attempted and returned ICS alongside
+the HTTP status without recording authentication headers or app passwords.
+
+```sh
+for provider in caldav nextcloud; do
+  evidence="build/qualification/item-links/$provider"
+  mkdir -p "$evidence"
+  python3 test/interop/caldav/item-links-admission.py --server ../caldav-server \
+    --profile "$nextcloud/busymax-live.json" --provider "$provider" \
+    --evidence "$evidence" >"$evidence/admission.jsonl"
+done
+```
 
 ### Routed Android API 37 smoke
 

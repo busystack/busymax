@@ -82,6 +82,7 @@ const androidJournalFiles = JournalFileActions(
   export: _exportJournalFile,
   exportDraft: _exportJournalDraft,
   pickAttachment: _pickJournalAttachment,
+  pickAttachments: _pickAttachments,
   saveAttachment: _saveJournalAttachment,
   exportCollection: _exportJournalCollection,
 );
@@ -100,6 +101,21 @@ Future<JournalAttachmentFile?> _pickJournalAttachment() async {
       ? null
       : (name: file.name ?? 'attachment.bin', bytes: file.bytes);
 }
+
+Future<List<DavPickedAttachment>> _pickAttachments({
+  required bool multiple,
+}) async => [
+  for (final file
+      in await BusyMaxAndroidPlatform.instance.openAttachmentDocuments(
+        multiple: multiple,
+        maximumBytes: maximumIcalResourceBytes * 3 ~/ 4,
+      ))
+    (
+      name: file.name ?? 'attachment.bin',
+      bytes: file.bytes,
+      mimeType: file.mimeType,
+    ),
+];
 
 Future<String?> _saveJournalAttachment(IcalAttachment attachment) =>
     BusyMaxAndroidPlatform.instance.createDocument(

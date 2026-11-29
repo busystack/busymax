@@ -14,17 +14,52 @@ const journalDesktopFiles = JournalFileActions(
   export: _exportJournalFile,
   exportDraft: _exportJournalDraft,
   pickAttachment: _pickJournalAttachment,
+  pickAttachments: _pickAttachments,
   saveAttachment: saveDavInlineAttachmentToDesktop,
   exportCollection: exportNativeCollectionWithDirectoryDialog,
 );
 
 Future<JournalAttachmentFile?> _pickJournalAttachment() async {
-  final file = await openFile();
-  if (file == null) return null;
-  if (await file.length() > maximumIcalAttachmentBytes) {
-    throw const FormatException('Attachment exceeds the file size limit.');
+  final selected = await _pickAttachments(multiple: false);
+  if (selected.isEmpty) return null;
+  final file = selected.single;
+  final bytes = file.bytes;
+  if (bytes == null) {
+    throw const FormatException('The attachment could not be read.');
   }
-  return (name: file.name, bytes: await file.readAsBytes());
+  return (name: file.name, bytes: bytes);
+}
+
+Future<List<DavPickedAttachment>> _pickAttachments({
+  required bool multiple,
+}) async {
+  final files = multiple
+      ? await openFiles()
+      : [if (await openFile() case final file?) file];
+  final result = <DavPickedAttachment>[];
+  var remaining = maximumIcalResourceBytes * 3 ~/ 4;
+  for (final (index, file) in files.indexed) {
+    List<int>? bytes;
+    try {
+      if (index < maximumIcalAttachments && await file.length() <= remaining) {
+        final read = BytesBuilder(copy: false);
+        await for (final chunk in file.openRead()) {
+          if (chunk.length > remaining - read.length) {
+            throw const FormatException(
+              'The attachment exceeds the file size limit.',
+            );
+          }
+          read.add(chunk);
+        }
+        bytes = read.takeBytes();
+        remaining -= bytes.length;
+      }
+    } on Object {
+      // Return the failed selection alongside successfully read files.
+    }
+    result.add((name: file.name, bytes: bytes, mimeType: file.mimeType));
+  }
+  return result;
 }
 
 Future<List<int>?> _readJournalFile() async {

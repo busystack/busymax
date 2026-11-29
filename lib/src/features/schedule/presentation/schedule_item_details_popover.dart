@@ -1,3 +1,5 @@
+import '../../../journal/presentation/linux_journal_controls.dart';
+
 import 'package:busymax/src/l10n/time_format_scope.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -456,6 +458,7 @@ class _ScheduleItemDetails extends StatelessWidget {
         ..._taskDetails(context, item as TaskScheduleItem, destination),
       if (item case final JournalScheduleItem item)
         if (journal case final details?) ...[
+          if (details.url case final url?) _associatedUrl(context, url),
           if (details.status(context) case final status?)
             _ScheduleDetailRow(icon: YaruIcons.information, text: status),
           for (final description in details.descriptions)
@@ -469,6 +472,7 @@ class _ScheduleItemDetails extends StatelessWidget {
             )
           else if (attachments.isNotEmpty)
             CalDavAttachmentsSection.draft(
+              layout: const LinuxJournalControls(),
               attachments: attachments,
               saveInline: saveJournalAttachment,
               buttonBuilder: (text, onPressed) => BusyMaxPushButton.standard(
@@ -703,7 +707,10 @@ List<Widget> _eventDetails(
     for (final uri in calendarEventDescriptionLinks(item))
       _ScheduleWebLinkButton(label: uri.toString(), url: uri.toString()),
     if (item.eventLinkUrl case final link?)
-      _ScheduleWebLinkButton(label: context.l10n.eventLink, url: link),
+      if (item.provider.isDav)
+        _associatedUrl(context, link)
+      else
+        _ScheduleWebLinkButton(label: context.l10n.eventLink, url: link),
     if (item.attachmentsMayExist || item.attachmentLinks.isNotEmpty)
       _ScheduleDetailRow(
         icon: Icons.attach_file,
@@ -723,6 +730,22 @@ List<Widget> _eventDetails(
       ),
   ];
 }
+
+Widget _associatedUrl(BuildContext context, String url) =>
+    ScheduleAssociatedUrlRow(
+      url: url,
+      linkButton: (label, open) => YaruIconButton(
+        tooltip: label,
+        icon: const Icon(YaruIcons.external_link),
+        onPressed: open,
+      ),
+      onOpen: () async {
+        if (await openScheduleWebLink(url) || !context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.eventLinkOpenFailed)),
+        );
+      },
+    );
 
 class _ScheduleWebLinkButton extends StatelessWidget {
   const _ScheduleWebLinkButton({required this.label, required this.url});
@@ -836,6 +859,15 @@ List<Widget> _taskDetails(
       ),
     if (notes != null && notes.trim().isNotEmpty)
       _ScheduleDetailRow(icon: YaruIcons.text_editor, text: notes),
+    if (item.taskUrl case final url?) _associatedUrl(context, url),
+    if (item.hasDavResource)
+      DavAttachmentsSection.task(
+        target: (
+          accountId: item.accountId,
+          taskListId: item.sourceId,
+          taskId: item.id,
+        ),
+      ),
     for (final link in item.availableSourceLinks)
       _ScheduleWebLinkButton(
         label: link.label?.isNotEmpty == true

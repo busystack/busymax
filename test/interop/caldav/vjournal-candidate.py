@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -120,8 +121,12 @@ def start(candidate):
             '--busystack.bootstrap-username=administrator',
             '--busystack.bootstrap-password-file=/bootstrap-password')
     compose(state, 'up', '-d', '--no-build', '--wait', 'application')
-    schema = verify_running_identity(state)
-    state['schema'] = schema
+    record_running_identity(candidate)
+
+
+def record_running_identity(candidate):
+    state = candidate_state(candidate)
+    state['schema'] = verify_running_identity(state)
     (candidate / 'candidate.json').write_text(json.dumps(state, indent=2) + '\n')
     print(json.dumps({key: state[key] for key in ('sourceCommit', 'imageId', 'schema', 'endpoint')}))
 
@@ -151,8 +156,13 @@ def verify_running_identity(state):
         input="select max(version::integer) from flyway_schema_history where success;\n",
         text=True, check=True, capture_output=True,
     ).stdout.strip()
-    if schema != '17':
-        raise RuntimeError(f'Unexpected candidate schema: {schema}')
+    migrations = Path(state['server']) / 'src/main/resources/db/migration'
+    expected = max(
+        int(match[1]) for file in migrations.glob('V*__*.sql')
+        if (match := re.fullmatch(r'V([0-9]+)__.+[.]sql', file.name))
+    )
+    if schema != str(expected):
+        raise RuntimeError(f'Expected candidate schema {expected}, found {schema}')
     return int(schema)
 
 
@@ -227,7 +237,7 @@ def provision(candidate):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['prepare', 'start', 'provision', 'stop'])
+    parser.add_argument('action', choices=['prepare', 'start', 'verify', 'provision', 'stop'])
     parser.add_argument('path', type=Path, help='Server checkout for prepare, candidate directory otherwise')
     parser.add_argument('--runtime', type=Path, default=Path(tempfile.gettempdir()))
     args = parser.parse_args()
@@ -236,6 +246,8 @@ def main():
         print(prepare(path, args.runtime.resolve()))
     elif args.action == 'start':
         start(path)
+    elif args.action == 'verify':
+        record_running_identity(path)
     elif args.action == 'provision':
         provision(path)
     else:

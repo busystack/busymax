@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/ical/ical_document.dart';
+import '../../../dav/mutation/dav_mutation_patch.dart';
+import '../../../journal/presentation/journal_controls.dart';
 import '../../../l10n/l10n.dart';
 import '../../../schedule/event_attachment_link.dart';
 import '../../schedule/presentation/schedule_event_details_format.dart';
@@ -30,8 +34,11 @@ typedef DavDraftAttachmentRowBuilder = Widget Function(
   DavDraftAttachmentAction icon,
   VoidCallback? action, {
   VoidCallback? remove,
+  VoidCallback? edit,
   String? subtitle,
 });
+
+typedef DavPendingAttachmentLink = ({int? index, String text});
 
 /// Renders cached DAV attachments or attachments staged in an editor draft.
 class CalDavAttachmentsSection extends ConsumerStatefulWidget {
@@ -40,6 +47,7 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
     required String eventId,
     required this.saveInline,
     this.showHeading = true,
+    this.layout,
     required this.buttonBuilder,
   }) : eventId = eventId,
        task = null,
@@ -50,13 +58,18 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
        pickFile = null,
        remove = null,
        draftRowBuilder = null,
-       draftGroupBuilder = null;
+       draftGroupBuilder = null,
+       editLink = null,
+       replaceFile = null,
+       pendingLink = null,
+       onPendingLinkChanged = null;
 
   const CalDavAttachmentsSection.task({
     super.key,
     required DavTaskAttachmentTarget target,
     required this.saveInline,
     required this.buttonBuilder,
+    this.layout,
   }) : eventId = null,
        task = target,
        draft = null,
@@ -67,7 +80,11 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
        remove = null,
        showHeading = true,
        draftRowBuilder = null,
-       draftGroupBuilder = null;
+       draftGroupBuilder = null,
+       editLink = null,
+       replaceFile = null,
+       pendingLink = null,
+       onPendingLinkChanged = null;
 
   const CalDavAttachmentsSection.draft({
     super.key,
@@ -79,13 +96,19 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
     this.addInlineLink,
     this.pickFile,
     this.remove,
+    this.editLink,
+    this.replaceFile,
+    this.pendingLink,
+    this.onPendingLinkChanged,
     this.draftRowBuilder,
     this.draftGroupBuilder,
     this.showHeading = true,
+    this.layout,
   }) : draft = attachments,
        eventId = null,
        task = null;
 
+  final JournalEditorLayout? layout;
   final String? eventId;
   final DavTaskAttachmentTarget? task;
   final bool showHeading;
@@ -97,39 +120,106 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
   final ValueChanged<Uri>? addInlineLink;
   final VoidCallback? pickFile;
   final ValueChanged<int>? remove;
+  final void Function(int, String)? editLink;
+  final ValueChanged<int>? replaceFile;
+  final DavPendingAttachmentLink? pendingLink;
+  final ValueChanged<DavPendingAttachmentLink?>? onPendingLinkChanged;
   final DavDraftAttachmentRowBuilder? draftRowBuilder;
   final Widget Function(String, List<Widget>)? draftGroupBuilder;
 
   @override
   ConsumerState<CalDavAttachmentsSection> createState() =>
-      _CalDavAttachmentsSectionState();
+      CalDavAttachmentsSectionState();
 }
 
-class _CalDavAttachmentsSectionState
+class CalDavAttachmentsSectionState
     extends ConsumerState<CalDavAttachmentsSection> {
   bool _saving = false;
   bool _failed = false;
   final _link = TextEditingController();
   bool _addingLink = false;
+  int? _editingLink;
   String? _linkError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pendingLink case final pending?) {
+      _addingLink = true;
+      _editingLink = pending.index;
+      _link.text = pending.text;
+    }
+    _link.addListener(_persistLink);
+  }
+
+  void _persistLink() => widget.onPendingLinkChanged?.call(
+    _addingLink ? (index: _editingLink, text: _link.text) : null,
+  );
+
+  void _beginLink([IcalAttachment? attachment]) {
+    setState(() {
+      _addingLink = true;
+      _editingLink = attachment?.index;
+      _linkError = null;
+      _link.text = attachment?.rawValue ?? '';
+    });
+    _persistLink();
+  }
 
   void _cancelLink() {
     setState(() {
       _addingLink = false;
+      _editingLink = null;
       _linkError = null;
       _link.clear();
     });
+    _persistLink();
   }
 
-  void _confirmLink() {
-    final uri = safeScheduleWebUri(_link.text.trim());
-    if (uri == null) {
-      setState(() => _linkError = context.l10n.invalidTaskUrl);
-      return;
+  /// Commits a typed attachment as part of the editor's ordinary Save action.
+  bool finishLink() {
+    if (!_addingLink || (_editingLink == null && _link.text.isEmpty)) {
+      return true;
     }
-    widget.addInlineLink?.call(uri);
-    _cancelLink();
+    return _confirmLink();
   }
+
+  bool _confirmLink() {
+    final editing = _editingLink;
+    if (editing != null &&
+        !(widget.draft?.any(
+              (attachment) =>
+                  attachment.index == editing && attachment.isEditable,
+            ) ??
+            false)) {
+      setState(() => _linkError = context.l10n.attachmentsNotLoaded);
+      return false;
+    }
+    final uri = safeScheduleWebUri(_link.text);
+    final index = _editingLink;
+    if (uri == null ||
+        (index == null
+            ? widget.addInlineLink == null
+            : widget.editLink == null)) {
+      setState(() => _linkError = context.l10n.invalidTaskUrl);
+      return false;
+    }
+    if (index == null) {
+      widget.addInlineLink!(uri);
+    } else {
+      widget.editLink!(index, _link.text.trim());
+    }
+    _cancelLink();
+    return true;
+  }
+
+  Widget _linkInput(String label) => widget.linkInputBuilder!(
+    label,
+    _link,
+    _linkError,
+    _confirmLink,
+    _cancelLink,
+  );
 
   @override
   void dispose() {
@@ -143,7 +233,9 @@ class _CalDavAttachmentsSectionState
   @override
   Widget build(BuildContext context) {
     if (widget.draft case final attachments?) {
-      if (widget.draftRowBuilder != null && widget.draftGroupBuilder != null) {
+      if (widget.layout != null ||
+          (widget.draftRowBuilder != null &&
+              widget.draftGroupBuilder != null)) {
         return _groupedDraftRows(context, attachments);
       }
       return _rows(context, attachments);
@@ -154,7 +246,9 @@ class _CalDavAttachmentsSectionState
     return result.when(
       loading: () => const SizedBox.shrink(),
       error: (_, _) => Text(context.l10n.attachmentsNotLoaded),
-      data: (attachments) => _rows(context, attachments),
+      data: (attachments) => widget.layout == null
+          ? _rows(context, attachments)
+          : _groupedDraftRows(context, attachments),
     );
   }
 
@@ -163,65 +257,98 @@ class _CalDavAttachmentsSectionState
     List<IcalAttachment> attachments,
   ) {
     final l10n = context.l10n;
-    final row = widget.draftRowBuilder!;
+    final row = _rowBuilder(context);
     final rows = [
       for (final attachment in attachments)
-        _draftAttachmentRow(context, attachment),
+        if (_addingLink &&
+            _editingLink == attachment.index &&
+            widget.linkInputBuilder != null)
+          _linkInput(l10n.webLink)
+        else
+          _draftAttachmentRow(context, attachment),
       if (_failed)
         row(l10n.operationFailed, DavDraftAttachmentAction.file, null),
       if (widget.pickFile case final pick?)
         row(l10n.registrationChooseFile, DavDraftAttachmentAction.file, pick),
       if (widget.addInlineLink != null && widget.linkInputBuilder != null)
-        if (_addingLink)
-          widget.linkInputBuilder!(
-            l10n.webLink,
-            _link,
-            _linkError,
-            _confirmLink,
-            _cancelLink,
-          )
+        if (_addingLink && _editingLink == null)
+          _linkInput(l10n.webLink)
         else
           row(
             l10n.webLink,
             DavDraftAttachmentAction.link,
-            () => setState(() => _addingLink = true),
+            _addingLink ? null : () => _beginLink(),
           )
       else if (widget.addLink case final link?)
         row(l10n.webLink, DavDraftAttachmentAction.link, link),
     ];
     return rows.isEmpty
         ? const SizedBox.shrink()
-        : widget.draftGroupBuilder!(l10n.attachments, rows);
+        : widget.layout?.actionGroup(
+                rows,
+                title: widget.showHeading ? l10n.attachments : null,
+              ) ??
+              widget.draftGroupBuilder!(l10n.attachments, rows);
+  }
+
+  DavDraftAttachmentRowBuilder _rowBuilder(BuildContext context) {
+    if (widget.draftRowBuilder case final row?) return row;
+    final l10n = context.l10n;
+    return (label, icon, action, {remove, edit, subtitle}) =>
+        widget.layout!.actionRow(
+          label,
+          action,
+          subtitle: subtitle,
+          icon: switch (icon) {
+            DavDraftAttachmentAction.file ||
+            DavDraftAttachmentAction.save => JournalActionIcon.file,
+            DavDraftAttachmentAction.link => JournalActionIcon.link,
+          },
+          wrapTitle: true,
+          remove: remove == null
+              ? null
+              : (label: l10n.removeAction, run: remove),
+          edit: edit == null
+              ? null
+              : (label: l10n.registrationReplaceFile, run: edit),
+        );
   }
 
   Widget _draftAttachmentRow(BuildContext context, IcalAttachment attachment) {
     final l10n = context.l10n;
     final binary = attachment.kind == IcalAttachmentKind.binary;
-    final link = eventAttachmentLinks([attachment.uri]).firstOrNull;
+    final url = attachment.uri;
+    final launchable = safeScheduleWebUri(url) != null;
     final save = binary && attachment.canSave && widget.saveInline != null;
-    final removable =
-        widget.remove != null &&
-        attachment.parameterValue('DERIVED')?.toUpperCase() != 'TRUE';
+    final editable = attachment.isEditable && !_addingLink;
+    final removable = widget.remove != null && editable;
+    final canEditLink =
+        !binary &&
+        widget.editLink != null &&
+        editable &&
+        widget.linkInputBuilder != null;
+    final canReplaceFile = binary && widget.replaceFile != null && editable;
     return KeyedSubtree(
       key: save ? ValueKey('dav-attachment-save-${attachment.index}') : null,
-      child: widget.draftRowBuilder!(
-        binary
-            ? davAttachmentFileName(attachment)
-            : link?.name ?? attachment.rawValue,
+      child: _rowBuilder(context)(
+        binary ? davAttachmentFileName(attachment) : attachment.rawValue,
         binary ? DavDraftAttachmentAction.save : DavDraftAttachmentAction.link,
         save && !_saving
             ? () => unawaited(_save(attachment))
-            : link == null
-            ? null
-            : () => unawaited(_open(link.url)),
+            : launchable
+            ? () => unawaited(_open(url!))
+            : null,
         subtitle: save
-            ? l10n.save
-            : link != null
-            ? l10n.openLink
-            : binary && !attachment.canSave
+            ? attachment.mimeType
+            : (binary ? !attachment.canSave : attachment.uri == null)
             ? l10n.attachmentInvalidOrTooLarge
             : null,
         remove: removable ? () => widget.remove!(attachment.index) : null,
+        edit: canEditLink
+            ? () => _beginLink(attachment)
+            : canReplaceFile
+            ? () => widget.replaceFile!(attachment.index)
+            : null,
       ),
     );
   }
@@ -248,8 +375,7 @@ class _CalDavAttachmentsSectionState
                 _button(link.name, () => unawaited(_open(link.url)))
               else
                 Text(attachment.rawValue),
-              if (widget.remove != null &&
-                  attachment.parameterValue('DERIVED')?.toUpperCase() != 'TRUE')
+              if (widget.remove != null && attachment.isEditable)
                 _button(
                   context.l10n.removeAction,
                   () => widget.remove!(attachment.index),
@@ -259,7 +385,18 @@ class _CalDavAttachmentsSectionState
         );
         continue;
       }
-      if (attachment.kind != IcalAttachmentKind.binary) continue;
+      if (attachment.kind == IcalAttachmentKind.uri) {
+        final uri = attachment.uri;
+        rows.add(
+          safeScheduleWebUri(uri) != null
+              ? _button(
+                  eventAttachmentLinks([uri]).single.name,
+                  () => unawaited(_open(uri!)),
+                )
+              : SelectableText(attachment.rawValue),
+        );
+        continue;
+      }
       final name = davAttachmentFileName(attachment);
       rows.add(
         Column(
@@ -279,14 +416,6 @@ class _CalDavAttachmentsSectionState
           ],
         ),
       );
-    }
-    for (final link in eventAttachmentLinks([
-      for (final attachment in attachments)
-        if (widget.draft == null &&
-            (widget.task != null || attachment.fromAlarm))
-          attachment.uri,
-    ])) {
-      rows.add(_button(link.name, () => unawaited(_open(link.url))));
     }
     if (widget.addLink != null || widget.pickFile != null) {
       rows.add(
@@ -332,4 +461,178 @@ class _CalDavAttachmentsSectionState
       if (mounted) setState(() => _saving = false);
     }
   }
+}
+
+/// Edits top-level ATTACH properties staged in the containing item's draft.
+class DavItemAttachmentsEditor extends StatefulWidget {
+  const DavItemAttachmentsEditor({
+    super.key,
+    required this.sectionKey,
+    required this.properties,
+    required this.layout,
+    required this.controls,
+    required this.files,
+    required this.onChanged,
+    this.pendingLink,
+    this.onPendingLinkChanged,
+  });
+
+  final GlobalKey<CalDavAttachmentsSectionState> sectionKey;
+  final List<IcalProperty> properties;
+  final JournalEditorLayout layout;
+  final JournalControls controls;
+  final JournalFileActions? files;
+  final ValueChanged<List<IcalProperty>>? onChanged;
+  final DavPendingAttachmentLink? pendingLink;
+  final ValueChanged<DavPendingAttachmentLink?>? onPendingLinkChanged;
+
+  @override
+  State<DavItemAttachmentsEditor> createState() =>
+      _DavItemAttachmentsEditorState();
+}
+
+class _DavItemAttachmentsEditorState extends State<DavItemAttachmentsEditor> {
+  bool _picking = false;
+  List<String> _failed = const [];
+
+  void _change(void Function(List<IcalProperty>) apply) {
+    final properties = List<IcalProperty>.of(widget.properties);
+    apply(properties);
+    widget.onChanged?.call(List.unmodifiable(properties));
+  }
+
+  Future<void> _pick([int? index]) async {
+    final files = widget.files;
+    if (files == null || _picking) return;
+    setState(() {
+      _picking = true;
+      _failed = const [];
+    });
+    final original = index == null ? null : widget.properties[index];
+    try {
+      final selected = await files.chooseAttachments(multiple: index == null);
+      if (!mounted || widget.onChanged == null || selected.isEmpty) return;
+      if (index != null &&
+          (index >= widget.properties.length ||
+              widget.properties[index].serializeLogicalLine() !=
+                  original!.serializeLogicalLine())) {
+        return;
+      }
+      final failures = <String>[];
+      final additions = <IcalProperty>[];
+      for (final file in selected) {
+        final bytes = file.bytes;
+        if (bytes == null ||
+            (index == null &&
+                widget.properties.length + additions.length >=
+                    maximumIcalAttachments)) {
+          failures.add(file.name);
+          continue;
+        }
+        additions.add(_binaryProperty(file, bytes, original));
+      }
+      if (additions.isNotEmpty) {
+        _change((properties) {
+          if (index == null) {
+            properties.addAll(additions);
+          } else {
+            properties[index] = additions.single;
+          }
+        });
+      }
+      setState(() => _failed = failures);
+    } on Object {
+      if (mounted) setState(() => _failed = ['']);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final layout = widget.layout;
+    final files = widget.files;
+    final properties = widget.properties;
+    final editable = widget.onChanged != null;
+    final canAdd = editable && properties.length < maximumIcalAttachments;
+    if (properties.length > maximumIcalAttachments) {
+      return layout.actionGroup([
+        layout.informationRow(l10n.attachments, l10n.attachmentsNotLoaded),
+      ]);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CalDavAttachmentsSection.draft(
+          key: widget.sectionKey,
+          layout: layout,
+          attachments: readIcalAttachmentProperties(properties),
+          buttonBuilder: (label, action) =>
+              widget.controls.button(label, action),
+          saveInline: files?.saveAttachment,
+          linkInputBuilder: layout.inlineInput,
+          pendingLink: widget.pendingLink,
+          onPendingLinkChanged: widget.onPendingLinkChanged,
+          addInlineLink: canAdd
+              ? (uri) => _change(
+                  (values) => values.add(
+                    DavRawPropertyValue(value: uri.toString())
+                        .toProperty('ATTACH'),
+                  ),
+                )
+              : null,
+          editLink: editable && !_picking
+              ? (index, text) => _change((values) {
+                  values[index] = values[index].deepCopy()
+                    ..rawValue = text
+                    ..isDirty = true;
+                })
+              : null,
+          pickFile: canAdd && files != null && !_picking
+              ? () => unawaited(_pick())
+              : null,
+          replaceFile: editable && files != null && !_picking
+              ? (index) => unawaited(_pick(index))
+              : null,
+          remove: editable && !_picking
+              ? (index) => _change((values) => values.removeAt(index))
+              : null,
+        ),
+        for (final file in _failed)
+          layout.informationRow(file, l10n.attachmentInvalidOrTooLarge),
+      ],
+    );
+  }
+}
+
+IcalProperty _binaryProperty(
+  DavPickedAttachment file,
+  List<int> bytes,
+  IcalProperty? original,
+) {
+  const updated = {
+    'VALUE',
+    'ENCODING',
+    'FMTTYPE',
+    'FILENAME',
+    'X-FILENAME',
+    'X-NAME',
+    'SIZE',
+  };
+  IcalParameter parameter(String name, String value) =>
+      IcalParameter(name: name, values: [value], wasQuoted: false);
+  final fileName = boundedAttachmentFileName(file.name) ?? 'attachment.bin';
+  return DavRawPropertyValue(
+    value: base64.encode(bytes),
+    group: original?.group,
+    parameters: [
+      for (final parameter in original?.parameters ?? const <IcalParameter>[])
+        if (!updated.contains(parameter.name)) parameter,
+      parameter('VALUE', 'BINARY'),
+      parameter('ENCODING', 'BASE64'),
+      parameter('FMTTYPE', icalAttachmentMimeType(file.mimeType)),
+      parameter('X-FILENAME', fileName),
+    ],
+  ).toProperty('ATTACH');
 }

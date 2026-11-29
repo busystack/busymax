@@ -1,3 +1,9 @@
+import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/mutation/dav_mutation_patch.dart';
+import '../../../journal/presentation/journal_desktop_files.dart';
+import '../../../journal/presentation/linux_journal_controls.dart';
+import '../../attachments/dav_attachment_providers.dart';
+import '../../attachments/presentation/dav_attachments_section.dart';
 import '../application/save_event_draft.dart';
 import '../../recurrence/presentation/recurrence_summary.dart'
     show seriesTimingConfirmationMessage;
@@ -397,6 +403,8 @@ class _EventEditorState extends ConsumerState<EventEditor> {
   AuthorizationCancellation? _consentCancellation;
 
   late EventEditorDraft _draft;
+  final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
   final _shortcutFocusNode = FocusNode(debugLabel: 'Event editor shortcuts');
   final _guestController = TextEditingController();
   String? _guestError;
@@ -484,6 +492,18 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       );
     }
     final provider = currentSource.provider;
+    final native = provider.isDav && currentSource.davCollectionId != null;
+    final hasStoredResource =
+        widget.initialDraft.originalDetail?.davCollectionId != null;
+    final storedLinks = native && _draft.eventId != null && hasStoredResource
+        ? ref.watch(davEventItemLinksProvider(_draft.eventId!))
+        : null;
+    final links = storedLinks?.valueOrNull;
+    final canEditLinks =
+        (_draft.eventId == null || links != null) &&
+        (widget.initialDraft.originalDetail == null ||
+            detailAllowsTimingEdit(widget.initialDraft.originalDetail!)) &&
+        !(provider == BusyProvider.nextcloud && _draft.isOrganizer == false);
     final schedulingReadOnly =
         provider == BusyProvider.appleICloud ||
         provider == BusyProvider.caldav ||
@@ -572,8 +592,57 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                     },
                   ),
                 ),
+                if (native)
+                  YaruListTile.square(
+                    title: TextFormField(
+                      key: const ValueKey('event-url-field'),
+                      initialValue: _draft.url,
+                      readOnly: !canEditLinks || links?.url?.isDerived == true,
+                      keyboardType: TextInputType.url,
+                      decoration: busyMaxGroupedTextFieldDecoration(
+                        context,
+                        labelText: l10n.taskUrl,
+                        errorText: _draft.hasValidUrl
+                            ? null
+                            : l10n.invalidTaskUrl,
+                      ),
+                      onChanged: (value) =>
+                          setState(() => _draft = _draft.copyWith(url: value)),
+                    ),
+                  ),
               ],
             ),
+            if (native && storedLinks?.hasError == true)
+              Text(l10n.attachmentsNotLoaded)
+            else if (native && (_draft.eventId == null || links != null))
+              DavItemAttachmentsEditor(
+                sectionKey: _attachmentsKey,
+                properties:
+                    _draft.attachments
+                        ?.map((value) => value.toProperty('ATTACH'))
+                        .toList() ??
+                    editableAttachmentProperties(links),
+                layout: const LinuxJournalControls(),
+                controls: const LinuxJournalControls(),
+                files: journalDesktopFiles,
+                pendingLink: _pendingAttachmentLink,
+                onPendingLinkChanged: (pending) =>
+                    setState(() => _pendingAttachmentLink = pending),
+                onChanged: canEditLinks
+                    ? (properties) => setState(() {
+                        _draft = _draft.copyWith(
+                          attachments: properties
+                              .map(DavRawPropertyValue.fromProperty)
+                              .toList(),
+                          attachmentsBaseline:
+                              _draft.attachmentsBaseline ??
+                              icalAttachmentInventoryFingerprint(
+                                editableAttachmentProperties(links),
+                              ),
+                        );
+                      })
+                    : null,
+              ),
             BusyMaxGroupedList(
               filled: true,
               children: [_accountRow(), _calendarRow()],
@@ -835,7 +904,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
+    if (_saving || _attachmentsKey.currentState?.finishLink() == false) return;
     setState(() => _saving = true);
     try {
       await widget.onSave(_draft);
@@ -2082,7 +2151,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     final initialContent = widget.initialDraft.copyWith(
       clearRecurringMutationScope: true,
     );
-    return contentDraft != initialContent || hasInvalidVisibleTime;
+    return contentDraft != initialContent ||
+        hasInvalidVisibleTime ||
+        (_pendingAttachmentLink?.text.isNotEmpty ?? false);
   }
 
   void _setStart(DateTime start, BusyProvider provider) {

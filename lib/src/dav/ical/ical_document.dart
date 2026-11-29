@@ -62,6 +62,14 @@ final class IcalProperty extends IcalNode {
     return parameters.where((parameter) => parameter.name == upper);
   }
 
+  bool get isDerived => parametersNamed('DERIVED').any(
+    (parameter) =>
+        parameter.values.any((value) => value.toUpperCase() == 'TRUE'),
+  );
+
+  bool get isManagedAttachment =>
+      name == 'ATTACH' && parametersNamed('MANAGED-ID').isNotEmpty;
+
   String get decodedTextValue => decodeIcalText(rawValue);
 
   @override
@@ -462,7 +470,7 @@ final class IcalDocumentPatcher {
       final node = component.children[index];
       if (node is IcalProperty && node.name == upper) indexes.add(index);
     }
-    if (component.name == 'VJOURNAL') {
+    if (component.name == 'VJOURNAL' || upper == 'ATTACH') {
       final existing = <String, List<IcalProperty>>{};
       for (final index in indexes.reversed) {
         final property = component.children[index] as IcalProperty;

@@ -1,3 +1,7 @@
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
+import 'android_journal_controls.dart';
 import '../../features/sync/sync_request.dart';
 import '../../features/sync/sync_activity_icon.dart';
 import 'android_sync_feedback.dart';
@@ -1943,6 +1947,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                               ),
                               if (journal != null &&
                                   item is JournalScheduleItem) ...[
+                                if (journal.url case final url?)
+                                  _associatedUrl(url),
                                 if (journal.status(sheetContext)
                                     case final status?)
                                   Text(status),
@@ -1959,6 +1965,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                                   Text(context.l10n.attachmentsNotLoaded)
                                 else if (attachments.isNotEmpty)
                                   CalDavAttachmentsSection.draft(
+                                    layout: const AndroidJournalControls(),
                                     attachments: attachments,
                                     saveInline:
                                         androidJournalFiles.saveAttachment,
@@ -2142,14 +2149,17 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                                     ),
                                   ),
                                 if (item.eventLinkUrl case final eventLink?)
-                                  OutlinedButton.icon(
-                                    onPressed: () {
-                                      Navigator.pop(sheetContext);
-                                      unawaited(_openEventWebLink(eventLink));
-                                    },
-                                    icon: const Icon(Icons.open_in_new),
-                                    label: Text(context.l10n.eventLink),
-                                  ),
+                                  if (item.provider.isDav)
+                                    _associatedUrl(eventLink)
+                                  else
+                                    OutlinedButton.icon(
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(_openEventWebLink(eventLink));
+                                      },
+                                      icon: const Icon(Icons.open_in_new),
+                                      label: Text(context.l10n.eventLink),
+                                    ),
                                 for (final uri in calendarEventDescriptionLinks(
                                   item,
                                 ))
@@ -2212,7 +2222,9 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                                   Text(
                                     '${context.l10n.reminder}: ${formatClockDateTime(context, item.reminder!, DateFormat.yMMMd().format(item.reminder!))}',
                                   ),
-                                if (item.provider.isDav)
+                                if (item.taskUrl case final url?)
+                                  _associatedUrl(url),
+                                if (item.hasDavResource)
                                   AndroidDavAttachmentsSection.task(
                                     target: (
                                       accountId: item.accountId,
@@ -2484,6 +2496,16 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
       return false;
     }
   }
+
+  Widget _associatedUrl(String url) => ScheduleAssociatedUrlRow(
+    url: url,
+    linkButton: (label, open) => IconButton(
+      tooltip: label,
+      icon: const Icon(Icons.link),
+      onPressed: open,
+    ),
+    onOpen: () => unawaited(_openEventWebLink(url)),
+  );
 
   Future<void> _openEventWebLink(String value, {bool meeting = false}) async {
     if (await openScheduleWebLink(value) || !mounted) {
@@ -3937,6 +3959,9 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   AuthorizationCancellation? _consentCancellation;
 
   late EventEditorDraft _draft = widget.draft;
+  final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
+  late final _url = TextEditingController(text: _draft.url);
   int _descriptionGeneration = 0;
   late final TextEditingController _title = TextEditingController(
     text: _draft.title,
@@ -4027,6 +4052,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
     }
     _title.dispose();
     _location.dispose();
+    _url.dispose();
     _description.dispose();
     _guests.dispose();
     _guestInput.dispose();
@@ -4229,6 +4255,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
 
   bool get _hasPendingEdits =>
       _draft != widget.draft ||
+      (_pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       _guests.text !=
           widget.draft.attendees
               .where((attendee) => !attendee.self && !attendee.organizer)
@@ -4717,6 +4744,15 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final native = _provider.isDav && _source?.davCollectionId != null;
+    final storedLinks = native && _draft.eventId != null
+        ? ref.watch(davEventItemLinksProvider(_draft.eventId!))
+        : null;
+    final links = storedLinks?.valueOrNull;
+    final canEditLinks =
+        _canEdit &&
+        !_isNextcloudAttendee &&
+        (storedLinks == null || links != null);
     return PopScope<void>(
       canPop: _allowPop || !_hasPendingEdits,
       onPopInvokedWithResult: (didPop, _) async {
@@ -4796,8 +4832,58 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
                       onChanged: (v) =>
                           setState(() => _draft = _draft.copyWith(location: v)),
                     ),
+                    if (native)
+                      TextFormField(
+                        key: const ValueKey('android-event-url-field'),
+                        controller: _url,
+                        readOnly:
+                            !canEditLinks || links?.url?.isDerived == true,
+                        keyboardType: TextInputType.url,
+                        decoration: InputDecoration(
+                          labelText: context.l10n.taskUrl,
+                          errorText: _draft.hasValidUrl
+                              ? null
+                              : context.l10n.invalidTaskUrl,
+                        ),
+                        onChanged: (value) => setState(
+                          () => _draft = _draft.copyWith(url: value),
+                        ),
+                      ),
                   ],
                 ),
+                if (native && storedLinks?.hasError == true)
+                  Text(context.l10n.attachmentsNotLoaded)
+                else if (_recoveryLoaded &&
+                    native &&
+                    (storedLinks == null || links != null))
+                  DavItemAttachmentsEditor(
+                    sectionKey: _attachmentsKey,
+                    properties:
+                        _draft.attachments
+                            ?.map((value) => value.toProperty('ATTACH'))
+                            .toList() ??
+                        editableAttachmentProperties(links),
+                    layout: const AndroidJournalControls(),
+                    controls: const AndroidJournalControls(),
+                    files: androidJournalFiles,
+                    pendingLink: _pendingAttachmentLink,
+                    onPendingLinkChanged: (pending) =>
+                        setState(() => _pendingAttachmentLink = pending),
+                    onChanged: canEditLinks
+                        ? (properties) => setState(() {
+                            _draft = _draft.copyWith(
+                              attachments: properties
+                                  .map(DavRawPropertyValue.fromProperty)
+                                  .toList(),
+                              attachmentsBaseline:
+                                  _draft.attachmentsBaseline ??
+                                  icalAttachmentInventoryFingerprint(
+                                    editableAttachmentProperties(links),
+                                  ),
+                            );
+                          })
+                        : null,
+                  ),
                 AndroidEditorGroup(children: [..._eventDestinationRows()]),
                 AndroidEditorGroup(
                   children: [
@@ -5786,7 +5872,11 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   }
 
   Future<void> _save() async {
-    if (!_recoveryLoaded) return;
+    if (!_recoveryLoaded ||
+        !_draft.hasValidUrl ||
+        _attachmentsKey.currentState?.finishLink() == false) {
+      return;
+    }
     final start = _draft.start;
     if (_title.text.trim().isEmpty || start == null) {
       return;
@@ -6387,6 +6477,13 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
         _creationId = creationId;
         _title.text = map['title']?.toString() ?? _title.text;
         _location.text = map['location']?.toString() ?? _location.text;
+        _url.text = map['url']?.toString() ?? _url.text;
+        if (map['pendingAttachmentLink'] case final Map pending) {
+          _pendingAttachmentLink = (
+            index: pending['index'] as int?,
+            text: pending['text'] as String,
+          );
+        }
         _description.text = map['description']?.toString() ?? _description.text;
         _guests.text = map['guests']?.toString() ?? _guests.text;
         _guestOptionalOverrides.clear();
@@ -6447,6 +6544,9 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           providerCalendarId: recoveredSource.providerCalendarId,
           title: _title.text,
           location: _location.text,
+          url: _url.text,
+          attachments: DavRawPropertyValue.listFromJson(map['icalAttachments']),
+          attachmentsBaseline: map['attachmentsBaseline'] as String?,
           description: _description.text,
           descriptionContentType: map['descriptionContentType']?.toString(),
           descriptionHtml: map['descriptionHtml']?.toString(),
@@ -6534,6 +6634,13 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
       'visibility': _draft.visibilityOrSensitivity,
       'title': _title.text,
       'location': _location.text,
+      'url': _draft.url,
+      if (_draft.attachments case final attachments?)
+        'icalAttachments': [for (final item in attachments) item.toJson()],
+      if (_draft.attachmentsBaseline case final baseline?)
+        'attachmentsBaseline': baseline,
+      if (_pendingAttachmentLink case final pending?)
+        'pendingAttachmentLink': {'index': pending.index, 'text': pending.text},
       'description': _description.text,
       'descriptionContentType': _draft.descriptionContentType,
       'descriptionHtml': _draft.editableDescriptionHtml,

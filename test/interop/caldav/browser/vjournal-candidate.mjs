@@ -60,7 +60,7 @@ async function withSession(username, operation) {
     if (!keys[username]?.length) {
       await page.goto(base + '/security/passkeys');
       await page.getByRole('button', { name: 'Create passkey', exact: true }).click();
-      await page.locator('#security-status').filter({ hasText: 'Passkey created.' }).waitFor();
+      await page.locator('#security-status').filter({ hasText: /Passkey (created|saved)[.]/ }).waitFor();
     }
     await verifyPasskey(page, base);
     keys[username] = (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials;

@@ -22,7 +22,7 @@ import '../nextcloud/nextcloud_scheduling_policy.dart';
 import 'dav_collection_capabilities.dart';
 
 const davRawObjectParserVersion = 2;
-const davProjectionVersion = 8;
+const davProjectionVersion = 9;
 const davSyncStateSchemaVersion = 1;
 
 /// Shared temporal projection for synchronized and queued DAV task resources.
@@ -1693,7 +1693,7 @@ final class DavObjectRepository {
               locationLongitude: Value(
                 effectiveIcalLocationPoint([component, master])?.longitude,
               ),
-              taskUrl: Value(component.url ?? master.url),
+              taskUrl: Value(component.url),
               taskClassification: Value(
                 component.classification ?? master.classification,
               ),

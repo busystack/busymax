@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/busymax_design.dart';
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/dav/http/dav_account_http_client.dart';
 import 'package:busymax/src/dav/sync/dav_account_sync_engine.dart';
@@ -20,6 +23,7 @@ import 'package:integration_test/integration_test.dart';
 import '../test/dav/support/caldav_fixture.dart';
 import '../test/dav/support/caldav_qa_targets.dart';
 import '../test/support/memory_settings_store.dart';
+import 'support/journal_linux_files.dart' show selectLinuxJournalFile;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -160,6 +164,11 @@ void main() {
             ),
             findsOneWidget,
           );
+          await _stageItemLinks(
+            tester,
+            find.byKey(const ValueKey('event-url-field')),
+            'event',
+          );
           await tester.tap(find.text('Save').last);
           await _until(
             tester,
@@ -191,6 +200,11 @@ void main() {
             ),
             findsOneWidget,
           );
+          await _stageItemLinks(
+            tester,
+            find.byKey(const ValueKey('ical-task-url')),
+            'task',
+          );
           await tester.tap(find.text('Create').last);
           await _until(
             tester,
@@ -211,6 +225,39 @@ void main() {
             );
             expect(response!.statusCode, 200);
             expect(response.body, contains('Native CalDAV'));
+            final component = IcalDocument.parse(response.body)
+                .calendarComponents
+                .singleWhere((component) => component.name != 'VTIMEZONE');
+            final kind = component.name == 'VEVENT' ? 'event' : 'task';
+            final links = readIcalItemLinks(
+              response.body,
+              IcalComponentKey(
+                componentType: component.name,
+                uid: component.firstProperty('UID')!.rawValue,
+              ),
+            );
+            expect(
+              links.url?.rawValue,
+              'https://example.invalid/$kind/project',
+            );
+            expect(
+              links.attachments.map((attachment) => attachment.uri).nonNulls,
+              [
+                'https://example.invalid/$kind/one',
+                'https://example.invalid/$kind/two',
+              ],
+            );
+            if (Platform.isLinux) {
+              expect(
+                links.attachments
+                    .where((attachment) => attachment.canSave)
+                    .map((attachment) => attachment.decode()),
+                [
+                  [0, 1, 128, 255],
+                  [4, 0, 128, 254],
+                ],
+              );
+            }
           }
           expect(
             await tester.runAsync(
@@ -229,6 +276,52 @@ void main() {
       },
       skip: !enabled,
     );
+  }
+}
+
+Future<void> _stageItemLinks(
+  WidgetTester tester,
+  Finder url,
+  String kind,
+) async {
+  await _until(tester, () async => url.evaluate().isNotEmpty);
+  await tester.ensureVisible(url);
+  await tester.enterText(url, 'https://example.invalid/$kind/project');
+  final webLink = find.widgetWithText(BusyMaxActionRow, 'Web link');
+  for (final suffix in ['one', 'two']) {
+    await tester.ensureVisible(webLink);
+    await tester.tap(webLink);
+    await tester.pump();
+    final entry = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Web link',
+    );
+    final uri = 'https://example.invalid/$kind/$suffix';
+    await tester.enterText(entry, uri);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _until(tester, () async => find.text(uri).evaluate().isNotEmpty);
+  }
+
+  if (!Platform.isLinux) return;
+  final directory = (await tester.runAsync(
+    () => Directory.systemTemp.createTemp('busymax-native-attachment-'),
+  ))!;
+  addTearDown(() => directory.delete(recursive: true));
+  for (final (index, bytes) in [
+    [0, 1, 128, 255],
+    [4, 0, 128, 254],
+  ].indexed) {
+    final file = File('${directory.path}/$kind-${index + 1}.bin');
+    await tester.runAsync(() => file.writeAsBytes(bytes));
+    final pick = find.widgetWithText(BusyMaxActionRow, 'Choose file…');
+    await tester.ensureVisible(pick);
+    await tester.tap(pick);
+    await tester.runAsync(() => selectLinuxJournalFile(file, saving: false));
+    await _until(
+      tester,
+      () async => find.text('$kind-${index + 1}.bin').evaluate().isNotEmpty,
+    );
+    await tester.runAsync(file.delete);
   }
 }
 

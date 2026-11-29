@@ -40,6 +40,7 @@ final class JournalItemDetails {
 
   String? get sourceName => snapshot?.collection.displayName;
   String? get title => occurrence?.summary ?? component?.title;
+  String? get url => component?.component.firstProperty('URL')?.rawValue;
 
   Iterable<IcalProperty> get _descriptions {
     if (occurrence case final instance?) {

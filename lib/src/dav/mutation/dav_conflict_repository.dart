@@ -1,3 +1,5 @@
+import 'dav_conflict_analyzer.dart';
+
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -415,7 +417,11 @@ final class DavConflictResolutionService {
         operation.mutationPatchJson == null) {
       throw _resolutionUnavailable();
     }
-    final patch = DavMutationPatch.fromJsonString(operation.mutationPatchJson!);
+    final patch = const DavConflictAnalyzer().reapplyLocal(
+      baselineRawIcs: operation.baselineRawIcs,
+      remoteRawIcs: snapshot.remoteRawIcs,
+      localPatch: DavMutationPatch.fromJsonString(operation.mutationPatchJson!),
+    );
     patch.applyTo(snapshot.remoteRawIcs, nowUtc: _nowUtc());
     final now = _nowUtc().toIso8601String();
     await _database.transaction(() async {
@@ -425,6 +431,7 @@ final class DavConflictResolutionService {
         PendingOpsCompanion(
           baselineEtag: Value(snapshot.remoteEtag),
           baselineRawIcs: Value(snapshot.remoteRawIcs),
+          mutationPatchJson: Value(patch.toJsonString()),
           state: const Value('pending'),
           conflictState: const Value(null),
           conflictSnapshotId: const Value(null),

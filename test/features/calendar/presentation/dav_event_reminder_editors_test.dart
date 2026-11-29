@@ -295,16 +295,22 @@ void main() {
               expect(await db.select(db.pendingOps).get(), isEmpty);
             } else {
               await tester.pumpWidget(
-                localizedTestApp(
-                  child: Scaffold(
-                    body: EventEditor(
-                      initialDraft: EventEditorDraft.fromEventDetail(detail),
-                      sources: sources,
-                      onCancel: () {},
-                      onSave: (draft) async {
-                        await repository.updateLocalEvent(draft);
-                        saved = true;
-                      },
+                ProviderScope(
+                  overrides: [
+                    databaseProvider.overrideWithValue(db),
+                    calendarRepositoryProvider.overrideWithValue(repository),
+                  ],
+                  child: localizedTestApp(
+                    child: Scaffold(
+                      body: EventEditor(
+                        initialDraft: EventEditorDraft.fromEventDetail(detail),
+                        sources: sources,
+                        onCancel: () {},
+                        onSave: (draft) async {
+                          await repository.updateLocalEvent(draft);
+                          saved = true;
+                        },
+                      ),
                     ),
                   ),
                 ),

@@ -1,3 +1,5 @@
+import '../../../journal/presentation/linux_journal_controls.dart';
+
 import 'package:busymax/src/ui/common/flutter_material.dart';
 
 import '../../../app/busymax_design.dart';
@@ -32,11 +34,13 @@ class DavAttachmentsSection extends StatelessWidget {
             showHeading: showHeading,
             saveInline: saveDavInlineAttachment,
             buttonBuilder: button,
+            layout: const LinuxJournalControls(),
           )
         : CalDavAttachmentsSection.task(
             target: task!,
             saveInline: saveDavInlineAttachment,
             buttonBuilder: button,
+            layout: const LinuxJournalControls(),
           );
   }
 }

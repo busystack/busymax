@@ -1,3 +1,9 @@
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import 'android_journal_controls.dart';
+import 'android_journal_dialog.dart';
 import '../../features/tasks/application/save_task_draft.dart';
 import 'android_editor_group.dart';
 import '../../features/accounts/data/accounts_repository.dart';
@@ -13,8 +19,6 @@ import 'android_recurrence_dialog.dart';
 import '../../features/recurrence/presentation/recurrence_summary.dart';
 
 import 'package:busymax/src/core/auth/authorization_attempt.dart';
-
-import 'android_dav_attachments_section.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -469,6 +473,8 @@ class _TaskHierarchyEditors extends InheritedWidget {
 
 class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   Future<ExternalLocationDestination?>? _savedLocation;
+  final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
   late String _creationAccountId = widget.accountId;
   late BusyProvider _creationProvider = widget.provider;
   String get _accountId =>
@@ -575,7 +581,9 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   bool get _hasDraftEdits => !_draft.hasSameValues(_initialDraft);
 
   bool get _hasPendingEdits =>
-      _hasDraftEdits || _pendingMoveDestinationId != null;
+      (_pendingAttachmentLink?.text.isNotEmpty ?? false) ||
+      _hasDraftEdits ||
+      _pendingMoveDestinationId != null;
 
   String get _recoveryKey => widget.task == null
       ? 'busymax.android.task-draft.v2.new.'
@@ -797,6 +805,18 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     }
     final capabilities = _capabilities;
     final canWrite = _canWrite;
+    final native = _provider.isDav && capabilities.supportsUrl;
+    final observed = _observedTask ?? widget.task;
+    final storedLinks = native && observed?.davCollectionId != null
+        ? ref.watch(
+            davTaskItemLinksProvider((
+              accountId: observed!.accountId,
+              taskListId: observed.taskListId,
+              taskId: observed.id,
+            )),
+          )
+        : null;
+    final links = storedLinks?.valueOrNull;
     ref.watch(scheduleTaskListsProvider);
     return PopScope<void>(
       canPop: _allowPop || (!_saving && !_hasPendingEdits),
@@ -882,16 +902,38 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
                           }
                         },
                       ),
-                  if (_provider.isDav &&
-                      widget.task != null &&
-                      (_observedTask ?? widget.task!).icalUid != null &&
-                      (_observedTask ?? widget.task!).davCollectionId != null)
-                    AndroidDavAttachmentsSection.task(
-                      target: (
-                        accountId: _accountId,
-                        taskListId: (_observedTask ?? widget.task!).taskListId,
-                        taskId: (_observedTask ?? widget.task!).id,
-                      ),
+                  if (native && storedLinks?.hasError == true)
+                    Text(context.l10n.attachmentsNotLoaded)
+                  else if (_recoveryLoaded &&
+                      native &&
+                      (storedLinks == null || links != null))
+                    DavItemAttachmentsEditor(
+                      sectionKey: _attachmentsKey,
+                      properties:
+                          _draft.attachments
+                              ?.map((value) => value.toProperty('ATTACH'))
+                              .toList() ??
+                          editableAttachmentProperties(links),
+                      layout: const AndroidJournalControls(),
+                      controls: const AndroidJournalControls(),
+                      files: androidJournalFiles,
+                      pendingLink: _pendingAttachmentLink,
+                      onPendingLinkChanged: (pending) =>
+                          setState(() => _pendingAttachmentLink = pending),
+                      onChanged: canWrite
+                          ? (properties) => setState(() {
+                              _draft = _draft.copyWith(
+                                attachments: properties
+                                    .map(DavRawPropertyValue.fromProperty)
+                                    .toList(),
+                                attachmentsBaseline:
+                                    _draft.attachmentsBaseline ??
+                                    icalAttachmentInventoryFingerprint(
+                                      editableAttachmentProperties(links),
+                                    ),
+                              );
+                            })
+                          : null,
                     ),
                   if (_provider == BusyProvider.microsoft &&
                       widget.task != null)
@@ -1508,7 +1550,10 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
                       key: _urlFieldKey,
                       controller: _url,
                       focusNode: _urlFocus,
-                      enabled: canWrite,
+                      readOnly:
+                          !canWrite ||
+                          (storedLinks != null && links == null) ||
+                          links?.url?.isDerived == true,
                       keyboardType: TextInputType.url,
                       decoration: InputDecoration(
                         labelText: context.l10n.taskUrl,
@@ -3110,7 +3155,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   }
 
   Future<void> _save() async {
-    if (!_canWrite) {
+    if (!_canWrite || _attachmentsKey.currentState?.finishLink() == false) {
       return;
     }
     if (_draft.hasNewPastReminder(
@@ -3270,6 +3315,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     TaskOccurrenceChangedException() => context.l10n.taskDraftConflict,
     DavException(code: 'DavTaskDurationRequiresStart') =>
       context.l10n.taskDurationRequiresStart,
+    DavException(:final safeMessage) => safeMessage,
     _ => '$error',
   };
 
@@ -4412,12 +4458,22 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         completedTime: values['completedTime'],
         location: values['location']?.toString(),
         taskUrl: values['taskUrl']?.toString(),
+        attachments: DavRawPropertyValue.listFromJson(
+          values['icalAttachments'],
+        ),
+        attachmentsBaseline: values['attachmentsBaseline'] as String?,
         classification: values['classification']?.toString(),
         pinned: values['pinned'] as bool?,
         hideSubtasks: values['hideSubtasks'] as bool?,
         hideCompletedSubtasks: values['hideCompletedSubtasks'] as bool?,
         alarms: alarms,
       );
+      if (values['pendingAttachmentLink'] case final Map pending) {
+        _pendingAttachmentLink = (
+          index: pending['index'] as int?,
+          text: pending['text'] as String,
+        );
+      }
       RecurrenceRule? creationRule;
       final rawCreationRecurrence = map['creationRecurrence'];
       if (widget.task == null && rawCreationRecurrence is Map) {
@@ -4531,6 +4587,12 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     'completedTime': draft.completedTime,
     'location': draft.location,
     'taskUrl': draft.taskUrl,
+    if (draft.attachments case final attachments?)
+      'icalAttachments': [for (final item in attachments) item.toJson()],
+    if (draft.attachmentsBaseline case final baseline?)
+      'attachmentsBaseline': baseline,
+    if (_pendingAttachmentLink case final pending?)
+      'pendingAttachmentLink': {'index': pending.index, 'text': pending.text},
     'classification': draft.classification,
     'pinned': draft.pinned,
     'hideSubtasks': draft.hideSubtasks,

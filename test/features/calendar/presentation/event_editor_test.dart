@@ -44,6 +44,58 @@ const _nativeMenuChannel = MethodChannel(nativeMenuChannelName);
 
 void main() {
   testWidgets(
+    'DAV event Save commits an unfinished web attachment and the associated URL',
+    (tester) async {
+      final draft = EventEditorDraft.newEvent(
+        accountId: 'nextcloud-account',
+        sourceId: 'nextcloud-source',
+        providerCalendarId: '/calendars/work/',
+        start: DateTime(2026, 11, 29, 9),
+        end: DateTime(2026, 11, 29, 10),
+      ).copyWith(title: 'Archive review');
+      EventEditorDraft? saved;
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: EventEditor(
+              initialDraft: draft,
+              sources: _nextcloudSources,
+              onCancel: () {},
+              onSave: (value) => saved = value,
+            ),
+          ),
+        ),
+      );
+      final url = find.byKey(const ValueKey('event-url-field'));
+      expect(url, findsOneWidget);
+      await tester.enterText(url, 'https://example.test/project');
+      final webLink = find.widgetWithText(BusyMaxActionRow, 'Web link');
+      await tester.ensureVisible(webLink);
+      await tester.tap(webLink);
+      await tester.pump();
+      final entry = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Web link',
+      );
+      expect(entry, findsOneWidget);
+      expect(find.byType(BusyMaxPromptDialog), findsNothing);
+      await tester.enterText(entry, 'invalid');
+      await tester.tap(_headerButtonFinder('Save'));
+      await tester.pump();
+      expect(saved, isNull);
+      expect(
+        find.text('Enter an absolute URL, including its scheme.'),
+        findsOneWidget,
+      );
+      await tester.enterText(entry, 'https://example.test/file');
+      await tester.tap(_headerButtonFinder('Save'));
+      await tester.pump();
+      expect(saved?.url, 'https://example.test/project');
+      expect(saved?.attachments?.single.value, 'https://example.test/file');
+    },
+  );
+
+  testWidgets(
     'a failed persistence attempt leaves the event editor and draft open',
     (tester) async {
       var attempts = 0;

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:busymax/src/dav/dav_errors.dart';
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
 import 'package:busymax/src/dav/mutation/dav_conflict_analyzer.dart';
@@ -14,6 +16,244 @@ void main() {
     componentType: 'VEVENT',
     uid: 'event@example.test',
   );
+
+  for (final following in [false, true]) {
+    test(
+      'cleared occurrence links stay empty after parsing (following: $following)',
+      () {
+        final raw = _linkResource('VEVENT', [
+          'RRULE:FREQ=DAILY;COUNT=3',
+          'URL:https://example.test/master',
+          'ATTACH:https://example.test/master-file',
+        ]);
+        final day = DateTime.utc(2026, 11, 30, 12);
+        final patch = buildDavEventOccurrenceExceptionPatch(
+          uid: 'linked-item',
+          occurrenceKey: 'UTC:2026-11-30T12:00:00.000Z',
+          baselineRawIcs: raw,
+          input: DavEventMutationInput(
+            title: '',
+            allDay: false,
+            start: day,
+            end: day.add(const Duration(hours: 1)),
+            urlChanged: true,
+            url: '',
+            attachments: const [],
+          ),
+          thisAndFuture: following,
+        );
+        const master = IcalComponentKey(
+          componentType: 'VEVENT',
+          uid: 'linked-item',
+        );
+        final result = patch.applyTo(raw, nowUtc: day);
+        expect(
+          readIcalItemLinks(result, master).url?.rawValue,
+          'https://example.test/master',
+        );
+        final occurrence = IcalSemanticDocument.parse(result).components
+            .singleWhere((component) => component.recurrenceId != null);
+        final links = readIcalItemLinks(
+          result,
+          IcalComponentKey(
+            componentType: 'VEVENT',
+            uid: 'linked-item',
+            recurrenceIdKey: occurrence.recurrenceIdKey,
+          ),
+        );
+        expect(links.url, isNull);
+        expect(links.attachments, isEmpty);
+        expect(
+          readIcalItemLinks(
+            result,
+            master,
+            occurrenceKey: 'UTC:2026-12-01T12:00:00.000Z',
+          ).attachments.length,
+          following ? 0 : 1,
+        );
+      },
+    );
+  }
+
+  for (final type in ['VEVENT', 'VTODO', 'VJOURNAL']) {
+    test(
+      '$type link patches preserve grouped rows and edit duplicates individually',
+      () {
+        const duplicate = 'https://example.test/report.pdf';
+        const originalUrl = 'https://example.test/project';
+        final raw = _linkResource(type, [
+          'URL;X-ORIGIN=server:$originalUrl',
+          'kept.ATTACH;X-METADATA="one,two",three:$duplicate',
+          'changed.ATTACH;X-METADATA=four:$duplicate',
+          'ATTACH;VALUE=BINARY;ENCODING=BASE64;X-FILENAME="résumé^.txt":AAEC/w==',
+          'ATTACH;MANAGED-ID=provider;SIZE=12:https://example.test/managed',
+          if (type != 'VJOURNAL') ...[
+            'BEGIN:VALARM',
+            'ACTION:AUDIO',
+            'TRIGGER:-PT10M',
+            'ATTACH;FMTTYPE=audio/basic:https://example.test/alarm',
+            'END:VALARM',
+          ],
+        ]);
+        final target = IcalComponentKey(
+          componentType: type,
+          uid: 'linked-item',
+        );
+        final links = readIcalItemLinks(raw, target);
+        final properties = editableAttachmentProperties(links);
+        expect(properties, hasLength(4));
+        final patch = DavMutationPatch(
+          target: target,
+          scope: DavMutationScope.object,
+          operations: [
+            DavPatchOperation.setRaw(
+              'URL',
+              '$originalUrl/edited',
+              preserveParameters: true,
+            ),
+            DavPatchOperation.replaceRepeatedRaw('ATTACH', [
+              DavRawPropertyValue.fromProperty(properties[0]),
+              DavRawPropertyValue.fromProperty(
+                properties[1]..rawValue = '$duplicate/edited',
+              ),
+              DavRawPropertyValue.fromProperty(properties[2]),
+              DavRawPropertyValue.fromProperty(properties[3]),
+            ]),
+          ],
+        );
+        final changed = DavMutationPatch.fromJsonString(patch.toJsonString())
+            .applyTo(raw, nowUtc: DateTime.utc(2026, 11, 29));
+        final edited = readIcalItemLinks(changed, target);
+        expect(edited.url!.rawValue, '$originalUrl/edited');
+        expect(edited.url!.parameterValue('X-ORIGIN'), 'server');
+        expect(
+          edited.attachments.first.originalPhysicalLines,
+          links.attachments.first.originalPhysicalLines,
+        );
+        final topLevel = editableAttachmentProperties(edited);
+        expect(topLevel.map((property) => property.group), [
+          'kept',
+          'changed',
+          null,
+          null,
+        ]);
+        expect(topLevel[1].rawValue, '$duplicate/edited');
+        expect(topLevel[1].parameterValue('X-METADATA'), 'four');
+        expect(edited.attachments[2].decode(), [0, 1, 2, 255]);
+        expect(edited.attachments[3].isEditable, isFalse);
+        expect(
+          edited.attachments.where((attachment) => attachment.fromAlarm),
+          hasLength(type == 'VJOURNAL' ? 0 : 1),
+        );
+        final removed = DavMutationPatch(
+          target: target,
+          scope: DavMutationScope.object,
+          operations: [
+            DavPatchOperation.setRaw('URL', null),
+            DavPatchOperation.replaceRepeatedRaw('ATTACH', [
+              for (final property in topLevel.skip(1))
+                DavRawPropertyValue.fromProperty(property),
+            ]),
+          ],
+        ).applyTo(changed, nowUtc: DateTime.utc(2026, 11, 29));
+        expect(readIcalItemLinks(removed, target).url, isNull);
+        expect(
+          editableAttachmentProperties(readIcalItemLinks(removed, target)),
+          hasLength(3),
+        );
+      },
+    );
+
+    test(
+      '$type derived URL and attachments cannot be removed through a patch',
+      () {
+        final raw = _linkResource(type, [
+          'URL;DERIVED=TRUE:https://example.test/owner',
+          'ATTACH;DERIVED=TRUE:https://example.test/file',
+        ]);
+        for (final operation in [
+          DavPatchOperation.setRaw('URL', null),
+          DavPatchOperation.setRaw(
+            'URL',
+            'https://example.test/changed',
+            preserveParameters: true,
+          ),
+          DavPatchOperation.replaceRepeatedRaw('ATTACH', const []),
+        ]) {
+          final patch = DavMutationPatch(
+            target: IcalComponentKey(componentType: type, uid: 'linked-item'),
+            scope: DavMutationScope.object,
+            operations: [operation],
+          );
+          expect(
+            () => patch.applyTo(raw, nowUtc: DateTime.utc(2026, 11, 29)),
+            throwsA(isA<DavException>()),
+          );
+        }
+      },
+    );
+
+    test(
+      '$type independently changed attachments merge and shared rows conflict',
+      () {
+        const first = 'ATTACH;X-SIDE=one:https://example.test/file';
+        const second = 'ATTACH;X-SIDE=two:https://example.test/file';
+        const url = 'URL:https://example.test/project';
+        final original = _linkResource(type, [first, second, url]);
+        final target = IcalComponentKey(
+          componentType: type,
+          uid: 'linked-item',
+        );
+        final properties = editableAttachmentProperties(
+          readIcalItemLinks(original, target),
+        );
+        final patch = DavMutationPatch(
+          target: target,
+          scope: DavMutationScope.object,
+          operations: [
+            DavPatchOperation.replaceRepeatedRaw('ATTACH', [
+              DavRawPropertyValue.fromProperty(
+                properties.first..rawValue = 'https://example.test/local',
+              ),
+              DavRawPropertyValue.fromProperty(properties.last),
+            ]),
+          ],
+        );
+        DavConflictAnalysis analyze(String other) =>
+            const DavConflictAnalyzer().analyzeUpdate(
+              baselineRawIcs: original,
+              currentRemoteRawIcs: other,
+              localPatch: patch,
+              nowUtc: DateTime.utc(2026, 11, 29),
+            );
+        final remoteSecond = second.replaceFirst('two', 'remote');
+        final merged = analyze(
+          _linkResource(type, [first, remoteSecond, '$url/new']),
+        );
+        expect(merged.outcome, DavConflictOutcome.autoMerged);
+        expect(merged.mergedRawIcs, contains(remoteSecond));
+        expect(
+          merged.mergedRawIcs,
+          contains('ATTACH;X-SIDE=one:https://example.test/local'),
+        );
+        expect(merged.mergedRawIcs, contains('$url/new'));
+        final competing = _linkResource(type, [
+          first.replaceFirst('/file', '/other'),
+          remoteSecond,
+          url,
+        ]);
+        expect(analyze(competing).outcome, DavConflictOutcome.conflict);
+        final retained = const DavConflictAnalyzer()
+            .reapplyLocal(
+              baselineRawIcs: original,
+              remoteRawIcs: competing,
+              localPatch: patch,
+            )
+            .applyTo(competing, nowUtc: DateTime.utc(2026, 11, 29));
+        expect(retained, contains(remoteSecond));
+      },
+    );
+  }
 
   test(
     'patch codec is versioned and narrow edits preserve unknown content',
@@ -1091,3 +1331,18 @@ END:VALARM\r
 END:VTODO\r
 END:VCALENDAR\r
 ''';
+
+String _linkResource(String type, List<String> properties) => [
+  'BEGIN:VCALENDAR',
+  'VERSION:2.0',
+  'PRODID:-//BusyMax//Link QA//EN',
+  'BEGIN:$type',
+  'UID:linked-item',
+  'DTSTAMP:20261129T100000Z',
+  'DTSTART:20261129T120000Z',
+  if (type == 'VEVENT') 'DTEND:20261129T130000Z',
+  ...properties,
+  'END:$type',
+  'END:VCALENDAR',
+  '',
+].join('\r\n');

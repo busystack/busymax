@@ -1,3 +1,7 @@
+import '../../../dav/ical/ical_attachments.dart';
+
+import 'package:busymax/src/ui/common/flutter_material.dart'
+    show SelectableText;
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -101,16 +105,7 @@ List<Uri> calendarEventDescriptionLinks(CalendarScheduleItem event) {
   ];
 }
 
-Uri? safeScheduleWebUri(String? value) {
-  final uri = value == null ? null : Uri.tryParse(value.trim());
-  if (uri == null ||
-      (uri.scheme != 'https' && uri.scheme != 'http') ||
-      uri.host.isEmpty ||
-      uri.userInfo.isNotEmpty) {
-    return null;
-  }
-  return uri;
-}
+Uri? safeScheduleWebUri(String? value) => safeIcalWebUri(value);
 
 Future<bool> openScheduleWebLink(String? value) async {
   final uri = safeScheduleWebUri(value);
@@ -120,6 +115,38 @@ Future<bool> openScheduleWebLink(String? value) async {
   } on Object {
     return false;
   }
+}
+
+/// Shows the property value in full and leaves unsupported URI schemes selectable.
+class ScheduleAssociatedUrlRow extends StatelessWidget {
+  const ScheduleAssociatedUrlRow({
+    super.key,
+    required this.url,
+    required this.linkButton,
+    required this.onOpen,
+  });
+
+  final String url;
+  final Widget Function(String label, VoidCallback? open) linkButton;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      linkButton(
+        context.l10n.openLink,
+        safeScheduleWebUri(url) == null ? null : onOpen,
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Text(context.l10n.taskUrl), SelectableText(url)],
+        ),
+      ),
+    ],
+  );
 }
 
 String scheduleEventPersonName(Map<String, Object?>? person) {

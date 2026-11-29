@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
@@ -84,9 +85,9 @@ void main() {
       await pump(tester);
       expect(launcher.urls, isEmpty);
       expect(davRequests, 0);
-      await tester.tap(find.text('http.bin'));
+      await tester.tap(find.text('http://files.example.test/http.bin'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('https.bin'));
+      await tester.tap(find.text('https://files.example.test/https.bin'));
       await tester.pumpAndSettle();
       expect(launcher.urls, [
         'http://files.example.test/http.bin',
@@ -113,7 +114,7 @@ void main() {
       final before = await tester.runAsync(() => _snapshot(db));
       await pump(tester);
       expect(selector.calls, 0);
-      await tester.tap(find.text('Save inline.bin'));
+      await tester.tap(find.text('inline.bin'));
       final deadline = DateTime.now().add(const Duration(seconds: 20));
       while (true) {
         await tester.pump();
@@ -182,9 +183,9 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
-      expect(find.text('http.bin'), findsNothing);
-      expect(find.text('new.bin'), findsOneWidget);
-      expect(find.text('https.bin'), findsOneWidget);
+      expect(find.text('http://files.example.test/http.bin'), findsNothing);
+      expect(find.text('http://files.example.test/new.bin'), findsOneWidget);
+      expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
       expect(launcher.urls, isEmpty);
       expect(davRequests, 0);
       expect(await db.select(db.pendingOps).get(), isEmpty);
@@ -209,13 +210,21 @@ void main() {
         );
       });
       await pump(tester);
-      expect(find.text('Save inline.bin'), findsNothing);
+      final invalidFile = find.widgetWithText(BusyMaxActionRow, 'inline.bin');
+      expect(invalidFile, findsOneWidget);
+      expect(tester.widget<BusyMaxActionRow>(invalidFile).onTap, isNull);
+      final unsafe = find.widgetWithText(
+        BusyMaxActionRow,
+        'javascript:alert(1)',
+      );
+      expect(unsafe, findsOneWidget);
+      expect(tester.widget<BusyMaxActionRow>(unsafe).onTap, isNull);
       expect(
         find.text('This attachment is invalid or exceeds the size limit.'),
         findsOneWidget,
       );
-      expect(find.text('http.bin'), findsOneWidget);
-      expect(find.text('https.bin'), findsOneWidget);
+      expect(find.text('http://files.example.test/http.bin'), findsOneWidget);
+      expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
       expect(find.text('private'), findsNothing);
       expect(launcher.urls, isEmpty);
       expect(davRequests, 0);

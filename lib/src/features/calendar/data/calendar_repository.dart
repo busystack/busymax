@@ -566,16 +566,23 @@ class CalendarRepository {
     return row == null ? null : CalendarEventDetail.fromRow(row);
   }
 
-  Future<String?> nativeEventExport(String eventId) async {
+  Future<String?> nativeEventExport(
+    String eventId, {
+    bool forDisplay = false,
+  }) async {
     final detail = await loadEventDetail(eventId);
     if (detail == null) throw StateError('The event is no longer available.');
     if (detail.davCollectionId == null) return null;
+    final queue = DavPendingOperationQueue(
+      database: _database,
+      nowUtc: () => _now().toUtc(),
+    );
+    final read = forDisplay
+        ? queue.visibleRawIcsForObject
+        : queue.exportRawIcsForObject;
     final document = detail.davObjectId == null
         ? await loadEventTimeZoneDocument(detail)
-        : await DavPendingOperationQueue(
-            database: _database,
-            nowUtc: () => _now().toUtc(),
-          ).exportRawIcsForObject(
+        : await read(
             accountId: detail.accountId,
             collectionId: detail.davCollectionId!,
             objectId: detail.davObjectId!,
@@ -2051,6 +2058,11 @@ class CalendarRepository {
         rebuildNotifications: rebuildNotifications,
       );
     }
+    if (draft.urlChanged || (draft.attachments?.isNotEmpty ?? false)) {
+      throw UnsupportedError(
+        'Choose a CalDAV calendar to save the URL and attachments.',
+      );
+    }
     final calendarCreateOp = await _pendingCalendarCreate(source.id);
     final now = _now().millisecondsSinceEpoch;
     final provider = BusyProviderCodec.requireStorageValue(source.provider);
@@ -3221,7 +3233,10 @@ class CalendarRepository {
     required CalendarGuestUpdatePolicy guestUpdatePolicy,
   }) async {
     String? nativeSource;
-    if (sourceProvider.isDav && existing.davObjectId != null) {
+    if (sourceProvider.isDav && existing.davObjectId == null) {
+      final create = await _pendingDavCreateForProjection(existing.id);
+      if (create != null) nativeSource = _pendingCreateRawIcs(create);
+    } else if (sourceProvider.isDav) {
       nativeSource = await DavPendingOperationQueue(database: _database)
           .editableRawIcsForObject(
             accountId: existing.accountId,
@@ -3237,6 +3252,7 @@ class CalendarRepository {
       throw schedulingDenied('DavMeetingCopyDeleteUnsupported');
     }
     if (nativeSource != null &&
+        existing.davObjectId != null &&
         (destinationProvider == BusyProvider.caldav ||
             destinationProvider == BusyProvider.nextcloud)) {
       await _transferDavEventResource(
@@ -3247,7 +3263,17 @@ class CalendarRepository {
       );
       return;
     }
-    if (sourceProvider == BusyProvider.caldav && nativeSource != null) {
+    final containsNativeLinks =
+        nativeSource != null &&
+        IcalSemanticDocument.parse(nativeSource).components.any(
+          (component) => component.documentComponent.properties.any(
+            (property) => property.name == 'URL' || property.name == 'ATTACH',
+          ),
+        );
+    if ((sourceProvider == BusyProvider.caldav && nativeSource != null) ||
+        containsNativeLinks ||
+        (!destinationProvider.isDav &&
+            (draft.urlChanged || draft.attachments != null))) {
       throw UnsupportedError(
         'This destination cannot preserve the complete event. Choose a CalDAV calendar.',
       );
@@ -4839,6 +4865,7 @@ class CalendarRepository {
               ),
               title: draft.title.trim(),
               description: Value(draft.description),
+              webLink: Value(native.url),
               location: Value(draft.location),
               locationLatitude: Value(draft.effectiveLocationPoint?.latitude),
               locationLongitude: Value(draft.effectiveLocationPoint?.longitude),
@@ -5455,6 +5482,9 @@ class CalendarRepository {
       CalendarEventsCompanion(
         title: Value(draft.title.trim()),
         description: Value(draft.description),
+        webLink: draft.urlChanged
+            ? Value(draft.url.trim().isEmpty ? null : draft.url.trim())
+            : const Value.absent(),
         location: Value(draft.location),
         locationLatitude: draft.locationChange.changed
             ? Value(draft.effectiveLocationPoint?.latitude)
@@ -6049,6 +6079,11 @@ DavEventMutationInput _davEventInput(
     startTimeZone: startTimeZone,
     endTimeZone: endTimeZone,
     description: draft.description,
+    url: draft.url,
+    urlChanged: draft.urlChanged,
+    observedUrl: draft.originalDetail == null ? null : draft.observedUrl,
+    attachments: draft.attachments,
+    attachmentsBaseline: draft.attachmentsBaseline,
     location: draft.location,
     locationPoint: draft.effectiveLocationPoint,
     locationChanged: draft.locationChange.changed,
@@ -6299,6 +6334,11 @@ DavEventMutationInput _seriesDavEventInput({
     location: (desired.location ?? '') != (existing.location ?? '')
         ? desired.location
         : master.location,
+    url: desired.url,
+    urlChanged: desired.urlChanged,
+    observedUrl: desired.observedUrl,
+    attachments: desired.attachments,
+    attachmentsBaseline: desired.attachmentsBaseline,
     locationPoint: desired.locationChanged
         ? desired.locationPoint
         : master.locationPoint,

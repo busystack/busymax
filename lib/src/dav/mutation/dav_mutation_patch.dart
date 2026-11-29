@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import '../../journal/journal_component.dart';
 import '../dav_errors.dart';
+import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
 import '../ical/ical_semantics.dart';
 
@@ -37,6 +38,31 @@ final class DavRawPropertyValue {
     this.parameters = const [],
     this.group,
   });
+
+  factory DavRawPropertyValue.fromProperty(IcalProperty property) =>
+      DavRawPropertyValue(
+        value: property.rawValue,
+        parameters: property.parameters,
+        group: property.group,
+      );
+
+  IcalProperty toProperty(String name) => IcalProperty(
+    group: group,
+    name: name,
+    parameters: List.of(parameters),
+    rawValue: value,
+    originalPhysicalLines: const [],
+    isDirty: true,
+  );
+
+  static List<DavRawPropertyValue>? listFromJson(Object? json) => json == null
+      ? null
+      : List.unmodifiable([
+          for (final entry in json as List)
+            DavRawPropertyValue.fromJson(
+              (entry as Map).cast<String, Object?>(),
+            ),
+        ]);
 
   final String value;
   final List<IcalParameter> parameters;
@@ -440,6 +466,14 @@ final class DavMutationPatch {
     final isJournal = target.componentType.toUpperCase() == 'VJOURNAL';
     final protected = isJournal ? _derivedJournalProperties(document) : null;
     for (final operation in operations) {
+      if (validateJournal &&
+          (operation.propertyName == 'URL' ||
+              operation.propertyName == 'ATTACH')) {
+        _validateProtectedCalendarProperty(
+          patcher.requireComponent(target),
+          operation,
+        );
+      }
       switch (operation.type) {
         case DavPatchOperationType.setText:
           patcher.replaceSingletonText(
@@ -457,6 +491,12 @@ final class DavMutationPatch {
             preserveParameters: operation.preserveParameters,
           );
         case DavPatchOperationType.replaceRepeatedRaw:
+          if (validateJournal && operation.propertyName == 'ATTACH') {
+            _validateAttachmentChanges(
+              patcher.requireComponent(target),
+              operation.values,
+            );
+          }
           patcher.replaceRepeatedRaw(
             target,
             operation.propertyName,
@@ -551,6 +591,79 @@ final class DavMutationPatch {
     }
     return complete;
   }
+}
+
+void _validateAttachmentChanges(
+  IcalComponent component,
+  List<DavRawPropertyValue> values,
+) {
+  final originals = component
+      .propertiesNamed('ATTACH')
+      .map(icalAttachmentPropertyFingerprint)
+      .toList();
+  final properties = values.map((value) => value.toProperty('ATTACH')).toList();
+  final originalAlarmCount = component
+      .componentsNamed('VALARM')
+      .fold(
+        0,
+        (count, alarm) => count + alarm.propertiesNamed('ATTACH').length,
+      );
+  if (properties.length + originalAlarmCount > maximumIcalAttachments) {
+    throw const DavException(
+      kind: DavErrorKind.invalidCalendarData,
+      code: 'IcalTooManyAttachments',
+      safeMessage: 'The calendar item has too many attachments.',
+    );
+  }
+  final changed = properties
+      .where(
+        (property) =>
+            !originals.remove(icalAttachmentPropertyFingerprint(property)),
+      )
+      .toList();
+  for (final attachment in readIcalAttachmentProperties(changed)) {
+    if (attachment.canSave || attachment.uri != null) continue;
+    throw const DavException(
+      kind: DavErrorKind.invalidCalendarData,
+      code: 'IcalInvalidAttachment',
+      safeMessage: 'The calendar item contains an invalid attachment.',
+    );
+  }
+}
+
+void _validateProtectedCalendarProperty(
+  IcalComponent component,
+  DavPatchOperation operation,
+) {
+  final name = operation.propertyName;
+  final originals = component.propertiesNamed(name).toList();
+  final protected = originals.where(
+    (property) =>
+        property.isManagedAttachment ||
+        (component.name != 'VJOURNAL' && property.isDerived),
+  );
+  if (protected.isEmpty) return;
+  if (operation.type == DavPatchOperationType.replaceRepeatedRaw) {
+    final remaining = [
+      for (final value in operation.values)
+        value.toProperty(name).serializeLogicalLine(),
+    ];
+    if (protected.every(
+      (property) => remaining.remove(property.serializeLogicalLine()),
+    )) {
+      return;
+    }
+  } else if (operation.type == DavPatchOperationType.setRaw &&
+      originals.length == 1 &&
+      operation.preserveParameters &&
+      operation.value == originals.single.rawValue) {
+    return;
+  }
+  throw const DavException(
+    kind: DavErrorKind.invalidCalendarData,
+    code: 'IcalProtectedCalendarProperty',
+    safeMessage: 'A derived or managed calendar field can only be changed at its source.',
+  );
 }
 
 void reviseJournalTimestamps(

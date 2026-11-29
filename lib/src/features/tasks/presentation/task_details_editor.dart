@@ -1,3 +1,10 @@
+import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/mutation/dav_mutation_patch.dart';
+import '../../../journal/presentation/journal_desktop_files.dart';
+import '../../../journal/presentation/linux_journal_controls.dart';
+import '../../attachments/dav_attachment_providers.dart';
+import '../../attachments/presentation/dav_attachments_section.dart';
+
 import 'package:busymax/src/core/auth/authorization_attempt.dart';
 
 import 'task_recurrence.dart';
@@ -29,7 +36,6 @@ import '../data/tasks_repository.dart';
 import '../domain/task_source_links.dart';
 import '../../schedule/presentation/schedule_event_details_format.dart';
 import '../../schedule/presentation/attachment_download.dart';
-import '../../schedule/presentation/dav_attachments_section.dart';
 import '../../schedule/application/attachment_upload_coordinator.dart';
 import '../../../microsoft_todo/api/microsoft_todo_api_client.dart';
 import '../../../microsoft_todo/api/microsoft_todo_api_models.dart';
@@ -38,7 +44,7 @@ import 'desktop_date_time_fields.dart';
 import 'ical_task_fields_editor.dart';
 import 'task_details_draft.dart';
 
-class TaskDetailsEditor extends StatefulWidget {
+class TaskDetailsEditor extends ConsumerStatefulWidget {
   const TaskDetailsEditor({
     super.key,
     required this.task,
@@ -134,10 +140,10 @@ class TaskDetailsEditor extends StatefulWidget {
   final ExternalLocationLauncher externalLocationLauncher;
 
   @override
-  State<TaskDetailsEditor> createState() => _TaskDetailsEditorState();
+  ConsumerState<TaskDetailsEditor> createState() => _TaskDetailsEditorState();
 }
 
-class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
+class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
   AuthorizationCancellation? _consentCancellation;
 
   final _titleController = TextEditingController();
@@ -146,6 +152,8 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
   final _invalidTimeFields = <_TaskTimeField>{};
 
   TaskDetailsDraft? _draft;
+  var _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
   TaskDetailsDraft? _cleanDraftBaseline;
   String? _loadedTaskKey;
   late TaskEntity _editingTask;
@@ -232,6 +240,20 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
   Widget build(BuildContext context) {
     final draft =
         _draft ?? TaskDetailsDraft.fromTask(_editingTask, widget.localTimeZone);
+    final native =
+        widget.provider?.isDav == true && widget.capabilities.supportsUrl;
+    final storedLinks =
+        native && !widget.isCreate && _editingTask.davCollectionId != null
+        ? ref.watch(
+            davTaskItemLinksProvider((
+              accountId: _editingTask.accountId,
+              taskListId: _editingTask.taskListId,
+              taskId: _editingTask.id,
+            )),
+          )
+        : null;
+    final links = storedLinks?.valueOrNull;
+    final canEditLinks = _canWrite && (storedLinks == null || links != null);
     final l10n = context.l10n;
     final hasChanges = _hasEditorChanges(draft);
     final scheduledAllDay = _isScheduledAllDay(draft);
@@ -295,16 +317,40 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
                         ),
                       ],
                     ),
-                    if (widget.provider?.isDav == true &&
-                        !widget.isCreate &&
-                        _editingTask.icalUid != null &&
-                        _editingTask.davCollectionId != null)
-                      DavAttachmentsSection.task(
-                        target: (
-                          accountId: _editingTask.accountId,
-                          taskListId: _editingTask.taskListId,
-                          taskId: _editingTask.id,
-                        ),
+                    if (native && storedLinks?.hasError == true)
+                      Text(l10n.attachmentsNotLoaded)
+                    else if (native && (storedLinks == null || links != null))
+                      DavItemAttachmentsEditor(
+                        sectionKey: _attachmentsKey,
+                        properties:
+                            draft.attachments
+                                ?.map((value) => value.toProperty('ATTACH'))
+                                .toList() ??
+                            editableAttachmentProperties(links),
+                        layout: const LinuxJournalControls(),
+                        controls: const LinuxJournalControls(),
+                        files: journalDesktopFiles,
+                        pendingLink: _pendingAttachmentLink,
+                        onPendingLinkChanged: (pending) {
+                          setState(() => _pendingAttachmentLink = pending);
+                          widget.onDirtyChanged?.call(
+                            _hasEditorChanges(_draft),
+                          );
+                        },
+                        onChanged: canEditLinks
+                            ? (properties) => _updateDraft(
+                                draft.copyWith(
+                                  attachments: properties
+                                      .map(DavRawPropertyValue.fromProperty)
+                                      .toList(),
+                                  attachmentsBaseline:
+                                      draft.attachmentsBaseline ??
+                                      icalAttachmentInventoryFingerprint(
+                                        editableAttachmentProperties(links),
+                                      ),
+                                ),
+                              )
+                            : null,
                       ),
                     if (_editingTask.googleSourceLinks.isNotEmpty)
                       BusyMaxGroupedList(
@@ -675,6 +721,8 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
                     if (_supportsIcalFields)
                       IcalTaskFieldsEditor(
                         draft: draft,
+                        canEditUrl:
+                            canEditLinks && links?.url?.isDerived != true,
                         savedLocation: widget.isCreate
                             ? null
                             : _editingTask.taskLocation ?? '',
@@ -1310,6 +1358,11 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
   }
 
   Future<void> _save() async {
+    if (!_canWrite ||
+        _saving ||
+        _attachmentsKey.currentState?.finishLink() == false) {
+      return;
+    }
     final draft = _draft;
     if (draft == null ||
         _saving ||
@@ -1378,6 +1431,9 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
                 : error is DavException &&
                       error.code == 'DavTaskDurationRequiresStart'
                 ? context.l10n.taskDurationRequiresStart
+                : error is DavException &&
+                      error.kind == DavErrorKind.maximumResourceSize
+                ? error.safeMessage
                 : context.l10n.operationFailed,
           ),
         ),
@@ -1891,6 +1947,8 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
     _attachmentsFuture = null;
     _loadedTaskKey = taskKey;
     _invalidTimeFields.clear();
+    _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+    _pendingAttachmentLink = null;
     _draft = draft;
     _cleanDraftBaseline = widget.isCreate
         ? TaskDetailsDraft.fromTask(task, widget.localTimeZone)
@@ -1924,6 +1982,7 @@ class _TaskDetailsEditorState extends State<TaskDetailsEditor> {
       return false;
     }
     return _hasDraftChanges(draft) ||
+        (_pendingAttachmentLink?.text.isNotEmpty ?? false) ||
         !_timeFieldsAreValid(draft, _isScheduledAllDay(draft));
   }
 

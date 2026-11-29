@@ -530,6 +530,10 @@ void main() {
     final sources = await repository.watchSources().first;
     await repository.create(
       sources.single,
+      details: [
+        const DavRawPropertyValue(value: 'https://example.test/project')
+            .toProperty('URL'),
+      ],
       descriptions: [
         const DavRawPropertyValue(value: 'First'),
         const DavRawPropertyValue(
@@ -564,6 +568,10 @@ void main() {
             .single;
     final initial = await repository.read(entry);
     expect(initial.component.title, isNull);
+    expect(
+      initial.component.component.firstProperty('URL')!.rawValue,
+      'https://example.test/project',
+    );
     expect(initial.component.start, isNull);
     expect(initial.component.descriptions.map((p) => p.rawValue), [
       'First',
@@ -576,6 +584,11 @@ void main() {
     expect(attachments.last.decode(), [0, 0, 255]);
     await repository.edit(initial, [
       DavPatchOperation.setText('SUMMARY', 'Example'),
+      DavPatchOperation.setRaw(
+        'URL',
+        'https://example.test/edited',
+        preserveParameters: true,
+      ),
     ]);
     final edited =
         (await repository.watchEntries(search: 'example').first).single;
@@ -589,12 +602,14 @@ void main() {
     ).collection('account', 'source')).single;
     expect(exported.rawIcs, contains('DESCRIPTION;LANGUAGE=fr:Deux'));
     expect(exported.rawIcs, contains('SUMMARY:Example'));
+    expect(exported.rawIcs, contains('URL:https://example.test/edited'));
     expect(
       exported.rawIcs,
       contains('ATTACH;VALUE=BINARY;ENCODING=BASE64:AAD/'),
     );
     expect(exported.uid, initial.entry.uid);
     await repository.edit(await repository.read(edited), [
+      DavPatchOperation.setRaw('URL', null),
       DavPatchOperation.replaceRepeatedRaw('ATTACH', [
         DavRawPropertyValue(
           value: attachments.last.rawValue,
@@ -603,6 +618,7 @@ void main() {
       ]),
     ]);
     final retained = await repository.read(edited);
+    expect(retained.component.component.firstProperty('URL'), isNull);
     expect(
       retained.effectiveRawIcs,
       isNot(contains('example.invalid/reference')),

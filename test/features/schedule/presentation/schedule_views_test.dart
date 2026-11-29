@@ -2393,7 +2393,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Mar 8, 2026 – Mar 9, 2026'), findsOneWidget);
     expect(find.textContaining('Mar 10, 2026'), findsNothing);
-    expect(find.text('Event link'), findsOneWidget);
+    expect(find.text('URL'), findsOneWidget);
     expect(find.text('Notes attachment'), findsOneWidget);
     expect(find.text('https://example.com/agenda'), findsOneWidget);
     expect(find.text('Join meeting'), findsNothing);

@@ -259,6 +259,8 @@ class TaskScheduleItem implements ScheduleItem {
     this.notes,
     this.isAssigned = false,
     this.originalTaskUrl,
+    this.taskUrl,
+    this.hasDavResource = false,
     this.sourceLinks = const [],
     this.location,
     this.locationPoint,
@@ -300,6 +302,8 @@ class TaskScheduleItem implements ScheduleItem {
   bool get actionable => !completed && !cancelled;
   final bool isAssigned;
   final String? originalTaskUrl;
+  final String? taskUrl;
+  final bool hasDavResource;
   final List<TaskSourceLink> sourceLinks;
 
   List<TaskSourceLink> get availableSourceLinks => sourceLinks.isNotEmpty

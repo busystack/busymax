@@ -74,6 +74,15 @@ String localizedNextcloudCollectionError(
         DavErrorKind.uidConflict,
   ) =>
     l10n.nextcloudConflict,
+  DavException(kind: DavErrorKind.maximumResourceSize, :final safeMessage) =>
+    safeMessage,
+  DavException(
+    code: 'IcalTooManyAttachments' ||
+        'IcalInvalidAttachment' ||
+        'IcalProtectedCalendarProperty',
+    :final safeMessage,
+  ) =>
+    safeMessage,
   DavException(kind: DavErrorKind.notFound) => l10n.nextcloudItemUnavailable,
   DavException() => l10n.operationFailed,
   _ => l10n.operationFailed,

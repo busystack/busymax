@@ -57,7 +57,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
-    expect(find.text('Save inline.bin'), findsOneWidget);
+    expect(find.text('inline.bin'), findsOneWidget);
     expect(find.text('application/octet-stream'), findsOneWidget);
   });
 
@@ -107,9 +107,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
-    expect(find.text('http.bin'), findsOneWidget);
-    expect(find.text('https.bin'), findsOneWidget);
-    expect(find.text('Save inline.bin'), findsOneWidget);
+    expect(find.text('http://files.example.test/http.bin'), findsOneWidget);
+    expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
+    expect(find.text('inline.bin'), findsOneWidget);
   });
 }
 

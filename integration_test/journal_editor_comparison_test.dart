@@ -121,6 +121,7 @@ void main() {
         'BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\n'
         'DTSTART:${day}T103000\r\n'
         'COMMENT;X-REVIEW=original:Field research\r\n'
+        'URL:https://example.invalid/journal-project\r\n'
         'ORGANIZER;CN=Journal organizer:mailto:organizer@example.invalid\r\n'
         'ATTENDEE;CN=Field participant:mailto:participant@example.invalid\r\n'
         'BEGIN:PARTICIPANT\r\nUID:participant@example.invalid\r\n'
@@ -140,6 +141,33 @@ void main() {
         children: dated.components.toList(),
         attachments: const [
           DavRawPropertyValue(value: 'https://example.invalid/field-notes'),
+          DavRawPropertyValue(
+            value: 'AAEC/w==',
+            parameters: [
+              IcalParameter(
+                name: 'VALUE',
+                values: ['BINARY'],
+                wasQuoted: false,
+              ),
+              IcalParameter(
+                name: 'ENCODING',
+                values: ['BASE64'],
+                wasQuoted: false,
+              ),
+              IcalParameter(
+                name: 'FMTTYPE',
+                values: ['application/octet-stream'],
+                wasQuoted: false,
+              ),
+              IcalParameter(
+                name: 'X-FILENAME',
+                values: [
+                  'Résumé of measurements at the north field station across all sites.bin',
+                ],
+                wasQuoted: true,
+              ),
+            ],
+          ),
         ],
         descriptions: const [
           DavRawPropertyValue(value: 'Notes from the morning visit.'),
