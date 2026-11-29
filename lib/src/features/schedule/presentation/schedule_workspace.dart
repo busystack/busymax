@@ -1825,7 +1825,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     if (!mounted || action == null) return;
     if (item is JournalScheduleItem && journal != null) {
       // A Schedule refresh can replace the row while its details are open.
-      await _handleJournalDetailsAction(anchorContext, item, journal, action);
+      await _handleJournalDetailsAction(item, journal, action);
       return;
     }
     if (!anchorContext.mounted) return;
@@ -1885,12 +1885,11 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   );
 
   Future<void> _handleJournalDetailsAction(
-    BuildContext anchorContext,
     JournalScheduleItem item,
     JournalItemDetails details,
     ScheduleItemDetailsAction action,
   ) async {
-    final parent = anchorContext.mounted ? anchorContext : context;
+    final parent = context;
     final actions = JournalItemDetailsActions(
       JournalRepository(ref.read(databaseProvider)),
       item,

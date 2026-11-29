@@ -966,7 +966,7 @@ void runJournalWorkflow({
         expect(inputValue(tester, input('Title')), seriesTitle);
         await _editorAction(tester, find.text('Journal details'));
         await _editorAction(tester, find.text(localEditTitle));
-        await enterJournalEditor(tester);
+        await _tapVisible(tester, find.byTooltip('Edit journal entry'));
         await waitJournalWidget(
           tester,
           find.descendant(
@@ -980,7 +980,10 @@ void runJournalWorkflow({
         );
         await _scrollEditorTo(tester, input('Description').first);
         expect(inputValue(tester, input('Description').first), 'First body');
-        await _editorAction(tester, button('Close', false));
+        await _tapVisible(tester, button('Close', false).hitTestable().last);
+        await waitJournalWidget(tester, input('Title'));
+        expect(inputValue(tester, input('Title')), seriesTitle);
+        await _tapVisible(tester, button('Close', false).hitTestable().last);
 
         for (final (currentTitle, action, newTitle) in [
           (seriesTitle, 'Edit this occurrence', occurrenceTitle),
