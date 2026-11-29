@@ -160,7 +160,35 @@ void main() {
       );
       expect(inside(find.widgetWithText(ListTile, 'Web link')), findsOneWidget);
 
-      final details = inside(find.text('Journal details'));
+      final webLink = inside(find.widgetWithText(ListTile, 'Web link'));
+      await tester.ensureVisible(webLink);
+      await tester.tap(webLink);
+      await tester.pumpAndSettle();
+      final url = inside(
+        find.byWidgetPredicate(
+          (widget) => widget is TextBox && widget.placeholder == 'Web link',
+        ),
+      );
+      expect(url, findsOneWidget);
+      expect(find.byType(ContentDialog), findsOneWidget);
+      await tester.enterText(url, 'invalid link');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter an absolute URL, including its scheme.'),
+        findsOneWidget,
+      );
+      await tester.tap(inside(find.byTooltip('Cancel')));
+      await tester.pumpAndSettle();
+      expect(url, findsNothing);
+      expect(webLink, findsOneWidget);
+      expect(
+        inside(find.widgetWithText(ListTile, 'Technical details')),
+        findsOneWidget,
+      );
+      expect(inside(find.text('Journal details')), findsNothing);
+
+      final details = inside(find.text('Organization'));
       await tester.ensureVisible(details);
       await tester.tap(details);
       await tester.pumpAndSettle();

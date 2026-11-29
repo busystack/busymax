@@ -5,7 +5,6 @@ import 'package:fluent_ui/fluent_ui.dart';
 import '../../schedule/schedule_item.dart';
 import '../../app/busymax_window_close.dart';
 import '../../journal/presentation/journal_pane.dart';
-import 'windows_event_attachments_dialog.dart';
 import 'windows_editor_fields.dart';
 import '../common/busymax_glyph.dart';
 import 'windows_busymax_glyphs.dart';
@@ -199,7 +198,9 @@ final class _WindowsJournalControls
     String? subtitle,
     JournalActionIcon? icon,
     JournalSecondaryAction? remove,
+    JournalSecondaryAction? edit,
     bool destructive = false,
+    bool wrapTitle = false,
   }) => Builder(
     builder: (context) => ListTile(
       title: destructive
@@ -213,12 +214,13 @@ final class _WindowsJournalControls
                 ),
               ),
             )
-          : Text(label, overflow: TextOverflow.ellipsis),
+          : Text(label, overflow: wrapTitle ? null : TextOverflow.ellipsis),
       subtitle: subtitle == null ? null : Text(subtitle),
       leading: icon == null
           ? null
           : Icon(switch (icon) {
               JournalActionIcon.add => FluentIcons.add,
+              JournalActionIcon.check => FluentIcons.check_mark,
               JournalActionIcon.file => FluentIcons.attach,
               JournalActionIcon.link => FluentIcons.link,
               JournalActionIcon.export => FluentIcons.download,
@@ -235,15 +237,30 @@ final class _WindowsJournalControls
               ),
               JournalActionIcon.remove => FluentIcons.remove,
             }),
-      trailing: remove == null
+      trailing: edit == null && remove == null
           ? null
-          : Tooltip(
-              message: remove.label,
-              child: IconButton(
-                icon: const Icon(FluentIcons.delete),
-                onPressed: remove.run,
-              ),
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (edit != null)
+                  Tooltip(
+                    message: edit.label,
+                    child: IconButton(
+                      icon: const Icon(FluentIcons.edit),
+                      onPressed: edit.run,
+                    ),
+                  ),
+                if (remove != null)
+                  Tooltip(
+                    message: remove.label,
+                    child: IconButton(
+                      icon: const Icon(FluentIcons.delete),
+                      onPressed: remove.run,
+                    ),
+                  ),
+              ],
             ),
+
       onPressed: action,
     ),
   );
@@ -382,8 +399,68 @@ final class _WindowsJournalControls
   );
 
   @override
-  Future<String?> promptAttachmentLink(BuildContext context) =>
-      showWindowsAttachmentLinkPrompt(context);
+  Widget inlineInput(
+    String label,
+    TextEditingController controller,
+    String? error,
+    VoidCallback confirm,
+    VoidCallback cancel, {
+    ValueChanged<String>? onChanged,
+  }) => Builder(
+    builder: (context) => FormRow(
+      error: error == null ? null : Text(error),
+      child: TextBox(
+        placeholder: label,
+        controller: controller,
+        autofocus: true,
+        onChanged: onChanged,
+        onSubmitted: (_) => confirm(),
+        suffix: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Tooltip(
+              message: context.l10n.save,
+              child: IconButton(
+                icon: const Icon(FluentIcons.accept),
+                onPressed: confirm,
+              ),
+            ),
+            Tooltip(
+              message: context.l10n.cancel,
+              child: IconButton(
+                icon: const Icon(FluentIcons.cancel),
+                onPressed: cancel,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<void> openDetails(
+    BuildContext context,
+    String title,
+    WidgetBuilder content,
+  ) => showDialog<void>(
+    context: context,
+    builder: (context) => ContentDialog(
+      title: Text(title),
+      constraints: _journalEditorConstraints,
+      content: SingleChildScrollView(child: content(context)),
+      actions: [
+        Button(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(context.l10n.close),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget informationRow(String label, String value) =>
+      ListTile(title: Text(label), subtitle: SelectableText(value));
 
   @override
   Widget editor({

@@ -13,6 +13,7 @@ import 'package:busymax/src/journal/journal_repository.dart';
 import 'package:busymax/src/journal/presentation/journal_component_editor.dart';
 import 'package:busymax/src/journal/presentation/journal_property_editor.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/schedule/schedule_item.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -243,6 +244,91 @@ void main() {
       targets.whereType<UnresolvedJournalLink>().map((link) => link.value),
       unorderedEquals(['uri-target', unrelated]),
     );
+    final event = targets.whereType<LinkedEvent>().single.event;
+    final task = targets.whereType<LinkedTask>().single.task;
+    final nearby = targets
+        .whereType<LinkedJournal>()
+        .firstWhere((target) => target.entry.title == 'URI target')
+        .entry;
+    final eventItem = CalendarScheduleItem(
+      id: event.id,
+      accountId: event.accountId,
+      provider: BusyProvider.caldav,
+      sourceId: event.calendarSourceId,
+      providerCalendarId: '/home/',
+      title: event.title,
+      allDay: false,
+    );
+    final taskItem = TaskScheduleItem(
+      id: task.id,
+      accountId: task.accountId,
+      provider: BusyProvider.caldav,
+      sourceId: task.taskListId,
+      title: task.title,
+      completed: false,
+      allDay: false,
+    );
+    final nearbyItem = JournalScheduleItem(
+      id: nearby.componentId,
+      accountId: nearby.accountId,
+      provider: BusyProvider.caldav,
+      sourceId: nearby.collectionId,
+      title: nearby.title!,
+      start: null,
+      allDay: false,
+      searchText: nearby.searchText,
+      entry: nearby,
+    );
+    final eventReference = (await repository.relationshipForItem(
+      origin.collection,
+      eventItem,
+    ))!;
+    expect(eventReference.serializeLogicalLine(), 'RELATED-TO:linked-event');
+    final existing = IcalProperty(
+      group: null,
+      name: 'RELATED-TO',
+      parameters: const [
+        IcalParameter(name: 'RELTYPE', values: ['SIBLING'], wasQuoted: false),
+      ],
+      rawValue: eventReference.rawValue,
+      originalPhysicalLines: const [],
+      isDirty: true,
+    );
+    final retarget = (await repository.relationshipForItem(
+      origin.collection,
+      taskItem,
+      existing: existing,
+    ))!;
+    expect(
+      retarget.serializeLogicalLine(),
+      'RELATED-TO;RELTYPE=SIBLING:linked-task',
+    );
+    expect(
+      await repository.relationshipForItem(
+        origin.collection,
+        nearbyItem,
+        existing: existing,
+      ),
+      isNull,
+    );
+    final crossCollection = (await repository.relationshipForItem(
+      origin.collection,
+      nearbyItem,
+    ))!;
+    expect(crossCollection.name, 'LINK');
+    expect(crossCollection.parameterValue('VALUE'), 'URI');
+    expect(crossCollection.rawValue, uri);
+    final draftTargets = await repository.relatedEntriesFromDraft(
+      origin.collection,
+      [retarget, crossCollection],
+      originObjectId: origin.entry.davObjectId,
+    );
+    expect(draftTargets.whereType<LinkedTask>().single.task.id, task.id);
+    expect(
+      draftTargets.whereType<LinkedJournal>().single.entry.davObjectId,
+      nearby.davObjectId,
+    );
+    expect(draftTargets.whereType<LinkedEvent>(), isEmpty);
     await (db.update(db.calendarSources)
           ..where((row) => row.id.equals('dav-calendar-home')))
         .write(const CalendarSourcesCompanion(hidden: Value(true)));

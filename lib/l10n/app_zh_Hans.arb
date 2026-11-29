@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "姓名或电子邮件地址",
   "journalParticipants": "参与者",
   "journalAddParticipant": "添加参与者",
-  "journalTimeReference": "时间基准"
+  "journalTimeReference": "时间基准",
+  "refreshJournal": "刷新日志",
+  "journalColor": "日志颜色",
+  "journalAddRelatedItem": "添加关联项目",
+  "journalChangeRelatedItem": "更改关联项目",
+  "journalResumeImport": "继续导入"
 }

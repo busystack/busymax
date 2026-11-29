@@ -35,7 +35,7 @@ Finder field(String name) => find.byWidgetPredicate(
 
 void main() {
   testWidgets(
-    'the first description is ready to edit and extra ones are disclosed',
+    'the first description is ready to edit and additional descriptions stay with it',
     (tester) async {
       final db = AppDatabase.memoryForTests();
       addTearDown(db.close);
@@ -59,10 +59,11 @@ void main() {
       await tester.tap(create);
       final descriptions = field('Description');
       await _wait(tester, descriptions);
-      final details = find.text('Journal details');
+      final details = find.text('Organization');
       final add = find.text('Add description');
       expect(descriptions, findsOneWidget);
-      expect(add, findsNothing);
+      expect(add, findsOneWidget);
+      expect(find.text('Journal details'), findsNothing);
       expect(find.text('Status'), findsNothing);
       await tester.enterText(descriptions, 'Primary notes');
       await tester.tap(details);
@@ -73,9 +74,9 @@ void main() {
       await tester.enterText(descriptions.last, 'Further notes');
       await tester.tap(details);
       await _settle(tester);
-      expect(descriptions, findsOneWidget);
+      expect(descriptions, findsNWidgets(2));
       expect(
-        tester.widget<TextField>(descriptions).controller!.text,
+        tester.widget<TextField>(descriptions.first).controller!.text,
         'Primary notes',
       );
 
@@ -145,16 +146,38 @@ void main() {
       expect(saved, ['AQID']);
       await tester.ensureVisible(web);
       await tester.tap(web);
-      final prompt = find.byType(BusyMaxPromptDialog);
-      await _wait(tester, prompt);
-      await tester.enterText(
-        find.descendant(of: prompt, matching: find.byType(TextField)),
-        'https://example.invalid/field-notes',
+      final url = field('Web link');
+      await _wait(tester, url);
+      expect(find.byType(BusyMaxPromptDialog), findsNothing);
+      final inline = find.ancestor(
+        of: url,
+        matching: find.byType(BusyMaxGroupedList),
       );
+      final confirm = find.descendant(
+        of: inline,
+        matching: find.byTooltip('OK'),
+      );
+      await tester.enterText(url, 'javascript:bad');
       await tester.pump();
-      await tester.tap(
-        find.descendant(of: prompt, matching: find.text('Save')),
+      await tester.tap(confirm);
+      await _settle(tester);
+      expect(
+        find.text('Enter an absolute URL, including its scheme.'),
+        findsOneWidget,
       );
+      expect(tester.widget<TextField>(url).controller!.text, 'javascript:bad');
+      await tester.tap(
+        find.descendant(of: inline, matching: find.byTooltip('Cancel')),
+      );
+      await _settle(tester);
+      expect(url, findsNothing);
+      expect(binary, findsOneWidget);
+      await tester.tap(web);
+      await _wait(tester, url);
+      expect(tester.widget<TextField>(url).controller!.text, isEmpty);
+      await tester.enterText(url, 'https://example.invalid/field-notes');
+      await tester.pump();
+      await tester.tap(confirm);
       final link = find.widgetWithText(BusyMaxActionRow, 'field-notes');
       await _settle(tester);
       expect(link, findsOneWidget);
@@ -166,6 +189,104 @@ void main() {
       await _settle(tester);
       expect(binary, findsNothing);
       expect(link, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'ordinary related items edit the active draft and reopen its target',
+    (tester) async {
+      final database = AppDatabase.memoryForTests();
+      addTearDown(database.close);
+      final repository = JournalRepository(database);
+      await tester.runAsync(() async {
+        final collection = await seedLocalJournalCollection(database);
+        await repository.create(collection, title: 'Field event witness');
+        await repository.create(collection, title: 'Field note follow-up');
+      });
+      await tester.binding.setSurfaceSize(const Size(1050, 1050));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final opened = <String>[];
+      Widget app() => ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(database)],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: _JournalEditorFixture(
+              controls: const LinuxJournalControls(),
+              openLinkedJournal: (_, item) async => opened.add(item.title),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app());
+
+      Future<void> tapRow(String label) async {
+        final row = find.widgetWithText(BusyMaxActionRow, label);
+        await _wait(tester, row);
+        await tester.ensureVisible(row.last);
+        await tester.tap(row.last);
+        await _settle(tester);
+      }
+
+      Future<void> pick(String label) async {
+        final input = field('Search');
+        await _wait(tester, input);
+        await tester.enterText(input, label);
+        await tapRow(label);
+      }
+
+      final launch = find.text('New journal entry');
+      await _wait(tester, launch);
+      await tester.tap(launch);
+      await _wait(tester, field('Title'));
+      await tester.enterText(field('Title'), 'Draft origin');
+      await tapRow('Add related item');
+      await pick('Field event witness');
+      await tapRow('Field event witness');
+      expect(opened, ['Field event witness']);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app());
+      await _wait(tester, launch);
+      await tester.tap(launch);
+      await _wait(tester, field('Title'));
+      expect(
+        tester.widget<TextField>(field('Title')).controller!.text,
+        'Draft origin',
+      );
+      final edit = find.byTooltip('Change related item');
+      await _wait(tester, edit);
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await pick('Field note follow-up');
+      await tapRow('Field note follow-up');
+      expect(opened, ['Field event witness', 'Field note follow-up']);
+      final relation = find.widgetWithText(
+        BusyMaxActionRow,
+        'Field note follow-up',
+      );
+      await tester.tap(
+        find.descendant(of: relation, matching: find.byTooltip('Remove')),
+      );
+      await _settle(tester);
+      expect(relation, findsNothing);
+      expect(find.text('Field event witness'), findsNothing);
+      expect(find.text('Add related item'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await _wait(tester, launch);
+      final entries = await tester.runAsync(
+        () => database.select(database.davJournalEntries).get(),
+      );
+      expect(
+        entries!.map((entry) => entry.title),
+        unorderedEquals([
+          'Field event witness',
+          'Field note follow-up',
+          'Draft origin',
+        ]),
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -441,7 +562,7 @@ void main() {
 
   for (final readOnly in [false, true]) {
     testWidgets(
-      'raw metadata is only visible in Journal Details (${readOnly ? 'read only' : 'editable'})',
+      'technical properties use information rows outside the ordinary editor (${readOnly ? 'read only' : 'editable'})',
       (tester) async {
         final db = AppDatabase.memoryForTests();
         addTearDown(db.close);
@@ -504,9 +625,7 @@ void main() {
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               home: Scaffold(
-                body: _JournalEditorFixture(
-                  controls: MaterialJournalControls(),
-                ),
+                body: _JournalEditorFixture(controls: LinuxJournalControls()),
               ),
             ),
           ),
@@ -530,7 +649,8 @@ void main() {
         }
         expect(find.text('Derived body'), findsOneWidget);
 
-        final details = find.text('Journal details');
+        final details = find.text('Organization');
+        await tester.ensureVisible(details);
         await tester.tap(details);
         await _settle(tester);
         for (final value in technicalLines) {
@@ -541,19 +661,44 @@ void main() {
         expect(find.text('FINAL'), findsNothing);
         expect(find.text('Final'), findsWidgets);
 
-        final technical = find.text('Technical details');
+        final technical = find.widgetWithText(
+          BusyMaxActionRow,
+          'Technical details',
+        );
         await tester.ensureVisible(technical);
         await tester.tap(technical);
         await _settle(tester);
-        for (final value in technicalLines) {
-          expect(find.text(value), findsWidgets);
-        }
-
-        await tester.tap(technical);
+        final stored = find.widgetWithText(
+          BusyMaxActionRow,
+          'Stored properties',
+        );
+        expect(stored, findsOneWidget);
+        await tester.ensureVisible(stored);
+        await tester.tap(stored);
         await _settle(tester);
-        for (final value in technicalLines) {
-          expect(find.text(value), findsNothing);
-        }
+
+        final identity = find.widgetWithText(BusyMaxActionRow, 'UID');
+        expect(identity, findsOneWidget);
+        expect(
+          find.descendant(of: identity, matching: find.byType(SelectableText)),
+          findsOneWidget,
+        );
+        expect(find.text('editor-metadata@example.invalid'), findsOneWidget);
+        expect(find.text(uid), findsNothing);
+        expect(find.text(stamp), findsNothing);
+        expect(find.text(extension), findsNothing);
+        expect(find.text(description), findsNothing);
+        expect(field('UID'), findsNothing);
+
+        final child = find.widgetWithText(BusyMaxActionRow, 'VSTATUS').last;
+        await tester.ensureVisible(child);
+        await tester.tap(child);
+        await _settle(tester);
+        expect(
+          find.widgetWithText(BusyMaxActionRow, 'X-STATUS-FIXTURE'),
+          findsOneWidget,
+        );
+        expect(find.text(nested), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -754,13 +899,16 @@ void main() {
         exported['invalidCandidateIcs'],
         contains('SUMMARY:Original detached entry'),
       );
-      final apply = find.widgetWithText(FilledButton, 'Queue reviewed journal');
-      expect(tester.widget<FilledButton>(apply).onPressed, isNull);
-      final choice = find.text('2. Offline future edit');
+      final apply = find.widgetWithText(
+        OutlinedButton,
+        'Queue reviewed journal',
+      );
+      expect(tester.widget<OutlinedButton>(apply).onPressed, isNull);
+      final choice = find.text('Offline future edit');
       await tester.ensureVisible(choice);
       await tester.tap(choice);
       await tester.pump();
-      expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
+      expect(tester.widget<OutlinedButton>(apply).onPressed, isNotNull);
       await tester.ensureVisible(apply);
       await tester.tap(apply);
       await _wait(tester, note);
@@ -895,7 +1043,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: _JournalEditorFixture(
-              controls: const MaterialJournalControls(),
+              controls: const LinuxJournalControls(),
               files: JournalFileActions(
                 read: () async {
                   reads++;
@@ -924,7 +1072,20 @@ void main() {
       await _wait(tester, import);
       await tester.tap(import.first);
       await _wait(tester, find.text('Successful sibling'));
-      await tester.tap(find.text('Save'));
+      final save = find.widgetWithText(BusyMaxActionRow, 'Save');
+      final export = find.widgetWithText(
+        BusyMaxActionRow,
+        'Export recovery bundle (JSON)',
+      );
+      expect(
+        find.ancestor(of: save, matching: find.byType(BusyMaxGroupedList)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: export, matching: find.byType(BusyMaxGroupedList)),
+        findsOneWidget,
+      );
+      await tester.tap(save);
       final organizerError = find.textContaining('organizer differs');
       await _wait(tester, organizerError);
       expect(find.text('new-journal@example.invalid'), findsOneWidget);
@@ -938,13 +1099,13 @@ void main() {
       await tester.tap(import.first);
       await _wait(tester, organizerError);
       expect(reads, 1);
-      await tester.tap(find.text('Export recovery bundle (JSON)'));
+      await tester.tap(export);
       await _settle(tester);
       expect(
         JournalImportReview.decode(recoveryExport!).sourceBytes,
         utf8.encode(message),
       );
-      await tester.tap(find.text('Save'));
+      await tester.tap(save);
       await _settle(tester);
       expect(organizerError, findsOneWidget);
       final entries = await tester.runAsync(
@@ -1091,7 +1252,7 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               body: _JournalEditorFixture(
-                controls: const MaterialJournalControls(),
+                controls: const LinuxJournalControls(),
                 files: JournalFileActions(
                   read: () async => null,
                   export: (_) async {},
@@ -1111,15 +1272,20 @@ void main() {
       await tester.tap(saved);
       await _wait(tester, find.text('Retained title'));
       expect(field('Title'), findsNothing);
-      const rule = 'RRULE:FREQ=DAILY;COUNT=3';
-      final details = find.text('Technical details');
+      const rule = 'FREQ=DAILY;COUNT=3';
+      final details = find.widgetWithText(
+        BusyMaxActionRow,
+        'Technical details',
+      );
       expect(find.text(rule), findsNothing);
       expect(find.text('VSTATUS'), findsNothing);
       await tester.ensureVisible(details);
       await tester.tap(details);
       await _settle(tester);
       expect(find.text(rule), findsOneWidget);
-      expect(find.text('VSTATUS'), findsOneWidget);
+      expect(find.widgetWithText(BusyMaxActionRow, 'VSTATUS'), findsOneWidget);
+      await tester.tap(find.text('Close').last);
+      await _settle(tester);
       final export = find.text('Export recovery bundle (JSON)');
       await tester.scrollUntilVisible(
         export,
@@ -1144,11 +1310,11 @@ void main() {
       );
       expect(jsonEncode(editor['DESCRIPTION']), contains('Retained body'));
       expect(jsonEncode(editor['ATTACH']), contains('draft-attachment'));
-      final cancel = find.text('Cancel');
+      final cancel = find.text('Close');
       await tester.ensureVisible(cancel);
       await tester.tap(cancel);
       await _wait(tester, find.text('Discard changes?'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
+      await tester.tap(find.text('Discard').last);
       await _wait(tester, saved);
       const unknownDraft =
           '{"version":9000,"unrecognized":{"early":"keep",'
@@ -1294,11 +1460,14 @@ class _JournalEditorFixture extends ConsumerStatefulWidget {
     required this.controls,
     this.files,
     this.navigationCoordinator,
+    this.openLinkedJournal,
   });
 
   final JournalControls controls;
   final JournalFileActions? files;
   final BusyMaxWindowCloseCoordinator? navigationCoordinator;
+  final Future<void> Function(BuildContext, JournalScheduleItem)?
+  openLinkedJournal;
 
   @override
   ConsumerState<_JournalEditorFixture> createState() =>
@@ -1323,6 +1492,7 @@ class _JournalEditorFixtureState extends ConsumerState<_JournalEditorFixture> {
         files: widget.files,
         controls: widget.controls,
         navigationCoordinator: widget.navigationCoordinator,
+        openLinkedJournal: widget.openLinkedJournal,
         onClose: () => setState(() => _action = null),
       );
     }

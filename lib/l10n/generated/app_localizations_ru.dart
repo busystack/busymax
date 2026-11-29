@@ -4379,4 +4379,19 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Система отсчёта времени';
+
+  @override
+  String get refreshJournal => 'Обновить журнал';
+
+  @override
+  String get journalColor => 'Цвет журнала';
+
+  @override
+  String get journalAddRelatedItem => 'Добавить связанный элемент';
+
+  @override
+  String get journalChangeRelatedItem => 'Изменить связанный элемент';
+
+  @override
+  String get journalResumeImport => 'Продолжить импорт';
 }

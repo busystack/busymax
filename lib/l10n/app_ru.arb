@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "Имя или электронная почта",
   "journalParticipants": "Участники",
   "journalAddParticipant": "Добавить участника",
-  "journalTimeReference": "Система отсчёта времени"
+  "journalTimeReference": "Система отсчёта времени",
+  "refreshJournal": "Обновить журнал",
+  "journalColor": "Цвет журнала",
+  "journalAddRelatedItem": "Добавить связанный элемент",
+  "journalChangeRelatedItem": "Изменить связанный элемент",
+  "journalResumeImport": "Продолжить импорт"
 }

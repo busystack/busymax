@@ -6,6 +6,7 @@ import '../../features/recurrence/domain/recurrence_rule.dart';
 
 enum JournalActionIcon {
   add,
+  check,
   file,
   link,
   export,
@@ -106,7 +107,9 @@ abstract interface class JournalEditorLayout {
     String? subtitle,
     JournalActionIcon? icon,
     JournalSecondaryAction? remove,
+    JournalSecondaryAction? edit,
     bool destructive = false,
+    bool wrapTitle = false,
   });
   Widget categoryEditor(
     List<String> values,
@@ -141,5 +144,18 @@ abstract interface class JournalEditorLayout {
     ValueChanged<bool> onChanged,
     List<Widget> children,
   );
-  Future<String?> promptAttachmentLink(BuildContext context);
+  Widget inlineInput(
+    String label,
+    TextEditingController controller,
+    String? error,
+    VoidCallback confirm,
+    VoidCallback cancel, {
+    ValueChanged<String>? onChanged,
+  });
+  Future<void> openDetails(
+    BuildContext context,
+    String title,
+    WidgetBuilder content,
+  );
+  Widget informationRow(String label, String value);
 }

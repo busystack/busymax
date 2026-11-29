@@ -4379,4 +4379,19 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'المرجع الزمني';
+
+  @override
+  String get refreshJournal => 'تحديث اليوميات';
+
+  @override
+  String get journalColor => 'لون اليوميات';
+
+  @override
+  String get journalAddRelatedItem => 'إضافة عنصر مرتبط';
+
+  @override
+  String get journalChangeRelatedItem => 'تغيير العنصر المرتبط';
+
+  @override
+  String get journalResumeImport => 'استئناف الاستيراد';
 }

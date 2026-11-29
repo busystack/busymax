@@ -4368,4 +4368,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Référence horaire';
+
+  @override
+  String get refreshJournal => 'Actualiser le journal';
+
+  @override
+  String get journalColor => 'Couleur du journal';
+
+  @override
+  String get journalAddRelatedItem => 'Ajouter un élément associé';
+
+  @override
+  String get journalChangeRelatedItem => 'Modifier l’élément associé';
+
+  @override
+  String get journalResumeImport => 'Reprendre l’importation';
 }

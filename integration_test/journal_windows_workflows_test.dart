@@ -24,7 +24,7 @@ void main() {
               ),
               matching: find.byType(TextBox),
             ),
-      button: (label, primary) => label == 'Journal details'
+      button: (label, primary) => label == 'Organization'
           ? find.text(label)
           : find.widgetWithText(
               primary ? FilledButton : Button,

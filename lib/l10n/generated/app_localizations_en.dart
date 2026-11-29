@@ -4357,4 +4357,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Time reference';
+
+  @override
+  String get refreshJournal => 'Refresh journal';
+
+  @override
+  String get journalColor => 'Journal color';
+
+  @override
+  String get journalAddRelatedItem => 'Add related item';
+
+  @override
+  String get journalChangeRelatedItem => 'Change related item';
+
+  @override
+  String get journalResumeImport => 'Resume import';
 }

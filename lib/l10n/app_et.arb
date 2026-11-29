@@ -1682,5 +1682,10 @@
   "journalPersonSearch": "Nimi või e-posti aadress",
   "journalParticipants": "Osalejad",
   "journalAddParticipant": "Lisa osaleja",
-  "journalTimeReference": "Ajaviide"
+  "journalTimeReference": "Ajaviide",
+  "refreshJournal": "Värskenda päevikut",
+  "journalColor": "Päeviku värv",
+  "journalAddRelatedItem": "Lisa seotud kirje",
+  "journalChangeRelatedItem": "Muuda seotud kirjet",
+  "journalResumeImport": "Jätka importimist"
 }

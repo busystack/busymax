@@ -57,7 +57,7 @@ void main() {
         : journalMaterialInput(label),
     button: (label, primary) {
       final appBar = find.byType(AppBar).last;
-      if (label == 'Journal details') return find.text(label);
+      if (label == 'Organization') return find.text(label);
       if (label == 'Save' &&
           find.widgetWithText(AppBar, label).evaluate().isNotEmpty) {
         return find.descendant(of: appBar, matching: find.text(label));

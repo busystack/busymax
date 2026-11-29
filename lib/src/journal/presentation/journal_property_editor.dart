@@ -295,143 +295,177 @@ List<DavPatchOperation> journalDetailsOperations(
   return changes;
 }
 
+const _systemMetadata = {
+  'UID',
+  'DTSTAMP',
+  'CREATED',
+  'LAST-MODIFIED',
+  'SEQUENCE',
+};
+
 class JournalPropertyEditor extends StatefulWidget {
   const JournalPropertyEditor({
     required this.ui,
+    required this.layout,
     required this.fields,
     required this.changed,
     this.allowedFields = journalDetailsFields,
     this.singletonFields = journalDetailsSingletons,
+    this.requiredFields = const {},
+    this.canEditValue,
+    this.title,
     super.key,
   });
 
   final JournalControls ui;
+  final JournalEditorLayout layout;
   final List<JournalPropertyDraft> fields;
   final VoidCallback changed;
   final Set<String> allowedFields;
   final Set<String> singletonFields;
+  final Set<String> requiredFields;
+  final bool Function(JournalPropertyDraft)? canEditValue;
+  final String? title;
 
   @override
   State<JournalPropertyEditor> createState() => _JournalPropertyEditorState();
 }
 
 class _JournalPropertyEditorState extends State<JournalPropertyEditor> {
-  String selected = '';
-
   void update(VoidCallback operation) {
+    if (!mounted) return;
     setState(operation);
     widget.changed();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ui = widget.ui;
-    final l10n = AppLocalizations.of(context);
-    final choices = widget.allowedFields
-        .where(
-          (name) =>
-              !widget.singletonFields.contains(name) ||
-              !widget.fields.any((field) => field.name == name),
-        )
-        .toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final field in widget.fields) ...[
-          const SizedBox(height: 12),
-          if (isDerivedJournalProperty(field.original))
-            Text(field.original!.serializeLogicalLine())
-          else
-            KeyedSubtree(
-              key: ObjectKey(field),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ui.input(field.name, controller: field.value),
-                  for (final parameter in field.parameters)
-                    KeyedSubtree(
-                      key: ObjectKey(parameter),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ui.input(
-                            l10n.journalParameterName,
-                            controller: parameter.name,
-                          ),
-                          ui.input(
-                            l10n.journalParameterValues,
-                            controller: parameter.value,
-                            lines: 2,
-                          ),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: ui.button(
-                              l10n.removeAction,
-                              () => update(() {
-                                field.parameters.remove(parameter);
-                                WidgetsBinding.instance.addPostFrameCallback(
-                                  (_) => parameter.dispose(),
-                                );
-                              }),
-                            ),
-                          ),
-                        ],
+  bool _canEditValue(JournalPropertyDraft field) =>
+      !_systemMetadata.contains(field.name) &&
+      !isDerivedJournalProperty(field.original) &&
+      (widget.canEditValue?.call(field) ?? true);
+
+  Future<void> _open(JournalPropertyDraft field) async {
+    final layout = widget.layout;
+    final canEditParameters =
+        !_systemMetadata.contains(field.name) &&
+        !isDerivedJournalProperty(field.original);
+    await layout.openDetails(
+      context,
+      field.name,
+      (context) => StatefulBuilder(
+        builder: (context, setDetailsState) {
+          final l10n = AppLocalizations.of(context);
+          void change(VoidCallback mutation) =>
+              setDetailsState(() => update(mutation));
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              layout.group([
+                if (_canEditValue(field))
+                  widget.ui.input(field.name, controller: field.value)
+                else
+                  layout.informationRow(field.name, field.value.text),
+              ]),
+              for (final parameter in field.parameters)
+                KeyedSubtree(
+                  key: ObjectKey(parameter),
+                  child: layout.group([
+                    if (canEditParameters) ...[
+                      widget.ui.input(
+                        l10n.journalParameterName,
+                        controller: parameter.name,
                       ),
-                    ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ui.button(
-                        l10n.journalAddParameter,
-                        () => update(
-                          () => field.parameters.add(
-                            JournalParameterDraft(widget.changed),
-                          ),
-                        ),
+                      widget.ui.input(
+                        l10n.journalParameterValues,
+                        controller: parameter.value,
+                        lines: 2,
                       ),
-                      ui.button(
+                      layout.actionRow(
                         l10n.removeAction,
-                        () => update(() {
-                          widget.fields.remove(field);
+                        () => change(() {
+                          field.parameters.remove(parameter);
                           WidgetsBinding.instance.addPostFrameCallback(
-                            (_) => field.dispose(),
+                            (_) => parameter.dispose(),
                           );
                         }),
+                        icon: JournalActionIcon.remove,
                       ),
-                    ],
+                    ] else
+                      layout.informationRow(
+                        parameter.name.text,
+                        parameter.value.text,
+                      ),
+                  ]),
+                ),
+              if (canEditParameters)
+                layout.actionGroup([
+                  layout.actionRow(
+                    l10n.journalAddParameter,
+                    () => change(
+                      () => field.parameters.add(
+                        JournalParameterDraft(widget.changed),
+                      ),
+                    ),
+                    icon: JournalActionIcon.add,
                   ),
-                ],
-              ),
-            ),
-        ],
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ui.choose(
-              l10n.journalPropertyType,
-              choices.contains(selected) ? selected : '',
-              [
-                (id: '', label: '—'),
-                for (final name in choices) (id: name, label: name),
-              ],
-              (name) => setState(() => selected = name),
-            ),
-            ui.button(
-              l10n.journalAddProperty,
-              !choices.contains(selected)
-                  ? null
-                  : () => update(() {
-                      widget.fields.add(
-                        JournalPropertyDraft(selected, widget.changed),
-                      );
-                      selected = '';
-                    }),
-            ),
-          ],
-        ),
-      ],
+                ]),
+            ],
+          );
+        },
+      ),
     );
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final layout = widget.layout;
+    final choices = widget.allowedFields.where(
+      (name) =>
+          !widget.singletonFields.contains(name) ||
+          !widget.fields.any((field) => field.name == name),
+    );
+    return layout.group([
+      for (final field in widget.fields)
+        KeyedSubtree(
+          key: ObjectKey(field),
+          child: layout.actionRow(
+            field.name,
+            () => _open(field),
+            subtitle: field.value.text.isEmpty ? null : field.value.text,
+            icon: JournalActionIcon.settings,
+            remove:
+                !_canEditValue(field) ||
+                    widget.requiredFields.contains(field.name)
+                ? null
+                : (
+                    label: l10n.removeAction,
+                    run: () => update(() {
+                      widget.fields.remove(field);
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => field.dispose(),
+                      );
+                    }),
+                  ),
+          ),
+        ),
+      if (choices.isNotEmpty)
+        widget.ui.choose(
+          l10n.journalPropertyType,
+          '',
+          [
+            (id: '', label: l10n.journalAddProperty),
+            for (final name in choices) (id: name, label: name),
+          ],
+          (name) {
+            if (name.isEmpty) return;
+            final field = JournalPropertyDraft(name, widget.changed);
+            update(() => widget.fields.add(field));
+            _open(field);
+          },
+        ),
+    ], title: widget.title);
   }
 }

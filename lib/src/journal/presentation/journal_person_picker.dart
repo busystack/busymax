@@ -13,15 +13,17 @@ class JournalPersonPicker extends ConsumerStatefulWidget {
     super.key,
     required this.accountId,
     required this.existingEmails,
-    required this.controls,
+    required this.onCancel,
     required this.layout,
+    required this.group,
     required this.onSelected,
   });
 
   final String accountId;
   final List<String> existingEmails;
-  final JournalControls controls;
+  final VoidCallback onCancel;
   final JournalEditorLayout layout;
+  final Widget Function(List<Widget>) group;
   final void Function(String email, String? name) onSelected;
 
   @override
@@ -33,6 +35,7 @@ class _JournalPersonPickerState extends ConsumerState<JournalPersonPicker> {
   final _query = TextEditingController();
   final _lookup = AttendeeSuggestionSession();
   List<BusyMaxContactSuggestion> _suggestions = const [];
+  bool _invalid = false;
 
   BusyMaxContactsController _contacts() =>
       ref.read(busyMaxContactsControllerProvider);
@@ -47,7 +50,10 @@ class _JournalPersonPickerState extends ConsumerState<JournalPersonPicker> {
   }
 
   Future<void> _search(String query) async {
-    setState(() => _suggestions = const []);
+    setState(() {
+      _suggestions = const [];
+      _invalid = false;
+    });
     final account = widget.accountId;
     final suggestions = await _lookup.search(
       contacts: _contacts,
@@ -97,18 +103,21 @@ class _JournalPersonPickerState extends ConsumerState<JournalPersonPicker> {
         !widget.existingEmails.any(
           (existing) => existing.toLowerCase() == email.toLowerCase(),
         );
-    return widget.layout.group([
-      widget.controls.input(
+    return widget.group([
+      widget.layout.inlineInput(
         l10n.journalPersonSearch,
-        controller: _query,
+        _query,
+        _invalid ? l10n.requiredField : null,
+        () {
+          if (validEmail) {
+            widget.onSelected(email, null);
+          } else {
+            setState(() => _invalid = true);
+          }
+        },
+        widget.onCancel,
         onChanged: _search,
       ),
-      if (validEmail)
-        widget.layout.actionRow(
-          email,
-          () => widget.onSelected(email, null),
-          icon: JournalActionIcon.add,
-        ),
       for (final suggestion in _suggestions)
         widget.layout.actionRow(
           suggestion.displayName.isEmpty

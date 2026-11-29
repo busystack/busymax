@@ -17,6 +17,7 @@ import '../dav/storage/dav_collection_capabilities.dart';
 import '../dav/storage/dav_object_repository.dart';
 import '../db/app_database.dart';
 import '../providers/busy_provider.dart';
+import '../schedule/schedule_item.dart';
 import 'journal_component.dart';
 import 'journal_date_conversion.dart';
 import 'journal_itip.dart';
@@ -386,13 +387,24 @@ final class JournalRepository {
 
   /// Looks up references only in the originating account. UID links
   /// are collection-local. External and ambiguous references remain intact.
-  Future<List<JournalLinkTarget>> relatedEntries(JournalSnapshot origin) async {
-    await _source(origin.entry.accountId, origin.entry.collectionId);
+  Future<List<JournalLinkTarget>> relatedEntries(JournalSnapshot origin) =>
+      relatedEntriesFromDraft(
+        origin.collection,
+        origin.component.component.properties,
+        originObjectId: origin.entry.davObjectId,
+      );
+
+  Future<List<JournalLinkTarget>> relatedEntriesFromDraft(
+    DavCollection collection,
+    Iterable<IcalProperty> properties, {
+    String? originObjectId,
+  }) async {
+    await _source(collection.accountId, collection.id);
     final uids = <String>{};
     final uris = <String, Set<String>>{};
     final xml = <Uri>{};
     final references = <(String, String)>{};
-    for (final property in origin.component.component.properties) {
+    for (final property in properties) {
       if (property.name != 'LINK' && property.name != 'RELATED-TO') continue;
       final relation = property.parameterValue('RELTYPE')?.toUpperCase();
       if (const {'REFID', 'CONCEPT'}.contains(relation)) continue;
@@ -434,11 +446,11 @@ final class JournalRepository {
             collections.id.equalsExp(objects.collectionId),
           ),
         ])..where(
-          objects.accountId.equals(origin.entry.accountId) &
+          objects.accountId.equals(collection.accountId) &
               objects.serverDeleted.not() &
               collections.deleted.not() &
               collections.serverMissing.not() &
-              ((objects.collectionId.equals(origin.entry.collectionId) &
+              ((objects.collectionId.equals(collection.id) &
                       objects.primaryUid.isIn(uids)) |
                   objects.requestUri.isIn(uris.keys)),
         );
@@ -452,7 +464,7 @@ final class JournalRepository {
       }
       final object = row.readTable(objects);
       candidates[object.id] = object;
-      if (object.collectionId == origin.entry.collectionId) {
+      if (object.collectionId == collection.id) {
         uidMatches
             .putIfAbsent(object.primaryUid ?? '', () => [])
             .add(object.id);
@@ -464,7 +476,7 @@ final class JournalRepository {
         if (uidMatches[uid] case [final id]) id,
       for (final uri in uris.keys)
         if (uriMatches[uri] case [final id]) id,
-    }..remove(origin.entry.davObjectId);
+    }..remove(originObjectId);
     if (ids.isEmpty) return includeUnresolved();
     final removed =
         await (database.select(database.pendingOps)..where(
@@ -479,7 +491,7 @@ final class JournalRepository {
     if (ids.isEmpty) return includeUnresolved();
     final account = await (database.select(
       database.accounts,
-    )..where((row) => row.id.equals(origin.entry.accountId))).getSingle();
+    )..where((row) => row.id.equals(collection.accountId))).getSingle();
     final journalRows = database.davJournalEntries;
     final components =
         await (database.select(journalRows).join([
@@ -581,6 +593,102 @@ final class JournalRepository {
       }
     }
     return includeUnresolved();
+  }
+
+  /// Resolves the search result back to its actual DAV resource. Only return a
+  /// reference if it resolves uniquely using the same rules as journal links.
+  Future<IcalProperty?> relationshipForItem(
+    DavCollection collection,
+    ScheduleItem item, {
+    IcalProperty? existing,
+    String? originObjectId,
+  }) async {
+    if (item.accountId != collection.accountId ||
+        isDerivedJournalProperty(existing)) {
+      return null;
+    }
+    final objectId = switch (item) {
+      JournalScheduleItem(:final entry) => entry?.davObjectId,
+      CalendarScheduleItem() =>
+        (await (database.select(database.calendarEvents)..where(
+                  (row) =>
+                      row.accountId.equals(item.accountId) &
+                      row.calendarSourceId.equals(item.sourceId) &
+                      row.id.equals(item.id) &
+                      row.isDeleted.not() &
+                      row.isCancelled.not(),
+                ))
+                .getSingleOrNull())
+            ?.davObjectId,
+      TaskScheduleItem() =>
+        (await (database.select(database.tasks)..where(
+                  (row) =>
+                      row.accountId.equals(item.accountId) &
+                      row.taskListId.equals(item.sourceId) &
+                      row.id.equals(item.id) &
+                      row.pendingDelete.not(),
+                ))
+                .getSingleOrNull())
+            ?.davObjectId,
+    };
+    if (objectId == null || objectId == originObjectId) return null;
+    final object =
+        await (database.select(database.davObjects)..where(
+              (row) =>
+                  row.accountId.equals(collection.accountId) &
+                  row.id.equals(objectId) &
+                  row.serverDeleted.not(),
+            ))
+            .getSingleOrNull();
+    if (object == null) return null;
+
+    final existingType = existing?.parameterValue('VALUE')?.toUpperCase();
+    final canUseUid =
+        object.collectionId == collection.id &&
+        object.primaryUid?.isNotEmpty == true;
+    final useUid = existing == null
+        ? canUseUid
+        : existingType == 'UID' ||
+              existing.name == 'RELATED-TO' &&
+                  (existingType == null || existingType == 'TEXT');
+    if (useUid && !canUseUid ||
+        !useUid && existing != null && existingType != 'URI') {
+      return null;
+    }
+
+    Future<IcalProperty?> reference({required bool uid}) async {
+      final property = IcalProperty(
+        group: existing?.group,
+        name: existing?.name ?? (uid ? 'RELATED-TO' : 'LINK'),
+        parameters:
+            existing?.parameters ??
+            [
+              if (!uid)
+                const IcalParameter(
+                  name: 'VALUE',
+                  values: ['URI'],
+                  wasQuoted: false,
+                ),
+            ],
+        rawValue: uid ? encodeIcalText(object.primaryUid!) : object.requestUri,
+        originalPhysicalLines: const [],
+        isDirty: true,
+      );
+      final match = (await relatedEntriesFromDraft(collection, [
+        property,
+      ], originObjectId: originObjectId)).singleOrNull;
+      final resolvedObjectId = switch (match) {
+        LinkedEvent(:final event) => event.davObjectId,
+        LinkedTask(:final task) => task.davObjectId,
+        LinkedJournal(:final entry) => entry.davObjectId,
+        _ => null,
+      };
+      return resolvedObjectId == object.id ? property : null;
+    }
+
+    final preferred = await reference(uid: useUid);
+    if (preferred != null || !useUid || existing != null) return preferred;
+    return reference(uid: false);
   }
 
   T? _uniqueLink<T>(List<T> candidates, bool Function(T) master) =>

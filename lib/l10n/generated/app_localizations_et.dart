@@ -4316,4 +4316,19 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Ajaviide';
+
+  @override
+  String get refreshJournal => 'Värskenda päevikut';
+
+  @override
+  String get journalColor => 'Päeviku värv';
+
+  @override
+  String get journalAddRelatedItem => 'Lisa seotud kirje';
+
+  @override
+  String get journalChangeRelatedItem => 'Muuda seotud kirjet';
+
+  @override
+  String get journalResumeImport => 'Jätka importimist';
 }

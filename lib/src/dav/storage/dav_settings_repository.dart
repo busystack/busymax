@@ -28,6 +28,7 @@ final class DavCollectionSettingsEntity {
     required this.lastSyncAtUtc,
     required this.syncErrorCode,
     required this.capabilities,
+    this.description,
     this.supportsJournals = false,
     this.journalsSelected = false,
     this.canRemoveCollection = false,
@@ -43,6 +44,7 @@ final class DavCollectionSettingsEntity {
   final AccountConnectionState connectionState;
   final String name;
   final String? color;
+  final String? description;
   final bool readOnly;
   final bool shared;
   final DavCollectionOwnership ownership;
@@ -354,6 +356,7 @@ DavCollectionSettingsEntity _fromRow(
     connectionState: AccountConnectionStateCodec.parse(account.authState),
     name: collection.displayName,
     color: collection.color,
+    description: collection.description,
     readOnly: capabilities.isReadOnly,
     shared: provider == BusyProvider.caldav
         ? ownership == DavCollectionOwnership.shared

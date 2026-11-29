@@ -4367,4 +4367,19 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'مرجع زمانی';
+
+  @override
+  String get refreshJournal => 'تازه‌سازی دفتر روزانه';
+
+  @override
+  String get journalColor => 'رنگ دفتر روزانه';
+
+  @override
+  String get journalAddRelatedItem => 'افزودن مورد مرتبط';
+
+  @override
+  String get journalChangeRelatedItem => 'تغییر مورد مرتبط';
+
+  @override
+  String get journalResumeImport => 'ادامهٔ وارد کردن';
 }

@@ -15,6 +15,14 @@ typedef DavAttachmentButtonBuilder = Widget Function(
   VoidCallback? onPressed,
 );
 
+typedef DavAttachmentLinkInputBuilder = Widget Function(
+  String label,
+  TextEditingController controller,
+  String? error,
+  VoidCallback confirm,
+  VoidCallback cancel,
+);
+
 enum DavDraftAttachmentAction { file, link, save }
 
 typedef DavDraftAttachmentRowBuilder = Widget Function(
@@ -37,6 +45,8 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
        task = null,
        draft = null,
        addLink = null,
+       linkInputBuilder = null,
+       addInlineLink = null,
        pickFile = null,
        remove = null,
        draftRowBuilder = null,
@@ -51,6 +61,8 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
        task = target,
        draft = null,
        addLink = null,
+       linkInputBuilder = null,
+       addInlineLink = null,
        pickFile = null,
        remove = null,
        showHeading = true,
@@ -63,6 +75,8 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
     required this.saveInline,
     required this.buttonBuilder,
     this.addLink,
+    this.linkInputBuilder,
+    this.addInlineLink,
     this.pickFile,
     this.remove,
     this.draftRowBuilder,
@@ -79,6 +93,8 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
   final DavAttachmentButtonBuilder buttonBuilder;
   final List<IcalAttachment>? draft;
   final VoidCallback? addLink;
+  final DavAttachmentLinkInputBuilder? linkInputBuilder;
+  final ValueChanged<Uri>? addInlineLink;
   final VoidCallback? pickFile;
   final ValueChanged<int>? remove;
   final DavDraftAttachmentRowBuilder? draftRowBuilder;
@@ -93,6 +109,33 @@ class _CalDavAttachmentsSectionState
     extends ConsumerState<CalDavAttachmentsSection> {
   bool _saving = false;
   bool _failed = false;
+  final _link = TextEditingController();
+  bool _addingLink = false;
+  String? _linkError;
+
+  void _cancelLink() {
+    setState(() {
+      _addingLink = false;
+      _linkError = null;
+      _link.clear();
+    });
+  }
+
+  void _confirmLink() {
+    final uri = safeScheduleWebUri(_link.text.trim());
+    if (uri == null) {
+      setState(() => _linkError = context.l10n.invalidTaskUrl);
+      return;
+    }
+    widget.addInlineLink?.call(uri);
+    _cancelLink();
+  }
+
+  @override
+  void dispose() {
+    _link.dispose();
+    super.dispose();
+  }
 
   Widget _button(String label, VoidCallback? pressed, {Key? key}) =>
       KeyedSubtree(key: key, child: widget.buttonBuilder(label, pressed));
@@ -128,7 +171,22 @@ class _CalDavAttachmentsSectionState
         row(l10n.operationFailed, DavDraftAttachmentAction.file, null),
       if (widget.pickFile case final pick?)
         row(l10n.registrationChooseFile, DavDraftAttachmentAction.file, pick),
-      if (widget.addLink case final link?)
+      if (widget.addInlineLink != null && widget.linkInputBuilder != null)
+        if (_addingLink)
+          widget.linkInputBuilder!(
+            l10n.webLink,
+            _link,
+            _linkError,
+            _confirmLink,
+            _cancelLink,
+          )
+        else
+          row(
+            l10n.webLink,
+            DavDraftAttachmentAction.link,
+            () => setState(() => _addingLink = true),
+          )
+      else if (widget.addLink case final link?)
         row(l10n.webLink, DavDraftAttachmentAction.link, link),
     ];
     return rows.isEmpty

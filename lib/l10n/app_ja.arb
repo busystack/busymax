@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "名前またはメールアドレス",
   "journalParticipants": "参加者",
   "journalAddParticipant": "参加者を追加",
-  "journalTimeReference": "時刻の基準"
+  "journalTimeReference": "時刻の基準",
+  "refreshJournal": "ジャーナルを更新",
+  "journalColor": "ジャーナルの色",
+  "journalAddRelatedItem": "関連項目を追加",
+  "journalChangeRelatedItem": "関連項目を変更",
+  "journalResumeImport": "インポートを再開"
 }

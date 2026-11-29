@@ -165,7 +165,7 @@ void main() {
     );
     await tester.tap(find.text('All day'));
     await tester.pumpAndSettle();
-    final details = find.text('Journal details');
+    final details = find.text('Organization');
     await tester.ensureVisible(details);
     await tester.tap(details);
     await waitJournalWidget(tester, find.text('Status'));

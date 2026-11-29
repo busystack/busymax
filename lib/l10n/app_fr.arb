@@ -1567,5 +1567,10 @@
   "journalPersonSearch": "Nom ou adresse e-mail",
   "journalParticipants": "Personnes participantes",
   "journalAddParticipant": "Ajouter un participant",
-  "journalTimeReference": "Référence horaire"
+  "journalTimeReference": "Référence horaire",
+  "refreshJournal": "Actualiser le journal",
+  "journalColor": "Couleur du journal",
+  "journalAddRelatedItem": "Ajouter un élément associé",
+  "journalChangeRelatedItem": "Modifier l’élément associé",
+  "journalResumeImport": "Reprendre l’importation"
 }

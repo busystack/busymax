@@ -3653,6 +3653,7 @@ class BusyMaxEditorHeader extends StatelessWidget {
     required this.onSave,
     this.saving = false,
     this.cancelEnabled = true,
+    this.showSave = true,
   });
 
   final String title;
@@ -3662,6 +3663,7 @@ class BusyMaxEditorHeader extends StatelessWidget {
   final VoidCallback? onSave;
   final bool saving;
   final bool cancelEnabled;
+  final bool showSave;
 
   @override
   Widget build(BuildContext context) {
@@ -3695,30 +3697,34 @@ class BusyMaxEditorHeader extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              heightFactor: 1,
-              child: BusyMaxPushButton.suggested(
-                onPressed: onSave,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Opacity(
-                      opacity: saving ? 0 : 1,
-                      alwaysIncludeSemantics: true,
-                      child: Text(saveLabel),
-                    ),
-                    if (saving)
-                      const ExcludeSemantics(
-                        child: SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+            child: showSave
+                ? Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    heightFactor: 1,
+                    child: BusyMaxPushButton.suggested(
+                      onPressed: onSave,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Opacity(
+                            opacity: saving ? 0 : 1,
+                            alwaysIncludeSemantics: true,
+                            child: Text(saveLabel),
+                          ),
+                          if (saving)
+                            const ExcludeSemantics(
+                              child: SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
-              ),
-            ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),
@@ -3920,6 +3926,7 @@ class BusyMaxModalEditorScaffold extends StatelessWidget {
     required this.children,
     this.saving = false,
     this.cancelEnabled = true,
+    this.showSave = true,
     this.contentMaxWidth = 640,
   });
 
@@ -3930,6 +3937,7 @@ class BusyMaxModalEditorScaffold extends StatelessWidget {
   final VoidCallback? onSave;
   final bool saving;
   final bool cancelEnabled;
+  final bool showSave;
   final double contentMaxWidth;
   final List<Widget> children;
 
@@ -3951,6 +3959,7 @@ class BusyMaxModalEditorScaffold extends StatelessWidget {
             onSave: onSave,
             saving: saving,
             cancelEnabled: cancelEnabled,
+            showSave: showSave,
           ),
           Flexible(
             child: BusyMaxEditorScrollBody(

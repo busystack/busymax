@@ -58,7 +58,7 @@ void main() {
           ? journalScheduleSearchInput()
           : journalMaterialInput(label),
       button: (label, primary) {
-        if (label == 'Journal details') {
+        if (label == 'Organization') {
           return find.text(label);
         }
         if (label == 'Close' &&

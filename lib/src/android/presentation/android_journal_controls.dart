@@ -7,7 +7,6 @@ import '../../providers/busy_provider.dart';
 import '../../schedule/schedule_projection.dart';
 import 'android_editor_group.dart';
 import 'android_event_description_editor.dart';
-import 'android_event_attachments_dialog.dart';
 import 'android_time_zone_picker.dart';
 import 'android_recurrence_dialog.dart';
 import '../../features/recurrence/domain/event_recurrence_codec.dart';
@@ -158,7 +157,9 @@ final class AndroidJournalControls extends MaterialJournalControls
     String? subtitle,
     JournalActionIcon? icon,
     JournalSecondaryAction? remove,
+    JournalSecondaryAction? edit,
     bool destructive = false,
+    bool wrapTitle = false,
   }) => Builder(
     builder: (context) => ListTile(
       title: destructive
@@ -174,13 +175,26 @@ final class AndroidJournalControls extends MaterialJournalControls
           : Text(label),
       subtitle: subtitle == null ? null : Text(subtitle),
       leading: icon == null ? null : Icon(journalActionIcon(icon)),
-      trailing: remove == null
+      trailing: edit == null && remove == null
           ? null
-          : IconButton(
-              tooltip: remove.label,
-              icon: const Icon(Icons.delete_outline),
-              onPressed: remove.run,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (edit != null)
+                  IconButton(
+                    tooltip: edit.label,
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: edit.run,
+                  ),
+                if (remove != null)
+                  IconButton(
+                    tooltip: remove.label,
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: remove.run,
+                  ),
+              ],
             ),
+
       onTap: action,
     ),
   );
@@ -294,8 +308,62 @@ final class AndroidJournalControls extends MaterialJournalControls
   );
 
   @override
-  Future<String?> promptAttachmentLink(BuildContext context) =>
-      showAndroidAttachmentLinkPrompt(context);
+  Widget inlineInput(
+    String label,
+    TextEditingController controller,
+    String? error,
+    VoidCallback confirm,
+    VoidCallback cancel, {
+    ValueChanged<String>? onChanged,
+  }) => Builder(
+    builder: (context) => ListTile(
+      title: TextField(
+        controller: controller,
+        autofocus: true,
+        onChanged: onChanged,
+        onSubmitted: (_) => confirm(),
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: error,
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).okButtonLabel,
+                icon: const Icon(Icons.check),
+                onPressed: confirm,
+              ),
+              IconButton(
+                tooltip: context.l10n.cancel,
+                icon: const Icon(Icons.close),
+                onPressed: cancel,
+              ),
+            ],
+          ),
+        ),
+        textInputAction: TextInputAction.done,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> openDetails(
+    BuildContext context,
+    String title,
+    WidgetBuilder content,
+  ) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (context) => Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: _editorScrollBody(content(context)),
+      ),
+    ),
+  );
+
+  @override
+  Widget informationRow(String label, String value) =>
+      ListTile(title: Text(label), subtitle: SelectableText(value));
 
   @override
   Widget editor({
@@ -317,13 +385,15 @@ final class AndroidJournalControls extends MaterialJournalControls
         title: Text(title),
         actions: [TextButton(onPressed: save, child: Text(saveLabel))],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+      body: _editorScrollBody(
+        Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: children,
         ),
       ),
     ),
   );
+
+  Widget _editorScrollBody(Widget content) =>
+      SingleChildScrollView(padding: const EdgeInsets.all(16), child: content);
 }

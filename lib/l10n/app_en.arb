@@ -2283,5 +2283,10 @@
   "journalPersonSearch": "Name or email",
   "journalParticipants": "Participants",
   "journalAddParticipant": "Add participant",
-  "journalTimeReference": "Time reference"
+  "journalTimeReference": "Time reference",
+  "refreshJournal": "Refresh journal",
+  "journalColor": "Journal color",
+  "journalAddRelatedItem": "Add related item",
+  "journalChangeRelatedItem": "Change related item",
+  "journalResumeImport": "Resume import"
 }

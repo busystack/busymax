@@ -208,19 +208,34 @@ final class LinuxJournalControls
     String? subtitle,
     JournalActionIcon? icon,
     JournalSecondaryAction? remove,
+    JournalSecondaryAction? edit,
     bool destructive = false,
+    bool wrapTitle = false,
   }) => Builder(
     builder: (context) => BusyMaxActionRow(
       title: label,
       subtitle: subtitle,
       leading: icon == null ? null : Icon(journalActionIcon(icon)),
-      trailing: remove == null
+      trailing: edit == null && remove == null
           ? null
-          : YaruIconButton(
-              tooltip: remove.label,
-              icon: const Icon(YaruIcons.trash),
-              onPressed: remove.run,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (edit != null)
+                  YaruIconButton(
+                    tooltip: edit.label,
+                    icon: const Icon(YaruIcons.pen),
+                    onPressed: edit.run,
+                  ),
+                if (remove != null)
+                  YaruIconButton(
+                    tooltip: remove.label,
+                    icon: const Icon(YaruIcons.trash),
+                    onPressed: remove.run,
+                  ),
+              ],
             ),
+
       titleWidget: destructive
           ? Center(
               child: Text(
@@ -231,6 +246,8 @@ final class LinuxJournalControls
                 ),
               ),
             )
+          : wrapTitle
+          ? Text(label)
           : null,
       destructive: destructive,
       onTap: action,
@@ -296,13 +313,67 @@ final class LinuxJournalControls
   );
 
   @override
-  Future<String?> promptAttachmentLink(BuildContext context) =>
-      showBusyMaxTextPrompt(
-        context,
-        title: context.l10n.attachments,
-        label: context.l10n.webLink,
-        actionLabel: context.l10n.save,
-      );
+  Widget inlineInput(
+    String label,
+    TextEditingController controller,
+    String? error,
+    VoidCallback confirm,
+    VoidCallback cancel, {
+    ValueChanged<String>? onChanged,
+  }) => YaruListTile.square(
+    title: Builder(
+      builder: (context) => TextField(
+        controller: controller,
+        autofocus: true,
+        onChanged: onChanged,
+        onSubmitted: (_) => confirm(),
+        decoration:
+            busyMaxGroupedTextFieldDecoration(
+              context,
+              labelText: label,
+              errorText: error,
+            ).copyWith(
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  YaruIconButton(
+                    tooltip: MaterialLocalizations.of(context).okButtonLabel,
+                    icon: const Icon(YaruIcons.checkmark),
+                    onPressed: confirm,
+                  ),
+                  YaruIconButton(
+                    tooltip: context.l10n.cancel,
+                    icon: const Icon(YaruIcons.window_close),
+                    onPressed: cancel,
+                  ),
+                ],
+              ),
+            ),
+      ),
+    ),
+  );
+
+  @override
+  Future<void> openDetails(
+    BuildContext context,
+    String title,
+    WidgetBuilder content,
+  ) => showBusyMaxModalEditorDialog<void>(
+    context,
+    builder: (context) => BusyMaxModalEditorScaffold(
+      title: title,
+      cancelLabel: context.l10n.close,
+      saveLabel: context.l10n.save,
+      onCancel: () => Navigator.of(context).pop(),
+      onSave: null,
+      showSave: false,
+      children: [content(context)],
+    ),
+  );
+
+  @override
+  Widget informationRow(String label, String value) =>
+      BusyMaxActionRow(title: label, subtitleWidget: SelectableText(value));
 }
 
 class _JournalCategories extends StatefulWidget {

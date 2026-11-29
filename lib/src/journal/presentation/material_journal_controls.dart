@@ -75,6 +75,7 @@ class MaterialJournalControls implements JournalControls {
 
 IconData journalActionIcon(JournalActionIcon icon) => switch (icon) {
   JournalActionIcon.add => Icons.add,
+  JournalActionIcon.check => Icons.check,
   JournalActionIcon.file => Icons.attach_file,
   JournalActionIcon.link => Icons.link,
   JournalActionIcon.export => Icons.file_download_outlined,

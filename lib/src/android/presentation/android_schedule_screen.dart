@@ -1,6 +1,3 @@
-import '../../dav/ical/ical_attachments.dart';
-import '../../dav/ical/dav_native_import.dart' show NativeImportResource;
-import '../../features/attachments/presentation/dav_attachment_file_name.dart';
 import '../../features/sync/sync_request.dart';
 import '../../features/sync/sync_activity_icon.dart';
 import 'android_sync_feedback.dart';
@@ -57,7 +54,7 @@ import '../../journal/journal_repository.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../db/app_database.dart' show DavCollection;
 import '../../dav/storage/dav_collection_capabilities.dart';
-import 'android_journal_controls.dart';
+import 'android_journal_dialog.dart';
 
 import 'dart:convert';
 
@@ -1264,71 +1261,28 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     String? accountId,
     DateTime? initialDate,
     bool? initialOccurrenceScope,
-  }) {
-    final editing =
-        action == JournalPaneAction.create || action == JournalPaneAction.open;
-    Widget pane(BuildContext context) => JournalPane(
-      action: action,
-      item: item,
-      sourceId: sourceId,
-      accountId: accountId,
-      initialDate: initialDate,
-      initialOccurrenceScope: initialOccurrenceScope,
-      controls: const AndroidJournalControls(),
-      openScheduleItem: _openJournalScheduleReference,
-      openLinkedJournal: _showItem,
-      onRefresh: (scope) async {
-        final account = await ref
-            .read(accountsRepositoryProvider)
-            .accountById(scope.accountId!);
-        if (!context.mounted || account == null) return;
-        if (!await ensureAndroidLocalNetworkAccess(
-              context,
-              account.authority,
-            ) ||
-            !context.mounted) {
-          return;
-        }
-        await refreshFromAndroid(context, ref, scope);
-      },
-      files: _androidJournalFiles,
-      onClose: () => Navigator.of(context).pop(),
-      frameNonEditor: editing
-          ? (child) => Scaffold(
-              appBar: AppBar(
-                title: Text(journalPaneTitle(context.l10n, action)),
-              ),
-              body: SafeArea(child: child),
-            )
-          : null,
-    );
-    if (editing) {
-      return Navigator.of(context)
-          .push<void>(MaterialPageRoute(fullscreenDialog: true, builder: pane));
-    }
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => Dialog(
-        child: SizedBox(
-          width: 640,
-          height: MediaQuery.sizeOf(context).height * .8,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Text(
-                  journalPaneTitle(context.l10n, action),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              Expanded(child: pane(context)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  }) => showAndroidJournalDialog(
+    context,
+    action,
+    item: item,
+    sourceId: sourceId,
+    accountId: accountId,
+    initialDate: initialDate,
+    initialOccurrenceScope: initialOccurrenceScope,
+    openScheduleItem: _openJournalScheduleReference,
+    openLinkedJournal: _showItem,
+    onRefresh: (scope) async {
+      final account = await ref
+          .read(accountsRepositoryProvider)
+          .accountById(scope.accountId!);
+      if (!context.mounted || account == null) return;
+      if (!await ensureAndroidLocalNetworkAccess(context, account.authority) ||
+          !context.mounted) {
+        return;
+      }
+      await refreshFromAndroid(context, ref, scope);
+    },
+  );
 
   void _movePeriod(ScheduleViewMode mode, int direction) {
     setState(() {
@@ -1950,7 +1904,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                     else if (attachments.isNotEmpty)
                       CalDavAttachmentsSection.draft(
                         attachments: attachments,
-                        saveInline: _androidJournalFiles.saveAttachment,
+                        saveInline: androidJournalFiles.saveAttachment,
                         buttonBuilder: (label, action) => OutlinedButton(
                           onPressed: action,
                           child: Text(label),
@@ -2257,7 +2211,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     final actions = JournalItemDetailsActions(
       JournalRepository(ref.read(databaseProvider)),
       item,
-      _androidJournalFiles,
+      androidJournalFiles,
     );
     try {
       await run(actions);
@@ -3286,13 +3240,12 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
         settings.isAccountVisibleInSchedule(account.id) &&
         journal.journalsSelected;
     final accountVisible = settings.isAccountVisibleInSchedule(account.id);
-    final color = _journalSourceColor(
-      journal.color,
+    final color = ScheduleProjection.sourceColor(
       journal.id,
+      journal.color,
       Theme.of(context).brightness,
     );
     final scope = davCollectionSyncScope(account.id, journal.id);
-    final caps = collectionCapabilitiesFromStored(journal);
     final collection = ref
         .watch(davCollectionsStreamProvider)
         .valueOrNull
@@ -3325,98 +3278,22 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
               )
             : null,
       ),
-      trailing: PopupMenuButton<String>(
-        key: ValueKey(('journal-options', journal.id)),
-        tooltip: l10n.options,
-        style: _androidSidebarTrailingStyle,
-        icon: _androidSidebarActionIcon(Icon(Icons.adaptive.more)),
-        itemBuilder: (_) => [
-          _androidAccountMenuItem(
-            'refresh',
-            l10n.refresh,
-            const Icon(Icons.refresh),
-          ),
-          _androidAccountMenuItem(
-            'rename',
-            l10n.rename,
-            const Icon(Icons.edit_outlined),
-            enabled: caps.canMutateCollection,
-          ),
-          _androidAccountMenuItem(
-            'import',
-            l10n.importIcsFile,
-            const Icon(Icons.file_open_outlined),
-            enabled:
-                caps.canAttemptCreateJournal || caps.canAttemptUpdateJournal,
-          ),
-          _androidAccountMenuItem(
-            'export',
-            l10n.export,
-            const Icon(Icons.share_outlined),
-          ),
-          _androidAccountMenuItem(
-            'delete',
-            l10n.journalDeleteCollection,
-            const Icon(Icons.delete_outline),
-            enabled: collection?.canRemoveCollection == true,
-          ),
-          _androidAccountMenuItem(
-            'up',
-            l10n.moveUp,
-            const Icon(Icons.arrow_upward),
-            enabled: siblings.indexOf(journal.id) > 0,
-          ),
-          _androidAccountMenuItem(
-            'down',
-            l10n.moveDown,
-            const Icon(Icons.arrow_downward),
-            enabled: siblings.indexOf(journal.id) < siblings.length - 1,
-          ),
-        ],
-        onSelected: (value) async {
-          if (value == 'refresh') {
-            if (!await ensureAndroidLocalNetworkAccess(
-                  context,
-                  account.authority,
-                ) ||
-                !mounted) {
-              return;
-            }
-            await refreshFromAndroid(context, ref, scope);
-          } else if (value == 'up' || value == 'down') {
-            await ref
-                .read(appSettingsControllerProvider.notifier)
-                .moveSidebarItem(
-                  SidebarOrderSection.journals,
-                  journal.id,
-                  value == 'up' ? -1 : 1,
-                  siblings,
-                  accountId: account.id,
-                );
-          } else {
-            await widget.onJournalAction(
-              switch (value) {
-                'rename' => JournalPaneAction.renameCollection,
-                'import' => JournalPaneAction.import,
-                'delete' => JournalPaneAction.removeCollection,
-                _ => JournalPaneAction.exportCollection,
-              },
+      trailing: collection == null
+          ? null
+          : _orderMenu(
+              SidebarOrderSection.journals,
               journal.id,
+              siblings,
               account.id,
-            );
-          }
-        },
-      ),
+              (extra) => showAndroidJournalCollectionActions(
+                context,
+                ref,
+                account,
+                collection,
+                extraActions: extra,
+              ),
+            ),
     );
-  }
-
-  Color _journalSourceColor(String? value, String id, Brightness brightness) {
-    final hex = value == null
-        ? null
-        : int.tryParse(value.replaceFirst('#', ''), radix: 16);
-    return hex == null
-        ? ScheduleProjection.deterministicSourceColor(id, brightness)
-        : Color(0xff000000 | hex);
   }
 
   Widget _taskListVisibility(TaskListEntity list) {
@@ -3517,6 +3394,9 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
     String? accountId,
     void Function(List<Widget> Function(BuildContext)) actions,
   ) => IconButton(
+    key: section == SidebarOrderSection.journals
+        ? ValueKey(('journal-options', id))
+        : null,
     tooltip: context.l10n.options,
     style: _androidSidebarTrailingStyle,
     icon: _androidSidebarActionIcon(const Icon(Icons.more_vert)),
@@ -6987,62 +6867,3 @@ String _eventVisibilityLabel(BuildContext context, String value) =>
       'personal' => context.l10n.sensitivityPersonal,
       _ => value,
     };
-
-const _androidJournalFiles = JournalFileActions(
-  read: _readJournalFile,
-  export: _exportJournalFile,
-  exportDraft: _exportJournalDraft,
-  pickAttachment: _pickJournalAttachment,
-  saveAttachment: _saveJournalAttachment,
-  exportCollection: _exportJournalCollection,
-);
-
-Future<List<int>?> _readJournalFile() async =>
-    (await BusyMaxAndroidPlatform.instance.openDocument(
-      maximumBytes: 16 * 1024 * 1024,
-    ))?.bytes;
-
-Future<JournalAttachmentFile?> _pickJournalAttachment() async {
-  final file = await BusyMaxAndroidPlatform.instance.openDocument(
-    maximumBytes: maximumIcalAttachmentBytes,
-  );
-  return file == null
-      ? null
-      : (name: file.name ?? 'attachment.bin', bytes: file.bytes);
-}
-
-Future<String?> _saveJournalAttachment(IcalAttachment attachment) =>
-    BusyMaxAndroidPlatform.instance.createDocument(
-      suggestedName: davAttachmentFileName(attachment),
-      mimeType: attachment.mimeType,
-      bytes: attachment.decode(),
-    );
-
-Future<void> _exportJournalFile(String raw) async {
-  await BusyMaxAndroidPlatform.instance.createDocument(
-    suggestedName: 'busymax-journal.ics',
-    mimeType: 'text/calendar',
-    bytes: Uint8List.fromList(utf8.encode(raw)),
-  );
-}
-
-Future<void> _exportJournalDraft(String json) async {
-  await BusyMaxAndroidPlatform.instance.createDocument(
-    suggestedName: 'busymax-journal-draft.json',
-    mimeType: 'application/json',
-    bytes: Uint8List.fromList(utf8.encode(json)),
-  );
-}
-
-Future<String?> _exportJournalCollection(List<NativeImportResource> journals) =>
-    BusyMaxAndroidPlatform.instance.exportDocumentTree(
-      folderName:
-          'BusyMax-journals-${DateTime.now().toUtc().millisecondsSinceEpoch}',
-      resources: [
-        for (final (index, journal) in journals.indexed)
-          AndroidExportResource(
-            name: 'resource-${index + 1}.ics',
-            bytes: Uint8List.fromList(utf8.encode(journal.rawIcs)),
-          ),
-      ],
-    );

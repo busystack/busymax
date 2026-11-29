@@ -4138,6 +4138,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get journalTimeReference => '时间基准';
+
+  @override
+  String get refreshJournal => '刷新日志';
+
+  @override
+  String get journalColor => '日志颜色';
+
+  @override
+  String get journalAddRelatedItem => '添加关联项目';
+
+  @override
+  String get journalChangeRelatedItem => '更改关联项目';
+
+  @override
+  String get journalResumeImport => '继续导入';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -8267,6 +8282,21 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get journalTimeReference => '时间基准';
+
+  @override
+  String get refreshJournal => '刷新日志';
+
+  @override
+  String get journalColor => '日志颜色';
+
+  @override
+  String get journalAddRelatedItem => '添加关联项目';
+
+  @override
+  String get journalChangeRelatedItem => '更改关联项目';
+
+  @override
+  String get journalResumeImport => '继续导入';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -12397,4 +12427,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get journalTimeReference => '時間基準';
+
+  @override
+  String get refreshJournal => '重新整理日誌';
+
+  @override
+  String get journalColor => '日誌顏色';
+
+  @override
+  String get journalAddRelatedItem => '新增相關項目';
+
+  @override
+  String get journalChangeRelatedItem => '更改相關項目';
+
+  @override
+  String get journalResumeImport => '繼續匯入';
 }

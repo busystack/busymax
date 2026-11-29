@@ -1567,5 +1567,10 @@
   "journalPersonSearch": "Name oder E-Mail-Adresse",
   "journalParticipants": "Teilnehmende",
   "journalAddParticipant": "Person hinzufügen",
-  "journalTimeReference": "Zeitbezug"
+  "journalTimeReference": "Zeitbezug",
+  "refreshJournal": "Journal aktualisieren",
+  "journalColor": "Journalfarbe",
+  "journalAddRelatedItem": "Verknüpften Eintrag hinzufügen",
+  "journalChangeRelatedItem": "Verknüpften Eintrag ändern",
+  "journalResumeImport": "Import fortsetzen"
 }

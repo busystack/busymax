@@ -33,6 +33,18 @@ Future<void> showAndroidTaskListActions(
   extraActions,
 )._editTaskList(list, accounts);
 
+Future<void> showAndroidJournalCollectionActions(
+  BuildContext context,
+  WidgetRef ref,
+  AccountEntity account,
+  DavCollectionSettingsEntity collection, {
+  required List<Widget> Function(BuildContext) extraActions,
+}) => _AndroidSourceActions(
+  context,
+  ref,
+  extraActions,
+)._editJournalCollection(account, collection);
+
 Future<void> showAndroidDavCollectionSelection(
   BuildContext context,
   WidgetRef ref,
@@ -118,54 +130,126 @@ class _AndroidSourceActions {
           title: Text(collection?.name ?? context.l10n.collectionSettings),
           content: collection == null
               ? Text(context.l10n.collectionsUnavailable)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (ref
-                            .watch(accountsStreamProvider)
-                            .valueOrNull
-                            ?.any(
-                              (account) =>
-                                  account.id == collection.accountId &&
-                                  account.provider == BusyProvider.nextcloud,
-                            ) ==
-                        true)
-                      ListTile(
-                        title: Text(context.l10n.nextcloudCollectionSettings),
-                        leading: const Icon(Icons.settings_outlined),
-                        onTap: () {
-                          Navigator.pop(dialogContext);
-                          Navigator.of(this.context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => AndroidNextcloudCollectionScreen(
-                                accountId: collection.accountId,
-                                collectionId: collection.id,
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (ref
+                              .watch(accountsStreamProvider)
+                              .valueOrNull
+                              ?.any(
+                                (account) =>
+                                    account.id == collection.accountId &&
+                                    account.provider == BusyProvider.nextcloud,
+                              ) ==
+                          true)
+                        ListTile(
+                          title: Text(context.l10n.nextcloudCollectionSettings),
+                          leading: const Icon(Icons.settings_outlined),
+                          onTap: () {
+                            Navigator.pop(dialogContext);
+                            Navigator.of(this.context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    AndroidNextcloudCollectionScreen(
+                                      accountId: collection.accountId,
+                                      collectionId: collection.id,
+                                    ),
                               ),
+                            );
+                          },
+                        ),
+                      if (!collection.capabilities.permissionsKnown)
+                        Text(context.l10n.davPermissionsUnknown),
+                      if (collection.readOnly)
+                        Text(context.l10n.readOnlySharedCollection),
+                      if (collection.supportsEvents)
+                        SwitchListTile(
+                          title: Text(context.l10n.calendarContent),
+                          value: collection.eventsSelected,
+                          onChanged: (value) => ref
+                              .read(davSettingsRepositoryProvider)
+                              .setEventsSelected(id, value),
+                        ),
+                      if (collection.supportsTasks)
+                        SwitchListTile(
+                          title: Text(context.l10n.taskContent),
+                          value: collection.tasksSelected,
+                          onChanged: (value) => ref
+                              .read(davSettingsRepositoryProvider)
+                              .setTasksSelected(id, value),
+                        ),
+                      if (collection.supportsJournals) ...[
+                        SwitchListTile(
+                          title: Text(context.l10n.journals),
+                          value: collection.journalsSelected,
+                          onChanged: (value) => ref
+                              .read(davSettingsRepositoryProvider)
+                              .setJournalsSelected(id, value),
+                        ),
+                        if (collection.provider == BusyProvider.caldav)
+                          ListTile(
+                            title: Text(context.l10n.description),
+                            subtitle: collection.description == null
+                                ? null
+                                : Text(collection.description!),
+                            leading: const Icon(Icons.description_outlined),
+                            onTap: !collection.capabilities.canMutateCollection
+                                ? null
+                                : () async {
+                                    final description = await _textPrompt(
+                                      title: context.l10n.description,
+                                      label: context.l10n.description,
+                                      initialValue: collection.description,
+                                    );
+                                    if (!context.mounted ||
+                                        description == null) {
+                                      return;
+                                    }
+                                    await runJournalCollectionAction(
+                                      context,
+                                      () => ref
+                                          .read(
+                                            journalCollectionActionsProvider(
+                                              collection,
+                                            ),
+                                          )
+                                          .update({
+                                            journalCollectionDescriptionProperty:
+                                                description,
+                                          }),
+                                      _message,
+                                    );
+                                  },
+                          ),
+                        if (collection.provider == BusyProvider.caldav)
+                          ListTile(
+                            title: Text(context.l10n.importIcsFile),
+                            leading: const Icon(Icons.file_open_outlined),
+                            enabled:
+                                collection
+                                    .capabilities
+                                    .canAttemptCreateJournal ||
+                                collection.capabilities.canAttemptUpdateJournal,
+                            onTap: () => showAndroidJournalDialog(
+                              context,
+                              JournalPaneAction.import,
+                              sourceId: id,
                             ),
-                          );
-                        },
-                      ),
-                    if (!collection.capabilities.permissionsKnown)
-                      Text(context.l10n.davPermissionsUnknown),
-                    if (collection.readOnly)
-                      Text(context.l10n.readOnlySharedCollection),
-                    if (collection.supportsEvents)
-                      SwitchListTile(
-                        title: Text(context.l10n.calendarContent),
-                        value: collection.eventsSelected,
-                        onChanged: (value) => ref
-                            .read(davSettingsRepositoryProvider)
-                            .setEventsSelected(id, value),
-                      ),
-                    if (collection.supportsTasks)
-                      SwitchListTile(
-                        title: Text(context.l10n.taskContent),
-                        value: collection.tasksSelected,
-                        onChanged: (value) => ref
-                            .read(davSettingsRepositoryProvider)
-                            .setTasksSelected(id, value),
-                      ),
-                  ],
+                          ),
+                        if (collection.provider == BusyProvider.caldav)
+                          ListTile(
+                            title: Text(context.l10n.export),
+                            leading: const Icon(Icons.file_download_outlined),
+                            onTap: () => showAndroidJournalDialog(
+                              context,
+                              JournalPaneAction.exportCollection,
+                              sourceId: id,
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
                 ),
           actions: [
             TextButton(
@@ -878,10 +962,170 @@ class _AndroidSourceActions {
     }
   }
 
+  Future<void> _editJournalCollection(
+    AccountEntity account,
+    DavCollectionSettingsEntity collection,
+  ) async {
+    final l10n = context.l10n;
+    final scope = davCollectionSyncScope(account.id, collection.id);
+    final canManage =
+        account.isSyncEligible && collection.capabilities.canMutateCollection;
+    final refreshEnabled =
+        account.isSyncEligible &&
+        !ref.read(accountSyncActivityProvider).busy(scope);
+    final canRemove =
+        account.isSyncEligible && canRemoveJournalCollection(collection);
+    final shared =
+        collection.shared && collection.provider == BusyProvider.nextcloud;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final destructive = Theme.of(sheetContext).colorScheme.error;
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(title: Text(collection.name)),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined),
+                  title: Text(l10n.nextcloudCollectionSettings),
+                  onTap: () => Navigator.pop(sheetContext, 'settings'),
+                ),
+                ...?extraActions?.call(sheetContext),
+                ListTile(
+                  leading: const Icon(Icons.refresh),
+                  title: Text(l10n.refreshJournal),
+                  enabled: refreshEnabled,
+                  subtitle: account.needsReconnect
+                      ? Text(l10n.accountReconnectRequired)
+                      : null,
+                  onTap: () => Navigator.pop(sheetContext, 'refresh'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.palette_outlined),
+                  title: Text(l10n.journalColor),
+                  enabled: canManage,
+                  onTap: () => Navigator.pop(sheetContext, 'color'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: Text(l10n.rename),
+                  enabled: canManage,
+                  onTap: () => Navigator.pop(sheetContext, 'rename'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: Text(
+                    shared ? l10n.nextcloudRemoveShared : l10n.delete,
+                  ),
+                  textColor: destructive,
+                  iconColor: destructive,
+                  enabled: canRemove,
+                  onTap: () => Navigator.pop(sheetContext, 'delete'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    Future<void> run(Future<void> Function(JournalCollectionActions) action) =>
+        runJournalCollectionAction(
+          context,
+          () => action(ref.read(journalCollectionActionsProvider(collection))),
+          _message,
+        );
+    switch (action) {
+      case 'settings':
+        if (account.provider == BusyProvider.nextcloud) {
+          if (!await _networkReady(account.id) || !context.mounted) return;
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => AndroidNextcloudCollectionScreen(
+                accountId: account.id,
+                collectionId: collection.id,
+              ),
+            ),
+          );
+        } else {
+          await _selectCalDavCollection(collection.id);
+        }
+      case 'refresh':
+        if (!await _networkReady(account.id) || !context.mounted) return;
+        await refreshFromAndroid(
+          context,
+          ref,
+          scope,
+          openRecovery: () => _openRefreshRecovery(account.id),
+        );
+      case 'color':
+        final color = await _selectCollectionColor(
+          collection.provider,
+          l10n.journalColor,
+          collection.color,
+        );
+        if (color == null ||
+            !mounted ||
+            !await _networkReady(account.id) ||
+            !mounted) {
+          return;
+        }
+        await run(
+          (actions) => actions.update({
+            journalCollectionColorProperty: color.backgroundColor,
+          }),
+        );
+      case 'rename':
+        final name = await _textPrompt(
+          title: l10n.rename,
+          label: l10n.title,
+          initialValue: collection.name,
+        );
+        if (name == null ||
+            name == collection.name ||
+            !mounted ||
+            !await _networkReady(account.id) ||
+            !context.mounted) {
+          return;
+        }
+        await run(
+          (actions) => actions.update({journalCollectionNameProperty: name}),
+        );
+      case 'delete':
+        final confirm = await _confirm(
+          shared ? l10n.nextcloudRemoveShared : l10n.delete,
+          shared
+              ? l10n.removeCalendarConfirmation(collection.name)
+              : l10n.journalDeleteCollectionConfirmation,
+          shared ? l10n.removeAction : l10n.delete,
+        );
+        if (!confirm ||
+            !mounted ||
+            !await _networkReady(account.id) ||
+            !context.mounted) {
+          return;
+        }
+        await run((actions) => actions.remove());
+    }
+  }
+
   Future<CalendarColorChoice?> _selectCalendarColor(
     CalendarSourceEntity source,
+  ) => _selectCollectionColor(
+    source.provider,
+    context.l10n.calendarColor,
+    source.backgroundColor,
+  );
+
+  Future<CalendarColorChoice?> _selectCollectionColor(
+    BusyProvider provider,
+    String title,
+    String? currentColor,
   ) {
-    final choices = calendarColorChoices(source.provider);
+    final choices = calendarColorChoices(provider);
     return showModalBottomSheet<CalendarColorChoice>(
       context: context,
       showDragHandle: true,
@@ -889,7 +1133,7 @@ class _AndroidSourceActions {
         child: ListView(
           shrinkWrap: true,
           children: [
-            ListTile(title: Text(context.l10n.calendarColor)),
+            ListTile(title: Text(title)),
             for (var index = 0; index < choices.length; index++)
               ListTile(
                 leading: CircleAvatar(
@@ -900,7 +1144,7 @@ class _AndroidSourceActions {
                 title: Text(context.l10n.calendarColorOption(index + 1)),
                 trailing:
                     choices[index].backgroundColor.toLowerCase() ==
-                        source.backgroundColor?.toLowerCase()
+                        currentColor?.toLowerCase()
                     ? const Icon(Icons.check)
                     : null,
                 onTap: () => Navigator.pop(sheetContext, choices[index]),

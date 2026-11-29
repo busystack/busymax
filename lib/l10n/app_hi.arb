@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "नाम या ईमेल",
   "journalParticipants": "प्रतिभागी",
   "journalAddParticipant": "प्रतिभागी जोड़ें",
-  "journalTimeReference": "समय संदर्भ"
+  "journalTimeReference": "समय संदर्भ",
+  "refreshJournal": "जर्नल रीफ़्रेश करें",
+  "journalColor": "जर्नल का रंग",
+  "journalAddRelatedItem": "संबंधित आइटम जोड़ें",
+  "journalChangeRelatedItem": "संबंधित आइटम बदलें",
+  "journalResumeImport": "आयात जारी रखें"
 }

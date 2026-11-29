@@ -2185,5 +2185,10 @@
   "journalPersonSearch": "Nazwa lub adres e-mail",
   "journalParticipants": "Uczestnicy",
   "journalAddParticipant": "Dodaj uczestnika",
-  "journalTimeReference": "Odniesienie czasowe"
+  "journalTimeReference": "Odniesienie czasowe",
+  "refreshJournal": "Odśwież dziennik",
+  "journalColor": "Kolor dziennika",
+  "journalAddRelatedItem": "Dodaj powiązany element",
+  "journalChangeRelatedItem": "Zmień powiązany element",
+  "journalResumeImport": "Wznów import"
 }

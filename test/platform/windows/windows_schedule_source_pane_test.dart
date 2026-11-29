@@ -7,6 +7,8 @@ import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/db/app_database.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:busymax/src/schedule/schedule_sidebar_order.dart';
 import 'package:busymax/src/schedule/schedule_sidebar_visibility_icon.dart';
 import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
@@ -19,8 +21,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/memory_settings_store.dart';
+import '../../support/local_journal_fixture.dart';
 
 void main() {
+  testWidgets(
+    'Fluent journal options use the collection action order and restrict deletion',
+    (tester) async {
+      final database = AppDatabase.memoryForTests();
+      addTearDown(database.close);
+      await tester.runAsync(() async {
+        final source = await seedLocalJournalCollection(
+          database,
+          accountId: 'journal-account',
+          collectionId: 'shared-journal',
+        );
+        await (database.update(
+          database.davCollections,
+        )..where((row) => row.id.equals(source.id))).write(
+          const DavCollectionsCompanion(
+            safeDisplayMetadataJson: Value(
+              '{"providerAllowsCollectionMutation":true,"shared":true,'
+              '"parentPrivileges":["{DAV:}unbind"]}',
+            ),
+          ),
+        );
+      });
+      await _pumpPane(
+        tester,
+        MemorySettingsStore(),
+        [_account('journal-account', BusyProvider.caldav)],
+        const [],
+        const [],
+        database: database,
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
+      final menu = tester.widget<DropDownButton>(
+        find.descendant(
+          of: _row(('schedule-journal', 'journal-account', 'shared-journal')),
+          matching: find.byType(DropDownButton),
+        ),
+      );
+      final actions = menu.items.whereType<MenuFlyoutItem>().toList();
+      expect(actions.map((item) => (item.text as Text).data), [
+        'Collection settings',
+        'Move up',
+        'Move down',
+        'Refresh journal',
+        'Journal color',
+        'Rename',
+        'Delete',
+      ]);
+      expect(actions[4].onPressed, isNotNull);
+      expect(actions[5].onPressed, isNotNull);
+      expect(actions.last.onPressed, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'Windows delete explains partial deletion and retains the collection',
     (tester) async {
@@ -609,6 +669,7 @@ Future<void> _pumpPane(
   List<AccountEntity> accounts,
   List<CalendarSourceEntity> calendars,
   List<TaskListEntity> lists, {
+  AppDatabase? database,
   CalendarRepository? calendarRepository,
   VoidCallback? onAddAccount,
   bool accountInventoryResolved = true,
@@ -625,6 +686,7 @@ Future<void> _pumpPane(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (database != null) databaseProvider.overrideWithValue(database),
         if (calendarRepository != null)
           calendarRepositoryProvider.overrideWithValue(calendarRepository),
         localSettingsStoreProvider.overrideWithValue(store),

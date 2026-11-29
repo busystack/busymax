@@ -4370,4 +4370,19 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Aikaviite';
+
+  @override
+  String get refreshJournal => 'Päivitä päiväkirja';
+
+  @override
+  String get journalColor => 'Päiväkirjan väri';
+
+  @override
+  String get journalAddRelatedItem => 'Lisää liittyvä kohde';
+
+  @override
+  String get journalChangeRelatedItem => 'Vaihda liittyvä kohde';
+
+  @override
+  String get journalResumeImport => 'Jatka tuontia';
 }

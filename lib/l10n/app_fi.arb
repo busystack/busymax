@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "Nimi tai sähköposti",
   "journalParticipants": "Osallistujat",
   "journalAddParticipant": "Lisää osallistuja",
-  "journalTimeReference": "Aikaviite"
+  "journalTimeReference": "Aikaviite",
+  "refreshJournal": "Päivitä päiväkirja",
+  "journalColor": "Päiväkirjan väri",
+  "journalAddRelatedItem": "Lisää liittyvä kohde",
+  "journalChangeRelatedItem": "Vaihda liittyvä kohde",
+  "journalResumeImport": "Jatka tuontia"
 }

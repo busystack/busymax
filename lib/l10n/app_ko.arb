@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "이름 또는 이메일",
   "journalParticipants": "참가자",
   "journalAddParticipant": "참가자 추가",
-  "journalTimeReference": "시간 기준"
+  "journalTimeReference": "시간 기준",
+  "refreshJournal": "저널 새로 고침",
+  "journalColor": "저널 색상",
+  "journalAddRelatedItem": "관련 항목 추가",
+  "journalChangeRelatedItem": "관련 항목 변경",
+  "journalResumeImport": "가져오기 재개"
 }

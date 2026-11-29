@@ -1,8 +1,8 @@
+import '../../journal/presentation/journal_collection_actions.dart';
 import '../../features/sync/sync_request.dart';
 import 'windows_sync_feedback.dart';
 import 'windows_journal_page.dart';
 import '../../db/app_database.dart' show DavCollection;
-import '../../dav/storage/dav_collection_capabilities.dart';
 import '../../journal/presentation/journal_pane.dart';
 import '../../l10n/nextcloud_collection_error_description.dart';
 import '../../schedule/schedule_task_list_actions.dart';
@@ -332,9 +332,11 @@ class _WindowsScheduleSourcePaneState
                         journal.id,
                       )),
                       icon: BusyMaxGlyph.journal,
-                      iconColor: journal.color == null
-                          ? null
-                          : _colorFromHex(journal.color!),
+                      iconColor: ScheduleProjection.sourceColor(
+                        journal.id,
+                        journal.color,
+                        FluentTheme.of(context).brightness,
+                      ),
                       scope: davCollectionSyncScope(
                         journal.accountId,
                         journal.id,
@@ -351,6 +353,7 @@ class _WindowsScheduleSourcePaneState
                       ),
                       menuItems: _journalMenuItems(
                         context,
+                        account,
                         journal,
                         _journalsFor(account.id).map((row) => row.id).toList(),
                       ),
@@ -642,11 +645,30 @@ class _WindowsScheduleSourcePaneState
   );
 
   Future<void> _changeCalendarColor(CalendarSourceEntity source) async {
-    final choices = calendarColorChoices(source.provider);
-    final choice = await showDialog<CalendarColorChoice>(
+    final choice = await _selectCollectionColor(
+      source.provider,
+      AppLocalizations.of(context).calendarColor,
+      (choice) => _isCurrentCalendarColor(source, choice),
+    );
+    if (choice == null || !mounted) return;
+    await _runCalendarMutation(
+      source.accountId,
+      () => ref
+          .read(calendarRepositoryProvider)
+          .setSourceColor(source.id, choice),
+    );
+  }
+
+  Future<CalendarColorChoice?> _selectCollectionColor(
+    BusyProvider provider,
+    String title,
+    bool Function(CalendarColorChoice) selected,
+  ) {
+    final choices = calendarColorChoices(provider);
+    return showDialog<CalendarColorChoice>(
       context: context,
       builder: (dialogContext) => ContentDialog(
-        title: Text(AppLocalizations.of(context).calendarColor),
+        title: Text(title),
         constraints: const BoxConstraints(maxWidth: 420, maxHeight: 600),
         content: ListView(
           shrinkWrap: true,
@@ -664,7 +686,7 @@ class _WindowsScheduleSourcePaneState
                 title: Text(
                   AppLocalizations.of(context).calendarColorOption(index + 1),
                 ),
-                trailing: _isCurrentCalendarColor(source, choices[index])
+                trailing: selected(choices[index])
                     ? Icon(windowsBusyMaxGlyph(BusyMaxGlyph.check))
                     : null,
                 onPressed: () => Navigator.pop(dialogContext, choices[index]),
@@ -678,13 +700,6 @@ class _WindowsScheduleSourcePaneState
           ),
         ],
       ),
-    );
-    if (choice == null || !mounted) return;
-    await _runCalendarMutation(
-      source.accountId,
-      () => ref
-          .read(calendarRepositoryProvider)
-          .setSourceColor(source.id, choice),
     );
   }
 
@@ -877,56 +892,48 @@ class _WindowsScheduleSourcePaneState
 
   List<MenuFlyoutItem> _journalMenuItems(
     BuildContext context,
+    AccountEntity account,
     DavCollection journal,
     List<String> siblings,
   ) {
     final l10n = AppLocalizations.of(context);
-    final caps = collectionCapabilitiesFromStored(journal);
-    final settings = ref
+    final source = ref
         .watch(davCollectionsStreamProvider)
         .valueOrNull
         ?.where((entry) => entry.id == journal.id)
         .firstOrNull;
-    void open(JournalPaneAction action) => unawaited(
-      showWindowsJournalDialog(context, action, sourceId: journal.id),
-    );
+    final scope = davCollectionSyncScope(journal.accountId, journal.id);
+    final canManage =
+        account.isSyncEligible &&
+        source?.capabilities.canMutateCollection == true;
+    final shared = source?.shared == true;
+    final destructiveColor = FluentTheme.of(context)
+        .resources
+        .systemFillColorCritical;
+    Future<void> run(Future<void> Function(JournalCollectionActions) action) =>
+        runJournalCollectionAction(
+          context,
+          () => action(ref.read(journalCollectionActionsProvider(source!))),
+          (message) => unawaited(_showMessage(message)),
+        );
     return [
       MenuFlyoutItem(
-        leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.refresh)),
-        text: Text(l10n.refresh),
+        leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.settings)),
+        text: Text(l10n.nextcloudCollectionSettings),
         onPressed: () => unawaited(
-          refreshWindowsScope(
-            context,
-            ref,
-            davCollectionSyncScope(journal.accountId, journal.id),
-          ),
+          account.provider == BusyProvider.nextcloud
+              ? showWindowsNextcloudCollectionDialog(
+                  context,
+                  accountId: journal.accountId,
+                  collectionId: journal.id,
+                  onImportJournal: (context) => showWindowsJournalDialog(
+                    context,
+                    JournalPaneAction.import,
+                    sourceId: journal.id,
+                  ),
+                )
+              : showWindowsCalDavCollectionDialog(context, journal.id),
         ),
-      ),
-      MenuFlyoutItem(
-        leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.edit)),
-        text: Text(l10n.rename),
-        onPressed: caps.canMutateCollection
-            ? () => open(JournalPaneAction.renameCollection)
-            : null,
-      ),
-      MenuFlyoutItem(
-        leading: const Icon(FluentIcons.open_file),
-        text: Text(l10n.importIcsFile),
-        onPressed: caps.canAttemptCreateJournal || caps.canAttemptUpdateJournal
-            ? () => open(JournalPaneAction.import)
-            : null,
-      ),
-      MenuFlyoutItem(
-        leading: const Icon(FluentIcons.share),
-        text: Text(l10n.export),
-        onPressed: () => open(JournalPaneAction.exportCollection),
-      ),
-      MenuFlyoutItem(
-        leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.delete)),
-        text: Text(l10n.journalDeleteCollection),
-        onPressed: settings?.canRemoveCollection == true
-            ? () => open(JournalPaneAction.removeCollection)
-            : null,
       ),
       ..._movementItems(
         context,
@@ -934,6 +941,87 @@ class _WindowsScheduleSourcePaneState
         journal.id,
         siblings,
         accountId: journal.accountId,
+      ),
+      MenuFlyoutItem(
+        leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.refresh)),
+        text: Text(l10n.refreshJournal),
+        onPressed:
+            !account.isSyncEligible ||
+                ref.watch(accountSyncActivityProvider).busy(scope)
+            ? null
+            : () => unawaited(refreshWindowsScope(context, ref, scope)),
+      ),
+      MenuFlyoutItem(
+        leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.settings)),
+        text: Text(l10n.journalColor),
+        onPressed: !canManage
+            ? null
+            : () async {
+                final color = await _selectCollectionColor(
+                  source!.provider,
+                  l10n.journalColor,
+                  (choice) =>
+                      choice.backgroundColor.toLowerCase() ==
+                      journal.color?.toLowerCase(),
+                );
+                if (!context.mounted || color == null) return;
+                await run(
+                  (actions) => actions.update({
+                    journalCollectionColorProperty: color.backgroundColor,
+                  }),
+                );
+              },
+      ),
+      MenuFlyoutItem(
+        leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.edit)),
+        text: Text(l10n.rename),
+        onPressed: !canManage
+            ? null
+            : () async {
+                final name = await _textPrompt(
+                  title: l10n.rename,
+                  actionLabel: l10n.rename,
+                  initialValue: journal.displayName,
+                );
+                if (!context.mounted ||
+                    name == null ||
+                    name == journal.displayName) {
+                  return;
+                }
+                await run(
+                  (actions) =>
+                      actions.update({journalCollectionNameProperty: name}),
+                );
+              },
+      ),
+      MenuFlyoutItem(
+        leading: Icon(
+          windowsBusyMaxGlyph(BusyMaxGlyph.delete),
+          color: destructiveColor,
+        ),
+        text: Text(
+          shared && source?.provider == BusyProvider.nextcloud
+              ? l10n.nextcloudRemoveShared
+              : l10n.delete,
+          style: TextStyle(color: destructiveColor),
+        ),
+        onPressed:
+            !account.isSyncEligible ||
+                source == null ||
+                !canRemoveJournalCollection(source)
+            ? null
+            : () async {
+                final confirmed = await _confirm(
+                  title: shared ? l10n.nextcloudRemoveShared : l10n.delete,
+                  message: shared
+                      ? l10n.removeCalendarConfirmation(source.name)
+                      : l10n.journalDeleteCollectionConfirmation,
+                  actionLabel: shared ? l10n.removeAction : l10n.delete,
+                );
+                if (confirmed && context.mounted) {
+                  await run((actions) => actions.remove());
+                }
+              },
       ),
     ];
   }

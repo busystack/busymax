@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:busymax/src/journal/presentation/journal_pane.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'journal_workflow.dart';
@@ -72,11 +73,11 @@ Future<void> transferLinuxJournalFiles(
           ),
     );
   final pane = find.byType(JournalPane);
-  await tapLinuxJournalControl(
-    tester,
-    find.descendant(of: pane, matching: find.byTooltip('Close')),
-  );
-  await waitJournalWidget(tester, pane, absent: true);
+  final details = find.byType(BusyMaxContentPopoverSurface);
+  if (details.evaluate().isNotEmpty) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await waitJournalWidget(tester, details, absent: true);
+  }
   await journalCollectionAction(
     tester,
     'Import .ics file',
@@ -88,7 +89,7 @@ Future<void> transferLinuxJournalFiles(
     tester,
     find.descendant(
       of: pane,
-      matching: find.widgetWithText(ElevatedButton, 'Save'),
+      matching: find.widgetWithText(BusyMaxActionRow, 'Save'),
     ),
   );
   await waitJournalWidget(tester, find.text(importedUid));
@@ -96,9 +97,10 @@ Future<void> transferLinuxJournalFiles(
     tester,
     find.descendant(
       of: pane,
-      matching: find.widgetWithText(FilledButton, 'Close'),
+      matching: find.widgetWithText(BusyMaxActionRow, 'Close'),
     ),
   );
+  await closeLinuxJournalCollectionSettings(tester);
   await openJournalSearch(tester);
   await tester.enterText(journalScheduleSearchInput(), importedTitle);
   await waitJournalWidget(tester, journalResultTitle(importedTitle));

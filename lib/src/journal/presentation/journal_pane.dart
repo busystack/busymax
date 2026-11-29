@@ -26,7 +26,10 @@ import '../../dav/storage/dav_collection_capabilities.dart';
 import '../../dav/xml/dav_xml.dart';
 import '../../db/app_database.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
-import '../../features/schedule/presentation/schedule_event_details_format.dart';
+import '../../features/schedule/presentation/schedule_search_result_text.dart';
+import '../../schedule/schedule_filters.dart';
+import '../../schedule/schedule_range.dart';
+import '../../schedule/schedule_search_criteria.dart';
 import '../../features/recurrence/domain/recurrence_rule.dart';
 import '../../features/recurrence/presentation/recurrence_summary.dart';
 import '../../l10n/localized_formatters.dart';
@@ -68,11 +71,6 @@ final _importReview = StreamProvider.autoDispose(
 final _journalSources = StreamProvider.autoDispose(
   (ref) => ref.watch(_journalRepository).watchSources(),
 );
-final _relatedEntries = FutureProvider.autoDispose
-    .family<List<JournalLinkTarget>, JournalSnapshot>((ref, origin) {
-      ref.watch(scheduleDataRevisionProvider);
-      return ref.watch(_journalRepository).relatedEntries(origin);
-    });
 final _pending = StreamProvider.autoDispose.family<PendingOp?, String>(
   (ref, id) => ref.watch(_journalRepository).watchPending(id),
 );
@@ -179,7 +177,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
   bool _busy = false;
   bool _loadingPane = false;
   JournalImportReview? _unassignedImport;
-  String? _moveSource;
+  bool _reviewingImport = false;
   String? _notice;
   final _recoveryChoices = <String?, int>{};
   final _collectionName = TextEditingController();
@@ -326,6 +324,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
     final review = _unassignedImport!;
     final source = await destination(review.preview.isJournalMessage);
     if (source == null || !mounted) return;
+    _reviewingImport = true;
     await ref.read(_importReviews).begin(source, review);
     _unassignedImport = null;
   }
@@ -391,14 +390,18 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
 
   Future<void> _openReference(
     BuildContext anchorContext,
-    JournalSnapshot origin,
+    DavCollection collection,
+    String? originObjectId,
+    IcalProperty property,
     JournalLinkTarget reference,
   ) => _run(() async {
     final repository = ref.read(_journalRepository);
     final identity = _linkIdentity(reference);
-    final target = (await repository.relatedEntries(origin))
-        .where((item) => _linkIdentity(item) == identity)
-        .singleOrNull;
+    final target = (await repository.relatedEntriesFromDraft(
+      collection,
+      [property],
+      originObjectId: originObjectId,
+    )).where((item) => _linkIdentity(item) == identity).singleOrNull;
     if (!mounted) return;
     if (target == null) {
       setState(() => _error = AppLocalizations.of(context).scheduleUnavailable);
@@ -549,123 +552,156 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
           ],
         );
       }
+      final layout = ui is JournalEditorLayout
+          ? ui as JournalEditorLayout
+          : null;
       final competing = DavJournalPendingRecovery.competingComponents(
         IcalSemanticDocument.parse(recovery.invalidCandidate),
       ).entries;
       final report = const JsonEncoder.withIndent('  ')
           .convert(recovery.toJson());
+      Widget row(
+        String label,
+        VoidCallback? action, {
+        String? subtitle,
+        JournalActionIcon? icon,
+      }) => _journalAction(ui, label, action, subtitle: subtitle, icon: icon);
+      Widget group(List<Widget> rows) =>
+          layout?.actionGroup(rows) ?? Column(children: rows);
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(l10n.journalPendingRecovery),
-          if (!recovery.canReplace) Text(l10n.journalRecoveryUncertain),
-          if (_error != null) Text(_error!),
-          for (final group in competing) ...[
-            Text(group.value.first.recurrenceId?.rawValue ?? l10n.noDate),
-            for (final component in group.value.indexed) ...[
-              ui.button(
-                '${_recoveryChoices[group.key] == component.$1 ? '✓ ' : ''}'
-                '${component.$1 + 1}. ${component.$2.summary ?? l10n.untitledJournal}',
-                !_busy && recovery.canReplace && recoveryWritable
-                    ? () => setState(
-                        () => _recoveryChoices[group.key] = component.$1,
-                      )
-                    : null,
-              ),
-              for (final property in component.$2.documentComponent.properties)
-                Text(property.serializeLogicalLine()),
-              ...journalReadOnlyChildren(component.$2.documentComponent),
-            ],
-          ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ui.button(
-                l10n.registrationCopyAll,
+          group([
+            row(l10n.journalPendingRecovery, null),
+            if (!recovery.canReplace) row(l10n.journalRecoveryUncertain, null),
+            if (_error case final error?) row(error, null),
+          ]),
+          for (final duplicates in competing)
+            group([
+              for (final (index, component) in duplicates.value.indexed)
+                row(
+                  component.summary ?? l10n.untitledJournal,
+                  !_busy && recovery.canReplace && recoveryWritable
+                      ? () => setState(
+                          () => _recoveryChoices[duplicates.key] = index,
+                        )
+                      : null,
+                  subtitle: component.recurrenceId?.rawValue ?? l10n.noDate,
+                  icon: _recoveryChoices[duplicates.key] == index
+                      ? JournalActionIcon.check
+                      : JournalActionIcon.draft,
+                ),
+              if (layout != null)
+                row(
+                  l10n.journalTechnicalDetails,
+                  () => layout.openDetails(
+                    context,
+                    l10n.journalTechnicalDetails,
+                    (context) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final component in duplicates.value)
+                          layout.group([
+                            ...journalInformationRows(
+                              component.documentComponent.properties,
+                              layout,
+                            ),
+                            ...journalReadOnlyChildren(
+                              component.documentComponent,
+                              layout,
+                            ),
+                          ], title: component.summary ?? l10n.untitledJournal),
+                      ],
+                    ),
+                  ),
+                  icon: JournalActionIcon.settings,
+                ),
+            ]),
+          group([
+            row(
+              l10n.registrationCopyAll,
+              _busy
+                  ? null
+                  : () => _run(
+                      () => Clipboard.setData(ClipboardData(text: report)),
+                    ),
+            ),
+            if (widget.files?.exportDraft != null)
+              row(
+                l10n.journalExportRecovery,
                 _busy
                     ? null
-                    : () => _run(
-                        () => Clipboard.setData(ClipboardData(text: report)),
-                      ),
+                    : () => _run(() => widget.files!.exportDraft!(report)),
               ),
-              if (widget.files?.exportDraft != null)
-                ui.button(
-                  l10n.journalExportRecovery,
-                  _busy
-                      ? null
-                      : () => _run(() => widget.files!.exportDraft!(report)),
-                ),
-              if (recovery.canCheckServer)
-                ui.button(
-                  l10n.journalCheckRecovery,
-                  _busy
-                      ? null
-                      : () => _run(() async {
-                          final op = recovery.operation;
-                          await DavPendingOperationQueue(
-                            database: repository.database,
-                          ).retryBlockedOperation(
-                            accountId: op.accountId,
-                            operationId: op.id,
-                          );
-                          final scope = davCollectionSyncScope(
-                            op.accountId,
-                            editorSource!.id,
-                          );
-                          if (widget.onRefresh case final refresh?) {
-                            await refresh(scope);
-                          } else {
-                            final outcome = await ref.read(
-                              manualSyncRunnerProvider,
-                            )(scope);
-                            if (outcome.needsAttention && mounted) {
-                              setState(
-                                () => _error = l10n.journalOperationFailed,
-                              );
-                            }
-                          }
-                          final fresh = await repository.read(current!.entry);
-                          if (mounted) setState(() => _open = fresh);
-                        }),
-                ),
-              ui.button(
-                l10n.journalReapplyReviewedUpdate,
-                !_busy &&
-                        recovery.canReplace &&
-                        recoveryWritable &&
-                        competing.every(
-                          (group) => _recoveryChoices.containsKey(group.key),
-                        )
-                    ? () => _run(() async {
-                        final fresh = await repository.read(current!.entry);
-                        final reviewed = fresh.pendingRecovery;
-                        if (reviewed == null ||
-                            reviewed.invalidCandidate !=
-                                recovery.invalidCandidate ||
-                            reviewed.operation.mutationPatchJson !=
-                                recovery.operation.mutationPatchJson ||
-                            reviewed.operation.requestJson !=
-                                recovery.operation.requestJson ||
-                            !reviewed.canReplace) {
-                          throw const DavException(
-                            kind: DavErrorKind.conflict,
-                            code: 'DavJournalRecoveryChanged',
-                            safeMessage: 'Reopen this journal to review the current pending update.',
-                          );
-                        }
-                        await repository.repairPendingUpdate(
-                          reviewed,
-                          _recoveryChoices,
+            if (recovery.canCheckServer)
+              row(
+                l10n.journalCheckRecovery,
+                _busy
+                    ? null
+                    : () => _run(() async {
+                        final op = recovery.operation;
+                        await DavPendingOperationQueue(
+                          database: repository.database,
+                        ).retryBlockedOperation(
+                          accountId: op.accountId,
+                          operationId: op.id,
                         );
-                        if (mounted) _closeEntry();
-                      })
-                    : null,
-                primary: true,
+                        final scope = davCollectionSyncScope(
+                          op.accountId,
+                          editorSource!.id,
+                        );
+                        if (widget.onRefresh case final refresh?) {
+                          await refresh(scope);
+                        } else {
+                          final outcome = await ref.read(
+                            manualSyncRunnerProvider,
+                          )(scope);
+                          if (outcome.needsAttention && mounted) {
+                            setState(
+                              () => _error = l10n.journalOperationFailed,
+                            );
+                          }
+                        }
+                        final fresh = await repository.read(current!.entry);
+                        if (mounted) setState(() => _open = fresh);
+                      }),
               ),
-              ui.button(l10n.close, _busy ? null : _closeEntry),
-            ],
-          ),
+            row(
+              l10n.journalReapplyReviewedUpdate,
+              !_busy &&
+                      recovery.canReplace &&
+                      recoveryWritable &&
+                      competing.every(
+                        (group) => _recoveryChoices.containsKey(group.key),
+                      )
+                  ? () => _run(() async {
+                      final fresh = await repository.read(current!.entry);
+                      final reviewed = fresh.pendingRecovery;
+                      if (reviewed == null ||
+                          reviewed.invalidCandidate !=
+                              recovery.invalidCandidate ||
+                          reviewed.operation.mutationPatchJson !=
+                              recovery.operation.mutationPatchJson ||
+                          reviewed.operation.requestJson !=
+                              recovery.operation.requestJson ||
+                          !reviewed.canReplace) {
+                        throw const DavException(
+                          kind: DavErrorKind.conflict,
+                          code: 'DavJournalRecoveryChanged',
+                          safeMessage: 'Reopen this journal to review the current pending update.',
+                        );
+                      }
+                      await repository.repairPendingUpdate(
+                        reviewed,
+                        _recoveryChoices,
+                      );
+                      if (mounted) _closeEntry();
+                    })
+                  : null,
+            ),
+            row(l10n.close, _busy ? null : _closeEntry),
+          ]),
         ],
       );
     }
@@ -692,18 +728,21 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
         children: [
           layout?.group(rows, title: l10n.journalRetainedDrafts) ??
               Column(children: rows),
-          if (_creationSource != null)
-            _journalAction(
-              ui,
-              l10n.newJournalEntry,
-              () => setState(
-                () => _creationDraftId = JournalRepository.newDraftId(
-                  _creationSource!.id,
+          if (layout != null)
+            layout.actionGroup([
+              if (_creationSource != null)
+                layout.actionRow(
+                  l10n.newJournalEntry,
+                  _beginAnotherDraft,
+                  icon: JournalActionIcon.add,
                 ),
-              ),
-              icon: JournalActionIcon.add,
-            ),
-          ui.button(l10n.cancel, _closeEntry),
+              layout.actionRow(l10n.cancel, _closeEntry),
+            ])
+          else ...[
+            if (_creationSource != null)
+              ui.button(l10n.newJournalEntry, _beginAnotherDraft),
+            ui.button(l10n.cancel, _closeEntry),
+          ],
         ],
       );
     }
@@ -752,11 +791,13 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
               in ref.watch(accountsStreamProvider).valueOrNull ?? const [])
             account.id: account.selectorLabel,
         },
-        relatedEntries: editing == null
-            ? const []
-            : ref.watch(_relatedEntries(editing)).valueOrNull ?? const [],
-        openReference: (anchor, target) =>
-            _openReference(anchor, editing!, target),
+        openReference: (anchor, source, property, target) => _openReference(
+          anchor,
+          source,
+          editing?.entry.davObjectId,
+          property,
+          target,
+        ),
         source: editorSource,
         writable: writable,
         busy: _busy,
@@ -817,23 +858,14 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
               }),
         move: moveSources.isEmpty
             ? null
-            : (enabled) => _JournalMoveRows(
+            : (enabled) => _JournalMoveAction(
                 ui: ui,
                 enabled: enabled,
                 sources: moveSources,
-                selected: _moveSource,
-                onChanged: (value) => setState(() => _moveSource = value),
-                move: moveSources.any((s) => s.id == _moveSource)
-                    ? () => _run(() async {
-                        await repository.move(
-                          current!,
-                          moveSources.singleWhere(
-                            (source) => source.id == _moveSource,
-                          ),
-                        );
-                        if (mounted) _closeEntry();
-                      })
-                    : null,
+                move: (destination) => _run(() async {
+                  await repository.move(current!, destination);
+                  if (mounted) _closeEntry();
+                }),
               ),
         files: widget.files,
         run: _run,
@@ -982,6 +1014,36 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
 
     final reviewState = ref.watch(_importReview);
     final review = reviewState.valueOrNull;
+    final importLayout = ui is JournalEditorLayout
+        ? ui as JournalEditorLayout
+        : null;
+    Widget importRows(List<Widget> rows) =>
+        importLayout?.actionGroup(rows) ?? Column(children: rows);
+    Widget importInformation(String label, [String? value]) => value == null
+        ? importLayout?.actionRow(label, null, wrapTitle: true) ?? Text(label)
+        : importLayout?.informationRow(label, value) ??
+              Column(children: [Text(label), Text(value)]);
+    Widget importDestination(
+      String selected,
+      Iterable<DavCollection> destinations,
+      ValueChanged<String> change,
+    ) {
+      final choices = [
+        (id: '', label: l10n.journalCollection),
+        for (final source in destinations)
+          (id: source.id, label: _journalSourceName(source)),
+      ];
+      final row = importLayout?.destination(
+        l10n.journalCollection,
+        selected,
+        choices,
+        _busy ? null : change,
+      );
+      return row == null
+          ? ui.choose(l10n.journalCollection, selected, choices, change)
+          : importLayout!.group([row]);
+    }
+
     if (widget.action == JournalPaneAction.import && review == null) {
       final destinations = sources.where(
         (source) => _canImport(
@@ -992,24 +1054,44 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (_error != null) Text(_error!),
-          if (widget.sourceId != null || _unassignedImport != null)
-            Text(l10n.davPermissionChanged),
-          ui.choose(
-            l10n.journalCollection,
-            '',
-            [
-              (id: '', label: '—'),
-              for (final source in destinations)
-                (id: source.id, label: _journalSourceName(source)),
-            ],
-            (id) {
-              if (!_busy && id.isNotEmpty) _run(() => _loadImport(id));
-            },
-          ),
-          ui.button(l10n.close, _busy ? null : _closeEntry),
+          if (_error != null ||
+              widget.sourceId != null ||
+              _unassignedImport != null)
+            importRows([
+              if (_error != null) importInformation(_error!),
+              if (widget.sourceId != null || _unassignedImport != null)
+                importInformation(l10n.davPermissionChanged),
+            ]),
+          importDestination('', destinations, (id) {
+            if (!_busy && id.isNotEmpty) _run(() => _loadImport(id));
+          }),
+          importRows([
+            _journalAction(ui, l10n.close, _busy ? null : _closeEntry),
+          ]),
         ],
       );
+    }
+    if (widget.action == JournalPaneAction.import &&
+        review != null &&
+        widget.sourceId != null &&
+        review.destinationId != widget.sourceId &&
+        !_reviewingImport) {
+      final destination = sources
+          .where((source) => source.id == review.destinationId)
+          .firstOrNull;
+      final rows = [
+        _journalAction(
+          ui,
+          l10n.journalResumeImport,
+          () => setState(() => _reviewingImport = true),
+          icon: JournalActionIcon.open,
+          subtitle: destination == null
+              ? l10n.scheduleUnavailable
+              : _journalSourceName(destination),
+        ),
+        _journalAction(ui, l10n.close, _closeEntry),
+      ];
+      return importRows(rows);
     }
     if (widget.action == JournalPaneAction.import && review != null) {
       final pendingImport = review.preview;
@@ -1028,95 +1110,104 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
       final remaining = destination == null
           ? null
           : review.remaining(destination.id);
+      final canQueue =
+          !_busy &&
+          destination != null &&
+          remaining != null &&
+          remaining.resources.isNotEmpty &&
+          (pendingImport.schedulingMethod == null ||
+              pendingImport.isJournalMessage);
+      final VoidCallback? queue = canQueue
+          ? () =>
+                _run(() => ref.read(_importReviews).queue(review, destination))
+          : null;
+      final entries =
+          remaining?.resources.take(100) ?? const <NativeImportResource>[];
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(l10n.importIcsFile),
-          ui.choose(
-            l10n.journalCollection,
-            destination?.id ?? '',
-            [
-              (id: '', label: l10n.journalCollection),
-              for (final source in destinations)
-                (id: source.id, label: source.displayName),
-            ],
-            (value) {
-              if (_busy || value.isEmpty || value == reviewedId) return;
-              final selected = destinations.singleWhere(
-                (source) => source.id == value,
-              );
-              _run(
-                () => ref
-                    .read(_importReviews)
-                    .selectDestination(review, selected),
-              );
-            },
-          ),
-          if (pendingImport.isJournalMessage)
-            Text(pendingImport.schedulingMethod!),
-          if (reviewedId != null && destination == null)
-            Text(l10n.davPermissionChanged),
-          if (_error != null) Text(_error!),
-          for (final entry
-              in remaining?.resources.take(100) ??
-                  const <NativeImportResource>[])
-            Text(
-              IcalDocument.parse(entry.rawIcs).calendarComponents.first
-                      .firstProperty('SUMMARY')
-                      ?.decodedTextValue ??
-                  entry.uid,
-            ),
-          for (final result in review.results) ...[
-            Text(result.uid),
-            Text(_importOutcomeLabel(l10n, result)),
-          ],
-          if (pendingImport.schedulingMethod != null &&
-              !pendingImport.isJournalMessage)
-            Text(l10n.journalOperationFailed),
-          Wrap(
-            spacing: 8,
-            children: [
-              ui.button(
-                l10n.save,
-                _busy ||
-                        destination == null ||
-                        remaining == null ||
-                        remaining.resources.isEmpty ||
-                        (pendingImport.schedulingMethod != null &&
-                            !pendingImport.isJournalMessage)
-                    ? null
-                    : () => _run(
-                        () =>
-                            ref.read(_importReviews).queue(review, destination),
-                      ),
-                primary: true,
-              ),
-              ui.button(l10n.close, _busy ? null : _closeEntry),
-              if (widget.files?.exportDraft != null)
-                ui.button(
-                  l10n.journalExportRecovery,
-                  _busy
-                      ? null
-                      : () => _run(
-                          () => widget.files!.exportDraft!(review.encode()),
-                        ),
+          importDestination(destination?.id ?? '', destinations, (value) {
+            if (_busy || value.isEmpty || value == reviewedId) return;
+            _reviewingImport = true;
+            final selected = destinations.singleWhere(
+              (source) => source.id == value,
+            );
+            _run(
+              () =>
+                  ref.read(_importReviews).selectDestination(review, selected),
+            );
+          }),
+          if (pendingImport.schedulingMethod != null ||
+              (reviewedId != null && destination == null) ||
+              _error != null)
+            importRows([
+              if (pendingImport.schedulingMethod case final method?)
+                importInformation(
+                  pendingImport.isJournalMessage
+                      ? method
+                      : l10n.journalOperationFailed,
                 ),
-              ui.button(
-                l10n.discardChangesAction,
+              if (reviewedId != null && destination == null)
+                importInformation(l10n.davPermissionChanged),
+              if (_error != null) importInformation(_error!),
+            ]),
+          if (entries.isNotEmpty || review.results.isNotEmpty)
+            importRows([
+              for (final entry in entries)
+                importInformation(
+                  IcalDocument.parse(entry.rawIcs).calendarComponents.first
+                          .firstProperty('SUMMARY')
+                          ?.decodedTextValue ??
+                      entry.uid,
+                ),
+              for (final result in review.results)
+                importInformation(
+                  result.uid,
+                  _importOutcomeLabel(l10n, result),
+                ),
+            ]),
+          importRows([
+            importLayout?.actionRow(
+                  l10n.save,
+                  queue,
+                  icon: JournalActionIcon.check,
+                ) ??
+                ui.button(l10n.save, queue, primary: true),
+            _journalAction(ui, l10n.close, _busy ? null : _closeEntry),
+          ]),
+          importRows([
+            if (widget.files?.exportDraft != null)
+              _journalAction(
+                ui,
+                l10n.journalExportRecovery,
                 _busy
                     ? null
-                    : () => _run(() async {
-                        await ref.read(_importReviews).discard(review);
-                        if (mounted) _closeEntry();
-                      }),
+                    : () => _run(
+                        () => widget.files!.exportDraft!(review.encode()),
+                      ),
+                icon: JournalActionIcon.export,
               ),
-            ],
-          ),
+            _journalAction(
+              ui,
+              l10n.discardChangesAction,
+              _busy
+                  ? null
+                  : () => _run(() async {
+                      await ref.read(_importReviews).discard(review);
+                      if (mounted) _closeEntry();
+                    }),
+              icon: JournalActionIcon.remove,
+            ),
+          ]),
         ],
       );
     }
     return _collectionPane(context, widget.action, filteredSource);
   }
+
+  void _beginAnotherDraft() => setState(() {
+    _creationDraftId = JournalRepository.newDraftId(_creationSource!.id);
+  });
 
   String _journalSourceName(DavCollection source) {
     final account = ref
@@ -1246,7 +1337,7 @@ class _JournalPaneState extends ConsumerState<JournalPane> {
         if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
         Align(
           alignment: AlignmentDirectional.centerEnd,
-          child: Wrap(
+          child: OverflowBar(
             spacing: 8,
             children: [
               ui.button(
@@ -1308,50 +1399,63 @@ class _JournalConflict extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final controls = ui;
+    final layout = controls is JournalEditorLayout
+        ? controls as JournalEditorLayout
+        : null;
+    Widget information(String label, String value) =>
+        layout?.informationRow(label, value) ?? Text(value);
+    final rows = [
+      for (final (choice, label, allowed) in [
+        (
+          DavConflictResolution.keepServer,
+          l10n.keepServerVersion,
+          capabilities.canKeepServer,
+        ),
+        (
+          DavConflictResolution.reapplyLocal,
+          l10n.reapplyLocalChange,
+          capabilities.canReapplyLocal,
+        ),
+        (
+          DavConflictResolution.duplicateLocal,
+          l10n.duplicateLocalItem,
+          capabilities.canDuplicate,
+        ),
+      ])
+        _journalAction(
+          ui,
+          label,
+          !busy && allowed ? () => resolve(choice) : null,
+        ),
+    ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.conflictBlocked),
+        if (layout == null)
+          Text(l10n.conflictBlocked)
+        else
+          layout.actionGroup([layout.actionRow(l10n.conflictBlocked, null)]),
         for (final (label, raw) in [
           (l10n.pendingLocally, snapshot.localCandidateRawIcs),
           (l10n.keepServerVersion, snapshot.remoteRawIcs),
-        ]) ...[
-          Text(label),
-          for (final component in _components(raw))
-            for (final property in component.properties)
-              if (const {
-                'SUMMARY',
-                'DESCRIPTION',
-                'DTSTART',
-                'RECURRENCE-ID',
-                'STATUS',
-              }.contains(property.name))
-                Text(property.decodedTextValue),
-        ],
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final (choice, label, allowed) in [
-              (
-                DavConflictResolution.keepServer,
-                l10n.keepServerVersion,
-                capabilities.canKeepServer,
-              ),
-              (
-                DavConflictResolution.reapplyLocal,
-                l10n.reapplyLocalChange,
-                capabilities.canReapplyLocal,
-              ),
-              (
-                DavConflictResolution.duplicateLocal,
-                l10n.duplicateLocalItem,
-                capabilities.canDuplicate,
-              ),
-            ])
-              ui.button(label, !busy && allowed ? () => resolve(choice) : null),
-          ],
-        ),
+        ])
+          if (_components(raw).isNotEmpty)
+            (layout?.group([
+                  for (final component in _components(raw))
+                    for (final property in component.properties)
+                      if (switch (property.name) {
+                            'SUMMARY' => l10n.title,
+                            'DESCRIPTION' => l10n.description,
+                            'DTSTART' || 'RECURRENCE-ID' => l10n.journalDate,
+                            'STATUS' => l10n.journalStatus,
+                            _ => null,
+                          }
+                          case final field?)
+                        information(field, property.decodedTextValue),
+                ], title: label) ??
+                Text(label)),
+        layout?.actionGroup(rows) ?? Column(children: rows),
       ],
     );
   }
@@ -1370,7 +1474,7 @@ typedef _JournalSave = Future<void> Function(
   List<IcalComponent> children,
 );
 
-class _JournalEditor extends StatefulWidget {
+class _JournalEditor extends ConsumerStatefulWidget {
   const _JournalEditor({
     super.key,
     required this.repository,
@@ -1400,7 +1504,6 @@ class _JournalEditor extends StatefulWidget {
     this.destinationSources = const [],
     required this.accountLabels,
     this.initialDate,
-    required this.relatedEntries,
     required this.openReference,
   });
 
@@ -1428,14 +1531,19 @@ class _JournalEditor extends StatefulWidget {
   final VoidCallback? export;
   final Widget Function(bool enabled)? move;
   final Future<void> Function(String content)? recoverAsNew;
-  final List<JournalLinkTarget> relatedEntries;
   final List<DavCollection> destinationSources;
   final Map<String, String> accountLabels;
   final DateTime? initialDate;
-  final Future<void> Function(BuildContext, JournalLinkTarget) openReference;
+  final Future<void> Function(
+    BuildContext,
+    DavCollection,
+    IcalProperty,
+    JournalLinkTarget,
+  )
+  openReference;
 
   @override
-  State<_JournalEditor> createState() => _JournalEditorState();
+  ConsumerState<_JournalEditor> createState() => _JournalEditorState();
 }
 
 class _DescriptionDraft {
@@ -1488,7 +1596,7 @@ class _DescriptionDraft {
   }
 }
 
-class _JournalEditorState extends State<_JournalEditor> {
+class _JournalEditorState extends ConsumerState<_JournalEditor> {
   late final _title = TextEditingController(
     text: widget.snapshot?.component.title,
   );
@@ -1514,7 +1622,6 @@ class _JournalEditorState extends State<_JournalEditor> {
   String _frequency = '';
   DateTime? _inspectionDate;
   bool _showOccurrences = false;
-  bool _showTechnical = false;
   String? _selectingPerson;
   final _descriptionSettings = <_DescriptionDraft>{};
   late final _descriptions = [
@@ -1539,7 +1646,7 @@ class _JournalEditorState extends State<_JournalEditor> {
             const <IcalComponent>[])
       JournalChildDraft(child, _persistDraft),
   ];
-  bool _showDetails = false;
+  bool _showOrganization = false;
   bool _loadingDraft = true;
   bool _hasDraft = false;
   DavJournalDraft? _persistedDraft;
@@ -1959,7 +2066,10 @@ class _JournalEditorState extends State<_JournalEditor> {
     bool canEdit,
   ) {
     if (_attachments.length > maximumIcalAttachments) {
-      return Text(l10n.attachmentsNotLoaded);
+      return layout?.actionGroup([
+            layout.actionRow(l10n.attachmentsNotLoaded, null),
+          ], title: l10n.attachments) ??
+          Text(l10n.attachmentsNotLoaded);
     }
     final editable = canEdit && !widget.busy;
     final canAdd = editable && _attachments.length < maximumIcalAttachments;
@@ -1985,19 +2095,10 @@ class _JournalEditorState extends State<_JournalEditor> {
       attachments: readIcalAttachmentProperties(_attachments),
       buttonBuilder: (label, action) => widget.ui.button(label, action),
       saveInline: widget.files?.saveAttachment,
-      addLink: !canAdd || layout == null
+      linkInputBuilder: layout?.inlineInput,
+      addInlineLink: !canAdd
           ? null
-          : () async {
-              final value = await layout.promptAttachmentLink(context);
-              if (value == null || !mounted) return;
-              await widget.run(() async {
-                final uri = safeScheduleWebUri(value);
-                if (uri == null) {
-                  throw const FormatException('Invalid attachment link.');
-                }
-                _addAttachment(uri.toString(), const []);
-              });
-            },
+          : (uri) => _addAttachment(uri.toString(), const []),
       pickFile: !canAdd || widget.files == null
           ? null
           : () => widget.run(() async {
@@ -2097,8 +2198,8 @@ class _JournalEditorState extends State<_JournalEditor> {
     (id: 'tzidDateTime', label: l10n.journalZonedTime),
   ];
 
-  void _setDetailsExpanded(bool expanded) =>
-      setState(() => _showDetails = expanded);
+  void _setOrganizationExpanded(bool expanded) =>
+      setState(() => _showOrganization = expanded);
 
   List<Widget> _destinationRows(
     AppLocalizations l10n,
@@ -2192,20 +2293,26 @@ class _JournalEditorState extends State<_JournalEditor> {
     ];
   }
 
+  void _retainPrimaryDescription(_DescriptionDraft draft) {
+    if (!identical(draft, _emptyDescription)) return;
+    _descriptions.add(draft);
+    _emptyDescription = _DescriptionDraft();
+    _listenDescription(draft);
+  }
+
   Widget _descriptionField(
     AppLocalizations l10n,
     JournalEditorLayout? layout,
     _DescriptionDraft draft,
   ) {
-    if (draft.derived) return Text(draft.original!.decodedTextValue);
+    if (draft.derived) {
+      final text = draft.original!.decodedTextValue;
+      return layout?.informationRow(l10n.description, text) ??
+          _journalAction(widget.ui, l10n.description, null, subtitle: text);
+    }
     void changed(String value) {
       if (_saving || widget.busy || _draftLeaving) return;
-      if (identical(draft, _emptyDescription)) {
-        if (value.isEmpty) return;
-        _descriptions.add(draft);
-        _emptyDescription = _DescriptionDraft();
-        _listenDescription(draft);
-      }
+      if (value.isNotEmpty) _retainPrimaryDescription(draft);
       if (draft.text.text != value) draft.text.text = value;
       _persistDraft();
     }
@@ -2372,60 +2479,174 @@ class _JournalEditorState extends State<_JournalEditor> {
     final canSelect = canEdit && source != null;
     final canChangeOrganizer =
         canSelect && !isDerivedJournalProperty(organizer?.original);
+    Widget organizerGroup(List<Widget> picker) => layout.actionGroup([
+      layout.actionRow(
+        l10n.organizer,
+        canChangeOrganizer && picker.isEmpty ? () => open('ORGANIZER') : null,
+        icon: JournalActionIcon.person,
+        subtitle:
+            name(organizer) ??
+            (organizer == null
+                ? l10n.journalStatusUnspecified
+                : l10n.scheduleUnavailable),
+        remove: organizer == null || !canChangeOrganizer || picker.isNotEmpty
+            ? null
+            : (
+                label: l10n.removeAction,
+                run: () => _changeDraft(() => _removeProperty(organizer)),
+              ),
+      ),
+      ...picker,
+    ]);
+
+    Widget participantGroup(List<Widget> picker) => layout.actionGroup([
+      for (final participant in participants)
+        layout.actionRow(
+          name(participant) ?? l10n.scheduleUnavailable,
+          null,
+          icon: JournalActionIcon.person,
+          remove: !canEdit || isDerivedJournalProperty(participant.original)
+              ? null
+              : (
+                  label: l10n.removeAction,
+                  run: () => _changeDraft(() => _removeProperty(participant)),
+                ),
+        ),
+      if (canSelect && picker.isEmpty)
+        layout.actionRow(
+          l10n.journalAddParticipant,
+          () => open('ATTENDEE'),
+          icon: JournalActionIcon.add,
+        ),
+      ...picker,
+    ], title: l10n.journalParticipants);
+
+    Widget personGroup(String role, Widget Function(List<Widget>) group) {
+      if (_selectingPerson != role || source == null || !canSelect) {
+        return group(const []);
+      }
+      return JournalPersonPicker(
+        key: ValueKey(role),
+        accountId: source.accountId,
+        existingEmails: role == 'ATTENDEE'
+            ? participants.map(email).nonNulls.toList()
+            : const [],
+        onCancel: () => setState(() => _selectingPerson = null),
+        layout: layout,
+        group: group,
+        onSelected: select,
+      );
+    }
+
     return [
       if (organizer != null || canSelect)
-        layout.actionGroup([
-          layout.actionRow(
-            l10n.organizer,
-            canChangeOrganizer ? () => open('ORGANIZER') : null,
-            icon: JournalActionIcon.person,
-            subtitle:
-                name(organizer) ??
-                (organizer == null
-                    ? l10n.journalStatusUnspecified
-                    : l10n.scheduleUnavailable),
-            remove: organizer == null || !canChangeOrganizer
-                ? null
-                : (
-                    label: l10n.removeAction,
-                    run: () => _changeDraft(() => _removeProperty(organizer)),
-                  ),
-          ),
-        ]),
+        personGroup('ORGANIZER', organizerGroup),
       if (participants.isNotEmpty || canSelect)
-        layout.actionGroup([
-          for (final participant in participants)
-            layout.actionRow(
-              name(participant) ?? l10n.scheduleUnavailable,
-              null,
-              icon: JournalActionIcon.person,
-              remove: !canEdit || isDerivedJournalProperty(participant.original)
-                  ? null
-                  : (
-                      label: l10n.removeAction,
-                      run: () =>
-                          _changeDraft(() => _removeProperty(participant)),
-                    ),
-            ),
-          if (canSelect)
-            layout.actionRow(
-              l10n.journalAddParticipant,
-              () => open('ATTENDEE'),
-              icon: JournalActionIcon.add,
-            ),
-        ], title: l10n.journalParticipants),
-      if (_selectingPerson != null && source != null && canSelect)
-        JournalPersonPicker(
-          key: ValueKey(_selectingPerson),
-          accountId: source.accountId,
-          existingEmails: _selectingPerson == 'ATTENDEE'
-              ? participants.map(email).nonNulls.toList()
-              : const [],
-          controls: widget.ui,
-          layout: layout,
-          onSelected: select,
-        ),
+        personGroup('ATTENDEE', participantGroup),
     ];
+  }
+
+  Future<void> _selectRelationship(
+    JournalEditorLayout layout,
+    DavCollection source, {
+    JournalPropertyDraft? existing,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final title = existing == null
+        ? l10n.journalAddRelatedItem
+        : l10n.journalChangeRelatedItem;
+    await layout.openDetails(
+      context,
+      title,
+      (context) => _JournalRelationshipPicker(
+        ui: widget.ui,
+        layout: layout,
+        repository: widget.repository,
+        source: source,
+        originObjectId: widget.snapshot?.entry.davObjectId,
+        existing: existing?.toProperty(),
+        onSelected: (property) {
+          if (!mounted || !_writable) return;
+          _changeDraft(() {
+            final updated = JournalPropertyDraft(
+              property.name,
+              _persistDraft,
+              property,
+            );
+            if (existing == null) {
+              _details.add(updated);
+            } else {
+              final index = _details.indexOf(existing);
+              _details[index] = updated;
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => existing.dispose(),
+              );
+            }
+          });
+          Navigator.of(context).pop();
+        },
+      ),
+    );
+  }
+
+  Widget _relationships(JournalEditorLayout layout, bool canEdit, bool locked) {
+    final l10n = AppLocalizations.of(context);
+    final source = widget.snapshot?.collection ?? _destination;
+    final editable = canEdit && _writable && !locked;
+    final fields = _details.where(
+      (field) => field.name == 'LINK' || field.name == 'RELATED-TO',
+    );
+    if (fields.isEmpty && !editable) return const SizedBox.shrink();
+    return layout.actionGroup([
+      for (final field in fields)
+        Builder(
+          key: ObjectKey(field),
+          builder: (anchor) {
+            final property = field.toProperty();
+            final canChange =
+                editable && !isDerivedJournalProperty(field.original);
+            final type = property.parameterValue('VALUE')?.toUpperCase();
+            final relation = property.parameterValue('RELTYPE')?.toUpperCase();
+            final modifiable =
+                !const {'REFID', 'CONCEPT'}.contains(relation) &&
+                (type == 'UID' ||
+                    type == 'URI' ||
+                    field.name == 'RELATED-TO' &&
+                        (type == null || type == 'TEXT'));
+            return _JournalRelationshipRow(
+              layout: layout,
+              repository: widget.repository,
+              source: source,
+              property: property,
+              originObjectId: widget.snapshot?.entry.davObjectId,
+              open: locked || source == null
+                  ? null
+                  : (target) async {
+                      if (await _flushDraft() && mounted && anchor.mounted) {
+                        await widget.openReference(
+                          anchor,
+                          source,
+                          property,
+                          target,
+                        );
+                      }
+                    },
+              change: !canChange || !modifiable || source == null
+                  ? null
+                  : () => _selectRelationship(layout, source, existing: field),
+              remove: canChange
+                  ? () => _changeDraft(() => _removeProperty(field))
+                  : null,
+            );
+          },
+        ),
+      if (editable && source != null)
+        layout.actionRow(
+          l10n.journalAddRelatedItem,
+          () => _selectRelationship(layout, source),
+          icon: JournalActionIcon.add,
+        ),
+    ], title: l10n.journalRelatedItems);
   }
 
   Widget _repeatRow(JournalEditorLayout? layout) {
@@ -2652,6 +2873,10 @@ class _JournalEditorState extends State<_JournalEditor> {
       destructive: destructive,
     );
     final primaryDescription = _descriptions.firstOrNull ?? _emptyDescription;
+    Widget info(String label, String value) =>
+        layout?.informationRow(label, value) ?? Text(value);
+    Widget message(String label) =>
+        layout?.actionRow(label, null, wrapTitle: true) ?? Text(label);
     final displayedTitle = isDerivedJournalProperty(title)
         ? title!.decodedTextValue
         : _title.text;
@@ -2673,7 +2898,7 @@ class _JournalEditorState extends State<_JournalEditor> {
       if (!const ['', 'PUBLIC', 'PRIVATE', 'CONFIDENTIAL'].contains(visibility))
         visibility: l10n.scheduleUnavailable,
     };
-    List<Widget> details() => [
+    List<Widget> organization() => [
       group([
         if (canEdit && !isDerivedJournalProperty(status))
           ui.choose(l10n.journalStatus, _status, [
@@ -2709,14 +2934,13 @@ class _JournalEditorState extends State<_JournalEditor> {
         else if (classification != null)
           action(l10n.visibility, null, subtitle: visibilityLabels[visibility]),
       ]),
-      for (final (index, draft) in _descriptions.indexed) ...[
-        if (index != 0)
-          group([
-            canEdit
-                ? _descriptionField(l10n, layout, draft)
-                : Text(draft.text.text),
-          ]),
-        if (canEdit && !draft.derived)
+    ];
+    List<Widget> descriptions() => [
+      for (final (index, draft)
+          in (_descriptions.isEmpty ? [primaryDescription] : _descriptions)
+              .indexed) ...[
+        group([_descriptionField(l10n, layout, draft)]),
+        if (!draft.derived)
           disclosure(
             l10n.journalDescriptionSettings,
             _descriptionSettings.contains(draft),
@@ -2733,92 +2957,106 @@ class _JournalEditorState extends State<_JournalEditor> {
                       ui.input(
                         l10n.journalDescriptionLanguage,
                         controller: draft.language,
+                        onChanged: (value) {
+                          if (value.isNotEmpty) {
+                            _retainPrimaryDescription(draft);
+                          }
+                          _persistDraft();
+                        },
                       ),
                       ui.input(
                         l10n.journalAlternateRepresentation,
                         controller: draft.alternate,
-                      ),
-                      action(
-                        l10n.journalRemoveDescription,
-                        () => _changeDraft(() {
-                          _descriptionSettings.remove(draft);
-                          _descriptions.remove(draft);
-                          WidgetsBinding.instance.addPostFrameCallback(
-                            (_) => draft.dispose(),
-                          );
-                        }),
-                        icon: JournalActionIcon.remove,
+                        onChanged: (value) {
+                          if (value.isNotEmpty) {
+                            _retainPrimaryDescription(draft);
+                          }
+                          _persistDraft();
+                        },
                       ),
                     ]),
                   ]
                 : const [],
           ),
-      ],
-      if (canEdit)
-        actions([
-          action(
-            l10n.journalAddDescription,
-            () => _changeDraft(() {
-              if (_descriptions.isEmpty) {
-                _descriptions.add(_emptyDescription);
-                _listenDescription(_emptyDescription);
-                _emptyDescription = _DescriptionDraft();
-              }
-              final draft = _DescriptionDraft();
-              _listenDescription(draft);
-              _descriptions.add(draft);
-            }),
-            icon: JournalActionIcon.add,
-          ),
-        ]),
-      if (layout != null) ..._peopleRows(layout, canEdit),
-      if (widget.relatedEntries.isNotEmpty)
-        actions([
-          for (final linked in widget.relatedEntries)
-            Builder(
-              builder: (anchor) => action(
-                linked is UnresolvedJournalLink
-                    ? linked.value
-                    : _linkLabel(linked, l10n),
-                locked || linked is UnresolvedJournalLink
-                    ? null
-                    : () async {
-                        if (await _flushDraft() && mounted) {
-                          await widget.openReference(
-                            anchor.mounted ? anchor : context,
-                            linked,
-                          );
-                        }
-                      },
-                icon: JournalActionIcon.link,
-                subtitle: linked is UnresolvedJournalLink
-                    ? l10n.scheduleUnavailable
-                    : null,
-              ),
+        if (!draft.derived && (index > 0 || _descriptions.contains(draft)))
+          actions([
+            action(
+              l10n.journalRemoveDescription,
+              () => _changeDraft(() {
+                _descriptionSettings.remove(draft);
+                _descriptions.remove(draft);
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => draft.dispose(),
+                );
+              }),
+              icon: JournalActionIcon.remove,
             ),
-        ], heading: l10n.journalRelatedItems),
+          ]),
+      ],
+      actions([
+        action(
+          l10n.journalAddDescription,
+          () => _changeDraft(() {
+            if (_descriptions.isEmpty) {
+              _retainPrimaryDescription(_emptyDescription);
+            }
+            final draft = _DescriptionDraft();
+            _listenDescription(draft);
+            _descriptions.add(draft);
+          }),
+          icon: JournalActionIcon.add,
+        ),
+      ]),
     ];
-    List<Widget> technical() => [
+    bool canEditTechnicalValue(JournalPropertyDraft field) {
+      if (field.name == 'RRULE') {
+        final date = _civilDateTime;
+        final rules = _properties('RRULE');
+        return date == null ||
+            !RecurrenceRule.fromIcalendar(
+              rules: rules.map((rule) => rule.value.text).toList(),
+              baseDate: date,
+            ).isSupported;
+      }
+      return !const {
+        'CLASS',
+        'CATEGORIES',
+        'ORGANIZER',
+        'ATTENDEE',
+      }.contains(field.name);
+    }
+
+    List<Widget> technical(JournalEditorLayout layout) => [
       if (canEdit) ...[
-        group([
-          JournalPropertyEditor(
-            ui: ui,
-            fields: _details,
-            changed: _persistDraft,
+        JournalPropertyEditor(
+          ui: ui,
+          layout: layout,
+          fields: _details,
+          allowedFields: journalDetailsFields.difference(const {
+            'CLASS',
+            'CATEGORIES',
+            'ORGANIZER',
+            'ATTENDEE',
+          }),
+          canEditValue: canEditTechnicalValue,
+          changed: _persistDraft,
+          title: l10n.journalAdditionalProperties,
+        ),
+        JournalComponentEditor(
+          parentType: 'VJOURNAL',
+          children: _children,
+          ui: ui,
+          layout: layout,
+          changed: _persistDraft,
+          title: l10n.journalAdditionalComponents,
+        ),
+      ],
+      if (canInspectDraft)
+        layout.group([
+          ...journalInformationRows(
+            _details.map((field) => field.toProperty()),
+            layout,
           ),
-        ], heading: l10n.journalAdditionalProperties),
-        group([
-          JournalComponentEditor(
-            parentType: 'VJOURNAL',
-            children: _children,
-            ui: ui,
-            changed: _persistDraft,
-          ),
-        ], heading: l10n.journalAdditionalComponents),
-      ] else ...[
-        if (canInspectDraft) ...[
-          for (final field in _details)
-            Text(field.toProperty().serializeLogicalLine()),
           ...journalReadOnlyChildren(
             IcalComponent(
               name: 'VJOURNAL',
@@ -2826,16 +3064,24 @@ class _JournalEditorState extends State<_JournalEditor> {
               originalEndLine: 'END:VJOURNAL',
               children: [for (final child in _children) child.toComponent()],
             ),
+            layout,
           ),
-        ],
-        if (component != null) ...journalReadOnlyChildren(component),
-      ],
+        ], title: l10n.journalRetainedDrafts),
       if (component != null)
-        group([
-          for (final property in component.properties)
-            if (!canEdit || !journalDetailsFields.contains(property.name))
-              Text(property.serializeLogicalLine()),
-        ], heading: l10n.journalStoredProperties),
+        layout.actionGroup([
+          layout.actionRow(
+            l10n.journalStoredProperties,
+            () => layout.openDetails(
+              context,
+              l10n.journalStoredProperties,
+              (_) => layout.group([
+                ...journalInformationRows(component.properties, layout),
+                ...journalReadOnlyChildren(component, layout),
+              ]),
+            ),
+            icon: JournalActionIcon.open,
+          ),
+        ]),
     ];
     return BusyMaxWindowCloseGuard(
       onCloseRequested: _flushDraft,
@@ -2865,7 +3111,8 @@ class _JournalEditorState extends State<_JournalEditor> {
                         ) ??
                         ui.input(l10n.title, controller: _title)
                   else
-                    Text(
+                    info(
+                      l10n.title,
                       displayedTitle.isEmpty
                           ? l10n.untitledJournal
                           : displayedTitle,
@@ -2878,34 +3125,40 @@ class _JournalEditorState extends State<_JournalEditor> {
                     snapshot == null && draftEditable,
                   ),
                 ),
-                if (widget.occurrenceScope case final future?)
-                  Text(
-                    future
-                        ? l10n.journalEditFuture
-                        : l10n.journalEditOccurrence,
-                  ),
-                if (snapshot == null && !_writable)
-                  Text(l10n.davPermissionChanged),
-                if (widget.error != null)
-                  Semantics(liveRegion: true, child: Text(widget.error!)),
-                if (_draftFailed ||
-                    _draftLoadFailed ||
-                    _unreadableDraft != null)
-                  Text(l10n.journalDraftWriteFailed),
-                if (_draftFailed || _draftLoadFailed)
-                  ui.button(
-                    l10n.retry,
-                    locked
-                        ? null
-                        : () {
-                            if (_draftLoadFailed) {
-                              unawaited(_loadDraft());
-                            } else {
-                              _persistDraft(retry: true);
-                            }
-                          },
-                  ),
-                if (_staleDraft) Text(l10n.journalDraftStale),
+                group([
+                  if (widget.occurrenceScope case final future?)
+                    message(
+                      future
+                          ? l10n.journalEditFuture
+                          : l10n.journalEditOccurrence,
+                    ),
+                  if (snapshot == null && !_writable)
+                    message(l10n.davPermissionChanged),
+                  if (widget.error case final error?)
+                    Semantics(liveRegion: true, child: message(error)),
+                  if (_draftFailed ||
+                      _draftLoadFailed ||
+                      _unreadableDraft != null)
+                    Semantics(
+                      liveRegion: true,
+                      child: message(l10n.journalDraftWriteFailed),
+                    ),
+                  if (_draftFailed || _draftLoadFailed)
+                    action(
+                      l10n.retry,
+                      locked
+                          ? null
+                          : () {
+                              if (_draftLoadFailed) {
+                                unawaited(_loadDraft());
+                              } else {
+                                _persistDraft(retry: true);
+                              }
+                            },
+                      icon: JournalActionIcon.draft,
+                    ),
+                  if (_staleDraft) message(l10n.journalDraftStale),
+                ]),
                 if (widget.conflict case final conflict?)
                   ExcludeFocus(
                     excluding: draftNeedsRecovery,
@@ -2917,7 +3170,7 @@ class _JournalEditorState extends State<_JournalEditor> {
                 if (canEdit) ...[
                   group([
                     if (derivedDate)
-                      Text(_displayDate(l10n))
+                      info(l10n.journalDate, _displayDate(l10n))
                     else if (layout == null)
                       ui.choose(l10n.journalDate, _mode, [
                         (id: '', label: l10n.noDate),
@@ -2981,31 +3234,31 @@ class _JournalEditorState extends State<_JournalEditor> {
                       _mode.isNotEmpty &&
                       _mode != 'date' &&
                       _mode != snapshot?.component.start?.kind.name)
-                    Text(l10n.journalSeriesDateModeNotice),
+                    group([message(l10n.journalSeriesDateModeNotice)]),
                   if (_civilDateTime != null && widget.occurrenceScope == null)
                     actions([_repeatRow(layout)]),
-                  group([_descriptionField(l10n, layout, primaryDescription)]),
-                ] else if (_hasDraft) ...[
-                  Text(_displayDate(l10n)),
-                  for (final description in _descriptions)
-                    Text(description.text.text),
-                ] else if (snapshot != null) ...[
-                  Text(_displayDate(l10n)),
-                  for (final property in snapshot.component.descriptions)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(property.decodedTextValue),
-                    ),
-                ],
+                  ...descriptions(),
+                ] else if (_hasDraft || snapshot != null)
+                  group([
+                    info(l10n.journalDate, _displayDate(l10n)),
+                    if (_hasDraft)
+                      for (final description in _descriptions)
+                        info(l10n.description, description.text.text)
+                    else
+                      for (final property in snapshot!.component.descriptions)
+                        info(l10n.description, property.decodedTextValue),
+                  ]),
                 if (canEdit || _attachments.isNotEmpty)
                   _attachmentSection(l10n, layout, canEdit),
                 if (canEdit || component != null || canInspectDraft)
                   disclosure(
-                    l10n.journalDetails,
-                    _showDetails,
-                    _setDetailsExpanded,
-                    _showDetails ? details() : const [],
+                    l10n.organizationSection,
+                    _showOrganization,
+                    _setOrganizationExpanded,
+                    _showOrganization ? organization() : const [],
                   ),
+                if (layout != null) ..._peopleRows(layout, canEdit),
+                if (layout != null) _relationships(layout, canEdit, locked),
                 actions([
                   if (widget.export case final export?)
                     action(
@@ -3033,6 +3286,27 @@ class _JournalEditorState extends State<_JournalEditor> {
                       icon: JournalActionIcon.duplicate,
                     ),
                   if (widget.move case final move?) move(!_hasDraft),
+                  if (layout != null &&
+                      (canEdit || component != null || canInspectDraft))
+                    action(
+                      l10n.journalTechnicalDetails,
+                      locked
+                          ? null
+                          : () async {
+                              await layout.openDetails(
+                                context,
+                                l10n.journalTechnicalDetails,
+                                (_) => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: technical(layout),
+                                ),
+                              );
+                              if (mounted) setState(() {});
+                            },
+                      icon: JournalActionIcon.settings,
+                    ),
                 ], heading: l10n.advancedSection),
                 if (widget.occurrences != null)
                   disclosure(
@@ -3040,13 +3314,6 @@ class _JournalEditorState extends State<_JournalEditor> {
                     _showOccurrences,
                     (open) => setState(() => _showOccurrences = open),
                     _showOccurrences ? _inspectOccurrences() : const [],
-                  ),
-                if (canEdit || component != null || canInspectDraft)
-                  disclosure(
-                    l10n.journalTechnicalDetails,
-                    _showTechnical,
-                    (open) => setState(() => _showTechnical = open),
-                    _showTechnical ? technical() : const [],
                   ),
                 if (recovering || _draftFailed)
                   actions([
@@ -3190,46 +3457,60 @@ class _JournalEditorState extends State<_JournalEditor> {
   }
 }
 
-class _JournalMoveRows extends StatelessWidget {
-  const _JournalMoveRows({
+class _JournalMoveAction extends StatelessWidget {
+  const _JournalMoveAction({
     required this.ui,
     required this.sources,
-    required this.selected,
-    required this.onChanged,
     required this.move,
     required this.enabled,
   });
 
   final JournalControls ui;
   final List<DavCollection> sources;
-  final String? selected;
-  final ValueChanged<String> onChanged;
-  final VoidCallback? move;
+  final ValueChanged<DavCollection> move;
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Column(
-      children: [
-        AbsorbPointer(
-          absorbing: !enabled,
-          child: ExcludeFocus(
-            excluding: !enabled,
-            child: ui.choose(l10n.journalCollection, selected ?? '', [
-              (id: '', label: l10n.journalStatusUnspecified),
-              for (final source in sources)
-                (id: source.id, label: source.displayName),
-            ], onChanged),
-          ),
-        ),
-        _journalAction(
-          ui,
-          l10n.journalMove,
-          move,
-          icon: JournalActionIcon.move,
-        ),
-      ],
+    final controls = ui;
+    if (controls is! JournalEditorLayout) return const SizedBox.shrink();
+    final layout = controls as JournalEditorLayout;
+    return layout.actionRow(
+      l10n.journalMove,
+      !enabled
+          ? null
+          : () async {
+              String selection = '';
+              DavCollection? destination;
+              await layout.openDetails(
+                context,
+                l10n.journalMove,
+                (context) => StatefulBuilder(
+                  builder: (context, setDetailsState) => layout.group([
+                    controls.choose(l10n.journalCollection, selection, [
+                      (id: '', label: l10n.journalStatusUnspecified),
+                      for (final source in sources)
+                        (id: source.id, label: source.displayName),
+                    ], (id) => setDetailsState(() => selection = id)),
+                    layout.actionRow(
+                      l10n.journalMove,
+                      selection.isEmpty
+                          ? null
+                          : () {
+                              destination = sources.singleWhere(
+                                (source) => source.id == selection,
+                              );
+                              Navigator.of(context).pop();
+                            },
+                      icon: JournalActionIcon.move,
+                    ),
+                  ]),
+                ),
+              );
+              if (context.mounted && destination != null) move(destination!);
+            },
+      icon: JournalActionIcon.move,
     );
   }
 }
@@ -3294,4 +3575,238 @@ bool _sameProperties(
     }
   }
   return true;
+}
+
+class _JournalRelationshipRow extends ConsumerStatefulWidget {
+  const _JournalRelationshipRow({
+    required this.layout,
+    required this.repository,
+    required this.source,
+    required this.property,
+    required this.originObjectId,
+    required this.open,
+    required this.change,
+    required this.remove,
+  });
+
+  final JournalEditorLayout layout;
+  final JournalRepository repository;
+  final DavCollection? source;
+  final IcalProperty property;
+  final String? originObjectId;
+  final ValueChanged<JournalLinkTarget>? open;
+  final VoidCallback? change;
+  final VoidCallback? remove;
+
+  @override
+  ConsumerState<_JournalRelationshipRow> createState() =>
+      _JournalRelationshipRowState();
+}
+
+class _JournalRelationshipRowState
+    extends ConsumerState<_JournalRelationshipRow> {
+  Object? _lookupKey;
+  Future<List<JournalLinkTarget>>? _target;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final source = widget.source;
+    final revision = ref.watch(scheduleDataRevisionProvider);
+    final reference = (
+      source?.accountId,
+      source?.id,
+      widget.originObjectId,
+      widget.property.serializeLogicalLine(),
+    );
+    final key = (reference, revision);
+    if (key != _lookupKey) {
+      _lookupKey = key;
+      _target = source == null
+          ? null
+          : widget.repository.relatedEntriesFromDraft(source, [
+              widget.property,
+            ], originObjectId: widget.originObjectId);
+    }
+    return FutureBuilder<List<JournalLinkTarget>>(
+      key: ValueKey(reference),
+      future: _target,
+      builder: (context, snapshot) {
+        final target = snapshot.data?.singleOrNull;
+        final resolved = target != null && target is! UnresolvedJournalLink;
+        // Opening a resolved target is the primary action. Unresolved
+        // references can still be retargeted or removed.
+        return widget.layout.actionRow(
+          target == null ? widget.property.rawValue : _linkLabel(target, l10n),
+          resolved && widget.open != null
+              ? () => widget.open!(target)
+              : widget.change,
+          subtitle: resolved ? null : l10n.scheduleUnavailable,
+          icon: JournalActionIcon.link,
+          edit: resolved && widget.change != null
+              ? (label: l10n.journalChangeRelatedItem, run: widget.change!)
+              : null,
+          remove: widget.remove == null
+              ? null
+              : (label: l10n.removeAction, run: widget.remove!),
+        );
+      },
+    );
+  }
+}
+
+class _JournalRelationshipPicker extends ConsumerStatefulWidget {
+  const _JournalRelationshipPicker({
+    required this.ui,
+    required this.layout,
+    required this.repository,
+    required this.source,
+    required this.originObjectId,
+    required this.existing,
+    required this.onSelected,
+  });
+
+  final JournalControls ui;
+  final JournalEditorLayout layout;
+  final JournalRepository repository;
+  final DavCollection source;
+  final String? originObjectId;
+  final IcalProperty? existing;
+  final ValueChanged<IcalProperty> onSelected;
+
+  @override
+  ConsumerState<_JournalRelationshipPicker> createState() =>
+      _JournalRelationshipPickerState();
+}
+
+class _JournalRelationshipPickerState
+    extends ConsumerState<_JournalRelationshipPicker> {
+  final _query = TextEditingController();
+  Future<List<ScheduleItem>>? _results;
+  bool _selecting = false;
+  bool _unavailable = false;
+
+  void _search(String query) {
+    setState(() {
+      _unavailable = false;
+      _results = query.trim().isEmpty
+          ? null
+          : ref
+                .read(scheduleRepositoryProvider)
+                .listItems(
+                  range: ScheduleRange.day(DateTime.now()),
+                  filters: ScheduleFilters(
+                    accountIds: {widget.source.accountId},
+                    query: query,
+                    includeJournals: true,
+                    ignoreDateRange: true,
+                    useTaskDueDate: true,
+                    taskCompletion: ScheduleTaskCompletion.all,
+                  ),
+                );
+    });
+  }
+
+  Future<void> _select(ScheduleItem item) async {
+    if (_selecting) return;
+    setState(() {
+      _selecting = true;
+      _unavailable = false;
+    });
+    IcalProperty? property;
+    try {
+      property = await widget.repository.relationshipForItem(
+        widget.source,
+        item,
+        existing: widget.existing,
+        originObjectId: widget.originObjectId,
+      );
+    } on Object {
+      property = null;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _selecting = false;
+          _unavailable = property == null;
+        });
+      }
+    }
+    if (property != null && mounted) widget.onSelected(property);
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final criteria = ScheduleSearchCriteria(
+      referenceDate: DateTime.now(),
+      firstWeekday: DateTime.monday,
+      sourceIds: const {},
+      taskListKeys: const {},
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.layout.group([
+          widget.ui.input(
+            l10n.windowsSearch,
+            controller: _query,
+            onChanged: _search,
+          ),
+        ]),
+        if (_unavailable)
+          widget.layout.actionGroup([
+            widget.layout.actionRow(l10n.scheduleUnavailable, null),
+          ]),
+        FutureBuilder<List<ScheduleItem>>(
+          future: _results,
+          builder: (context, snapshot) {
+            if (_results == null) return const SizedBox.shrink();
+            if (snapshot.hasError) {
+              return widget.layout.actionGroup([
+                widget.layout.actionRow(l10n.scheduleUnavailable, null),
+              ]);
+            }
+            final items = snapshot.data;
+            if (items == null) return const SizedBox.shrink();
+            final results =
+                items
+                    .where(
+                      (item) =>
+                          item is! JournalScheduleItem ||
+                          item.entry != null &&
+                              item.entry!.davObjectId != widget.originObjectId,
+                    )
+                    .toList()
+                  ..sort(compareScheduleSearchResultPresentation);
+            return widget.layout.actionGroup([
+              if (results.isEmpty)
+                widget.layout.actionRow(
+                  l10n.scheduleNoSearchResultsDescription,
+                  null,
+                ),
+              for (final item in results)
+                widget.layout.actionRow(
+                  item.title,
+                  _selecting ? null : () => unawaited(_select(item)),
+                  icon: JournalActionIcon.link,
+                  subtitle: scheduleSearchResultText(
+                    context,
+                    item,
+                    criteria,
+                    _query.text,
+                  ),
+                ),
+            ]);
+          },
+        ),
+      ],
+    );
+  }
 }

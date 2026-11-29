@@ -279,7 +279,18 @@ final class DavCollectionHttpClient implements DavCollectionRemoteClient {
           throw _memberStatusException(status, correlationId);
         }
         for (final stat in entry.propstats) {
-          if (!stat.isSuccessful || stat.errorConditions.isNotEmpty) {
+          // After a metadata write, Nextcloud may report the collection
+          // itself. A collection can lack the requested member properties.
+          final missingMemberProperties =
+              stat.statusCode == 404 &&
+              stat.properties.isNotEmpty &&
+              stat.properties.every(
+                (property) =>
+                    property.name.namespaceUri == davNamespace &&
+                    property.name.localName == 'getetag',
+              );
+          if ((!stat.isSuccessful && !missingMemberProperties) ||
+              stat.errorConditions.isNotEmpty) {
             throw _syncProtocol('DavSyncInvalidResponse', correlationId);
           }
         }

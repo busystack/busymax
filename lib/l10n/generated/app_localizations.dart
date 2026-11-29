@@ -7299,6 +7299,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Time reference'**
   String get journalTimeReference;
+
+  /// No description provided for @refreshJournal.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh journal'**
+  String get refreshJournal;
+
+  /// No description provided for @journalColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal color'**
+  String get journalColor;
+
+  /// No description provided for @journalAddRelatedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Add related item'**
+  String get journalAddRelatedItem;
+
+  /// No description provided for @journalChangeRelatedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Change related item'**
+  String get journalChangeRelatedItem;
+
+  /// No description provided for @journalResumeImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume import'**
+  String get journalResumeImport;
 }
 
 class _AppLocalizationsDelegate

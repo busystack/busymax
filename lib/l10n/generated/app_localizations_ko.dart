@@ -4223,4 +4223,19 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get journalTimeReference => '시간 기준';
+
+  @override
+  String get refreshJournal => '저널 새로 고침';
+
+  @override
+  String get journalColor => '저널 색상';
+
+  @override
+  String get journalAddRelatedItem => '관련 항목 추가';
+
+  @override
+  String get journalChangeRelatedItem => '관련 항목 변경';
+
+  @override
+  String get journalResumeImport => '가져오기 재개';
 }

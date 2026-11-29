@@ -1,3 +1,7 @@
+import '../../dav/storage/dav_collection_capabilities.dart';
+import '../../journal/presentation/journal_pane.dart';
+import 'windows_journal_page.dart';
+
 import 'dart:async';
 
 import '../../l10n/nextcloud_collection_error_description.dart';
@@ -24,12 +28,14 @@ Future<void> showWindowsNextcloudCollectionDialog(
   BuildContext context, {
   required String accountId,
   required String collectionId,
+  Future<void> Function(BuildContext)? onImportJournal,
 }) => showDialog<void>(
   context: context,
   barrierDismissible: false,
   builder: (_) => WindowsNextcloudCollectionDialog(
     accountId: accountId,
     collectionId: collectionId,
+    onImportJournal: onImportJournal,
   ),
 );
 
@@ -38,9 +44,11 @@ class WindowsNextcloudCollectionDialog extends ConsumerStatefulWidget {
     super.key,
     required this.accountId,
     required this.collectionId,
+    this.onImportJournal,
   });
   final String accountId;
   final String collectionId;
+  final Future<void> Function(BuildContext)? onImportJournal;
   @override
   ConsumerState<WindowsNextcloudCollectionDialog> createState() =>
       _WindowsNextcloudCollectionDialogState();
@@ -164,6 +172,22 @@ class _WindowsNextcloudCollectionDialogState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = model.state;
+    final stored = state?.collection.collection;
+    final journal = stored?.journalProjectionEnabled == true;
+    final selected = journal
+        ? ref
+              .watch(davCollectionsStreamProvider)
+              .valueOrNull
+              ?.where((item) => item.id == widget.collectionId)
+              .firstOrNull
+              ?.journalsSelected
+        : null;
+    final journalOnly = journal && stored?.eventProjectionEnabled != true;
+    final caps = journal ? collectionCapabilitiesFromStored(stored!) : null;
+    final canImport =
+        caps != null &&
+        (caps.canAttemptCreateJournal || caps.canAttemptUpdateJournal);
+
     final role = state == null
         ? ''
         : switch (state.collection.role) {
@@ -225,7 +249,7 @@ class _WindowsNextcloudCollectionDialogState
                   ),
                   _field(
                     const DavPropertyName(appleIcalNamespace, 'calendar-color'),
-                    l10n.calendarColor,
+                    journalOnly ? l10n.journalColor : l10n.calendarColor,
                   ),
                   _field(
                     const DavPropertyName(appleIcalNamespace, 'calendar-order'),
@@ -238,10 +262,14 @@ class _WindowsNextcloudCollectionDialogState
                     ),
                     l10n.description,
                   ),
-                  _field(
-                    const DavPropertyName(caldavNamespace, 'calendar-timezone'),
-                    l10n.nextcloudCalendarTimezone,
-                  ),
+                  if (!journalOnly)
+                    _field(
+                      const DavPropertyName(
+                        caldavNamespace,
+                        'calendar-timezone',
+                      ),
+                      l10n.nextcloudCalendarTimezone,
+                    ),
                   _check(
                     const DavPropertyName(
                       owncloudNamespace,
@@ -251,16 +279,39 @@ class _WindowsNextcloudCollectionDialogState
                     '1',
                     '0',
                   ),
-                  _check(
-                    const DavPropertyName(
-                      caldavNamespace,
-                      'schedule-calendar-transp',
+                  if (!journalOnly)
+                    _check(
+                      const DavPropertyName(
+                        caldavNamespace,
+                        'schedule-calendar-transp',
+                      ),
+                      l10n.nextcloudAvailability,
+                      'opaque',
+                      'transparent',
                     ),
-                    l10n.nextcloudAvailability,
-                    'opaque',
-                    'transparent',
-                  ),
                   const SizedBox(height: 12),
+                  if (journal)
+                    ToggleSwitch(
+                      checked: selected ?? stored!.journalsSelected,
+                      content: Text(l10n.journals),
+                      onChanged: (value) => ref
+                          .read(davSettingsRepositoryProvider)
+                          .setJournalsSelected(widget.collectionId, value),
+                    ),
+                  if (journal)
+                    ListTile(
+                      leading: const Icon(FluentIcons.open_file),
+                      title: Text(l10n.importIcsFile),
+                      onPressed: !model.busy && canImport
+                          ? () =>
+                                widget.onImportJournal?.call(context) ??
+                                showWindowsJournalDialog(
+                                  context,
+                                  JournalPaneAction.import,
+                                  sourceId: widget.collectionId,
+                                )
+                          : null,
+                    ),
                   Text(l10n.nextcloudSharing),
                   for (final share in state.shares)
                     Padding(

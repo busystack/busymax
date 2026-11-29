@@ -247,10 +247,14 @@ final class NextcloudCollectionService {
     );
   }
 
-  Future<NextcloudMutationOutcome> remove(String id) async {
+  Future<NextcloudMutationOutcome> remove(
+    String id, {
+    NextcloudCollectionRole? expectedRole,
+  }) async {
     final context = await openContext();
     final state = await load(id, context: context);
-    if (!state.canRemove) {
+    if (!state.canRemove ||
+        expectedRole != null && state.role != expectedRole) {
       throw nextcloudOperationError(403, 'DavCollectionRemovalDenied');
     }
     // Never discard unsynchronized work through collection administration.

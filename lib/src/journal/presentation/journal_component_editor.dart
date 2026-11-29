@@ -122,12 +122,14 @@ class JournalChildDraft {
       children.any((child) => child.containsDerived);
 
   IcalComponent toComponent({bool validate = false}) {
-    final remainingFields = [...fields];
+    final editable = _editableChildFields(name);
+    final remainingFields = fields
+        .where((field) => editable.contains(field.name))
+        .toList();
     final remainingChildren = [...children];
     final updated = <IcalNode>[];
     for (final node in original.children) {
-      if (node is IcalProperty &&
-          _editableChildFields(name).contains(node.name)) {
+      if (node is IcalProperty && editable.contains(node.name)) {
         final index = remainingFields.indexWhere(
           (draft) => identical(draft.original, node),
         );
@@ -176,10 +178,10 @@ class JournalChildDraft {
 }
 
 Set<String> _editableChildFields(String name) => {
-  ...?journalChildRequiredFields[name]?.where((field) => field != 'UID'),
+  ...?journalChildRequiredFields[name],
   ...?journalChildOptionalSingletons[name],
   ...?journalChildRepeatableFields[name],
-};
+}.difference(const {'UID', 'DTSTAMP', 'CREATED', 'LAST-MODIFIED', 'SEQUENCE'});
 
 Map<String, Object?> journalChildDraftToJson(IcalComponent component) => {
   'name': component.name,
@@ -213,110 +215,165 @@ class JournalComponentEditor extends StatefulWidget {
     required this.parentType,
     required this.children,
     required this.ui,
+    required this.layout,
     required this.changed,
+    this.title,
     super.key,
   });
 
   final String parentType;
   final List<JournalChildDraft> children;
   final JournalControls ui;
+  final JournalEditorLayout layout;
   final VoidCallback changed;
+  final String? title;
 
   @override
   State<JournalComponentEditor> createState() => _JournalComponentEditorState();
 }
 
 class _JournalComponentEditorState extends State<JournalComponentEditor> {
-  String selected = '';
+  Future<void> _open(JournalChildDraft child) async {
+    final layout = widget.layout;
+    await layout.openDetails(context, child.name, (context) {
+      final l10n = AppLocalizations.of(context);
+      final properties = child.original.properties.where(
+        (property) => !_editableChildFields(child.name).contains(property.name),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          JournalPropertyEditor(
+            ui: widget.ui,
+            layout: layout,
+            fields: child.fields,
+            changed: widget.changed,
+            allowedFields: _editableChildFields(child.name),
+            requiredFields: journalChildRequiredFields[child.name] ?? const {},
+            singletonFields: {
+              ...?journalChildRequiredFields[child.name],
+              ...?journalChildOptionalSingletons[child.name],
+            },
+            title: l10n.journalAdditionalProperties,
+          ),
+          if (properties.isNotEmpty)
+            layout.group(
+              journalInformationRows(properties, layout).toList(),
+              title: l10n.journalStoredProperties,
+            ),
+          JournalComponentEditor(
+            parentType: child.name,
+            children: child.children,
+            ui: widget.ui,
+            layout: layout,
+            changed: widget.changed,
+            title: l10n.journalAdditionalComponents,
+          ),
+        ],
+      );
+    });
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final ui = widget.ui;
+    final layout = widget.layout;
     final types = journalChildTypes[widget.parentType] ?? const <String>{};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final child in widget.children)
-          Padding(
-            key: ObjectKey(child),
-            padding: const EdgeInsetsDirectional.only(start: 12, top: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(child.name),
-                for (final property in child.original.properties)
-                  if (!_editableChildFields(child.name).contains(property.name))
-                    Text(property.serializeLogicalLine()),
-                JournalPropertyEditor(
-                  ui: ui,
-                  fields: child.fields,
-                  changed: widget.changed,
-                  allowedFields: _editableChildFields(child.name),
-                  singletonFields: {
-                    ...?journalChildRequiredFields[child.name],
-                    ...?journalChildOptionalSingletons[child.name],
-                  },
-                ),
-                JournalComponentEditor(
-                  parentType: child.name,
-                  children: child.children,
-                  ui: ui,
-                  changed: widget.changed,
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ui.button(
-                    l10n.removeAction,
-                    child.containsDerived
-                        ? null
-                        : () {
-                            setState(() => widget.children.remove(child));
-                            widget.changed();
-                            WidgetsBinding.instance.addPostFrameCallback(
-                              (_) => child.dispose(),
-                            );
-                          },
+    if (widget.children.isEmpty && types.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return layout.group([
+      for (final child in widget.children)
+        KeyedSubtree(
+          key: ObjectKey(child),
+          child: layout.actionRow(
+            child.name,
+            () => _open(child),
+            subtitle: child.fields
+                .where((field) => _componentSummaryFields.contains(field.name))
+                .map((field) => field.value.text)
+                .where((value) => value.isNotEmpty)
+                .firstOrNull,
+            icon: JournalActionIcon.settings,
+            remove: child.containsDerived
+                ? null
+                : (
+                    label: l10n.removeAction,
+                    run: () {
+                      setState(() => widget.children.remove(child));
+                      widget.changed();
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => child.dispose(),
+                      );
+                    },
                   ),
-                ),
-              ],
-            ),
           ),
-        if (types.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ui.choose(l10n.journalComponentType, selected, [
-                (id: '', label: '—'),
-                for (final type in types) (id: type, label: type),
-              ], (value) => setState(() => selected = value)),
-              ui.button(
-                l10n.journalAddComponent,
-                selected.isEmpty
-                    ? null
-                    : () {
-                        setState(() {
-                          widget.children.add(
-                            JournalChildDraft.create(selected, widget.changed),
-                          );
-                        });
-                        widget.changed();
-                      },
-              ),
-            ],
-          ),
-      ],
-    );
+        ),
+      if (types.isNotEmpty)
+        widget.ui.choose(
+          l10n.journalComponentType,
+          '',
+          [
+            (id: '', label: l10n.journalAddComponent),
+            for (final type in types) (id: type, label: type),
+          ],
+          (type) {
+            if (type.isEmpty) return;
+            final child = JournalChildDraft.create(type, widget.changed);
+            setState(() => widget.children.add(child));
+            widget.changed();
+            _open(child);
+          },
+        ),
+    ], title: widget.title);
   }
 }
 
-Iterable<Widget> journalReadOnlyChildren(IcalComponent component) sync* {
-  for (final child in component.components) {
-    yield Text(child.name);
-    for (final property in child.properties) {
-      yield Text(property.serializeLogicalLine());
+const _componentSummaryFields = {
+  'CALENDAR-ADDRESS',
+  'NAME',
+  'STATUS',
+  'SUMMARY',
+};
+
+Iterable<Widget> journalInformationRows(
+  Iterable<IcalProperty> properties,
+  JournalEditorLayout layout,
+) sync* {
+  for (final property in properties) {
+    yield layout.informationRow(property.name, property.rawValue);
+    for (final parameter in property.parameters) {
+      yield layout.informationRow(parameter.name, parameter.values.join('\n'));
     }
-    yield* journalReadOnlyChildren(child);
+  }
+}
+
+Iterable<Widget> journalReadOnlyChildren(
+  IcalComponent component,
+  JournalEditorLayout layout,
+) sync* {
+  for (final child in component.components) {
+    yield Builder(
+      builder: (context) => layout.actionRow(
+        child.name,
+        () => layout.openDetails(
+          context,
+          child.name,
+          (_) => layout.group([
+            ...journalInformationRows(child.properties, layout),
+            ...journalReadOnlyChildren(child, layout),
+          ]),
+        ),
+        icon: JournalActionIcon.settings,
+        subtitle: child.properties
+            .where(
+              (property) => _componentSummaryFields.contains(property.name),
+            )
+            .map((property) => property.decodedTextValue)
+            .firstOrNull,
+      ),
+    );
   }
 }

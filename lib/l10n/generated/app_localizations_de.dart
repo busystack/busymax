@@ -4350,4 +4350,19 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Zeitbezug';
+
+  @override
+  String get refreshJournal => 'Journal aktualisieren';
+
+  @override
+  String get journalColor => 'Journalfarbe';
+
+  @override
+  String get journalAddRelatedItem => 'Verknüpften Eintrag hinzufügen';
+
+  @override
+  String get journalChangeRelatedItem => 'Verknüpften Eintrag ändern';
+
+  @override
+  String get journalResumeImport => 'Import fortsetzen';
 }

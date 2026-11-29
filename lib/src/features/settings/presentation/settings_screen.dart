@@ -51,6 +51,9 @@ import '../../../contacts/busymax_contacts_controller.dart';
 import '../../../dav/presentation/dav_account_dialogs.dart';
 import '../../../dav/auth/caldav_credential_input.dart';
 import '../../../dav/presentation/nextcloud_collection_dialog.dart';
+import '../../../dav/presentation/dav_collection_dialog.dart';
+import '../../../journal/presentation/linux_journal_dialog.dart';
+import '../../../journal/presentation/journal_pane.dart';
 import '../../../dav/dav_errors.dart';
 import '../../../dav/http/dav_http_transport.dart';
 import '../../../dav/mutation/dav_conflict_repository.dart';
@@ -4597,17 +4600,27 @@ class _DavCollectionItemState extends ConsumerState<_DavCollectionItem> {
       ),
       onPressed: () => refreshFromLinux(context, ref, scope),
     );
-    final settings = collection.provider != BusyProvider.nextcloud
+    final settings =
+        collection.provider != BusyProvider.nextcloud &&
+            !(collection.provider == BusyProvider.caldav &&
+                collection.supportsJournals)
         ? null
         : YaruIconButton(
             key: ValueKey('dav-collection-settings-${collection.id}'),
             tooltip: '${l10n.nextcloudCollectionSettings} · ${collection.name}',
             icon: const Icon(YaruIcons.settings),
-            onPressed: () => showLinuxNextcloudCollectionDialog(
-              context,
-              accountId: collection.accountId,
-              collectionId: collection.id,
-            ),
+            onPressed: () => collection.provider == BusyProvider.caldav
+                ? showLinuxCalDavCollectionDialog(context, collection.id)
+                : showLinuxNextcloudCollectionDialog(
+                    context,
+                    accountId: collection.accountId,
+                    collectionId: collection.id,
+                    onImportJournal: (context) => showLinuxJournalDialog(
+                      context,
+                      JournalPaneAction.import,
+                      sourceId: collection.id,
+                    ),
+                  ),
           );
     if (!collection.supportsJournals &&
         !(collection.supportsEvents && collection.supportsTasks)) {

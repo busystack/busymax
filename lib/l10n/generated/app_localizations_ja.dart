@@ -4219,4 +4219,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get journalTimeReference => '時刻の基準';
+
+  @override
+  String get refreshJournal => 'ジャーナルを更新';
+
+  @override
+  String get journalColor => 'ジャーナルの色';
+
+  @override
+  String get journalAddRelatedItem => '関連項目を追加';
+
+  @override
+  String get journalChangeRelatedItem => '関連項目を変更';
+
+  @override
+  String get journalResumeImport => 'インポートを再開';
 }

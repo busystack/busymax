@@ -4357,6 +4357,21 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Time reference';
+
+  @override
+  String get refreshJournal => 'Refresh journal';
+
+  @override
+  String get journalColor => 'Journal color';
+
+  @override
+  String get journalAddRelatedItem => 'Add related item';
+
+  @override
+  String get journalChangeRelatedItem => 'Change related item';
+
+  @override
+  String get journalResumeImport => 'Resume import';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -8717,4 +8732,19 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get journalTimeReference => 'Referência horária';
+
+  @override
+  String get refreshJournal => 'Atualizar diário';
+
+  @override
+  String get journalColor => 'Cor do diário';
+
+  @override
+  String get journalAddRelatedItem => 'Adicionar item relacionado';
+
+  @override
+  String get journalChangeRelatedItem => 'Alterar item relacionado';
+
+  @override
+  String get journalResumeImport => 'Retomar importação';
 }

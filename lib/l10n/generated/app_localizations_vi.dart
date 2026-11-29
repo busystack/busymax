@@ -4324,4 +4324,19 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Mốc tham chiếu thời gian';
+
+  @override
+  String get refreshJournal => 'Làm mới nhật ký';
+
+  @override
+  String get journalColor => 'Màu nhật ký';
+
+  @override
+  String get journalAddRelatedItem => 'Thêm mục liên quan';
+
+  @override
+  String get journalChangeRelatedItem => 'Thay đổi mục liên quan';
+
+  @override
+  String get journalResumeImport => 'Tiếp tục nhập';
 }

@@ -1594,5 +1594,10 @@
   "journalPersonSearch": "نام یا ایمیل",
   "journalParticipants": "شرکت‌کنندگان",
   "journalAddParticipant": "افزودن شرکت‌کننده",
-  "journalTimeReference": "مرجع زمانی"
+  "journalTimeReference": "مرجع زمانی",
+  "refreshJournal": "تازه‌سازی دفتر روزانه",
+  "journalColor": "رنگ دفتر روزانه",
+  "journalAddRelatedItem": "افزودن مورد مرتبط",
+  "journalChangeRelatedItem": "تغییر مورد مرتبط",
+  "journalResumeImport": "ادامهٔ وارد کردن"
 }

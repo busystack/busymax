@@ -16,6 +16,8 @@ import '../../../journal/presentation/linux_journal_dialog.dart';
 import 'dart:math' as math;
 
 import '../../../dav/presentation/nextcloud_collection_dialog.dart';
+import '../../../dav/presentation/dav_collection_dialog.dart';
+import '../../../journal/presentation/journal_collection_actions.dart';
 
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,7 +32,6 @@ import '../../../app/busymax_glyphs.dart';
 import '../../../calendar_providers/calendar_colors.dart';
 import '../../../calendar_providers/calendar_provider_capabilities.dart';
 import '../../../dav/dav_errors.dart';
-import '../../../dav/storage/dav_collection_capabilities.dart';
 import '../../../l10n/l10n.dart';
 import '../../../schedule/schedule_item.dart';
 import '../../../schedule/schedule_projection.dart';
@@ -317,10 +318,12 @@ class _JournalScheduleSourceRow extends ConsumerWidget {
   const _JournalScheduleSourceRow({
     super.key,
     required this.source,
+    required this.account,
     required this.siblingIds,
   });
 
   final DavCollection source;
+  final AccountEntity account;
   final List<String> siblingIds;
 
   @override
@@ -331,17 +334,16 @@ class _JournalScheduleSourceRow extends ConsumerWidget {
       source.accountId,
     );
     final visible = accountVisible && source.journalsSelected;
-    final caps = collectionCapabilitiesFromStored(source);
     final collection = ref
         .watch(davCollectionsStreamProvider)
         .valueOrNull
         ?.where((item) => item.id == source.id)
         .firstOrNull;
-    final brightness = Theme.of(context).brightness;
-    final color = _colorFromHex(source.color);
-    final accent =
-        color ??
-        ScheduleProjection.deterministicSourceColor(source.id, brightness);
+    final accent = ScheduleProjection.sourceColor(
+      source.id,
+      source.color,
+      Theme.of(context).brightness,
+    );
     final scope = davCollectionSyncScope(source.accountId, source.id);
     return _CompactSourceRow(
       title: source.displayName,
@@ -371,57 +373,139 @@ class _JournalScheduleSourceRow extends ConsumerWidget {
         triggerBuilder: _sidebarOptionsTrigger,
         entries: [
           BusyMaxMenuEntry(
-            value: 'refresh',
-            label: l10n.refresh,
-            icon: YaruIcons.refresh,
-          ),
-          BusyMaxMenuEntry(
-            value: 'edit',
-            label: l10n.rename,
-            icon: YaruIcons.pen,
-            enabled: caps.canMutateCollection,
-          ),
-          BusyMaxMenuEntry(
-            value: 'import',
-            label: l10n.importIcsFile,
-            icon: YaruIcons.document_open,
-            enabled:
-                caps.canAttemptCreateJournal || caps.canAttemptUpdateJournal,
-          ),
-          BusyMaxMenuEntry(
-            value: 'export',
-            label: l10n.export,
-            icon: YaruIcons.share,
-          ),
-          BusyMaxMenuEntry(
-            value: 'remove',
-            label: l10n.journalDeleteCollection,
-            icon: YaruIcons.trash,
-            enabled: collection?.canRemoveCollection == true,
+            value: 'collection-settings',
+            label: l10n.nextcloudCollectionSettings,
+            icon: Icons.settings_outlined,
           ),
           ..._movementEntries(context, source.id, siblingIds),
+          BusyMaxMenuEntry(
+            value: 'refresh',
+            label: l10n.refreshJournal,
+            icon: YaruIcons.refresh,
+            enabled:
+                account.isSyncEligible &&
+                !ref.watch(accountSyncActivityProvider).busy(scope),
+            tooltip: account.needsReconnect
+                ? accountReconnectRequiredSyncMessage
+                : null,
+          ),
+          BusyMaxMenuEntry(
+            value: 'color',
+            label: l10n.journalColor,
+            icon: Icons.palette_outlined,
+            enabled:
+                collection?.capabilities.canMutateCollection == true &&
+                account.isSyncEligible,
+          ),
+          BusyMaxMenuEntry(
+            value: 'rename',
+            label: l10n.rename,
+            icon: Icons.edit_outlined,
+            enabled:
+                collection?.capabilities.canMutateCollection == true &&
+                account.isSyncEligible,
+          ),
+          BusyMaxMenuEntry(
+            value: 'delete',
+            label:
+                collection?.shared == true &&
+                    collection?.provider == BusyProvider.nextcloud
+                ? l10n.nextcloudRemoveShared
+                : l10n.delete,
+            icon: YaruIcons.trash,
+            enabled:
+                collection != null &&
+                account.isSyncEligible &&
+                canRemoveJournalCollection(collection),
+            destructive: true,
+          ),
         ],
-        onSelected: (selected) {
-          if (selected == 'refresh') {
-            unawaited(refreshFromLinux(context, ref, scope));
-          } else if (selected == 'move-up' || selected == 'move-down') {
-            _moveSidebarItem(
-              ref,
-              SidebarOrderSection.journals,
-              source.id,
-              selected,
-              siblingIds,
-              accountId: source.accountId,
-            );
-          } else {
-            unawaited(
-              showLinuxJournalDialog(context, switch (selected) {
-                'edit' => JournalPaneAction.renameCollection,
-                'remove' => JournalPaneAction.removeCollection,
-                'import' => JournalPaneAction.import,
-                _ => JournalPaneAction.exportCollection,
-              }, sourceId: source.id),
-            );
+        onSelected: (selected) async {
+          switch (selected) {
+            case 'collection-settings':
+              if (account.provider == BusyProvider.nextcloud) {
+                await showLinuxNextcloudCollectionDialog(
+                  context,
+                  accountId: source.accountId,
+                  collectionId: source.id,
+                  onImportJournal: (settingsContext) => showLinuxJournalDialog(
+                    settingsContext,
+                    JournalPaneAction.import,
+                    sourceId: source.id,
+                  ),
+                );
+              } else {
+                await showLinuxCalDavCollectionDialog(context, source.id);
+              }
+            case 'refresh':
+              await refreshFromLinux(context, ref, scope);
+            case 'move-up' || 'move-down':
+              _moveSidebarItem(
+                ref,
+                SidebarOrderSection.journals,
+                source.id,
+                selected,
+                siblingIds,
+                accountId: source.accountId,
+              );
+            case 'color' when collection != null:
+              final color = await showCalendarColorDialog(
+                context,
+                provider: account.provider,
+                currentBackgroundColor: source.color,
+                currentColorId: null,
+                title: l10n.journalColor,
+              );
+              if (!context.mounted || color == null) return;
+              await runJournalCollectionAction(
+                context,
+                () => ref
+                    .read(journalCollectionActionsProvider(collection))
+                    .update({
+                      journalCollectionColorProperty: color.backgroundColor,
+                    }),
+                (message) => _showCalendarMutationFailure(context, message),
+              );
+            case 'rename' when collection != null:
+              final name = await showBusyMaxTextPrompt(
+                context,
+                title: l10n.rename,
+                label: l10n.title,
+                actionLabel: l10n.rename,
+                initialValue: collection.name,
+              );
+              if (!context.mounted ||
+                  name == null ||
+                  name.trim().isEmpty ||
+                  name.trim() == collection.name) {
+                return;
+              }
+              await runJournalCollectionAction(
+                context,
+                () => ref
+                    .read(journalCollectionActionsProvider(collection))
+                    .update({journalCollectionNameProperty: name.trim()}),
+                (message) => _showCalendarMutationFailure(context, message),
+              );
+            case 'delete' when collection != null:
+              final shared = collection.shared;
+              if (!await showBusyMaxConfirm(
+                    context,
+                    title: shared ? l10n.nextcloudRemoveShared : l10n.delete,
+                    message: shared
+                        ? l10n.removeCalendarConfirmation(collection.name)
+                        : l10n.journalDeleteCollectionConfirmation,
+                    confirmLabel: shared ? l10n.removeAction : l10n.delete,
+                    destructive: true,
+                  ) ||
+                  !context.mounted) {
+                return;
+              }
+              await runJournalCollectionAction(
+                context,
+                ref.read(journalCollectionActionsProvider(collection)).remove,
+                (message) => _showCalendarMutationFailure(context, message),
+              );
           }
         },
       ),
@@ -669,6 +753,7 @@ class _AccountSourcesGroupState extends ConsumerState<_AccountSourcesGroup>
           _JournalScheduleSourceRow(
             key: ValueKey(('schedule-journal', journal.id)),
             source: journal,
+            account: account,
             siblingIds: journals.map((source) => source.id).toList(),
           ),
       ],

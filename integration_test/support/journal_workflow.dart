@@ -397,7 +397,6 @@ void runJournalWorkflow({
       final firstDescription = input('Description').first;
       await _scrollEditorTo(tester, firstDescription);
       await tester.enterText(firstDescription, 'First body');
-      await _editorAction(tester, find.text('Journal details'));
       final addDescription = find.text('Add description');
       await _editorAction(tester, addDescription);
       await tester.pump();
@@ -481,19 +480,26 @@ void runJournalWorkflow({
       await waitJournalWidget(tester, input('Title'));
       await tester.enterText(input('Title'), localEditTitle);
       if (restart == null) {
-        await _editorAction(tester, find.text('Technical details'));
-        await tester.pump();
-        await _scrollEditorTo(tester, input('COMMENT'));
+        await _openJournalTechnical(tester);
+        await _tapVisible(tester, find.text('COMMENT').hitTestable().last);
+        await waitJournalWidget(tester, input('COMMENT'));
         await tester.enterText(input('COMMENT'), 'Edited comment');
-        await _editorAction(tester, button('Add parameter', false).first);
-        await tester.pump();
-        await _scrollEditorTo(tester, input('Parameter values, one per line'));
+        await _tapVisible(tester, find.text('Add parameter'));
+        await waitJournalWidget(
+          tester,
+          input('Parameter values, one per line'),
+        );
+        await tester.ensureVisible(input('Parameter values, one per line'));
         await tester.enterText(
           input('Parameter values, one per line'),
           'preserved',
         );
-        await _scrollEditorTo(tester, input('CONTACT'));
+        await _closeJournalTechnical(tester, 'COMMENT');
+        await _tapVisible(tester, find.text('CONTACT').hitTestable().last);
+        await waitJournalWidget(tester, input('CONTACT'));
         await tester.enterText(input('CONTACT'), 'Later unfinished contact');
+        await _closeJournalTechnical(tester, 'CONTACT');
+        await _closeJournalTechnical(tester, 'Technical details');
       }
       await _waitForJournalState(tester, () async {
         final draft = await database
@@ -515,14 +521,17 @@ void runJournalWorkflow({
       await waitJournalWidget(tester, input('Title'));
       expect(inputValue(tester, input('Title')), localEditTitle);
       if (restart == null) {
-        await _editorAction(tester, find.text('Technical details'));
-        await tester.pump();
-        await _scrollEditorTo(tester, input('COMMENT'));
-        expect(inputValue(tester, input('COMMENT')), 'Edited comment');
+        await _openJournalTechnical(tester);
+        await _tapVisible(tester, find.text('CONTACT').hitTestable().last);
+        await waitJournalWidget(tester, input('CONTACT'));
         expect(
           inputValue(tester, input('CONTACT')),
           'Later unfinished contact',
         );
+        await _closeJournalTechnical(tester, 'CONTACT');
+        await _tapVisible(tester, find.text('COMMENT').hitTestable().last);
+        await waitJournalWidget(tester, input('COMMENT'));
+        expect(inputValue(tester, input('COMMENT')), 'Edited comment');
         expect(inputValue(tester, input('Parameter name')), '');
         expect(
           inputValue(tester, input('Parameter values, one per line')),
@@ -530,6 +539,8 @@ void runJournalWorkflow({
         );
         await tester.ensureVisible(input('Parameter name'));
         await tester.enterText(input('Parameter name'), 'X-DRAFT-TEST');
+        await _closeJournalTechnical(tester, 'COMMENT');
+        await _closeJournalTechnical(tester, 'Technical details');
       }
       record('editor-draft-close-and-reopen');
       await _editorAction(tester, button('Save', true));
@@ -864,7 +875,10 @@ void runJournalWorkflow({
         await waitJournalWidget(tester, input('Title'));
         await _selectMoveDestination(tester, destinationTitle);
         await waitJournalWidget(tester, find.text(destinationTitle));
-        await _editorAction(tester, find.text('Move journal entry'));
+        await _tapVisible(
+          tester,
+          find.text('Move journal entry').hitTestable().last,
+        );
         await waitJournalWidget(tester, input('Title'), absent: true);
         await refresh();
         final moved = await _waitForJournalState(tester, () async {
@@ -964,7 +978,6 @@ void runJournalWorkflow({
         await enterJournalEditor(tester);
         await waitJournalWidget(tester, input('Title'));
         expect(inputValue(tester, input('Title')), seriesTitle);
-        await _editorAction(tester, find.text('Journal details'));
         await _editorAction(tester, find.text(localEditTitle));
         await _tapVisible(tester, find.byTooltip('Edit journal entry'));
         await waitJournalWidget(
@@ -1103,7 +1116,14 @@ void runJournalWorkflow({
           source: collection.id,
         );
         await waitJournalWidget(tester, find.text(importedUid));
-        await _editorAction(tester, button('Discard', false));
+        await _editorAction(
+          tester,
+          find.descendant(
+            of: find.byType(JournalPane),
+            matching: find.text('Discard'),
+          ),
+        );
+        await closeLinuxJournalCollectionSettings(tester);
         await searchFor(importedTitle);
         await searchFor(title);
         record('gtk-journal-files-provider-readback');
@@ -1178,6 +1198,47 @@ void runJournalWorkflow({
 
       await journalCollectionAction(
         tester,
+        'Journal color',
+        account: accountId,
+        source: collection.id,
+      );
+      final color = Platform.isLinux
+          ? find.byTooltip('Color 1')
+          : find.text('Color 1').hitTestable();
+      accountClient.trace.clear();
+      await _tapVisible(tester, color);
+      await tester.pumpAndSettle();
+      if (Platform.isLinux) {
+        await _tapVisible(tester, find.text('Save').hitTestable());
+        await tester.pumpAndSettle();
+      }
+      const apple = 'http://apple.com/ns/ical/';
+      await _waitForJournalState(
+        tester,
+        () async {
+          final readback = await request(
+            'PROPFIND',
+            target,
+            headers: const {'Depth': '0', 'Content-Type': 'application/xml'},
+            body:
+                '<d:propfind xmlns:d="$dav" xmlns:a="$apple">'
+                '<d:prop><a:calendar-color/></d:prop></d:propfind>',
+          );
+          if (readback.statusCode != 207) return null;
+          final value = XmlDocument.parse(readback.body)
+              .findAllElements('calendar-color', namespaceUri: apple)
+              .firstOrNull
+              ?.innerText
+              .toLowerCase();
+          return value?.startsWith('#3584e4') == true ? value : null;
+        },
+        () =>
+            'The selected journal color did not reach the server. Requests: ${accountClient.trace}',
+      );
+      record('collection-color-readback');
+
+      await journalCollectionAction(
+        tester,
         'Rename',
         account: accountId,
         source: collection.id,
@@ -1185,25 +1246,30 @@ void runJournalWorkflow({
       await waitJournalWidget(tester, input('Title'));
       final renamed = '$collectionName renamed';
       await tester.enterText(input('Title'), renamed);
-      await _tapVisible(tester, button('Save', true));
-      await waitJournalWidget(tester, button('Save', true), absent: true);
-      final renamedRemote = (await tester.runAsync(
-        () => request(
-          'PROPFIND',
-          target,
-          headers: const {'Depth': '0', 'Content-Type': 'application/xml'},
-          body:
-              '<d:propfind xmlns:d="$dav"><d:prop><d:displayname/></d:prop></d:propfind>',
-        ),
-      ))!;
-      expect(renamedRemote.statusCode, 207);
-      expect(
-        XmlDocument.parse(renamedRemote.body)
-            .findAllElements('displayname', namespaceUri: dav)
-            .single
-            .innerText,
-        renamed,
+      await _tapVisible(tester, find.text('Rename').hitTestable().last);
+      await waitJournalWidget(tester, input('Title'), absent: true);
+      await _waitForJournalState(
+        tester,
+        () async {
+          final readback = await request(
+            'PROPFIND',
+            target,
+            headers: const {'Depth': '0', 'Content-Type': 'application/xml'},
+            body:
+                '<d:propfind xmlns:d="$dav"><d:prop>'
+                '<d:displayname/></d:prop></d:propfind>',
+          );
+          if (readback.statusCode != 207) return null;
+          final name = XmlDocument.parse(readback.body)
+              .findAllElements('displayname', namespaceUri: dav)
+              .single
+              .innerText;
+          return name == renamed ? name : null;
+        },
+        () =>
+            'The collection rename was not committed. Requests: ${accountClient.trace}',
       );
+
       if (transferFiles != null) {
         final drafts = (await tester.runAsync(
           () => database.select(database.davJournalDrafts).get(),
@@ -1216,21 +1282,19 @@ void runJournalWorkflow({
       }
       await journalCollectionAction(
         tester,
-        'Delete collection',
+        'Delete',
         account: accountId,
         source: collection.id,
       );
       final confirmation = find.text(
-        provider == 'nextcloud'
-            ? 'Delete "$renamed"?'
-            : 'Permanently delete this collection and all its contents?',
+        'Permanently delete this collection and all its contents?',
       );
       await waitJournalWidget(tester, confirmation);
       accountClient.trace.clear();
       if (slowCollectionRemoval) {
         accountClient.delayRemovalResponses = true;
       }
-      await _tapVisible(tester, button('Delete', true));
+      await _tapVisible(tester, find.text('Delete').hitTestable().last);
       await waitJournalWidget(
         tester,
         confirmation,
@@ -1255,35 +1319,43 @@ void runJournalWorkflow({
       );
       await waitJournalWidget(tester, find.byType(JournalPane), absent: true);
       const nc = 'http://nextcloud.com/ns';
-      final removed = (await tester.runAsync(
-        () => request(
-          'PROPFIND',
-          target,
-          headers: const {'Depth': '0', 'Content-Type': 'application/xml'},
-          body:
-              '<d:propfind xmlns:d="$dav" xmlns:nc="$nc"><d:prop><nc:deleted-at/></d:prop></d:propfind>',
-        ),
-      ))!;
-      if (provider == 'nextcloud' && removed.statusCode == 207) {
-        final deletion = XmlDocument.parse(removed.body)
-            .findAllElements('deleted-at', namespaceUri: nc)
-            .single
-            .innerText;
-        expect(DateTime.tryParse(deletion), isNotNull);
-      } else {
-        expect(removed.statusCode, 404);
-      }
-      expect(
-        await tester.runAsync(() async {
+      await _waitForJournalState(
+        tester,
+        () async {
+          final readback = await request(
+            'PROPFIND',
+            target,
+            headers: const {'Depth': '0', 'Content-Type': 'application/xml'},
+            body:
+                '<d:propfind xmlns:d="$dav" xmlns:nc="$nc">'
+                '<d:prop><nc:deleted-at/></d:prop></d:propfind>',
+          );
+          final deleted =
+              readback.statusCode == 404 ||
+              (provider == 'nextcloud' &&
+                  readback.statusCode == 207 &&
+                  XmlDocument.parse(readback.body)
+                      .findAllElements('deleted-at', namespaceUri: nc)
+                      .any(
+                        (element) =>
+                            DateTime.tryParse(element.innerText) != null,
+                      ));
+          if (!deleted) return null;
           final local = await (database.select(
             database.davCollections,
           )..where((row) => row.id.equals(collection!.id))).getSingleOrNull();
-          return local != null &&
-              local.journalProjectionEnabled &&
-              !local.deleted &&
-              !local.serverMissing;
-        }),
-        isFalse,
+          return local == null ||
+                  !local.journalProjectionEnabled ||
+                  local.deleted ||
+                  local.serverMissing
+              ? true
+              : null;
+        },
+        () =>
+            'The collection removal did not reconcile. Requests: ${accountClient.trace}',
+        timeout: slowCollectionRemoval
+            ? const Duration(minutes: 2)
+            : const Duration(seconds: 40),
       );
       collection = null;
       if (slowCollectionRemoval) {
@@ -1549,17 +1621,45 @@ Future<void> journalCollectionAction(
     await _tapVisible(tester, find.byTooltip('Calendars and task lists'));
   }
   await waitJournalWidget(tester, options);
+  final inSettings = label == 'Import .ics file' || label == 'Export';
+  final menuLabel = inSettings ? 'Collection settings' : label;
   if (Platform.isLinux) {
     final menu = tester.widget<BusyMaxMenuButton<dynamic>>(options);
-    final item = menu.entries.singleWhere((item) => item.label == label);
+    final item = menu.entries.singleWhere((item) => item.label == menuLabel);
     expect(item.enabled, isTrue);
     (menu as dynamic).onSelected(item.value);
   } else {
     await _tapVisible(tester, options);
-    await waitJournalWidget(tester, find.text(label));
-    await _tapVisible(tester, find.text(label));
+    await waitJournalWidget(tester, find.text(menuLabel));
+    await _tapVisible(tester, find.text(menuLabel));
   }
-  await waitJournalWidget(tester, find.byType(JournalPane));
+  if (inSettings) {
+    final action = find.text(label);
+    await waitJournalWidget(tester, action);
+    await _tapVisible(tester, action);
+  }
+  if (inSettings || source == null) {
+    await waitJournalWidget(tester, find.byType(JournalPane));
+  }
+}
+
+Future<void> closeLinuxJournalCollectionSettings(WidgetTester tester) async {
+  final heading = find.text('Collection settings').hitTestable();
+  await waitJournalWidget(tester, heading);
+  await _tapVisible(tester, find.text('Close').hitTestable().last);
+  await waitJournalWidget(tester, heading, absent: true);
+}
+
+Future<void> _openJournalTechnical(WidgetTester tester) async {
+  await _editorAction(tester, find.text('Technical details'));
+  await waitJournalWidget(tester, find.text('Additional properties'));
+}
+
+Future<void> _closeJournalTechnical(WidgetTester tester, String title) async {
+  final heading = find.text(title).hitTestable().first;
+  await waitJournalWidget(tester, heading);
+  Navigator.of(tester.element(heading)).pop();
+  await tester.pumpAndSettle();
 }
 
 Future<void> _editorAction(WidgetTester tester, Finder action) async {
@@ -1573,22 +1673,36 @@ Future<void> _editorAction(WidgetTester tester, Finder action) async {
 }
 
 Future<void> _selectMoveDestination(WidgetTester tester, String title) async {
-  const label = 'Move journal entry';
+  await _editorAction(tester, find.text('Move journal entry'));
+  const label = 'Journal collection';
   if (Platform.isAndroid) {
-    await _editorAction(tester, find.byKey(const ValueKey((label, ''))));
+    await _tapVisible(
+      tester,
+      find.byKey(const ValueKey((label, ''))).hitTestable(),
+    );
     final choice = journalResultTitle(title).hitTestable();
     await waitJournalWidget(tester, choice);
     await _tapVisible(tester, choice);
-    return;
+  } else if (Platform.isWindows) {
+    final picker = find.byType(fluent.ComboBox<String>).hitTestable();
+    await _tapVisible(tester, picker);
+    await _tapVisible(tester, find.text(title).hitTestable());
+  } else {
+    final picker = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is BusyMaxComboRow<String> &&
+              widget.title == label &&
+              widget.enabled,
+        )
+        .hitTestable();
+    await waitJournalWidget(tester, picker);
+    final combo = tester.widget<BusyMaxComboRow<String>>(picker);
+    combo.onSelected(
+      combo.values.singleWhere((id) => combo.labelFor(id) == title),
+    );
+    await tester.pumpAndSettle();
   }
-  final picker = find.byWidgetPredicate(
-    (widget) => widget is BusyMaxComboRow<String> && widget.title == label,
-  );
-  await _selectLinuxJournalMenu(
-    tester,
-    picker,
-    (entry) => entry.label == title,
-  );
 }
 
 Future<void> _selectLinuxJournalMenu(
@@ -1739,10 +1853,11 @@ Future<void> _dismissSourcesSheet(WidgetTester tester) async {
 Future<T> _waitForJournalState<T>(
   WidgetTester tester,
   Future<T?> Function() sample,
-  String Function() failure,
-) async {
+  String Function() failure, {
+  Duration timeout = const Duration(seconds: 40),
+}) async {
   final deadline = Stopwatch()..start();
-  while (deadline.elapsed < const Duration(seconds: 40)) {
+  while (deadline.elapsed < timeout) {
     final value = await tester.runAsync<T?>(sample);
     if (value != null) return value;
     await tester.pump(const Duration(milliseconds: 100));

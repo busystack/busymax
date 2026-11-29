@@ -197,11 +197,44 @@ void main() {
     await tester.ensureVisible(web);
     await waitJournalWidget(tester, web.hitTestable());
     await tester.tap(web.hitTestable());
-    final linkPrompt = find.widgetWithText(AlertDialog, 'Attachments');
-    await waitJournalWidget(tester, linkPrompt);
-    await tester.tap(
-      find.descendant(of: linkPrompt, matching: find.text('Cancel')),
+    final linkField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Web link',
     );
+    await waitJournalWidget(tester, linkField);
+    expect(find.widgetWithText(AlertDialog, 'Attachments'), findsNothing);
+    await tester.enterText(linkField, 'not a URL');
+    await tester.tap(find.byTooltip('OK').hitTestable().last);
+    await waitJournalWidget(
+      tester,
+      find.text('Enter an absolute URL, including its scheme.'),
+    );
+    await tester.tap(find.byTooltip('Cancel').hitTestable().last);
+    await waitJournalWidget(tester, linkField, absent: true);
+    if (const bool.fromEnvironment('BUSYMAX_ANDROID_JOURNAL_NATIVE_FILE')) {
+      final choose = find.widgetWithText(ListTile, 'Choose file…');
+      await tester.ensureVisible(choose);
+      debugPrint('JOURNAL_ANDROID_NATIVE_FILE_PICKER');
+      await tester.tap(choose.hitTestable());
+      final attachment = find.widgetWithText(
+        ListTile,
+        'BusyMax-journal-QA.bin',
+      );
+      await waitJournalWidget(
+        tester,
+        attachment,
+        timeout: const Duration(minutes: 2),
+      );
+      await tester.ensureVisible(attachment);
+      final remove = find
+          .descendant(of: attachment, matching: find.byTooltip('Remove'))
+          .hitTestable();
+      await tester.tap(remove);
+      await waitJournalWidget(tester, attachment, absent: true);
+      debugPrint(
+        'JOURNAL_SCHEDULE_ANDROID native-document-picker-and-removal PASS',
+      );
+    }
     expect(find.widgetWithText(ListTile, 'Choose file…'), findsOneWidget);
     await saveEditor();
     await waitJournalWidget(tester, find.text('Edited on Android Schedule'));

@@ -13,6 +13,11 @@ import 'package:busymax/src/dav/ical/dav_native_import.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
 import 'package:busymax/src/dav/mutation/dav_conditional_mutation_service.dart';
+import 'package:busymax/src/dav/mutation/dav_collection_administration.dart';
+import 'package:busymax/src/dav/nextcloud/nextcloud_collection_service.dart';
+import 'package:busymax/src/dav/nextcloud/nextcloud_dav_context.dart';
+import 'package:busymax/src/dav/xml/dav_xml.dart';
+import 'package:xml/xml.dart';
 import 'package:busymax/src/dav/mutation/dav_conflict_repository.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
@@ -233,6 +238,73 @@ void main() {
                   ),
             ).replayDueOperations();
         await pull();
+        if (workflow == 'CRUD') {
+          const color = '#3584e4';
+          final changes = {
+            const DavPropertyName(appleIcalNamespace, 'calendar-color'): color,
+          };
+          final secrets = InMemorySecretStore();
+          await secrets.saveCredential(accountId, secret);
+          Future<void> refreshMetadata() async {
+            await DavDiscoveryRepository(database: database)
+                .commitSuccessfulInventory(
+                  await discovery.discover(correlationId: 'journal-color'),
+                );
+          }
+
+          if (provider == BusyProvider.nextcloud) {
+            final service = NextcloudCollectionService(
+              database: database,
+              secrets: secrets,
+              client: accountClient,
+              accountId: accountId,
+              requireNetwork: () async {},
+              refresh: refreshMetadata,
+            );
+            expect(
+              await service.update(collection.id, changes),
+              NextcloudMutationOutcome.committed,
+            );
+          } else {
+            final service = DavCollectionAdministration(
+              database: database,
+              secrets: secrets,
+              client: accountClient,
+              accountId: accountId,
+              requireNetwork: () async {},
+              refresh: refreshMetadata,
+            );
+            expect(
+              await service.update(collection.id, changes),
+              DavCollectionAdministrationOutcome.committed,
+            );
+          }
+          final response = await request(
+            'PROPFIND',
+            collectionUri,
+            headers: const {'Depth': '0', 'Content-Type': 'application/xml'},
+            body:
+                '<d:propfind xmlns:d="DAV:" xmlns:a="$appleIcalNamespace">'
+                '<d:prop><a:calendar-color/></d:prop></d:propfind>',
+          );
+          expect(response.statusCode, 207);
+          final remoteColor = XmlDocument.parse(response.body)
+              .findAllElements(
+                'calendar-color',
+                namespaceUri: appleIcalNamespace,
+              )
+              .single
+              .innerText;
+          expect(remoteColor.toLowerCase().substring(0, 7), color);
+          expect(
+            (await JournalRepository(database).listSources())
+                .singleWhere((source) => source.id == collection.id)
+                .color
+                ?.toLowerCase()
+                .substring(0, 7),
+            color,
+          );
+        }
         var journals = JournalRepository(database);
         if (destinationUri != null) {
           final destination = (await journals.watchSources().first).singleWhere(

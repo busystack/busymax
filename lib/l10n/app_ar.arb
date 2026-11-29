@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "الاسم أو البريد الإلكتروني",
   "journalParticipants": "المشاركون",
   "journalAddParticipant": "إضافة مشارك",
-  "journalTimeReference": "المرجع الزمني"
+  "journalTimeReference": "المرجع الزمني",
+  "refreshJournal": "تحديث اليوميات",
+  "journalColor": "لون اليوميات",
+  "journalAddRelatedItem": "إضافة عنصر مرتبط",
+  "journalChangeRelatedItem": "تغيير العنصر المرتبط",
+  "journalResumeImport": "استئناف الاستيراد"
 }

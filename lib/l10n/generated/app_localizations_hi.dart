@@ -4328,4 +4328,19 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'समय संदर्भ';
+
+  @override
+  String get refreshJournal => 'जर्नल रीफ़्रेश करें';
+
+  @override
+  String get journalColor => 'जर्नल का रंग';
+
+  @override
+  String get journalAddRelatedItem => 'संबंधित आइटम जोड़ें';
+
+  @override
+  String get journalChangeRelatedItem => 'संबंधित आइटम बदलें';
+
+  @override
+  String get journalResumeImport => 'आयात जारी रखें';
 }

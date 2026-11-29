@@ -1504,5 +1504,10 @@
   "journalPersonSearch": "Tên hoặc email",
   "journalParticipants": "Người tham gia",
   "journalAddParticipant": "Thêm người tham gia",
-  "journalTimeReference": "Mốc tham chiếu thời gian"
+  "journalTimeReference": "Mốc tham chiếu thời gian",
+  "refreshJournal": "Làm mới nhật ký",
+  "journalColor": "Màu nhật ký",
+  "journalAddRelatedItem": "Thêm mục liên quan",
+  "journalChangeRelatedItem": "Thay đổi mục liên quan",
+  "journalResumeImport": "Tiếp tục nhập"
 }

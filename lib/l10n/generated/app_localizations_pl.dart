@@ -4517,4 +4517,19 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get journalTimeReference => 'Odniesienie czasowe';
+
+  @override
+  String get refreshJournal => 'Odśwież dziennik';
+
+  @override
+  String get journalColor => 'Kolor dziennika';
+
+  @override
+  String get journalAddRelatedItem => 'Dodaj powiązany element';
+
+  @override
+  String get journalChangeRelatedItem => 'Zmień powiązany element';
+
+  @override
+  String get journalResumeImport => 'Wznów import';
 }
