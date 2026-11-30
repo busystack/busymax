@@ -314,6 +314,16 @@ void main() {
           },
         );
       }))!;
+      final engine = DavAccountSyncEngine(
+        database: fixture.database,
+        secretStore: fixture.secrets,
+        httpClient: fixture.client,
+        accountId: fixture.id,
+      );
+      Future<void> synchronize() async {
+        await engine.synchronize(full: true);
+      }
+
       final container = ProviderContainer(
         overrides: [
           databaseProvider.overrideWithValue(fixture.database),
@@ -327,18 +337,11 @@ void main() {
           desktopWindowServiceProvider.overrideWithValue(
             const NoOpDesktopWindowService(),
           ),
-          davAccountSyncEngineFactoryProvider.overrideWithValue(
-            (id) => DavAccountSyncEngine(
-              database: fixture.database,
-              secretStore: fixture.secrets,
-              httpClient: fixture.client,
-              accountId: id,
-            ),
-          ),
+          davAccountSyncEngineFactoryProvider.overrideWithValue((_) => engine),
         ],
       );
       try {
-        await tester.runAsync(fixture.synchronize);
+        await tester.runAsync(synchronize);
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -383,10 +386,33 @@ void main() {
           });
           debugPrint('CalDAV native Nextcloud: $kind created locally');
         }
-        await tester.runAsync(fixture.synchronize);
-        final objects = (await tester.runAsync(
-          () => fixture.database.select(fixture.database.davObjects).get(),
-        ))!.where((object) => object.collectionId == fixture.collection.id);
+        var objects = <DavObject>[];
+        final deadline = DateTime.now().add(const Duration(seconds: 45));
+        await tester.runAsync(() async {
+          final db = fixture.database;
+          while (DateTime.now().isBefore(deadline)) {
+            await synchronize();
+            objects = (await db.select(db.davObjects).get())
+                .where((object) => object.collectionId == fixture.collection.id)
+                .toList();
+            if (objects.length >= 2) return;
+            final retries =
+                (await db.select(db.pendingOps).get())
+                    .where(
+                      (op) =>
+                          op.state == 'retry' &&
+                          op.retryClassification == 'transient',
+                    )
+                    .map((op) => DateTime.tryParse(op.nextAttemptAtUtc ?? ''))
+                    .nonNulls
+                    .toList()
+                  ..sort();
+            final due = retries.firstOrNull;
+            if (due == null || due.isAfter(deadline)) return;
+            final delay = due.difference(DateTime.now());
+            if (delay > Duration.zero) await Future<void>.delayed(delay);
+          }
+        });
         final outstanding = (await tester.runAsync(
           () => fixture.database.select(fixture.database.pendingOps).get(),
         ))!;
@@ -416,7 +442,7 @@ void main() {
           objects,
           titles: ('Native Nextcloud event', 'Native Nextcloud task'),
           evidenceLabel: 'nextcloud',
-          synchronize: fixture.synchronize,
+          synchronize: synchronize,
           read: read,
         );
         debugPrint('BUSYMAX_CALDAV_NATIVE_PASS Stock Nextcloud linux');
@@ -638,6 +664,69 @@ Future<void> _editScheduleItems(
     debugPrint(
       'CalDAV native $evidenceLabel: verified $component export bytes',
     );
+
+    final importedUid = 'qa-links-${item.id}@example.invalid';
+    final document = IcalDocument.parse(exported.readAsStringSync());
+    final patcher = IcalDocumentPatcher(document);
+    final target = IcalComponentKey(
+      componentType: component,
+      uid: item.primaryUid!,
+    );
+    patcher.replaceSingletonText(target, 'SUMMARY', '$title imported');
+    patcher.replaceSingletonText(target, 'UID', importedUid);
+    final importFile = File('${directory.path}/$kind-import.ics');
+    await tester.runAsync(() => importFile.writeAsString(document.serialize()));
+    final router = container.read(appRouterProvider);
+    router.go('/settings?page=accounts');
+    await _until(
+      tester,
+      () async => find.byType(SettingsScreen).evaluate().isNotEmpty,
+    );
+    final importAction = find.byKey(const ValueKey('import-ics-file'));
+    await tapLinuxJournalControl(tester, importAction);
+    await tester.runAsync(
+      () => selectLinuxJournalFile(importFile, saving: false),
+    );
+    final destination = find.byKey(const ValueKey('ics-import-destination'));
+    await _until(tester, () async => destination.evaluate().isNotEmpty);
+    final selector = tester.widget<BusyMaxComboRow<CalendarSourceEntity>>(
+      destination,
+    );
+    selector.onSelected(
+      selector.values.singleWhere(
+        (source) => source.davCollectionId == item.collectionId,
+      ),
+    );
+    await tester.pump();
+    await tapLinuxJournalControl(
+      tester,
+      find.byKey(const ValueKey('confirm-ics-import')),
+    );
+    await _until(
+      tester,
+      () async => find.text('Import complete').evaluate().isNotEmpty,
+    );
+    await tapLinuxJournalControl(tester, find.text('Close').hitTestable());
+    await tester.runAsync(synchronize);
+    DavObject? imported;
+    await _until(tester, () async {
+      final db = container.read(databaseProvider);
+      imported = (await db.select(db.davObjects).get())
+          .where(
+            (object) =>
+                object.collectionId == item.collectionId &&
+                object.primaryUid == importedUid &&
+                object.etag != null,
+          )
+          .singleOrNull;
+      return imported != null;
+    });
+    _expectItemLinks(
+      (await tester.runAsync(() => read(Uri.parse(imported!.requestUri))))!,
+      _LinkState.edited,
+    );
+    debugPrint('BUSYMAX_CALDAV_NATIVE_IMPORT_PASS $evidenceLabel $component');
+    router.go('/schedule');
 
     await openDetails(title);
     await startEdit();

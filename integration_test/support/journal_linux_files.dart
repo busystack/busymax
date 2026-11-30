@@ -133,13 +133,15 @@ Future<void> _tapEditorAction(WidgetTester tester, Finder control) async {
 }
 
 Future<void> waitForLinuxJournalFile(WidgetTester tester, File file) async {
-  for (var attempt = 0; attempt < 100 && !file.existsSync(); attempt++) {
+  // The GTK chooser may create the destination before the app writes to it.
+  bool written() => file.statSync().size > 0;
+  for (var attempt = 0; attempt < 100 && !written(); attempt++) {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
   }
-  expect(file.existsSync(), isTrue, reason: file.path);
+  expect(written(), isTrue, reason: file.path);
 }
 
 Future<void> selectLinuxJournalFile(File result, {required bool saving}) async {

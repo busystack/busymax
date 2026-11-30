@@ -86,9 +86,10 @@ Set `BUSYMAX_JOURNAL_LIVE_FIXTURE` to the private journal qualification
 profile to run the same event and task checks against stock Nextcloud. On
 Linux the test opens saved items from Schedule, saves an embedded file through
 GTK, edits and removes web links, replaces and removes files, and checks the
-independently fetched calendar resources after each Save. The export check
-reads the ICS file saved through GTK. Set `BUSYMAX_DETAILS_REVIEW_DIR` to
-capture the Schedule details and edit states.
+independently fetched calendar resources after each Save. The test reads the
+ICS file saved through GTK, imports a copy through Accounts Settings, and
+independently checks the copy's URLs and binary bytes. Set
+`BUSYMAX_DETAILS_REVIEW_DIR` to capture the Schedule details and edit states.
 
 The default harness provisions collections through BusyMax's production service.
 Under the explicitly approved provider-neutral policy, unavailable child OPTIONS
