@@ -59,6 +59,48 @@ def cleanup(project):
     docker('network', 'rm', project, check=False)
 
 
+def provision_user(project, username, *, email=None):
+    for command in ('user:add', 'user:auth-tokens:add'):
+        if '--password-from-env' not in occ(project, command, '--help'):
+            raise RuntimeError(f'Unsupported fixture account command {command}')
+    password = secrets.token_hex(32)
+    occ(project, 'user:add', '--password-from-env', '--no-interaction',
+        username, password=password)
+    if email:
+        occ(project, 'user:setting', username, 'settings', 'email', email)
+    result = occ(project, 'user:auth-tokens:add', '--password-from-env',
+                 '--no-interaction', '--no-warnings',
+                 '--name=BusyMax CalDAV QA', username, password=password)
+    rows = [line.strip() for line in result.splitlines() if line.strip()]
+    tokens = [line for label, line in zip(rows, rows[1:])
+              if label.casefold() == 'app password:']
+    if len(tokens) != 1 or not re.fullmatch(r'[A-Za-z0-9-]{20,128}', tokens[0]):
+        raise RuntimeError('Unrecognized Nextcloud app password response')
+    return tokens[0]
+
+
+def scheduling_profile(path, manifest):
+    profile = path / 'scheduling-live.json'
+    if profile.exists():
+        print(profile)
+        return
+    credentials = {}
+    suffix = secrets.token_hex(4)
+    for role in ('organizer', 'recipient'):
+        username = f'qa-scheduling-{role}-{suffix}'
+        token = provision_user(manifest['project'], username,
+                               email=f'{username}@example.invalid')
+        credentials[role] = dict(
+            authority=manifest['authority'], username=username, password=token,
+            caFile=str(path / '.runtime' / 'ca.pem'),
+        )
+    organizer = credentials['organizer']
+    organizer['recipient'] = credentials['recipient']
+    profile.write_text(json.dumps({'nextcloud': organizer}, indent=2) + '\n')
+    profile.chmod(0o600)
+    print(profile)
+
+
 def start(runtime, *, memory_backed=False, postgres=False):
     private = Path(tempfile.mkdtemp(prefix='busymax-vjournal-nextcloud-', dir=runtime))
     project = private.name
@@ -144,24 +186,10 @@ def start(runtime, *, memory_backed=False, postgres=False):
                     raise
                 time.sleep(1)
 
-        for command in ('user:add', 'user:auth-tokens:add'):
-            if '--password-from-env' not in occ(project, command, '--help'):
-                raise RuntimeError(f'Unsupported fixture account command {command}')
         credentials = {}
         for role in ('owner', 'writer', 'reader', 'unrelated'):
             username = 'fixture-' + role
-            password = secrets.token_hex(32)
-            occ(project, 'user:add', '--password-from-env', '--no-interaction',
-                username, password=password)
-            result = occ(project, 'user:auth-tokens:add', '--password-from-env',
-                         '--no-interaction', '--no-warnings',
-                         '--name=BusyMax VJOURNAL QA', username, password=password)
-            rows = [line.strip() for line in result.splitlines() if line.strip()]
-            tokens = [line for label, line in zip(rows, rows[1:])
-                      if label.casefold() == 'app password:']
-            if len(tokens) != 1 or not re.fullmatch(r'[A-Za-z0-9-]{20,128}', tokens[0]):
-                raise RuntimeError('Unrecognized Nextcloud app password response')
-            token = tokens[0]
+            token = provision_user(project, username)
             token_file = private / (role + '-app-password')
             token_file.write_text(token + '\n')
             token_file.chmod(0o600)
@@ -200,7 +228,7 @@ def start(runtime, *, memory_backed=False, postgres=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['start', 'stop'])
+    parser.add_argument('action', choices=['start', 'stop', 'scheduling'])
     parser.add_argument('path', type=Path, help='Runtime parent for start or the named fixture for stop')
     parser.add_argument('--memory-backed', action='store_true',
                         help='Use disposable RAM storage on start. Unsuitable for restart qualification.')
@@ -218,8 +246,11 @@ def main():
     else:
         manifest = json.loads((path / 'identity.json').read_text())
         if manifest['project'] != path.name or manifest['directory'] != str(path) or not path.name.startswith('busymax-vjournal-nextcloud-'):
-            raise SystemExit('Refusing to stop a deployment unrelated to this fixture')
-        cleanup(path.name)
+            raise SystemExit('Refusing to change a deployment unrelated to this fixture')
+        if args.action == 'scheduling':
+            scheduling_profile(path, manifest)
+        else:
+            cleanup(path.name)
 
 
 if __name__ == '__main__':

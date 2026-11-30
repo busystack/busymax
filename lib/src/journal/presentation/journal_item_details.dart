@@ -5,6 +5,7 @@ import '../../dav/dav_errors.dart';
 import '../../dav/ical/ical_attachments.dart';
 import '../../dav/ical/ical_recurrence.dart';
 import '../../dav/ical/ical_document.dart';
+import '../../dav/ical/ical_people.dart';
 import '../../dav/storage/dav_collection_capabilities.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/time_format_scope.dart';
@@ -41,6 +42,8 @@ final class JournalItemDetails {
   String? get sourceName => snapshot?.collection.displayName;
   String? get title => occurrence?.summary ?? component?.title;
   String? get url => component?.component.firstProperty('URL')?.rawValue;
+  IcalPeople? get people =>
+      component == null ? null : IcalPeople.fromComponent(component!.component);
 
   Iterable<IcalProperty> get _descriptions {
     if (occurrence case final instance?) {

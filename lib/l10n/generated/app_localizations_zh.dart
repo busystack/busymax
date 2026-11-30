@@ -4134,6 +4134,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journalParticipants => '参与者';
 
   @override
+  String get participantName => '参与者姓名';
+
+  @override
+  String get participantDescription => '参与者说明';
+
+  @override
+  String get participantUrl => '参与者网址';
+
+  @override
+  String get reportAssignmentProgress => '报告进度';
+
+  @override
+  String get assignmentProgressPercent => '进度（0–100%）';
+
+  @override
+  String get participantCalendarAddress => '日历地址';
+
+  @override
+  String get participantType => '参与者类型';
+
+  @override
+  String get invalidCalendarAddress => '请输入日历地址或电子邮件地址。';
+
+  @override
+  String get attendeeRole => '参与角色';
+
+  @override
+  String get attendeeChair => '主持人';
+
+  @override
+  String get attendeeNonParticipant => '不参与者';
+
+  @override
   String get journalEditParticipant => '编辑参与者';
 
   @override
@@ -8279,6 +8312,39 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get journalParticipants => '参与者';
+
+  @override
+  String get participantName => '参与者姓名';
+
+  @override
+  String get participantDescription => '参与者说明';
+
+  @override
+  String get participantUrl => '参与者网址';
+
+  @override
+  String get reportAssignmentProgress => '报告进度';
+
+  @override
+  String get assignmentProgressPercent => '进度（0–100%）';
+
+  @override
+  String get participantCalendarAddress => '日历地址';
+
+  @override
+  String get participantType => '参与者类型';
+
+  @override
+  String get invalidCalendarAddress => '请输入日历地址或电子邮件地址。';
+
+  @override
+  String get attendeeRole => '参与角色';
+
+  @override
+  String get attendeeChair => '主持人';
+
+  @override
+  String get attendeeNonParticipant => '不参与者';
 
   @override
   String get journalEditParticipant => '编辑参与者';
@@ -12427,6 +12493,39 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get journalParticipants => '參與者';
+
+  @override
+  String get participantName => '參與者姓名';
+
+  @override
+  String get participantDescription => '參與者描述';
+
+  @override
+  String get participantUrl => '參與者網址';
+
+  @override
+  String get reportAssignmentProgress => '回報進度';
+
+  @override
+  String get assignmentProgressPercent => '進度（0–100%）';
+
+  @override
+  String get participantCalendarAddress => '行事曆位址';
+
+  @override
+  String get participantType => '參與者類型';
+
+  @override
+  String get invalidCalendarAddress => '請輸入行事曆位址或電子郵件位址。';
+
+  @override
+  String get attendeeRole => '參與角色';
+
+  @override
+  String get attendeeChair => '主持人';
+
+  @override
+  String get attendeeNonParticipant => '不參與者';
 
   @override
   String get journalEditParticipant => '編輯參與者';

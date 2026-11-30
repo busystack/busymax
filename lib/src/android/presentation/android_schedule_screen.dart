@@ -1,6 +1,9 @@
 import '../../dav/ical/ical_attachments.dart';
 import '../../dav/mutation/dav_mutation_patch.dart';
 import '../../features/attachments/dav_attachment_providers.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
 import 'android_journal_controls.dart';
 import '../../features/sync/sync_request.dart';
 import '../../features/sync/sync_activity_icon.dart';
@@ -54,6 +57,7 @@ import '../../ui/common/schedule/schedule_presentation.dart';
 import '../../journal/presentation/journal_pane.dart';
 import '../../journal/presentation/journal_item_details.dart';
 import '../../journal/journal_repository.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../db/app_database.dart' show DavCollection;
 import '../../dav/storage/dav_collection_capabilities.dart';
@@ -1747,11 +1751,11 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                               icon: const Icon(Icons.delete_outline),
                               tooltip: switch (item) {
                                 CalendarScheduleItem(
-                                  isNextcloudAttendee: true,
+                                  isDavSchedulingAttendee: true,
                                 ) =>
                                   context.l10n.nextcloudDeclineAndRemove,
                                 CalendarScheduleItem(
-                                  isNextcloudMeeting: true,
+                                  isDavScheduledMeeting: true,
                                   isOrganizer: true,
                                 ) =>
                                   context.l10n.nextcloudCancelMeeting,
@@ -1945,6 +1949,12 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                               Text(
                                 '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? (journal == null ? item.accountId : item.provider.displayName)}',
                               ),
+                              DavSchedulePeopleDetails(
+                                item: item,
+                                layout: const AndroidJournalControls(),
+                                controls: const AndroidJournalControls(),
+                                journal: journal?.people,
+                              ),
                               if (journal != null &&
                                   item is JournalScheduleItem) ...[
                                 if (journal.url case final url?)
@@ -2093,7 +2103,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                                     );
                                   },
                                 ),
-                                if (item.organizer != null)
+                                if (!item.hasDavResource &&
+                                    item.organizer != null)
                                   ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     leading: const Icon(Icons.person_outline),
@@ -2108,28 +2119,30 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                                     '${context.l10n.yourResponse}: '
                                     '${scheduleEventResponseLabel(context, response)}',
                                   ),
-                                if (item.isNextcloudAttendee)
+                                if (item.isDavSchedulingAttendee)
                                   Text(
                                     context.l10n.nextcloudAttendeeRestrictions,
                                   ),
                                 if (item.mayNotifyParticipants)
                                   Text(context.l10n.caldavSchedulingWarning),
-                                for (final attendee in item.attendees)
-                                  ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    leading: const Icon(Icons.person_outline),
-                                    title: Text(
-                                      scheduleEventAttendeeLabel(
-                                        context,
-                                        attendee,
+                                if (!item.hasDavResource)
+                                  for (final attendee in item.attendees)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.person_outline),
+                                      title: Text(
+                                        scheduleEventAttendeeLabel(
+                                          context,
+                                          attendee,
+                                        ),
                                       ),
+                                      subtitle:
+                                          attendee['scheduleStatus'] == null
+                                          ? null
+                                          : Text(
+                                              '${context.l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
+                                            ),
                                     ),
-                                    subtitle: attendee['scheduleStatus'] == null
-                                        ? null
-                                        : Text(
-                                            '${context.l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
-                                          ),
-                                  ),
                                 for (final minutes
                                     in item.reminderMinutesBeforeStart)
                                   Text(
@@ -2401,7 +2414,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         scope = await showAndroidRecurringScope(
           context,
           supportsFollowing:
-              !item.isNextcloudAttendee &&
+              !item.isDavSchedulingAttendee &&
               eventSupportsThisAndFollowing(detail),
         );
         if (scope == null || !mounted) {
@@ -2427,7 +2440,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         policy = result;
       } else {
         final attendee =
-            item is CalendarScheduleItem && item.isNextcloudAttendee;
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee;
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -2704,8 +2717,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     }
     try {
       RecurringEventMutationScope? scope;
-      if (item.provider == BusyProvider.nextcloud &&
-          item.providerRecurringEventId != null) {
+      if (item.usesDavScheduling && item.providerRecurringEventId != null) {
         scope = await showModalBottomSheet<RecurringEventMutationScope>(
           context: context,
           showDragHandle: true,
@@ -2744,7 +2756,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         SnackBar(
           content: Text(
             context.l10n.invitationResponseFailed(
-              item.provider == BusyProvider.nextcloud
+              item.usesDavScheduling
                   ? localizedNextcloudCollectionError(context.l10n, error)
                   : redactForLog(error),
             ),
@@ -4856,6 +4868,33 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
                       ),
                   ],
                 ),
+                if (native && _recoveryLoaded)
+                  DavEventParticipantsEditor(
+                    target:
+                        _draft.eventId == null ||
+                            widget.draft.originalDetail?.davCollectionId == null
+                        ? null
+                        : davEventPeopleTarget(
+                            _draft.eventId!,
+                            _draft.recurringMutationScope,
+                          ),
+                    layout: const AndroidJournalControls(),
+                    controls: const AndroidJournalControls(),
+                    draft: _draft.participants,
+                    onChanged:
+                        _canEdit &&
+                            !_saving &&
+                            (widget.draft.originalDetail == null ||
+                                detailAllowsTimingEdit(
+                                  widget.draft.originalDetail!,
+                                ))
+                        ? (participants) => setState(
+                            () => _draft = _draft.copyWith(
+                              participants: participants,
+                            ),
+                          )
+                        : null,
+                  ),
                 if (native && storedLinks?.hasError == true)
                   Text(context.l10n.attachmentsNotLoaded)
                 else if (_recoveryLoaded &&
@@ -5960,6 +5999,8 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           urlBaseline: _draft.urlBaseline,
           attachments: _draft.attachments,
           attachmentsBaseline: _draft.attachmentsBaseline,
+          participants: _draft.participants,
+          clearParticipantEdits: _draft.participants == null,
           clearAttachmentEdits: _draft.attachments == null,
         );
       }
@@ -6354,6 +6395,10 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           scope,
           (value) =>
               ref.read(davEventLinksForScope(before.eventId!, value).future),
+          readPeople: (value) => ref.read(
+            davEventPeopleProvider(davEventPeopleTarget(before.eventId!, value))
+                .future,
+          ),
         );
         if (!mounted || !identical(before, _draft)) return null;
         setState(() {
@@ -6581,6 +6626,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           urlBaseline: map['urlBaseline'] as String?,
           attachments: DavRawPropertyValue.listFromJson(map['icalAttachments']),
           attachmentsBaseline: map['attachmentsBaseline'] as String?,
+          participants: DavParticipantsDraft.fromJson(map['participants']),
           description: _description.text,
           descriptionContentType: map['descriptionContentType']?.toString(),
           descriptionHtml: map['descriptionHtml']?.toString(),
@@ -6677,6 +6723,8 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
         'urlBaseline': urlBaseline,
       if (_draft.attachments case final attachments?)
         'icalAttachments': [for (final item in attachments) item.toJson()],
+      if (_draft.participants case final participants?)
+        'participants': participants.toJson(),
       if (_draft.attachmentsBaseline case final baseline?)
         'attachmentsBaseline': baseline,
       if (_pendingAttachmentLink case final pending?)

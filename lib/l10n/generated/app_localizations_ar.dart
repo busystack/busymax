@@ -4375,6 +4375,40 @@ class AppLocalizationsAr extends AppLocalizations {
   String get journalParticipants => 'المشاركون';
 
   @override
+  String get participantName => 'اسم المشارك';
+
+  @override
+  String get participantDescription => 'وصف المشارك';
+
+  @override
+  String get participantUrl => 'رابط المشارك';
+
+  @override
+  String get reportAssignmentProgress => 'الإبلاغ عن التقدم';
+
+  @override
+  String get assignmentProgressPercent => 'التقدم (٠–١٠٠٪)';
+
+  @override
+  String get participantCalendarAddress => 'عنوان التقويم';
+
+  @override
+  String get participantType => 'نوع المشارك';
+
+  @override
+  String get invalidCalendarAddress =>
+      'أدخل عنوان تقويم أو عنوان بريد إلكتروني.';
+
+  @override
+  String get attendeeRole => 'دور المشارك';
+
+  @override
+  String get attendeeChair => 'رئيس الاجتماع';
+
+  @override
+  String get attendeeNonParticipant => 'غير مشارك';
+
+  @override
   String get journalEditParticipant => 'تعديل المشارك';
 
   @override

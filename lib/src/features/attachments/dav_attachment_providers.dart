@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_bootstrap.dart';
 import '../../dav/ical/ical_attachments.dart';
 import '../../dav/ical/ical_document.dart';
+import '../../dav/ical/ical_people.dart';
 import '../calendar/domain/event_editor_draft.dart';
 
 typedef DavTaskAttachmentTarget = ({
@@ -30,18 +31,33 @@ AutoDisposeStreamProvider<IcalItemLinks> davEventLinksForScope(
 Future<EventEditorDraft> changeEventLinkScope(
   EventEditorDraft draft,
   RecurringEventMutationScope scope,
-  Future<IcalItemLinks> Function(RecurringEventMutationScope?) read,
-) async {
+  Future<IcalItemLinks> Function(RecurringEventMutationScope?) read, {
+  Future<IcalPeople?> Function(RecurringEventMutationScope?)? readPeople,
+}) async {
   const series = RecurringEventMutationScope.entireSeries;
   if (draft.originalDetail?.davCollectionId == null ||
       (draft.recurringMutationScope == series) == (scope == series)) {
     return draft.copyWith(recurringMutationScope: scope);
   }
-  return draft.retargetDavLinks(
+  final updated = draft.retargetDavLinks(
     scope,
     from: await read(draft.recurringMutationScope),
     to: await read(scope),
   );
+  if (draft.participants case final participants?) {
+    final before = await readPeople?.call(draft.recurringMutationScope);
+    final after = await readPeople?.call(scope);
+    if (before == null || after == null) throw participantsChanged;
+    final moved = participants.retarget(
+      from: before.participants,
+      to: after.participants,
+    );
+    return updated.copyWith(
+      participants: moved,
+      clearParticipantEdits: moved == null,
+    );
+  }
+  return updated;
 }
 
 Stream<IcalItemLinks> _watchEventLinks(

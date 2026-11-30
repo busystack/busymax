@@ -7288,6 +7288,72 @@ abstract class AppLocalizations {
   /// **'Participants'**
   String get journalParticipants;
 
+  /// No description provided for @participantName.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant name'**
+  String get participantName;
+
+  /// No description provided for @participantDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant description'**
+  String get participantDescription;
+
+  /// No description provided for @participantUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant URL'**
+  String get participantUrl;
+
+  /// No description provided for @reportAssignmentProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Report progress'**
+  String get reportAssignmentProgress;
+
+  /// No description provided for @assignmentProgressPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress (0–100%)'**
+  String get assignmentProgressPercent;
+
+  /// No description provided for @participantCalendarAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar address'**
+  String get participantCalendarAddress;
+
+  /// No description provided for @participantType.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant type'**
+  String get participantType;
+
+  /// No description provided for @invalidCalendarAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a calendar address or an email address.'**
+  String get invalidCalendarAddress;
+
+  /// No description provided for @attendeeRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Participation role'**
+  String get attendeeRole;
+
+  /// No description provided for @attendeeChair.
+  ///
+  /// In en, this message translates to:
+  /// **'Chair'**
+  String get attendeeChair;
+
+  /// No description provided for @attendeeNonParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-participant'**
+  String get attendeeNonParticipant;
+
   /// No description provided for @journalEditParticipant.
   ///
   /// In en, this message translates to:

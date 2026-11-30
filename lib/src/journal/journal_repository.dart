@@ -13,6 +13,7 @@ import '../dav/mutation/dav_conditional_mutation_service.dart';
 import '../dav/mutation/dav_mutation_patch.dart';
 import '../dav/mutation/dav_pending_operation_selection.dart';
 import '../dav/mutation/dav_pending_operations.dart';
+import '../dav/nextcloud/nextcloud_scheduling_policy.dart';
 import '../dav/storage/dav_collection_capabilities.dart';
 import '../dav/storage/dav_object_repository.dart';
 import '../db/app_database.dart';
@@ -837,7 +838,7 @@ final class JournalRepository {
       ],
     );
     await _requireAuthorizedOrganizer(
-      source.accountId,
+      source,
       null,
       component.firstProperty('ORGANIZER'),
     );
@@ -959,7 +960,7 @@ final class JournalRepository {
         ?.documentComponent;
     final continuation = _continueDisplacedRange(draft, original, document);
     final revision = await _revisionOperations(
-      draft.entry.entry.accountId,
+      draft.entry.collection,
       component,
       updated,
       stamp,
@@ -1037,7 +1038,7 @@ final class JournalRepository {
               DavPatchOperation.replaceJournalResource(document.serialize()),
               if (previousMaster != null && master != null)
                 ...await _revisionOperations(
-                  draft.entry.entry.accountId,
+                  draft.entry.collection,
                   previousMaster,
                   master,
                   _nowUtc(),
@@ -1101,7 +1102,7 @@ final class JournalRepository {
                     preserveParameters: true,
                   ),
                   ...await _revisionOperations(
-                    draft.entry.entry.accountId,
+                    draft.entry.collection,
                     component,
                     component,
                     stamp,
@@ -1124,7 +1125,7 @@ final class JournalRepository {
             continue;
           }
           final revision = await _revisionOperations(
-            draft.entry.entry.accountId,
+            draft.entry.collection,
             sibling,
             sibling,
             stamp,
@@ -1321,7 +1322,7 @@ final class JournalRepository {
           DavPatchOperation.replaceJournalResource(document.serialize()),
           if (previousMaster != null && master != null)
             ...await _revisionOperations(
-              draft.entry.entry.accountId,
+              draft.entry.collection,
               previousMaster,
               master.documentComponent,
               _nowUtc(),
@@ -1482,7 +1483,7 @@ final class JournalRepository {
       // Conversion traverses the original component order. Detached IDs may
       // have changed lexical form, so the old keys cannot address the result.
       final patcher = IcalDocumentPatcher(converted.document);
-      final addresses = await _journalOrganizerAddresses(entry.accountId);
+      final addresses = await _journalOrganizerAddresses(editing.collection);
       for (final (index, component) in converted.components.indexed) {
         final before = original.components[index].documentComponent;
         final after = component.documentComponent;
@@ -1491,13 +1492,13 @@ final class JournalRepository {
           continue;
         }
         await _requireAuthorizedOrganizer(
-          entry.accountId,
+          editing.collection,
           before.firstProperty('ORGANIZER'),
           after.firstProperty('ORGANIZER'),
           addresses: addresses,
         );
         final sequence = await _nextJournalSequence(
-          entry.accountId,
+          editing.collection,
           before,
           after,
           master: component.recurrenceId == null ? null : previous,
@@ -1531,7 +1532,7 @@ final class JournalRepository {
     final updated = IcalDocumentPatcher(IcalDocument.parse(edited))
         .requireComponent(editing.key);
     final revision = await _revisionOperations(
-      entry.accountId,
+      editing.collection,
       previous,
       updated,
       now,
@@ -1549,7 +1550,7 @@ final class JournalRepository {
   });
 
   Future<List<DavPatchOperation>> _revisionOperations(
-    String accountId,
+    DavCollection collection,
     IcalComponent previous,
     IcalComponent updated,
     DateTime stamp, {
@@ -1557,12 +1558,12 @@ final class JournalRepository {
     IcalComponent? master,
   }) async {
     await _requireAuthorizedOrganizer(
-      accountId,
+      collection,
       previous.firstProperty('ORGANIZER'),
       updated.firstProperty('ORGANIZER'),
     );
     final sequence = await _nextJournalSequence(
-      accountId,
+      collection,
       previous,
       updated,
       recurrenceChanged: recurrenceChanged,
@@ -1579,21 +1580,36 @@ final class JournalRepository {
     ];
   }
 
-  Stream<List<String>> watchOrganizerAddresses(String accountId) =>
-      (database.select(database.davAccountServices)
-            ..where((row) => row.accountId.equals(accountId)))
-          .watchSingleOrNull()
-          .map(_organizerAddressesFromService);
+  Stream<List<String>> watchOrganizerAddresses(String collectionId) {
+    final collections = database.davCollections;
+    final services = database.davAccountServices;
+    final query = database.select(collections).join([
+      leftOuterJoin(
+        services,
+        services.accountId.equalsExp(collections.accountId),
+      ),
+    ])..where(collections.id.equals(collectionId));
+    return query.watchSingleOrNull().map(
+      (row) => row == null
+          ? const []
+          : _organizerAddressesForCollection(
+              row.readTable(collections),
+              row.readTableOrNull(services),
+            ),
+    );
+  }
 
-  Future<List<String>> _journalOrganizerAddresses(String accountId) async =>
-      _organizerAddressesFromService(
-        await (database.select(
-          database.davAccountServices,
-        )..where((row) => row.accountId.equals(accountId))).getSingleOrNull(),
-      );
+  Future<List<String>> _journalOrganizerAddresses(
+    DavCollection collection,
+  ) async => _organizerAddressesForCollection(
+    collection,
+    await (database.select(database.davAccountServices)
+          ..where((row) => row.accountId.equals(collection.accountId)))
+        .getSingleOrNull(),
+  );
 
   Future<void> _requireAuthorizedOrganizer(
-    String accountId,
+    DavCollection collection,
     IcalProperty? previous,
     IcalProperty? updated, {
     List<String>? addresses,
@@ -1601,7 +1617,8 @@ final class JournalRepository {
     if (previous?.serializeLogicalLine() == updated?.serializeLogicalLine()) {
       return;
     }
-    final authorized = addresses ?? await _journalOrganizerAddresses(accountId);
+    final authorized =
+        addresses ?? await _journalOrganizerAddresses(collection);
     bool owns(String address) => authorized.any(
       (identity) => sameJournalOrganizerAddress(identity, address),
     );
@@ -1621,7 +1638,7 @@ final class JournalRepository {
   }
 
   Future<String?> _nextJournalSequence(
-    String accountId,
+    DavCollection collection,
     IcalComponent previous,
     IcalComponent updated, {
     bool recurrenceChanged = false,
@@ -1650,7 +1667,7 @@ final class JournalRepository {
     if (!significant ||
         organizer == null ||
         isDerivedJournalProperty(sequence) ||
-        !(addresses ?? await _journalOrganizerAddresses(accountId)).any(
+        !(addresses ?? await _journalOrganizerAddresses(collection)).any(
           (address) => sameJournalOrganizerAddress(address, organizer),
         )) {
       return null;
@@ -1814,6 +1831,39 @@ IcalProperty _occurrenceDate(
   originalPhysicalLines: const [],
   isDirty: true,
 );
+
+List<String> _organizerAddressesForCollection(
+  DavCollection collection,
+  DavAccountService? service,
+) {
+  if (service == null ||
+      service.lastDiscoveryErrorCode != null ||
+      collection.deleted ||
+      collection.serverMissing) {
+    return const [];
+  }
+  final policy = NextcloudSchedulingPolicy.fromStored(collection, service);
+  if (policy.principal != null) return policy.addresses.toList();
+
+  // Older discovery records only contain the default principal's addresses.
+  // A collection from a different delegated context must discover its own.
+  try {
+    final metadata =
+        jsonDecode(collection.safeDisplayMetadataJson ?? '{}') as Map;
+    bool matchesDefault(String key, String? primary) =>
+        metadata[key] == null ||
+        (primary != null &&
+            Uri.tryParse(metadata[key].toString())?.path ==
+                Uri.tryParse(primary)?.path);
+    if (matchesDefault('principalHref', service.principalHref) &&
+        matchesDefault('calendarHomeHref', service.calendarHomeHref)) {
+      return _organizerAddressesFromService(service);
+    }
+  } on FormatException {
+    return const [];
+  }
+  return const [];
+}
 
 List<String> _organizerAddressesFromService(DavAccountService? service) {
   try {

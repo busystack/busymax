@@ -6,6 +6,7 @@ import '../../journal/journal_component.dart';
 import '../dav_errors.dart';
 import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
+import '../ical/ical_people.dart';
 import '../ical/ical_semantics.dart';
 
 const davMutationPatchSchemaVersion = 1;
@@ -30,6 +31,7 @@ enum DavPatchOperationType {
   reviseJournal,
   replaceJournalResource,
   replaceJournalChildren,
+  replaceParticipants,
 }
 
 final class DavRawPropertyValue {
@@ -216,6 +218,13 @@ final class DavPatchOperation {
     ),
   );
 
+  factory DavPatchOperation.replaceParticipants(DavParticipantsDraft draft) =>
+      DavPatchOperation._(
+        type: DavPatchOperationType.replaceParticipants,
+        propertyName: 'PARTICIPANT',
+        value: jsonEncode(draft.toJson()),
+      );
+
   factory DavPatchOperation.fromJson(Map<String, Object?> json) {
     final typeName = _requiredString(json, 'type');
     final type = DavPatchOperationType.values
@@ -272,6 +281,12 @@ final class DavPatchOperation {
       DavPatchOperationType.replaceJournalResource =>
         DavPatchOperation.replaceJournalResource(
           _requiredString(json, 'value'),
+        ),
+      DavPatchOperationType.replaceParticipants =>
+        DavPatchOperation.replaceParticipants(
+          DavParticipantsDraft.fromJson(
+            jsonDecode(_requiredString(json, 'value')),
+          )!,
         ),
       DavPatchOperationType.replaceJournalChildren =>
         DavPatchOperation.replaceJournalChildren(
@@ -345,6 +360,7 @@ final class DavMutationPatch {
     required this.scope,
     required List<DavPatchOperation> operations,
     this.schemaVersion = davMutationPatchSchemaVersion,
+    this.requiresScheduling = false,
   }) : operations = List.unmodifiable(operations) {
     if (schemaVersion != davMutationPatchSchemaVersion || operations.isEmpty) {
       throw _invalidPatch();
@@ -365,6 +381,7 @@ final class DavMutationPatch {
       final targetJson = _requiredMap(json, 'target');
       return DavMutationPatch(
         schemaVersion: version,
+        requiresScheduling: json['requiresScheduling'] == true,
         scope: scope,
         target: IcalComponentKey(
           componentType: _requiredString(targetJson, 'componentType'),
@@ -383,6 +400,7 @@ final class DavMutationPatch {
   }
 
   final int schemaVersion;
+  final bool requiresScheduling;
   final IcalComponentKey target;
   final DavMutationScope scope;
   final List<DavPatchOperation> operations;
@@ -430,6 +448,7 @@ final class DavMutationPatch {
             scope: scope,
             operations: materialized,
             schemaVersion: schemaVersion,
+            requiresScheduling: requiresScheduling,
           )
         : this;
   }
@@ -437,6 +456,7 @@ final class DavMutationPatch {
   String toJsonString() => jsonEncode({
     'schemaVersion': schemaVersion,
     'scope': scope.name,
+    if (requiresScheduling) 'requiresScheduling': true,
     'target': {
       'componentType': target.componentType,
       'uid': target.uid,
@@ -525,6 +545,13 @@ final class DavMutationPatch {
           patcher.addComponent(operation.component!.deepCopy());
         case DavPatchOperationType.removeComponent:
           patcher.removeComponent(operation.componentKey ?? target);
+        case DavPatchOperationType.replaceParticipants:
+          final component = patcher.requireComponent(target);
+          final draft = DavParticipantsDraft.fromJson(
+            jsonDecode(operation.value!),
+          )!;
+          draft.requireBaseline(component.componentsNamed('PARTICIPANT'));
+          replaceIcalParticipants(component, draft.participants);
         case DavPatchOperationType.replaceJournalChildren:
           if (!isJournal) throw _invalidPatch();
           final component = patcher.requireComponent(target);

@@ -4363,6 +4363,39 @@ class AppLocalizationsFa extends AppLocalizations {
   String get journalParticipants => 'شرکت‌کنندگان';
 
   @override
+  String get participantName => 'نام شرکت‌کننده';
+
+  @override
+  String get participantDescription => 'توضیح شرکت‌کننده';
+
+  @override
+  String get participantUrl => 'نشانی شرکت‌کننده';
+
+  @override
+  String get reportAssignmentProgress => 'گزارش پیشرفت';
+
+  @override
+  String get assignmentProgressPercent => 'پیشرفت (۰ تا ۱۰۰٪)';
+
+  @override
+  String get participantCalendarAddress => 'نشانی تقویم';
+
+  @override
+  String get participantType => 'نوع شرکت‌کننده';
+
+  @override
+  String get invalidCalendarAddress => 'یک نشانی تقویم یا ایمیل وارد کنید.';
+
+  @override
+  String get attendeeRole => 'نقش شرکت‌کننده';
+
+  @override
+  String get attendeeChair => 'رئیس جلسه';
+
+  @override
+  String get attendeeNonParticipant => 'غیرشرکت‌کننده';
+
+  @override
   String get journalEditParticipant => 'ویرایش شرکت‌کننده';
 
   @override

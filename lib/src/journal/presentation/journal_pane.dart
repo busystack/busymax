@@ -28,6 +28,7 @@ import '../../dav/storage/dav_collection_capabilities.dart';
 import '../../dav/xml/dav_xml.dart';
 import '../../db/app_database.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../features/people/presentation/dav_participants_editor.dart';
 import '../../features/schedule/presentation/schedule_search_result_text.dart';
 import '../../schedule/schedule_filters.dart';
 import '../../schedule/schedule_range.dart';
@@ -75,8 +76,8 @@ final _journalSources = StreamProvider.autoDispose(
 );
 final _organizerAddresses = StreamProvider.autoDispose
     .family<List<String>, String>(
-      (ref, accountId) =>
-          ref.watch(_journalRepository).watchOrganizerAddresses(accountId),
+      (ref, collectionId) =>
+          ref.watch(_journalRepository).watchOrganizerAddresses(collectionId),
     );
 final _pending = StreamProvider.autoDispose.family<PendingOp?, String>(
   (ref, id) => ref.watch(_journalRepository).watchPending(id),
@@ -1630,9 +1631,8 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
   DateTime? _inspectionDate;
   bool _showOccurrences = false;
   bool _choosingOrganizer = false;
-  bool _selectingParticipant = false;
+  bool _selectingAttendee = false;
   JournalPropertyDraft? _editingAttendee;
-  JournalChildDraft? _editingParticipant;
   final _descriptionSettings = <_DescriptionDraft>{};
   late final _descriptions = [
     for (final property
@@ -2408,18 +2408,18 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
     );
     final identities = source == null
         ? const <String>[]
-        : ref.watch(_organizerAddresses(source.accountId)).valueOrNull ??
-              const [];
+        : ref.watch(_organizerAddresses(source.id)).valueOrNull ?? const [];
     final organizerAddress = organizer?.value.text;
+    final originalOrganizer = organizer?.original?.rawValue;
     final canSelect = canEdit && source != null;
     final canChangeOrganizer =
         canSelect &&
         identities.isNotEmpty &&
         !isDerivedJournalProperty(organizer?.original) &&
-        (organizerAddress == null ||
+        (originalOrganizer == null ||
             identities.any(
               (address) =>
-                  sameJournalOrganizerAddress(address, organizerAddress),
+                  sameJournalOrganizerAddress(address, originalOrganizer),
             ));
     String? email(String? value) {
       final uri = Uri.tryParse(value ?? '');
@@ -2427,8 +2427,6 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
     }
 
     String? label(String? value) => email(value) ?? value;
-    JournalPropertyDraft? field(JournalChildDraft child, String name) =>
-        child.fields.where((field) => field.name == name).firstOrNull;
 
     void chooseOrganizer(String address) => _changeDraft(() {
       _choosingOrganizer = false;
@@ -2442,72 +2440,78 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
       _details.add(selected);
     });
 
-    void openParticipant({
-      JournalPropertyDraft? attendee,
-      JournalChildDraft? participant,
-    }) => setState(() {
-      _selectingParticipant = true;
+    void openAttendee(JournalPropertyDraft attendee) => setState(() {
+      _selectingAttendee = true;
       _editingAttendee = attendee;
-      _editingParticipant = participant;
     });
 
-    void closeParticipant() {
-      _selectingParticipant = false;
+    void closeAttendee() {
+      _selectingAttendee = false;
       _editingAttendee = null;
-      _editingParticipant = null;
     }
 
-    void setField(JournalChildDraft child, String name, String value) {
-      final property = field(child, name);
-      if (property == null) {
-        child.fields.add(
-          JournalPropertyDraft(name, _persistDraft)..value.text = value,
-        );
-      } else {
-        property.value.text = value;
-      }
-    }
-
-    void selectParticipant(String address, String? displayName) =>
+    void selectAttendee(String address, String? displayName) =>
         _changeDraft(() {
-          final attendee = _editingAttendee;
-          final participant = _editingParticipant;
-          closeParticipant();
+          final attendee = _editingAttendee!;
+          closeAttendee();
           final uri = Uri(scheme: 'mailto', path: address).toString();
           final name = displayName?.trim();
-          if (attendee != null) {
-            if (attendee.value.text == uri && name == null) return;
-            final previousName = attendee.parameters
-                .where((parameter) => parameter.name.text.toUpperCase() == 'CN')
-                .firstOrNull;
-            if (previousName != null) {
-              attendee.parameters.remove(previousName);
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => previousName.dispose(),
-              );
-            }
-            if (name != null && name.isNotEmpty) {
-              attendee.parameters.add(
-                JournalParameterDraft.fromText(_persistDraft, 'CN', name, true),
-              );
-            }
-            attendee.value.text = uri;
-            return;
+          if (attendee.value.text == uri && name == null) return;
+          final previousName = attendee.parameters
+              .where((parameter) => parameter.name.text.toUpperCase() == 'CN')
+              .firstOrNull;
+          if (previousName != null) {
+            attendee.parameters.remove(previousName);
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => previousName.dispose(),
+            );
           }
-          final selected =
-              participant ??
-              JournalChildDraft.create('PARTICIPANT', _persistDraft);
-          if (participant == null) {
-            setField(selected, 'PARTICIPANT-TYPE', 'ACTIVE');
-            _children.add(selected);
-          }
-          setField(selected, 'CALENDAR-ADDRESS', uri);
           if (name != null && name.isNotEmpty) {
-            setField(selected, 'SUMMARY', encodeIcalText(name));
+            attendee.parameters.add(
+              JournalParameterDraft.fromText(_persistDraft, 'CN', name, true),
+            );
           }
+          attendee.value.text = uri;
         });
 
-    Widget participantGroup(List<Widget> picker) => layout.actionGroup([
+    final storedParticipants = [
+      for (final participant in participants) participant.toComponent(),
+    ];
+    void changeParticipants(List<IcalComponent> revised) => _changeDraft(() {
+      final drafts = participants.toList();
+      final reused = Map<IcalComponent, JournalChildDraft>.identity();
+      for (final (index, item) in storedParticipants.indexed) {
+        reused[item] = drafts[index];
+      }
+      final unused = drafts
+          .where(
+            (child) => !revised.any((item) => identical(reused[item], child)),
+          )
+          .toList();
+      final next = revised
+          .map((item) => reused[item] ?? JournalChildDraft(item, _persistDraft))
+          .iterator;
+      final children = [
+        for (final child in _children)
+          if (child.name != 'PARTICIPANT')
+            child
+          else if (next.moveNext())
+            next.current,
+      ];
+      while (next.moveNext()) {
+        children.add(next.current);
+      }
+      _children
+        ..clear()
+        ..addAll(children);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final child in unused) {
+          child.dispose();
+        }
+      });
+    });
+
+    Widget attendeeGroup(List<Widget> picker) => layout.actionGroup([
       for (final attendee in attendees)
         layout.actionRow(
           attendee.toProperty().parameterValue('CN') ??
@@ -2516,7 +2520,7 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
           canSelect &&
                   picker.isEmpty &&
                   !isDerivedJournalProperty(attendee.original)
-              ? () => openParticipant(attendee: attendee)
+              ? () => openAttendee(attendee)
               : null,
           icon: JournalActionIcon.person,
           edit:
@@ -2525,7 +2529,7 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
                   !isDerivedJournalProperty(attendee.original)
               ? (
                   label: l10n.journalEditParticipant,
-                  run: () => openParticipant(attendee: attendee),
+                  run: () => openAttendee(attendee),
                 )
               : null,
           remove: !canEdit || isDerivedJournalProperty(attendee.original)
@@ -2534,51 +2538,14 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
                   label: l10n.removeAction,
                   run: () => _changeDraft(() {
                     if (identical(attendee, _editingAttendee)) {
-                      closeParticipant();
+                      closeAttendee();
                     }
                     _removeProperty(attendee);
                   }),
                 ),
         ),
-      for (final participant in participants)
-        layout.actionRow(
-          field(participant, 'SUMMARY')?.toProperty().decodedTextValue ??
-              label(field(participant, 'CALENDAR-ADDRESS')?.value.text) ??
-              participant.original.firstProperty('UID')?.rawValue ??
-              l10n.scheduleUnavailable,
-          canSelect && picker.isEmpty && !participant.containsDerived
-              ? () => openParticipant(participant: participant)
-              : null,
-          icon: JournalActionIcon.person,
-          edit: canSelect && picker.isEmpty && !participant.containsDerived
-              ? (
-                  label: l10n.journalEditParticipant,
-                  run: () => openParticipant(participant: participant),
-                )
-              : null,
-          remove: !canEdit || participant.containsDerived
-              ? null
-              : (
-                  label: l10n.removeAction,
-                  run: () => _changeDraft(() {
-                    if (identical(participant, _editingParticipant)) {
-                      closeParticipant();
-                    }
-                    _children.remove(participant);
-                    WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => participant.dispose(),
-                    );
-                  }),
-                ),
-        ),
-      if (canSelect && picker.isEmpty)
-        layout.actionRow(
-          l10n.journalAddParticipant,
-          openParticipant,
-          icon: JournalActionIcon.add,
-        ),
       ...picker,
-    ], title: l10n.journalParticipants);
+    ], title: l10n.guests);
 
     return [
       if (organizer != null || identities.isNotEmpty)
@@ -2608,36 +2575,29 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
                 icon: JournalActionIcon.person,
               ),
         ]),
-      if (_selectingParticipant && canSelect)
+      if (_selectingAttendee && canSelect)
         JournalPersonPicker(
-          key: ObjectKey(_editingAttendee ?? _editingParticipant ?? source),
+          key: ObjectKey(_editingAttendee),
           accountId: source.accountId,
-          initialEmail: email(
-            _editingAttendee?.value.text ??
-                (_editingParticipant == null
-                    ? null
-                    : field(
-                        _editingParticipant!,
-                        'CALENDAR-ADDRESS',
-                      )?.value.text),
-          ),
+          initialEmail: email(_editingAttendee?.value.text),
           existingEmails: [
             for (final attendee in attendees)
               if (!identical(attendee, _editingAttendee))
                 if (email(attendee.value.text) case final address?) address,
-            for (final participant in participants)
-              if (!identical(participant, _editingParticipant))
-                if (email(field(participant, 'CALENDAR-ADDRESS')?.value.text)
-                    case final address?)
-                  address,
           ],
-          onCancel: () => setState(closeParticipant),
+          onCancel: () => setState(closeAttendee),
           layout: layout,
-          group: participantGroup,
-          onSelected: selectParticipant,
+          group: attendeeGroup,
+          onSelected: selectAttendee,
         )
-      else if (attendees.isNotEmpty || participants.isNotEmpty || canSelect)
-        participantGroup(const []),
+      else if (attendees.isNotEmpty)
+        attendeeGroup(const []),
+      DavParticipantsEditor(
+        participants: storedParticipants,
+        controls: widget.ui,
+        layout: layout,
+        onChanged: canSelect ? changeParticipants : null,
+      ),
     ];
   }
 

@@ -32,3 +32,14 @@ final class DavTaskAssignmentDraft {
     if (baseline != null) 'baseline': baseline,
   };
 }
+
+enum DavTaskAssignmentResponse {
+  accept('ACCEPTED'),
+  tentative('TENTATIVE'),
+  decline('DECLINED'),
+  inProgress('IN-PROCESS'),
+  complete('COMPLETED');
+
+  const DavTaskAssignmentResponse(this.status);
+  final String status;
+}

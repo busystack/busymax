@@ -1,6 +1,9 @@
 import '../../dav/ical/ical_attachments.dart';
 import '../../dav/mutation/dav_mutation_patch.dart';
 import '../../features/attachments/dav_attachment_providers.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../journal/presentation/journal_desktop_files.dart';
 import 'windows_journal_page.dart';
@@ -111,6 +114,7 @@ Future<bool> showWindowsEventEditorDialog(
   final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
   List<DavRawPropertyValue>? attachments;
   String? attachmentsBaseline;
+  DavParticipantsDraft? participants;
   String? urlBaseline;
   RecurringEventMutationScope? selectedScope;
   DavPendingAttachmentLink? pendingAttachmentLink;
@@ -253,6 +257,7 @@ Future<bool> showWindowsEventEditorDialog(
       locationChange.changed ||
       url.text != (originalDraft?.url ?? '') ||
       attachments != null ||
+      participants != null ||
       (pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       categories.text != initialCategories ||
       start != initialStartValue ||
@@ -318,13 +323,22 @@ Future<bool> showWindowsEventEditorDialog(
           RecurringEventMutationScope scope,
         ) async {
           IcalItemLinks? selectedLinks;
-          final next = await changeEventLinkScope(draft, scope, (value) async {
-            final scoped = await ref.read(
-              davEventLinksForScope(draft.eventId!, value).future,
-            );
-            if (value == scope) selectedLinks = scoped;
-            return scoped;
-          });
+          final next = await changeEventLinkScope(
+            draft,
+            scope,
+            (value) async {
+              final scoped = await ref.read(
+                davEventLinksForScope(draft.eventId!, value).future,
+              );
+              if (value == scope) selectedLinks = scoped;
+              return scoped;
+            },
+            readPeople: (value) => ref.read(
+              davEventPeopleProvider(
+                davEventPeopleTarget(draft.eventId!, value),
+              ).future,
+            ),
+          );
           if (context.mounted) {
             setState(() {
               selectedScope = scope;
@@ -334,6 +348,7 @@ Future<bool> showWindowsEventEditorDialog(
               urlBaseline = next.urlBaseline;
               attachments = next.attachments;
               attachmentsBaseline = next.attachmentsBaseline;
+              participants = next.participants;
               if (url.text != next.url) url.text = next.url;
             });
           }
@@ -649,6 +664,7 @@ Future<bool> showWindowsEventEditorDialog(
                                       urlBaseline: urlBaseline,
                                       attachments: attachments,
                                       attachmentsBaseline: attachmentsBaseline,
+                                      participants: participants,
                                     ),
                                     scope,
                                   );
@@ -688,6 +704,19 @@ Future<bool> showWindowsEventEditorDialog(
                         title: Text(l10n.invalidTaskUrl),
                         severity: InfoBarSeverity.warning,
                       ),
+                    DavEventParticipantsEditor(
+                      target: detail?.davCollectionId == null
+                          ? null
+                          : davEventPeopleTarget(detail!.id, selectedScope),
+                      controls: const WindowsJournalControls(),
+                      layout: const WindowsJournalControls(),
+                      draft: participants,
+                      onChanged:
+                          !saving &&
+                              (detail == null || detailAllowsTimingEdit(detail))
+                          ? (value) => setState(() => participants = value)
+                          : null,
+                    ),
                     if (storedLinks?.hasError == true)
                       Text(l10n.attachmentsNotLoaded)
                     else if (storedLinks == null || links != null)
@@ -1818,6 +1847,7 @@ Future<bool> showWindowsEventEditorDialog(
                                     url: url.text,
                                     attachments: attachments,
                                     attachmentsBaseline: attachmentsBaseline,
+                                    participants: participants,
                                     urlBaseline: urlBaseline,
                                     recurringMutationScope: selectedScope,
                                     allDay: allDay,

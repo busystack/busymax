@@ -79,7 +79,9 @@ String localizedNextcloudCollectionError(
   DavException(
     code: 'IcalTooManyAttachments' ||
         'IcalInvalidAttachment' ||
-        'IcalProtectedCalendarProperty',
+        'IcalProtectedCalendarProperty' ||
+        'IcalDerivedParticipant' ||
+        'IcalInvalidParticipant',
     :final safeMessage,
   ) =>
     safeMessage,

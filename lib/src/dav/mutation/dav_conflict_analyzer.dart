@@ -97,9 +97,16 @@ final class DavConflictAnalyzer {
       baselineTarget.documentComponent,
       currentTarget.documentComponent,
     );
-    if (_nestedComponentHash(baselineTarget.documentComponent) !=
-        _nestedComponentHash(currentTarget.documentComponent)) {
+    String nested(IcalSemanticComponent component, bool participants) =>
+        component.documentComponent.components
+            .where((child) => (child.name == 'PARTICIPANT') == participants)
+            .map(semanticComponentHash)
+            .join('\n');
+    if (nested(baselineTarget, false) != nested(currentTarget, false)) {
       remoteChanges.add('VALARM');
+    }
+    if (nested(baselineTarget, true) != nested(currentTarget, true)) {
+      remoteChanges.add('PARTICIPANT');
     }
     if (_timeZoneHash(baseline) != _timeZoneHash(current)) {
       remoteChanges.add('VTIMEZONE');
@@ -309,6 +316,7 @@ DavMutationPatch? _rebaseAttachments(
   return DavMutationPatch(
     target: patch.target,
     scope: patch.scope,
+    requiresScheduling: patch.requiresScheduling,
     operations: [
       for (final (index, operation) in patch.operations.indexed)
         if (index == lastChange)
@@ -453,9 +461,6 @@ Set<String> _componentKeys(IcalSemanticDocument document) => {
 
 bool _sameSet(Set<String> left, Set<String> right) =>
     left.length == right.length && left.containsAll(right);
-
-String _nestedComponentHash(IcalComponent component) =>
-    component.components.map(semanticComponentHash).join('\n');
 
 String _timeZoneHash(IcalSemanticDocument document) =>
     document.timeZones.map(semanticComponentHash).join('\n');

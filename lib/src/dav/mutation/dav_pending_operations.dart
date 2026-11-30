@@ -334,6 +334,7 @@ final class DavPendingOperationQueue {
           context,
           context.object.rawIcsBody,
           candidate,
+          requiresScheduling: coalesced.requiresScheduling,
         );
         await (_database.update(
           _database.pendingOps,
@@ -365,7 +366,12 @@ final class DavPendingOperationQueue {
       candidate,
       capabilities.maximumResourceSize,
     );
-    await _validateScheduling(context, context.object.rawIcsBody, candidate);
+    await _validateScheduling(
+      context,
+      context.object.rawIcsBody,
+      candidate,
+      requiresScheduling: materializedPatch.requiresScheduling,
+    );
 
     final id = _idFactory();
     final now = nowUtc.toIso8601String();
@@ -1321,12 +1327,13 @@ final class DavPendingOperationQueue {
             intendedSourceRaw,
       );
     }
-    if (source.provider == BusyProvider.nextcloud && event) {
-      final policy = await NextcloudSchedulingPolicy.load(
+    if ((source.provider == BusyProvider.nextcloud && event) || !event) {
+      final policy = await NextcloudSchedulingPolicy.loadForProvider(
         _database,
         source.collection,
+        source.provider,
       );
-      policy.validateMoveTo(
+      policy?.validateMoveTo(
         await NextcloudSchedulingPolicy.load(_database, destination.collection),
         intendedSourceRaw,
         materializedPatch?.applyTo(intendedSourceRaw, nowUtc: nowUtc) ??
@@ -1420,12 +1427,16 @@ final class DavPendingOperationQueue {
     String? baseline,
     String? candidate, {
     bool silent = false,
+    bool requiresScheduling = false,
   }) async {
     final policy = await NextcloudSchedulingPolicy.loadForProvider(
       _database,
       context.collection,
       context.provider,
     );
+    if (requiresScheduling && policy == null) {
+      throw schedulingDenied('DavSchedulingIdentityUnavailable');
+    }
     policy?.validateChange(
       baseline: baseline,
       candidate: candidate,
@@ -1993,6 +2004,11 @@ final class DavPendingOperationsReplayer {
       collection,
       schedulingProvider,
     );
+    if (policy == null &&
+        op.operationType == 'dav.update' &&
+        _decodePatch(op).requiresScheduling) {
+      throw schedulingDenied('DavSchedulingIdentityUnavailable');
+    }
     if (policy != null) {
       switch (op.operationType) {
         case 'dav.create':
@@ -2009,7 +2025,9 @@ final class DavPendingOperationsReplayer {
           );
         case 'dav.delete':
           policy.validateChange(baseline: _required(op.baselineRawIcs));
-        case 'dav.move' when schedulingProvider == BusyProvider.nextcloud:
+        case 'dav.move'
+            when schedulingProvider == BusyProvider.nextcloud ||
+                moveComponentType == 'VTODO':
           final destination = await _requiredDestinationCollection(op);
           final baseline = _required(op.baselineRawIcs);
           policy.validateMoveTo(
@@ -2950,6 +2968,8 @@ DavMutationPatch? _coalesceUnsentUpdate(
     return DavMutationPatch(
       target: previous.target,
       scope: DavMutationScope.object,
+      requiresScheduling:
+          previous.requiresScheduling || patch.requiresScheduling,
       operations: [...previous.operations, ...changes],
     );
   }
@@ -2967,6 +2987,7 @@ DavMutationPatch? _coalesceUnsentUpdate(
     // mutation. Folding its subsequent property edits into that add operation
     // does not merge independent recurrence scopes.
     scope: previous.scope,
+    requiresScheduling: previous.requiresScheduling || patch.requiresScheduling,
     operations: [...previous.operations, ...patch.operations],
   );
 }

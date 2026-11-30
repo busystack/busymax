@@ -4366,6 +4366,39 @@ class AppLocalizationsFi extends AppLocalizations {
   String get journalParticipants => 'Osallistujat';
 
   @override
+  String get participantName => 'Osallistujan nimi';
+
+  @override
+  String get participantDescription => 'Osallistujan kuvaus';
+
+  @override
+  String get participantUrl => 'Osallistujan URL-osoite';
+
+  @override
+  String get reportAssignmentProgress => 'Ilmoita edistymisestä';
+
+  @override
+  String get assignmentProgressPercent => 'Edistyminen (0–100 %)';
+
+  @override
+  String get participantCalendarAddress => 'Kalenteriosoite';
+
+  @override
+  String get participantType => 'Osallistujan tyyppi';
+
+  @override
+  String get invalidCalendarAddress => 'Anna kalenteri- tai sähköpostiosoite.';
+
+  @override
+  String get attendeeRole => 'Osallistumisrooli';
+
+  @override
+  String get attendeeChair => 'Puheenjohtaja';
+
+  @override
+  String get attendeeNonParticipant => 'Ei osallistu';
+
+  @override
   String get journalEditParticipant => 'Muokkaa osallistujaa';
 
   @override

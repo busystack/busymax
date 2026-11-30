@@ -850,6 +850,12 @@ class ScheduleRepository {
       final sourceWritable =
           source != null && !source.readOnly && !source.isDeleted;
       final collection = row.readTableOrNull(_database.davCollections);
+      final implicitScheduling = davUsesImplicitScheduling(
+        row.readTableOrNull(_database.davAccountServices),
+      );
+      final usesDavScheduling =
+          provider == BusyProvider.nextcloud ||
+          (provider == BusyProvider.caldav && implicitScheduling);
       final scheduling =
           _jsonMapFromString(collection?.safeDisplayMetadataJson) ??
           const <String, Object?>{};
@@ -891,9 +897,7 @@ class ScheduleRepository {
               : descriptionBody.contentType,
           descriptionHtml: restrictedPrivate ? null : descriptionBody.html,
           attendees: restrictedPrivate ? const [] : attendees,
-          implicitScheduling: davUsesImplicitScheduling(
-            row.readTableOrNull(_database.davAccountServices),
-          ),
+          implicitScheduling: implicitScheduling,
           organizer: restrictedPrivate ? null : organizer,
           joinMeetingUrl: restrictedPrivate
               ? null
@@ -914,6 +918,7 @@ class ScheduleRepository {
               event.davCollectionId == null &&
               (raw['hasAttachments'] == true ||
                   eventAttachmentLinks(detail.attachments).isNotEmpty),
+          hasDavResource: event.davCollectionId != null && !restrictedPrivate,
           startTimeZone: event.startTimeZone,
           endTimeZone: event.endTimeZone,
           isOrganizer: isOrganizer,
@@ -921,11 +926,14 @@ class ScheduleRepository {
               provider == BusyProvider.nextcloud &&
               scheduling['federated'] == true,
           canSendReply:
-              provider == BusyProvider.nextcloud &&
+              usesDavScheduling &&
+              !restrictedPrivate &&
               scheduling['canReply'] == true &&
-              collectionCapabilitiesFromStored(collection!).canUpdateEvent,
+              raw['canRespond'] != false &&
+              davCapabilities?.canUpdateEvent == true,
           timingEditable:
-              provider != BusyProvider.nextcloud ||
+              !usesDavScheduling ||
+              (provider == BusyProvider.caldav && isOrganizer == null) ||
               attendees.isEmpty ||
               (isOrganizer == true && scheduling['canInvite'] == true) ||
               scheduling['federated'] == true,
@@ -1785,10 +1793,9 @@ bool? _eventIsOrganizer(
   return switch (provider) {
     BusyProvider.google => organizer?['self'] as bool?,
     BusyProvider.microsoft ||
-    BusyProvider.nextcloud => raw['isOrganizer'] as bool?,
-    BusyProvider.appleICloud ||
     BusyProvider.caldav ||
-    BusyProvider.webCal => null,
+    BusyProvider.nextcloud => raw['isOrganizer'] as bool?,
+    BusyProvider.appleICloud || BusyProvider.webCal => null,
   };
 }
 
@@ -1799,7 +1806,7 @@ bool _eventAllowsFullEditing(
   bool hasAttendees,
 ) {
   if (provider == BusyProvider.webCal) return false;
-  if (provider == BusyProvider.nextcloud &&
+  if ((provider == BusyProvider.nextcloud || provider == BusyProvider.caldav) &&
       hasAttendees &&
       isOrganizer == false &&
       raw['federated'] != true) {
@@ -1815,7 +1822,9 @@ String? _eventCurrentUserResponse(
   List<Map<String, Object?>> attendees,
   Map<String, Object?> raw,
 ) {
-  if (provider == BusyProvider.google || provider == BusyProvider.nextcloud) {
+  if (provider == BusyProvider.google ||
+      provider == BusyProvider.nextcloud ||
+      provider == BusyProvider.caldav) {
     for (final attendee in attendees) {
       if (attendee['self'] == true) {
         return attendee['responseStatus']?.toString();

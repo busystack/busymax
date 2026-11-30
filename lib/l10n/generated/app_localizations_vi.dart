@@ -4320,6 +4320,39 @@ class AppLocalizationsVi extends AppLocalizations {
   String get journalParticipants => 'Người tham gia';
 
   @override
+  String get participantName => 'Tên người tham gia';
+
+  @override
+  String get participantDescription => 'Mô tả người tham gia';
+
+  @override
+  String get participantUrl => 'URL của người tham gia';
+
+  @override
+  String get reportAssignmentProgress => 'Báo cáo tiến độ';
+
+  @override
+  String get assignmentProgressPercent => 'Tiến độ (0–100%)';
+
+  @override
+  String get participantCalendarAddress => 'Địa chỉ lịch';
+
+  @override
+  String get participantType => 'Loại người tham gia';
+
+  @override
+  String get invalidCalendarAddress => 'Nhập địa chỉ lịch hoặc địa chỉ email.';
+
+  @override
+  String get attendeeRole => 'Vai trò tham gia';
+
+  @override
+  String get attendeeChair => 'Chủ tọa';
+
+  @override
+  String get attendeeNonParticipant => 'Không tham gia';
+
+  @override
   String get journalEditParticipant => 'Chỉnh sửa người tham gia';
 
   @override

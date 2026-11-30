@@ -6,6 +6,7 @@ import '../../journal/presentation/journal_pane.dart';
 import '../../journal/presentation/journal_desktop_files.dart';
 import '../../journal/presentation/journal_item_details.dart';
 import '../../journal/journal_repository.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../schedule/schedule_sidebar_sources.dart'
     show scheduleJournalSourcesProvider;
@@ -1798,6 +1799,12 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                     if (item case TaskScheduleItem(:final notes?)) notes,
                   ].where((value) => value.trim().isNotEmpty).join('\n'),
                 ),
+                DavSchedulePeopleDetails(
+                  item: item,
+                  layout: const WindowsJournalControls(),
+                  controls: const WindowsJournalControls(),
+                  journal: journal?.people,
+                ),
                 if (item is CalendarScheduleItem &&
                     calendarEventDescription(item).trim().isNotEmpty)
                   Text.rich(scheduleEventDescriptionSpan(item)),
@@ -1908,7 +1915,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                     ),
                   if (item.canSendReply)
                     Text(l10n.nextcloudAttendeeRestrictions),
-                  if (item.organizer != null)
+                  if (!item.hasDavResource && item.organizer != null)
                     Text(
                       '${l10n.organizer}: ${scheduleEventPersonName(item.organizer)}',
                     ),
@@ -1916,13 +1923,14 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                     Text(
                       '${l10n.yourResponse}: ${scheduleEventResponseLabel(dialogContext, response)}',
                     ),
-                  for (final attendee in item.attendees) ...[
-                    Text(scheduleEventAttendeeLabel(dialogContext, attendee)),
-                    if (attendee['scheduleStatus'] != null)
-                      Text(
-                        '${l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
-                      ),
-                  ],
+                  if (!item.hasDavResource)
+                    for (final attendee in item.attendees) ...[
+                      Text(scheduleEventAttendeeLabel(dialogContext, attendee)),
+                      if (attendee['scheduleStatus'] != null)
+                        Text(
+                          '${l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
+                        ),
+                    ],
                   if (item.canRespondToInvitation) ...[
                     if (item.provider == BusyProvider.nextcloud)
                       Text(l10n.nextcloudSchedulingPending),
@@ -2019,10 +2027,10 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
           if (journal?.canDelete ?? item.capabilities.canDelete)
             windowsScheduleDetailButton(
               switch (item) {
-                CalendarScheduleItem(isNextcloudAttendee: true) =>
+                CalendarScheduleItem(isDavSchedulingAttendee: true) =>
                   l10n.nextcloudDeclineAndRemove,
                 CalendarScheduleItem(
-                  isNextcloudMeeting: true,
+                  isDavScheduledMeeting: true,
                   isOrganizer: true,
                 ) =>
                   l10n.nextcloudCancelMeeting,
@@ -2238,8 +2246,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     final l10n = AppLocalizations.of(context);
     try {
       RecurringEventMutationScope? scope;
-      if (item.provider == BusyProvider.nextcloud &&
-          item.providerRecurringEventId != null) {
+      if (item.usesDavScheduling && item.providerRecurringEventId != null) {
         scope = await showWindowsRecurringEventMutationScope(
           context,
           item.provider,
@@ -2263,7 +2270,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
         builder: (dialogContext) => ContentDialog(
           content: InfoBar(
             title: Text(
-              item.provider == BusyProvider.nextcloud
+              item.usesDavScheduling
                   ? localizedNextcloudCollectionError(l10n, error)
                   : l10n.operationFailed,
             ),
@@ -2405,7 +2412,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
               child: Text(l10n.singleOccurrence),
             ),
             if (supportsThisAndFollowingEventMutation(item.provider) &&
-                !item.isNextcloudAttendee)
+                !item.isDavSchedulingAttendee)
               Button(
                 onPressed: () => Navigator.pop(
                   context,
@@ -2442,20 +2449,20 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       if (choice == null) return;
       guestUpdatePolicy = choice;
     } else if (scope == null ||
-        (item is CalendarScheduleItem && item.isNextcloudAttendee)) {
+        (item is CalendarScheduleItem && item.isDavSchedulingAttendee)) {
       if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => ContentDialog(
           title: Text(
-            item is CalendarScheduleItem && item.isNextcloudAttendee
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee
                 ? l10n.nextcloudDeclineAndRemove
                 : item is TaskScheduleItem
                 ? l10n.deleteTask
                 : l10n.deleteEvent,
           ),
           content: Text(
-            item is CalendarScheduleItem && item.isNextcloudAttendee
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee
                 ? l10n.nextcloudDeclineRemovalWarning
                 : item is TaskScheduleItem && item.isAssigned
                 ? '${l10n.deleteTaskConfirmation(item.title)}\n\n${l10n.deleteAssignedTaskWarning}'

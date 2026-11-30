@@ -200,6 +200,7 @@ void main() {
             find.byKey(const ValueKey('event-url-field')),
             'event',
           );
+          if (Platform.isLinux) await _stageParticipant(tester);
           await tester.tap(find.text('Save').last);
           await _until(
             tester,
@@ -236,6 +237,7 @@ void main() {
             find.byKey(const ValueKey('ical-task-url')),
             'task',
           );
+          if (Platform.isLinux) await _stageParticipant(tester);
           await tester.tap(find.text('Create').last);
           await _until(
             tester,
@@ -372,6 +374,7 @@ void main() {
           await _until(tester, () async => title.evaluate().isNotEmpty);
           await tester.enterText(title, 'Native Nextcloud $kind');
           await _stageItemLinks(tester, find.byKey(Key(urlKey)), kind);
+          await _stageParticipant(tester);
           await tester.tap(find.text(saveLabel).last);
           await _until(tester, () async => title.evaluate().isEmpty);
           await _until(tester, () async {
@@ -462,6 +465,25 @@ void _expectItemLinks(String raw, [_LinkState state = _LinkState.created]) {
   final component = IcalDocument.parse(raw).calendarComponents
       .singleWhere((component) => component.name != 'VTIMEZONE');
   final kind = component.name == 'VEVENT' ? 'event' : 'task';
+  if (Platform.isLinux) {
+    final participants = component.componentsNamed('PARTICIPANT').toList();
+    if (state == _LinkState.cleared) {
+      expect(participants, isEmpty);
+    } else {
+      final person = participants.single;
+      expect(person.firstProperty('UID')?.rawValue, isNotEmpty);
+      expect(person.firstProperty('CALENDAR-ADDRESS'), isNull);
+      expect(person.firstProperty('PARTICIPANT-TYPE')?.rawValue, 'SPEAKER');
+      expect(
+        person.firstProperty('SUMMARY')?.decodedTextValue,
+        state == _LinkState.created ? 'Field speaker' : 'Visiting speaker',
+      );
+      expect(
+        person.firstProperty('URL')?.rawValue,
+        'https://example.invalid/speaker',
+      );
+    }
+  }
   final links = readIcalItemLinks(
     raw,
     IcalComponentKey(
@@ -588,6 +610,12 @@ Future<void> _editScheduleItems(
     final initial = (await tester.runAsync(() => read(uri)))!;
     debugPrint('CalDAV native $evidenceLabel: inspect and edit $component');
     await openDetails(title);
+    await _until(
+      tester,
+      () async => row('Field speaker').evaluate().isNotEmpty,
+    );
+    await tester.ensureVisible(row('Field speaker'));
+    await capture('$kind-participant-details');
     expect(find.text('$base/project', findRichText: true), findsOneWidget);
     await tapLinuxJournalControl(tester, row('$kind-1.bin'));
     final saved = File('${directory!.path}/$kind-saved.bin');
@@ -620,6 +648,13 @@ Future<void> _editScheduleItems(
     }
 
     await startEdit();
+    await tapLinuxJournalControl(tester, row('Field speaker'));
+    await tester.enterText(
+      _participantField('Participant name'),
+      'Visiting speaker',
+    );
+    await capture('$kind-participant-edit');
+    await tapLinuxJournalControl(tester, row('Done').last);
     await tester.enterText(urlField, '$base/project-edited');
     await tapLinuxJournalControl(tester, action('$base/one', 'Replace…'));
     final inline = find.byWidgetPredicate(
@@ -730,6 +765,7 @@ Future<void> _editScheduleItems(
 
     await openDetails(title);
     await startEdit();
+    await tapLinuxJournalControl(tester, action('Visiting speaker', 'Remove'));
     await tester.enterText(urlField, '');
     await tapLinuxJournalControl(tester, action('$base/edited', 'Remove'));
     await tapLinuxJournalControl(
@@ -739,6 +775,30 @@ Future<void> _editScheduleItems(
     await save(_LinkState.cleared);
     debugPrint('BUSYMAX_CALDAV_NATIVE_EDIT_PASS $evidenceLabel $component');
   }
+}
+
+Finder _participantField(String label) => find.byWidgetPredicate(
+  (widget) => widget is TextField && widget.decoration?.labelText == label,
+);
+
+Future<void> _stageParticipant(WidgetTester tester) async {
+  final add = find.widgetWithText(BusyMaxActionRow, 'Add participant').last;
+  await _until(tester, () async => add.evaluate().isNotEmpty);
+  await tapLinuxJournalControl(tester, add);
+  await tester.enterText(
+    _participantField('Participant name'),
+    'Field speaker',
+  );
+  await tester.enterText(
+    _participantField('Participant URL'),
+    'https://example.invalid/speaker',
+  );
+  await tapLinuxJournalControl(tester, find.text('Active').last);
+  await tapLinuxJournalControl(tester, find.text('Speaker').last);
+  await tapLinuxJournalControl(
+    tester,
+    find.widgetWithText(BusyMaxActionRow, 'Done').last,
+  );
 }
 
 Future<void> _stageItemLinks(

@@ -171,32 +171,41 @@ void main() {
       await _wait(tester, title);
       await tester.enterText(title, 'Journal participant');
       await tapRow('Organizer');
-      final email = field('Name or email');
-      expect(email, findsNothing);
+      expect(field('Name or email'), findsNothing);
       await tapRow('owner@example.invalid');
       await tapRow('Add participant');
-      await _wait(tester, email);
-      await tester.enterText(email, 'participant@example.invalid');
-      await tester.pump();
-      final inputGroup = find.ancestor(
-        of: email,
-        matching: find.byType(BusyMaxGroupedList),
-      );
-      await tester.tap(
-        find.descendant(of: inputGroup, matching: find.byTooltip('OK')),
-      );
-      await tapRow('participant@example.invalid');
-      await _wait(tester, email);
-      expect(
-        tester.widget<TextField>(email).controller!.text,
-        'participant@example.invalid',
-      );
-      await tester.enterText(email, 'updated@example.invalid');
-      await tester.pump();
-      await tester.tap(
-        find.descendant(of: inputGroup, matching: find.byTooltip('OK')),
-      );
+      final name = field('Participant name');
+      final address = field('Calendar address');
+      await _wait(tester, name);
+      await tester.enterText(name, 'Event speaker');
+      await tester.ensureVisible(find.text('Active').last);
+      await tester.tap(find.text('Active').last);
       await _settle(tester);
+      await tester.tap(find.text('Speaker').last);
+      await _settle(tester);
+      await tester.enterText(
+        field('Participant description'),
+        'Talk description',
+      );
+      await tester.enterText(
+        field('Participant URL'),
+        'https://example.invalid/talk',
+      );
+      await tapRow('Done');
+
+      for (final title in ['Planner', 'Press contact']) {
+        await tapRow('Add participant');
+        await _wait(tester, name);
+        await tester.enterText(name, title);
+        await tester.enterText(address, 'shared@example.invalid');
+        await tapRow('Done');
+      }
+      await tapRow('Event speaker');
+      await _wait(tester, name);
+      expect(tester.widget<TextField>(name).controller!.text, 'Event speaker');
+      expect(tester.widget<TextField>(address).controller!.text, isEmpty);
+      await tester.enterText(name, 'Keynote speaker');
+      await tapRow('Done');
 
       await tester.tap(find.text('Save'));
       await _wait(tester, create);
@@ -209,13 +218,36 @@ void main() {
         'mailto:owner@example.invalid',
       );
       expect(component.propertiesNamed('ATTENDEE'), isEmpty);
-      final participant = component.components.single;
-      expect(participant.name, 'PARTICIPANT');
-      expect(participant.firstProperty('UID')?.rawValue, isNotEmpty);
-      expect(participant.firstProperty('PARTICIPANT-TYPE')?.rawValue, 'ACTIVE');
+      final participants = component.componentsNamed('PARTICIPANT').toList();
+      expect(participants, hasLength(3));
       expect(
-        participant.firstProperty('CALENDAR-ADDRESS')?.rawValue,
-        'mailto:updated@example.invalid',
+        participants
+            .map((person) => person.firstProperty('UID')?.rawValue)
+            .toSet(),
+        hasLength(3),
+      );
+      final speaker = participants.first;
+      expect(
+        speaker.firstProperty('SUMMARY')?.decodedTextValue,
+        'Keynote speaker',
+      );
+      expect(speaker.firstProperty('PARTICIPANT-TYPE')?.rawValue, 'SPEAKER');
+      expect(speaker.firstProperty('CALENDAR-ADDRESS'), isNull);
+      expect(
+        speaker.firstProperty('DESCRIPTION')?.decodedTextValue,
+        'Talk description',
+      );
+      expect(
+        speaker.firstProperty('URL')?.rawValue,
+        'https://example.invalid/talk',
+      );
+      expect(
+        participants
+            .skip(1)
+            .map(
+              (person) => person.firstProperty('CALENDAR-ADDRESS')?.rawValue,
+            ),
+        ['mailto:shared@example.invalid', 'mailto:shared@example.invalid'],
       );
       await tester.pumpWidget(const SizedBox());
     },

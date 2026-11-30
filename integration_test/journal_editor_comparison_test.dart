@@ -512,7 +512,7 @@ void main() {
       await capture('${theme.name}-journal-people');
       await tapLabel('Add participant');
       await capture('${theme.name}-journal-person-input');
-      await tester.tap(find.byTooltip('Cancel').hitTestable().last);
+      await tapLabel('Cancel');
       await tester.pumpAndSettle();
 
       await tapLabel('Add related item');

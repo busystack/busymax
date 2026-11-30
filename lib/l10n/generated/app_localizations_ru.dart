@@ -4375,6 +4375,40 @@ class AppLocalizationsRu extends AppLocalizations {
   String get journalParticipants => 'Участники';
 
   @override
+  String get participantName => 'Имя участника';
+
+  @override
+  String get participantDescription => 'Описание участника';
+
+  @override
+  String get participantUrl => 'URL участника';
+
+  @override
+  String get reportAssignmentProgress => 'Сообщить о ходе выполнения';
+
+  @override
+  String get assignmentProgressPercent => 'Ход выполнения (0–100 %)';
+
+  @override
+  String get participantCalendarAddress => 'Адрес календаря';
+
+  @override
+  String get participantType => 'Тип участника';
+
+  @override
+  String get invalidCalendarAddress =>
+      'Введите адрес календаря или электронной почты.';
+
+  @override
+  String get attendeeRole => 'Роль участника';
+
+  @override
+  String get attendeeChair => 'Председатель';
+
+  @override
+  String get attendeeNonParticipant => 'Не участвует';
+
+  @override
   String get journalEditParticipant => 'Изменить участника';
 
   @override

@@ -30,6 +30,10 @@ import '../../features/tasks/domain/task_capabilities.dart';
 import '../../features/tasks/domain/task_mutation_result.dart';
 import '../../features/tasks/data/tasks_repository.dart';
 import '../../features/tasks/domain/task_source_links.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
+import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
 import '../../features/tasks/domain/dav_task_assignment_draft.dart';
 import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
@@ -101,6 +105,22 @@ Future<bool> showWindowsTaskDetailsDialog(
       !capabilities.supportsRecurringTaskOccurrenceEditing) {
     capabilities = capabilities.asReadOnly();
   }
+  if (original.davObjectId != null && capabilities.canUpdateTasks) {
+    try {
+      final people = await ref.read(
+        davTaskPeopleProvider((
+          accountId: original.accountId,
+          taskListId: original.taskListId,
+          taskId: original.id,
+        )).future,
+      );
+      if (people?.canEditPeople == false) {
+        capabilities = capabilities.asReadOnly();
+      }
+    } on Object {
+      capabilities = capabilities.asReadOnly();
+    }
+  }
   final taskLists = await ref
       .read(taskListsRepositoryForAccountProvider(task.accountId))
       .listTaskLists();
@@ -146,6 +166,7 @@ Future<bool> showWindowsTaskDetailsDialog(
   final location = TextEditingController(text: originalDraft.location);
   final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
   DavTaskAssignmentDraft? assignment;
+  DavParticipantsDraft? participants;
   List<DavRawPropertyValue>? attachments;
   String? attachmentsBaseline;
   DavPendingAttachmentLink? pendingAttachmentLink;
@@ -232,6 +253,7 @@ Future<bool> showWindowsTaskDetailsDialog(
     locationChange: locationChange,
     taskUrl: taskUrl.text,
     assignment: assignment,
+    participants: participants,
     attachments: attachments,
     attachmentsBaseline: attachmentsBaseline,
     classification: classification,
@@ -249,6 +271,7 @@ Future<bool> showWindowsTaskDetailsDialog(
     location.text = originalDraft.location;
     taskUrl.text = originalDraft.taskUrl;
     assignment = null;
+    participants = null;
     attachments = null;
     attachmentsBaseline = null;
     pendingAttachmentLink = null;
@@ -500,6 +523,26 @@ Future<bool> showWindowsTaskDetailsDialog(
                       ),
                   ],
                   if (native)
+                    if (original.recurrenceIdKey != null)
+                      DavTaskPeopleDetails(
+                        target: (
+                          accountId: original.accountId,
+                          taskListId: original.taskListId,
+                          taskId: original.id,
+                        ),
+                        layout: const WindowsJournalControls(),
+                        controls: const WindowsJournalControls(),
+                      )
+                    else
+                      DavTaskReplyControls(
+                        target: (
+                          accountId: original.accountId,
+                          taskListId: original.taskListId,
+                          taskId: original.id,
+                        ),
+                        layout: const WindowsJournalControls(),
+                      ),
+                  if (native && original.recurrenceIdKey == null)
                     DavTaskAssignmentEditor(
                       key: ValueKey((
                         original.accountId,
@@ -513,6 +556,20 @@ Future<bool> showWindowsTaskDetailsDialog(
                       draft: assignment,
                       onChanged: enabled
                           ? (value) => setState(() => assignment = value)
+                          : null,
+                    ),
+                  if (native && original.recurrenceIdKey == null)
+                    DavTaskParticipantsEditor(
+                      target: (
+                        accountId: original.accountId,
+                        taskListId: original.taskListId,
+                        taskId: original.id,
+                      ),
+                      controls: const WindowsJournalControls(),
+                      layout: const WindowsJournalControls(),
+                      draft: participants,
+                      onChanged: enabled
+                          ? (value) => setState(() => participants = value)
                           : null,
                     ),
                   if (native && storedLinks?.hasError == true)

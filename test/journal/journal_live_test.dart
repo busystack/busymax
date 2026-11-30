@@ -55,18 +55,36 @@ void main() {
         'move',
         'attachment-conflict',
         'task-assignment',
+        if (provider == BusyProvider.nextcloud) 'event-delivery',
+        'task-delivery',
+        'structured-event',
+        'structured-task',
+        'structured-journal',
       ])
         (provider, workflow),
   ];
   for (final (provider, workflow) in cases) {
     final recurrenceRecovery = workflow == 'recovery';
     final moveWorkflow = workflow == 'move';
+    final deliveryWorkflow = workflow.endsWith('-delivery');
+    final structuredType = switch (workflow) {
+      'structured-event' => 'VEVENT',
+      'structured-task' => 'VTODO',
+      'structured-journal' => 'VJOURNAL',
+      _ => null,
+    };
     test(
       switch (workflow) {
         'recovery' =>
           'journal range and historical queue recovery with independent HTTPS readback on ${provider.name}',
         'task-assignment' =>
           'task assignments use discovered permissions and authenticated readback on ${provider.name}',
+        'task-delivery' =>
+          'independent task assignment delivery and reply on ${provider.name}',
+        'event-delivery' =>
+          'independent event invitation delivery and reply on ${provider.name}',
+        'structured-event' || 'structured-task' || 'structured-journal' =>
+          'structured $structuredType participant readback on ${provider.name}',
         'attachment-conflict' =>
           'journal attachment reapply preserves peer deletion on ${provider.name}',
         'move' =>
@@ -112,11 +130,15 @@ void main() {
           Uri target, {
           String? body,
           Map<String, String> headers = const {},
+          String? asIdentity,
         }) async {
           expect(target.origin, authority.origin);
           final message = http.Request(method, target)
             ..followRedirects = false
-            ..headers.addAll({'Authorization': 'Basic $auth', ...headers});
+            ..headers.addAll({
+              'Authorization': 'Basic ${asIdentity ?? auth}',
+              ...headers,
+            });
           if (body != null) message.body = body;
           return http.Response.fromStream(await peer.send(message));
         }
@@ -141,9 +163,9 @@ void main() {
                     ? 'caldav_password'
                     : 'nextcloud_app_password',
                 authState: Value(AccountConnectionState.connected.storageValue),
-                calendarsEnabled: Value(workflow == 'CRUD'),
+                calendarsEnabled: Value(workflow == 'CRUD' || deliveryWorkflow),
                 tasksEnabled: Value(
-                  workflow == 'CRUD' || workflow == 'task-assignment',
+                  workflow == 'CRUD' || workflow.startsWith('task-'),
                 ),
                 createdAtUtc: '2026-11-26T00:00:00Z',
                 updatedAtUtc: '2026-11-26T00:00:00Z',
@@ -176,6 +198,25 @@ void main() {
         final homeUri = Uri.parse(
           home.toString().endsWith('/') ? '$home' : '$home/',
         );
+        final recipient = spec['recipient'] as Map?;
+        if (deliveryWorkflow && recipient == null) {
+          final options = await request('OPTIONS', homeUri);
+          final schedules =
+              options.headers['dav']
+                  ?.split(',')
+                  .map((value) => value.trim())
+                  .contains('calendar-auto-schedule') ??
+              false;
+          stdout.writeln(
+            '${provider.name} OPTIONS ${options.statusCode}, calendar-auto-schedule=$schedules',
+          );
+          markTestSkipped(
+            schedules
+                ? 'A second independently authenticated scheduling principal is required.'
+                : 'The candidate does not advertise CalDAV implicit scheduling.',
+          );
+          return;
+        }
         Future<Uri> createCollection(List<String> types) async {
           final uri = homeUri.resolve('journal-qa-${const Uuid().v4()}/');
           final components = types
@@ -202,7 +243,12 @@ void main() {
         }
 
         final collectionUri = await createCollection([
-          workflow == 'task-assignment' ? 'VTODO' : 'VJOURNAL',
+          structuredType ??
+              switch (workflow) {
+                'event-delivery' => 'VEVENT',
+                'task-delivery' || 'task-assignment' => 'VTODO',
+                _ => 'VJOURNAL',
+              },
         ]);
         final destinationUri = moveWorkflow
             ? await createCollection([
@@ -254,6 +300,275 @@ void main() {
                   ),
             ).replayDueOperations();
         await pull();
+        if (structuredType != null) {
+          final raw = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//BusyMax//QA//EN',
+            'BEGIN:$structuredType',
+            'UID:participants@example.invalid',
+            'DTSTAMP:20261129T130000Z',
+            'DTSTART:20261201T120000Z',
+            if (structuredType == 'VEVENT') 'DTEND:20261201T130000Z',
+            if (structuredType == 'VTODO') 'DUE:20261201T130000Z',
+            'SUMMARY:Participant fixture',
+            'ORGANIZER;CN=Organizer;SCHEDULE-AGENT=NONE:mailto:organizer@example.invalid',
+            'ATTENDEE;CN=Guest;SCHEDULE-AGENT=NONE:mailto:guest@example.invalid',
+            'BEGIN:PARTICIPANT',
+            'UID:person-1@example.invalid',
+            'PARTICIPANT-TYPE:SPEAKER',
+            'SUMMARY:Name-only speaker',
+            r'DESCRIPTION:Selected talk\, outdoors',
+            'URL:https://example.invalid/talk',
+            'END:PARTICIPANT',
+            for (final (id, role) in [
+              ('2', 'CONTACT'),
+              ('3', 'PLANNER-CONTACT'),
+            ]) ...[
+              'BEGIN:PARTICIPANT',
+              'UID:person-$id@example.invalid',
+              'PARTICIPANT-TYPE:$role',
+              'CALENDAR-ADDRESS:mailto:shared@example.invalid',
+              'END:PARTICIPANT',
+            ],
+            'END:$structuredType',
+            'END:VCALENDAR',
+            '',
+          ].join('\r\n');
+          final member = collectionUri.resolve('participants.ics');
+          final written = await request(
+            'PUT',
+            member,
+            body: raw,
+            headers: {'Content-Type': 'text/calendar', 'If-None-Match': '*'},
+          );
+          final stored = await request('GET', member);
+          stdout.writeln(
+            '${provider.name} $structuredType structured people PUT ${written.statusCode}, GET ${stored.statusCode}',
+          );
+          if (written.statusCode >= 400 && written.statusCode < 500) {
+            expect(stored.statusCode, 404);
+            stdout.writeln(raw);
+            stdout.writeln(written.body);
+            markTestSkipped(
+              'The provider rejected the unchanged RFC 9073 fixture.',
+            );
+            return;
+          }
+          expect(written.statusCode, 201);
+          expect(stored.statusCode, 200);
+          List<String> inventory(String body) =>
+              IcalDocument.parse(body).calendarComponents.single
+                  .componentsNamed('PARTICIPANT')
+                  .map(semanticComponentHash)
+                  .toList();
+          expect(inventory(stored.body), inventory(raw));
+          final updated = await request(
+            'PUT',
+            member,
+            body: stored.body.replaceFirst(
+              'SUMMARY:Participant fixture',
+              'SUMMARY:Revised fixture',
+            ),
+            headers: {
+              'Content-Type': 'text/calendar',
+              'If-Match': stored.headers['etag']!,
+            },
+          );
+          final readback = await request('GET', member);
+          expect(updated.statusCode, anyOf(200, 204));
+          expect(readback.statusCode, 200);
+          expect(inventory(readback.body), inventory(raw));
+          stdout.writeln(
+            '${provider.name} $structuredType conditional PUT ${updated.statusCode}, GET ${readback.statusCode}, three participant records preserved',
+          );
+          return;
+        }
+        if (deliveryWorkflow) {
+          final second = recipient!;
+          expect(second['authority'], authority.toString());
+          expect(second['username'], isNot(principal));
+          final recipientClient = client();
+          addTearDown(recipientClient.close);
+          final recipientCredential = DavBasicCredential(
+            username: second['username'] as String,
+            password: second['password'] as String,
+          );
+          final received = await DavDiscoveryService(
+            transport: DavHttpTransport(
+              client: recipientClient,
+              profile: profile,
+              accountAuthority: authority,
+            ),
+            profile: profile,
+            accountAuthority: authority,
+            accountId: 'live-assignment-recipient',
+            credential: recipientCredential,
+          ).discover(correlationId: 'assignment-recipient');
+          final verified = await discovery.discover(
+            correlationId: 'assignment-organizer',
+          );
+          expect(
+            received.service.principalHref,
+            isNot(verified.service.principalHref),
+          );
+          String mailAddress(Iterable<Uri> values) => values
+              .singleWhere((address) => address.scheme == 'mailto')
+              .toString();
+          final organizerAddress = mailAddress(
+            verified.service.calendarUserAddresses,
+          );
+          final recipientAddress = mailAddress(
+            received.service.calendarUserAddresses,
+          );
+          expect(organizerAddress, isNot(recipientAddress));
+          final inbox = received.service.scheduleInboxHref;
+          expect(inbox, isNotNull);
+          final recipientAuth = base64Encode(
+            utf8.encode('${second['username']}:${second['password']}'),
+          );
+          Future<Map<Uri, http.Response>> copies(
+            String uid,
+            Iterable<Uri> locations,
+          ) async {
+            final matches = <Uri, http.Response>{};
+            for (final location in locations) {
+              final listing = await request(
+                'PROPFIND',
+                location,
+                asIdentity: recipientAuth,
+                headers: {'Depth': '1', 'Content-Type': 'application/xml'},
+                body: '<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/></d:prop></d:propfind>',
+              );
+              expect(listing.statusCode, 207);
+              for (final href in XmlDocument.parse(
+                listing.body,
+              ).findAllElements('href', namespaceUri: 'DAV:')) {
+                final target = location.resolve(href.innerText);
+                if (target.path == location.path || target.path.endsWith('/')) {
+                  continue;
+                }
+                final result = await request(
+                  'GET',
+                  target,
+                  asIdentity: recipientAuth,
+                );
+                if (result.statusCode == 200 &&
+                    result.body.contains('UID:$uid')) {
+                  matches[target] = result;
+                }
+              }
+            }
+            return matches;
+          }
+
+          final now = DateTime.now().toUtc();
+          final time = DateTime.utc(now.year, now.month, now.day + 1, 13);
+          String wire(DateTime value) => value
+              .toIso8601String()
+              .replaceAll(RegExp('[-:]'), '')
+              .replaceFirst('.000', '');
+          final due = wire(time.add(const Duration(hours: 1)));
+          final organizerPolicy =
+              await NextcloudSchedulingPolicy.loadForProvider(
+                database,
+                collection,
+                provider,
+              );
+          for (final type in [
+            workflow == 'event-delivery' ? 'VEVENT' : 'VTODO',
+          ]) {
+            final uid = '${const Uuid().v4()}@example.invalid';
+            final raw = [
+              'BEGIN:VCALENDAR',
+              'VERSION:2.0',
+              'PRODID:-//BusyMax//QA//EN',
+              'BEGIN:$type',
+              'UID:$uid',
+              'DTSTAMP:${wire(now).split('.').first.replaceFirst(RegExp(r'Z$'), '')}Z',
+              'DTSTART:${wire(time)}',
+              '${type == 'VEVENT' ? 'DTEND' : 'DUE'}:$due',
+              'SEQUENCE:0',
+              'SUMMARY:BusyMax scheduling QA',
+              'ORGANIZER:$organizerAddress',
+              'ATTENDEE;RSVP=TRUE;PARTSTAT=NEEDS-ACTION:$recipientAddress',
+              'END:$type',
+              'END:VCALENDAR',
+              '',
+            ].join('\r\n');
+            final member = collectionUri.resolve('$uid.ics');
+            final written = await request(
+              'PUT',
+              member,
+              body: raw,
+              headers: {'Content-Type': 'text/calendar', 'If-None-Match': '*'},
+            );
+            final stored = await request('GET', member);
+            stdout.writeln(
+              '${provider.name} $type organizer PUT ${written.statusCode}, GET ${stored.statusCode}, BusyMax invite privilege=${organizerPolicy?.canInvite}',
+            );
+            expect(written.statusCode, 201);
+            expect(stored.statusCode, 200);
+            expect(
+              IcalDocument.parse(stored.body).calendarComponents.single
+                  .firstProperty('ATTENDEE')
+                  ?.rawValue,
+              recipientAddress,
+            );
+            final requests = await copies(uid, [inbox!]);
+            final receivedItems = await copies(uid, [
+              for (final calendar in received.collections)
+                if (calendar.eventProjectionEnabled ||
+                    calendar.taskProjectionEnabled)
+                  calendar.requestUri,
+            ]);
+            stdout.writeln(
+              '${provider.name} $type recipient requests=${requests.length}, calendar copies=${receivedItems.length}',
+            );
+            if (type == 'VTODO' && requests.isEmpty && receivedItems.isEmpty) {
+              markTestSkipped(
+                'VTODO was stored, but the independent recipient received no REQUEST or task copy.',
+              );
+              return;
+            }
+            expect(
+              requests.values.any(
+                (value) => value.body.contains('METHOD:REQUEST'),
+              ),
+              isTrue,
+            );
+            final result = receivedItems.entries.single;
+            final tag = result.value.headers['etag'];
+            expect(tag, isNotNull);
+            final reply = await request(
+              'PUT',
+              result.key,
+              asIdentity: recipientAuth,
+              body: result.value.body.replaceFirst(
+                'PARTSTAT=NEEDS-ACTION',
+                'PARTSTAT=ACCEPTED',
+              ),
+              headers: {'Content-Type': 'text/calendar', 'If-Match': tag!},
+            );
+            expect(reply.statusCode, anyOf(200, 204));
+            final updated = await request('GET', member);
+            final row = IcalDocument.parse(updated.body)
+                .calendarComponents
+                .single
+                .firstProperty('ATTENDEE');
+            expect(row?.parameterValue('PARTSTAT'), 'ACCEPTED');
+            stdout.writeln(
+              '${provider.name} $type recipient PUT ${reply.statusCode}, organizer GET ${updated.statusCode} observed ACCEPTED',
+            );
+            addTearDown(() async {
+              final remaining = await copies(uid, [inbox]);
+              for (final uri in {...remaining.keys, ...receivedItems.keys}) {
+                await request('DELETE', uri, asIdentity: recipientAuth);
+              }
+            });
+          }
+          return;
+        }
         if (workflow == 'task-assignment') {
           final policy = await NextcloudSchedulingPolicy.loadForProvider(
             database,

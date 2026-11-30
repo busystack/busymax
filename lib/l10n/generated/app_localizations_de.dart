@@ -4346,6 +4346,40 @@ class AppLocalizationsDe extends AppLocalizations {
   String get journalParticipants => 'Teilnehmende';
 
   @override
+  String get participantName => 'Name der teilnehmenden Person';
+
+  @override
+  String get participantDescription => 'Teilnehmerbeschreibung';
+
+  @override
+  String get participantUrl => 'Teilnehmer-URL';
+
+  @override
+  String get reportAssignmentProgress => 'Fortschritt melden';
+
+  @override
+  String get assignmentProgressPercent => 'Fortschritt (0–100 %)';
+
+  @override
+  String get participantCalendarAddress => 'Kalenderadresse';
+
+  @override
+  String get participantType => 'Teilnehmertyp';
+
+  @override
+  String get invalidCalendarAddress =>
+      'Eine Kalender- oder E-Mail-Adresse eingeben.';
+
+  @override
+  String get attendeeRole => 'Teilnahmerolle';
+
+  @override
+  String get attendeeChair => 'Vorsitz';
+
+  @override
+  String get attendeeNonParticipant => 'Nicht teilnehmend';
+
+  @override
   String get journalEditParticipant => 'Teilnehmer bearbeiten';
 
   @override

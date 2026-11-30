@@ -4324,6 +4324,39 @@ class AppLocalizationsHi extends AppLocalizations {
   String get journalParticipants => 'प्रतिभागी';
 
   @override
+  String get participantName => 'प्रतिभागी का नाम';
+
+  @override
+  String get participantDescription => 'प्रतिभागी का विवरण';
+
+  @override
+  String get participantUrl => 'प्रतिभागी का यूआरएल';
+
+  @override
+  String get reportAssignmentProgress => 'प्रगति दर्ज करें';
+
+  @override
+  String get assignmentProgressPercent => 'प्रगति (0–100%)';
+
+  @override
+  String get participantCalendarAddress => 'कैलेंडर का पता';
+
+  @override
+  String get participantType => 'प्रतिभागी का प्रकार';
+
+  @override
+  String get invalidCalendarAddress => 'कैलेंडर का पता या ईमेल पता दर्ज करें।';
+
+  @override
+  String get attendeeRole => 'भागीदारी की भूमिका';
+
+  @override
+  String get attendeeChair => 'अध्यक्ष';
+
+  @override
+  String get attendeeNonParticipant => 'गैर-प्रतिभागी';
+
+  @override
   String get journalEditParticipant => 'प्रतिभागी संपादित करें';
 
   @override

@@ -1,4 +1,5 @@
 import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/ical/ical_people.dart';
 import '../../../dav/ical/ical_document.dart';
 import '../../../dav/dav_errors.dart';
 import '../../../dav/mutation/dav_mutation_patch.dart';
@@ -196,6 +197,7 @@ class EventEditorDraft {
     this.url = '',
     this.attachments,
     this.attachmentsBaseline,
+    this.participants,
     this.urlBaseline,
     this.descriptionContentType,
     this.descriptionHtml,
@@ -463,6 +465,7 @@ class EventEditorDraft {
   final String url;
   final List<DavRawPropertyValue>? attachments;
   final String? attachmentsBaseline;
+  final DavParticipantsDraft? participants;
   final String? urlBaseline;
   String get observedUrl =>
       urlBaseline ??
@@ -698,6 +701,8 @@ class EventEditorDraft {
     String? url,
     List<DavRawPropertyValue>? attachments,
     String? attachmentsBaseline,
+    DavParticipantsDraft? participants,
+    bool clearParticipantEdits = false,
     String? urlBaseline,
     bool clearAttachmentEdits = false,
     String? descriptionContentType,
@@ -849,6 +854,9 @@ class EventEditorDraft {
       attachmentsBaseline: clearAttachmentEdits
           ? null
           : attachmentsBaseline ?? this.attachmentsBaseline,
+      participants: clearParticipantEdits
+          ? null
+          : participants ?? this.participants,
       description: clearDescription ? null : description ?? this.description,
       descriptionContentType: nextDescriptionContentType,
       descriptionHtml: nextDescriptionHtml,
@@ -914,6 +922,7 @@ class EventEditorDraft {
         other.url == url &&
         other.attachments == attachments &&
         other.attachmentsBaseline == attachmentsBaseline &&
+        other.participants == participants &&
         other.urlBaseline == urlBaseline &&
         other.originalLocation == originalLocation &&
         other.locationPoint == locationPoint &&
@@ -968,6 +977,7 @@ class EventEditorDraft {
     url,
     attachments,
     attachmentsBaseline,
+    participants,
     urlBaseline,
     originalLocation,
     locationPoint,

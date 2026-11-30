@@ -26,6 +26,8 @@ import '../common/editor_state_builder.dart';
 import 'windows_busymax_glyphs.dart';
 import 'windows_editor_fields.dart';
 import 'windows_recurrence_dialog.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
 import '../../features/tasks/domain/dav_task_assignment_draft.dart';
 import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
@@ -101,6 +103,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
   final location = TextEditingController();
   final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
   DavTaskAssignmentDraft? assignment;
+  DavParticipantsDraft? participants;
   List<DavRawPropertyValue>? attachments;
   DavPendingAttachmentLink? pendingAttachmentLink;
   final taskUrl = TextEditingController();
@@ -145,30 +148,35 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
   final initialListId = selectedList.id;
   final originalAccountId = selectedList.accountId;
   final initialTimeZone = selectedTimeZone;
-  TaskDetailsDraft currentDraft() => TaskDetailsDraft.forCreation(
-    taskListId: selectedList.id,
-    provider: accountsById[selectedList.accountId]!.provider,
-    timeZone: selectedTimeZone,
-    title: title.text,
-    notes: notes.text,
-    due: due,
-    start: start,
-    reminder: reminder,
-    alarms: alarms,
-    scheduledAllDay: scheduledAllDay,
-    recurrence: recurrence,
-    importance: importance,
-    status: status,
-    priority: priority,
-    progress: progress,
-    location: location.text,
-    taskUrl: taskUrl.text,
-    classification: classification,
-    pinned: pinned,
-    hideSubtasks: hideSubtasks,
-    hideCompletedSubtasks: hideCompletedSubtasks,
-    categories: _categories(categories.text),
-  ).copyWith(attachments: attachments, assignment: assignment);
+  TaskDetailsDraft currentDraft() =>
+      TaskDetailsDraft.forCreation(
+        taskListId: selectedList.id,
+        provider: accountsById[selectedList.accountId]!.provider,
+        timeZone: selectedTimeZone,
+        title: title.text,
+        notes: notes.text,
+        due: due,
+        start: start,
+        reminder: reminder,
+        alarms: alarms,
+        scheduledAllDay: scheduledAllDay,
+        recurrence: recurrence,
+        importance: importance,
+        status: status,
+        priority: priority,
+        progress: progress,
+        location: location.text,
+        taskUrl: taskUrl.text,
+        classification: classification,
+        pinned: pinned,
+        hideSubtasks: hideSubtasks,
+        hideCompletedSubtasks: hideCompletedSubtasks,
+        categories: _categories(categories.text),
+      ).copyWith(
+        attachments: attachments,
+        assignment: assignment,
+        participants: participants,
+      );
   bool hasPendingEdits() =>
       selectedList.id != initialListId ||
       selectedList.accountId != originalAccountId ||
@@ -178,6 +186,8 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
       location.text.isNotEmpty ||
       taskUrl.text.isNotEmpty ||
       attachments != null ||
+      assignment != null ||
+      participants != null ||
       (pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       categories.text.isNotEmpty ||
       due != initialDue ||
@@ -584,6 +594,20 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                       draft: assignment,
                       onChanged: !saving && capability.canCreateTasks
                           ? (value) => setState(() => assignment = value)
+                          : null,
+                    ),
+                  if (selectedList.davCollectionId != null)
+                    DavTaskParticipantsEditor(
+                      target: (
+                        accountId: selectedList.accountId,
+                        taskListId: selectedList.id,
+                        taskId: null,
+                      ),
+                      controls: const WindowsJournalControls(),
+                      layout: const WindowsJournalControls(),
+                      draft: participants,
+                      onChanged: !saving && capability.canCreateTasks
+                          ? (value) => setState(() => participants = value)
                           : null,
                     ),
                   if (capability.supportsUrl)

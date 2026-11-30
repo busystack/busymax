@@ -18,6 +18,7 @@ DavMutationPatch buildNextcloudResponsePatch({
   required DateTime nowUtc,
   String? occurrenceKey,
   bool entireSeries = false,
+  bool clearRsvp = true,
 }) {
   if (!policy.canReply ||
       !{'ACCEPTED', 'TENTATIVE', 'DECLINED'}.contains(participationStatus)) {
@@ -55,48 +56,31 @@ DavMutationPatch buildNextcloudResponsePatch({
     final original = components
         .where((c) => c.recurrenceIdKey == key.recurrenceIdKey)
         .firstOrNull;
-    final own = component
-        .propertiesNamed('ATTENDEE')
-        .where((p) => policy.ownsAddress(p.rawValue))
-        .toList();
+    final own = policy.replyAttendees(component).toSet();
     if (own.isEmpty) throw schedulingDenied('DavAttendeeIdentityUnavailable');
     if (original != null &&
         own.every(
           (p) =>
               p.parameterValue('PARTSTAT') == participationStatus &&
-              p.parameterValue('RSVP') == 'FALSE',
+              (!clearRsvp || p.parameterValue('RSVP') == 'FALSE'),
         )) {
       continue;
     }
     final document = IcalDocument.create(components: [component]);
     final patcher = IcalDocumentPatcher(document);
-    patcher.replaceRepeatedRaw(key, 'ATTENDEE', [
+    final rows = [
       for (final attendee in component.propertiesNamed('ATTENDEE'))
-        (
-          value: attendee.rawValue,
-          parameters: policy.ownsAddress(attendee.rawValue)
-              ? [
-                  ...attendee.parameters.where(
-                    (p) => !{
-                      'PARTSTAT',
-                      'RSVP',
-                      'SCHEDULE-STATUS',
-                    }.contains(p.name),
-                  ),
-                  IcalParameter(
-                    name: 'PARTSTAT',
-                    values: [participationStatus],
-                    wasQuoted: false,
-                  ),
-                  const IcalParameter(
-                    name: 'RSVP',
-                    values: ['FALSE'],
-                    wasQuoted: false,
-                  ),
-                ]
-              : attendee.parameters,
-        ),
-    ]);
+        own.contains(attendee)
+            ? davAttendeeResponse(
+                attendee,
+                participationStatus,
+                clearRsvp: clearRsvp,
+              )
+            : DavRawPropertyValue.fromProperty(attendee),
+    ];
+    patcher.replaceRepeatedRaw(key, 'ATTENDEE', [
+      for (final row in rows) (value: row.value, parameters: row.parameters),
+    ], groups: rows.map((row) => row.group).toList());
     patcher.replaceSingletonRaw(key, 'DTSTAMP', nextcloudIcalUtc(nowUtc));
     patcher.replaceSingletonRaw(key, 'LAST-MODIFIED', nextcloudIcalUtc(nowUtc));
     operations.addAll([
@@ -109,6 +93,7 @@ DavMutationPatch buildNextcloudResponsePatch({
   if (operations.isEmpty) throw const NextcloudResponseUnchanged();
   final patch = DavMutationPatch(
     target: IcalComponentKey(componentType: 'VEVENT', uid: uid),
+    requiresScheduling: true,
     scope: entireSeries || occurrenceKey == null
         ? DavMutationScope.recurrenceMaster
         : DavMutationScope.occurrence,
@@ -120,6 +105,25 @@ DavMutationPatch buildNextcloudResponsePatch({
   );
   return patch;
 }
+
+DavRawPropertyValue davAttendeeResponse(
+  IcalProperty attendee,
+  String status, {
+  bool clearRsvp = false,
+}) => DavRawPropertyValue(
+  value: attendee.rawValue,
+  group: attendee.group,
+  parameters: [
+    ...attendee.parameters.where(
+      (p) =>
+          p.name != 'PARTSTAT' &&
+          (!clearRsvp || (p.name != 'RSVP' && p.name != 'SCHEDULE-STATUS')),
+    ),
+    IcalParameter(name: 'PARTSTAT', values: [status], wasQuoted: false),
+    if (clearRsvp)
+      const IcalParameter(name: 'RSVP', values: ['FALSE'], wasQuoted: false),
+  ],
+);
 
 final class NextcloudResponseUnchanged implements Exception {
   const NextcloudResponseUnchanged();

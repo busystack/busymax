@@ -13,6 +13,7 @@ import '../../../schedule/schedule_item.dart';
 import '../../../providers/busy_provider.dart';
 import '../../../schedule/schedule_projection.dart';
 import '../../maps/application/external_location_launcher.dart';
+import '../../people/presentation/dav_item_people_details.dart';
 import '../../attachments/presentation/dav_attachments_section.dart';
 import '../application/saved_schedule_location.dart';
 import 'schedule_anchored_popover.dart';
@@ -375,9 +376,12 @@ class _PopoverActions extends StatelessWidget {
         BusyMaxPopoverIconButton(
           icon: YaruIcons.trash,
           tooltip: switch (item) {
-            CalendarScheduleItem(isNextcloudAttendee: true) =>
+            CalendarScheduleItem(isDavSchedulingAttendee: true) =>
               context.l10n.nextcloudDeclineAndRemove,
-            CalendarScheduleItem(isNextcloudMeeting: true, isOrganizer: true) =>
+            CalendarScheduleItem(
+              isDavScheduledMeeting: true,
+              isOrganizer: true,
+            ) =>
               context.l10n.nextcloudCancelMeeting,
             _ => context.l10n.delete,
           },
@@ -452,6 +456,12 @@ class _ScheduleItemDetails extends StatelessWidget {
       ),
       if (_accountLabel(item) case final account? when account.isNotEmpty)
         _ScheduleDetailRow(icon: YaruIcons.user, text: account),
+      DavSchedulePeopleDetails(
+        item: item,
+        layout: const LinuxJournalControls(),
+        controls: const LinuxJournalControls(),
+        journal: journal?.people,
+      ),
       if (item is CalendarScheduleItem)
         ..._eventDetails(context, item as CalendarScheduleItem, destination),
       if (item is TaskScheduleItem)
@@ -656,7 +666,7 @@ List<Widget> _eventDetails(
         icon: YaruIcons.location,
         text: scheduleItemLocationText(item),
       ),
-    if (organizer != null)
+    if (!item.hasDavResource && organizer != null)
       _ScheduleDetailRow(
         icon: YaruIcons.user,
         text: '${context.l10n.organizer}: $organizer',
@@ -673,14 +683,15 @@ List<Widget> _eventDetails(
         icon: YaruIcons.information,
         text: context.l10n.nextcloudAttendeeRestrictions,
       ),
-    for (final attendee in item.attendees)
-      if (attendee['scheduleStatus'] != null)
-        _ScheduleDetailRow(
-          icon: YaruIcons.mail_ok,
-          text:
-              '${context.l10n.nextcloudSchedulingStatus}: ${attendee['email'] ?? ''} · ${attendee['scheduleStatus']}',
-        ),
-    if (attendeeResponses.isNotEmpty)
+    if (!item.hasDavResource)
+      for (final attendee in item.attendees)
+        if (attendee['scheduleStatus'] != null)
+          _ScheduleDetailRow(
+            icon: YaruIcons.mail_ok,
+            text:
+                '${context.l10n.nextcloudSchedulingStatus}: ${attendee['email'] ?? ''} · ${attendee['scheduleStatus']}',
+          ),
+    if (!item.hasDavResource && attendeeResponses.isNotEmpty)
       _ScheduleDetailRow(
         icon: YaruIcons.users,
         text:

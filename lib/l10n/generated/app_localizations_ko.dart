@@ -4219,6 +4219,39 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journalParticipants => '참가자';
 
   @override
+  String get participantName => '참가자 이름';
+
+  @override
+  String get participantDescription => '참가자 설명';
+
+  @override
+  String get participantUrl => '참가자 URL';
+
+  @override
+  String get reportAssignmentProgress => '진행률 보고';
+
+  @override
+  String get assignmentProgressPercent => '진행률(0~100%)';
+
+  @override
+  String get participantCalendarAddress => '캘린더 주소';
+
+  @override
+  String get participantType => '참가자 유형';
+
+  @override
+  String get invalidCalendarAddress => '캘린더 주소 또는 이메일 주소를 입력하세요.';
+
+  @override
+  String get attendeeRole => '참가 역할';
+
+  @override
+  String get attendeeChair => '의장';
+
+  @override
+  String get attendeeNonParticipant => '비참가자';
+
+  @override
   String get journalEditParticipant => '참가자 편집';
 
   @override

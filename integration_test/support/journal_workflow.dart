@@ -23,6 +23,7 @@ import 'package:drift/native.dart';
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:integration_test/integration_test.dart';
@@ -423,6 +424,18 @@ void runJournalWorkflow({
       await _scrollEditorTo(tester, secondDescription, delta: -160);
       expect(inputValue(tester, secondDescription), isEmpty);
       await tester.enterText(secondDescription, 'Second body');
+      await _editorAction(tester, find.text('Add participant'));
+      final participantName = input('Participant name');
+      await waitJournalWidget(tester, participantName);
+      await _scrollEditorTo(tester, participantName);
+      await tester.enterText(participantName, 'Field presenter');
+      final participantUrl = input('Participant URL');
+      await _scrollEditorTo(tester, participantUrl);
+      await tester.enterText(
+        participantUrl,
+        'https://example.invalid/presenter',
+      );
+      await _editorAction(tester, find.text('Done').last);
       await _editorAction(tester, button('Save', true));
       await waitJournalWidget(
         tester,
@@ -472,6 +485,22 @@ void runJournalWorkflow({
       expect(created.body, contains('URL:$associatedUrl'));
       expect(created.body, contains('ATTACH:$firstAttachment'));
       expect(created.body, contains('ATTACH:$secondAttachment'));
+      final participant = IcalDocument.parse(created.body)
+          .calendarComponents
+          .single
+          .componentsNamed('PARTICIPANT')
+          .single;
+      expect(
+        participant.firstProperty('SUMMARY')?.decodedTextValue,
+        'Field presenter',
+      );
+      expect(participant.firstProperty('CALENDAR-ADDRESS'), isNull);
+      expect(participant.firstProperty('PARTICIPANT-TYPE')?.rawValue, 'ACTIVE');
+      expect(
+        participant.firstProperty('URL')?.rawValue,
+        'https://example.invalid/presenter',
+      );
+      record('structured-participant-readback');
       record('associated-url-and-two-attachments');
       expect(created.body, isNot(contains('DTSTART')));
       record('undated-repeated-description');

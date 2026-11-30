@@ -191,6 +191,39 @@ production resolution service and all three production UI routes, including
 cancel/approve, both component types, native properties and recurrence identity.
 They do not establish native Windows/Android acceptance.
 
+### Organizer, attendee and participant readback
+
+Use the verified BusyStack candidate and stock Nextcloud fixture described in
+the journal qualification section. The Nextcloud fixture's `scheduling`
+command provisions two disposable principals with distinct calendar email
+addresses and app passwords.
+
+```sh
+scheduling=$(python3 test/interop/caldav/vjournal-nextcloud.py scheduling "$nextcloud")
+umask 077
+python3 - "$scheduling" "$candidate" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+profile, candidate = map(Path, sys.argv[1:])
+settings = json.loads(profile.read_text())
+settings.update(json.loads((candidate / 'busymax-connection.json').read_text()))
+profile.with_name('people-live.json').write_text(json.dumps(settings))
+PY
+BUSYMAX_JOURNAL_LIVE_FIXTURE="$(dirname "$scheduling")/people-live.json" \
+  flutter test --no-pub --reporter expanded test/journal/journal_live_test.dart \
+  --name 'independent .*(assignment|invitation) delivery|structured .*participant readback'
+```
+
+Structured participant cases compare all three records after the initial PUT
+and a conditional title change. Scheduling cases authenticate each principal
+independently, look for the recipient's iTIP REQUEST and calendar copy, and
+check the organizer's copy after the recipient replies. A provider without
+implicit scheduling, or a stored VTODO that produces no recipient delivery,
+leaves the task delivery case unqualified. Keep the fixture credentials
+private.
+
 ## Reset and teardown
 
 ```bash

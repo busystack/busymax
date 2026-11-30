@@ -64,6 +64,9 @@ Map<String, Object?> nextcloudParticipantProjection(
     'displayName': parameters['CN'],
     'optional': parameters['ROLE'] == 'OPT-PARTICIPANT',
     'self': policy.ownsAddress(address),
+    'serverSchedules':
+        (parameters['SCHEDULE-AGENT']?.toUpperCase() ?? 'SERVER') == 'SERVER',
+    if (parameters['DERIVED']?.toUpperCase() == 'TRUE') 'derived': true,
     'responseStatus': switch (parameters['PARTSTAT']) {
       'ACCEPTED' => 'accepted',
       'TENTATIVE' => 'tentative',
@@ -1472,9 +1475,10 @@ final class DavObjectRepository {
                 scheduling,
               ),
             );
-      final organizerAddress = organizer == null
+      final projectedOrganizer = organizer == null
           ? null
-          : (jsonDecode(organizer) as Map)['value']?.toString();
+          : jsonDecode(organizer) as Map;
+      final organizerAddress = projectedOrganizer?['value']?.toString();
       final ownOrganizer =
           scheduling == null ||
               organizerAddress == null ||
@@ -1482,7 +1486,10 @@ final class DavObjectRepository {
           ? null
           : scheduling.ownsAddress(organizerAddress);
       final selfAttendee = (jsonDecode(attendees) as List).whereType<Map>().any(
-        (a) => a['self'] == true,
+        (a) =>
+            a['self'] == true &&
+            a['serverSchedules'] == true &&
+            a['derived'] != true,
       );
       final rawProjection = scheduling == null
           ? projected.rawJson
@@ -1496,6 +1503,8 @@ final class DavObjectRepository {
                   (organizerAddress == null || ownOrganizer == true),
               'canRespond':
                   scheduling.canReply &&
+                  projectedOrganizer?['serverSchedules'] == true &&
+                  ownOrganizer == false &&
                   selfAttendee &&
                   collectionCapabilitiesFromStored(collection).canUpdateEvent,
               'federated': scheduling.federated,

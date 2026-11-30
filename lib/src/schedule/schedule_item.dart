@@ -125,6 +125,7 @@ class CalendarScheduleItem implements ScheduleItem {
     this.attachmentLinks = const [],
     this.attachmentsLoaded = false,
     this.attachmentsMayExist = false,
+    this.hasDavResource = false,
     this.startTimeZone,
     this.endTimeZone,
     this.isOrganizer,
@@ -194,6 +195,7 @@ class CalendarScheduleItem implements ScheduleItem {
   final List<EventAttachmentLink> attachmentLinks;
   final bool attachmentsLoaded;
   final bool attachmentsMayExist;
+  final bool hasDavResource;
   final String? startTimeZone;
   final String? endTimeZone;
   final bool implicitScheduling;
@@ -223,18 +225,20 @@ class CalendarScheduleItem implements ScheduleItem {
         currentUserResponse != null &&
         (provider == BusyProvider.google ||
             provider == BusyProvider.microsoft ||
-            (provider == BusyProvider.nextcloud && canSendReply));
+            (usesDavScheduling && canSendReply));
   }
 
   final bool canSendReply;
   final bool timingEditable;
   final bool isFederated;
 
-  bool get isNextcloudMeeting =>
-      provider == BusyProvider.nextcloud &&
-      !isFederated &&
-      attendees.isNotEmpty;
-  bool get isNextcloudAttendee => isNextcloudMeeting && isOrganizer == false;
+  bool get usesDavScheduling =>
+      provider == BusyProvider.nextcloud ||
+      (provider == BusyProvider.caldav && implicitScheduling);
+  bool get isDavScheduledMeeting =>
+      usesDavScheduling && !isFederated && attendees.isNotEmpty;
+  bool get isDavSchedulingAttendee =>
+      isDavScheduledMeeting && isOrganizer == false;
 
   @override
   ScheduleItemKind get kind => ScheduleItemKind.calendarEvent;

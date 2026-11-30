@@ -42,6 +42,9 @@ import '../../../microsoft_todo/api/microsoft_todo_api_models.dart';
 import '../../../microsoft_calendar/microsoft_calendar_models.dart';
 import 'desktop_date_time_fields.dart';
 import 'ical_task_fields_editor.dart';
+import '../../people/presentation/dav_item_participants_editor.dart';
+import '../../people/dav_item_people_providers.dart';
+import '../../people/presentation/dav_item_people_details.dart';
 import 'dav_task_assignment_editor.dart';
 import 'task_details_draft.dart';
 
@@ -158,6 +161,7 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
   TaskDetailsDraft? _cleanDraftBaseline;
   String? _loadedTaskKey;
   late TaskEntity _editingTask;
+  bool _davTaskReadOnly = false;
   var _saving = false;
   var _addingCategory = false;
   var _confirmingTaskSwitch = false;
@@ -243,6 +247,21 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
         _draft ?? TaskDetailsDraft.fromTask(_editingTask, widget.localTimeZone);
     final native =
         widget.provider?.isDav == true && widget.capabilities.supportsUrl;
+    _davTaskReadOnly =
+        native &&
+        !widget.isCreate &&
+        _editingTask.davCollectionId != null &&
+        ref
+                .watch(
+                  davTaskPeopleProvider((
+                    accountId: _editingTask.accountId,
+                    taskListId: _editingTask.taskListId,
+                    taskId: _editingTask.id,
+                  )),
+                )
+                .valueOrNull
+                ?.canEditPeople ==
+            false;
     final storedLinks =
         native && !widget.isCreate && _editingTask.davCollectionId != null
         ? ref.watch(
@@ -318,7 +337,27 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
                         ),
                       ],
                     ),
-                    if (native)
+                    if (native && !widget.isCreate)
+                      if (_editingTask.recurrenceIdKey != null)
+                        DavTaskPeopleDetails(
+                          target: (
+                            accountId: _editingTask.accountId,
+                            taskListId: _editingTask.taskListId,
+                            taskId: _editingTask.id,
+                          ),
+                          layout: const LinuxJournalControls(),
+                          controls: const LinuxJournalControls(),
+                        )
+                      else
+                        DavTaskReplyControls(
+                          target: (
+                            accountId: _editingTask.accountId,
+                            taskListId: _editingTask.taskListId,
+                            taskId: _editingTask.id,
+                          ),
+                          layout: const LinuxJournalControls(),
+                        ),
+                    if (native && _editingTask.recurrenceIdKey == null)
                       DavTaskAssignmentEditor(
                         key: ValueKey((
                           _editingTask.accountId,
@@ -334,6 +373,24 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
                             ? (assignment) => _updateDraft(
                                 (_draft ?? draft).copyWith(
                                   assignment: assignment,
+                                ),
+                              )
+                            : null,
+                      ),
+                    if (native && _editingTask.recurrenceIdKey == null)
+                      DavTaskParticipantsEditor(
+                        target: (
+                          accountId: _editingTask.accountId,
+                          taskListId: draft.taskListId,
+                          taskId: widget.isCreate ? null : _editingTask.id,
+                        ),
+                        controls: const LinuxJournalControls(),
+                        layout: const LinuxJournalControls(),
+                        draft: draft.participants,
+                        onChanged: _canWrite
+                            ? (participants) => _updateDraft(
+                                (_draft ?? draft).copyWith(
+                                  participants: participants,
                                 ),
                               )
                             : null,
@@ -919,6 +976,7 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
   }
 
   bool get _canWrite =>
+      !_davTaskReadOnly &&
       !_saving &&
       (widget.isCreate
           ? widget.capabilities.canCreateTasks

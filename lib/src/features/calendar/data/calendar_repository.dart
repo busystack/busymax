@@ -2099,6 +2099,9 @@ class CalendarRepository {
         'Choose a CalDAV calendar to save the URL and attachments.',
       );
     }
+    if (draft.participants != null) {
+      throw UnsupportedError('Choose a CalDAV calendar to save participants.');
+    }
     final calendarCreateOp = await _pendingCalendarCreate(source.id);
     final now = _now().millisecondsSinceEpoch;
     final provider = BusyProviderCodec.requireStorageValue(source.provider);
@@ -2571,6 +2574,9 @@ class CalendarRepository {
         deferNotifications: deferNotifications,
       );
       return true;
+    }
+    if (draft.participants != null) {
+      throw UnsupportedError('Choose a CalDAV calendar to save participants.');
     }
     final provider = BusyProviderCodec.requireStorageValue(source.provider);
     if (provider == BusyProvider.google) {
@@ -3299,17 +3305,24 @@ class CalendarRepository {
       );
       return;
     }
-    final containsNativeLinks =
+    final containsNativeDetails =
         nativeSource != null &&
         IcalSemanticDocument.parse(nativeSource).components.any(
-          (component) => component.documentComponent.properties.any(
-            (property) => property.name == 'URL' || property.name == 'ATTACH',
-          ),
+          (component) =>
+              component.documentComponent.properties.any(
+                (property) =>
+                    property.name == 'URL' || property.name == 'ATTACH',
+              ) ||
+              component.documentComponent
+                  .componentsNamed('PARTICIPANT')
+                  .isNotEmpty,
         );
     if ((sourceProvider == BusyProvider.caldav && nativeSource != null) ||
-        containsNativeLinks ||
+        containsNativeDetails ||
         (!destinationProvider.isDav &&
-            (draft.urlChanged || draft.attachments != null))) {
+            (draft.urlChanged ||
+                draft.attachments != null ||
+                draft.participants != null))) {
       throw UnsupportedError(
         'This destination cannot preserve the complete event. Choose a CalDAV calendar.',
       );
@@ -4633,9 +4646,9 @@ class CalendarRepository {
       _database.calendarEvents,
     )..where((row) => row.id.equals(eventId))).getSingle();
     final provider = BusyProviderCodec.requireStorageValue(existing.provider);
-    if (provider == BusyProvider.nextcloud) {
+    if (provider == BusyProvider.nextcloud || provider == BusyProvider.caldav) {
       if (!sendResponse) {
-        throw UnsupportedError('Nextcloud replies use server scheduling.');
+        throw UnsupportedError('CalDAV replies use server scheduling.');
       }
       return _respondToLocalDavEvent(
         existing,
@@ -4783,6 +4796,7 @@ class CalendarRepository {
           },
           nowUtc: _now().toUtc(),
           occurrenceKey: recurring ? existing.occurrenceKey : null,
+          clearRsvp: source.provider == 'nextcloud',
           entireSeries:
               recurringScope == RecurringEventMutationScope.entireSeries,
         );
@@ -6135,6 +6149,7 @@ DavEventMutationInput _davEventInput(
     observedUrl: draft.originalDetail == null ? null : draft.observedUrl,
     attachments: draft.attachments,
     attachmentsBaseline: draft.attachmentsBaseline,
+    participants: draft.participants,
     location: draft.location,
     locationPoint: draft.effectiveLocationPoint,
     locationChanged: draft.locationChange.changed,
@@ -6390,6 +6405,7 @@ DavEventMutationInput _seriesDavEventInput({
     observedUrl: desired.observedUrl,
     attachments: desired.attachments,
     attachmentsBaseline: desired.attachmentsBaseline,
+    participants: desired.participants,
     locationPoint: desired.locationChanged
         ? desired.locationPoint
         : master.locationPoint,

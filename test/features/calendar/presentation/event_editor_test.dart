@@ -43,6 +43,63 @@ const _nativeDialogChannel = MethodChannel(nativeDialogChannelName);
 const _nativeMenuChannel = MethodChannel(nativeMenuChannelName);
 
 void main() {
+  testWidgets('CalDAV event editor saves a name-only structured participant', (
+    tester,
+  ) async {
+    EventEditorDraft? saved;
+    await tester.pumpWidget(
+      localizedTestApp(
+        child: Scaffold(
+          body: EventEditor(
+            initialDraft: EventEditorDraft.newEvent(
+              accountId: 'nextcloud-account',
+              sourceId: 'nextcloud-source',
+              providerCalendarId: '/calendars/work/',
+              start: DateTime(2026, 11, 29, 9),
+              end: DateTime(2026, 11, 29, 10),
+            ).copyWith(title: 'Guest lecture'),
+            sources: _nextcloudSources,
+            onCancel: () {},
+            onSave: (value) => saved = value,
+          ),
+        ),
+      ),
+    );
+    Future<void> tapRow(String label) async {
+      final row = find.widgetWithText(BusyMaxActionRow, label).last;
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    Finder field(String label) => find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == label,
+    );
+    await tapRow('Add participant');
+    await tester.enterText(field('Participant name'), 'Guest lecturer');
+    await tester.enterText(
+      field('Participant URL'),
+      'https://example.test/talk',
+    );
+    await tapRow('Done');
+    await tapRow('Guest lecturer');
+    await tester.enterText(field('Participant name'), 'Guest speaker');
+    await tapRow('Done');
+    await tester.tap(_headerButtonFinder('Save'));
+    await tester.pump();
+    expect(saved?.attendees, isEmpty);
+    final participant = saved?.participants?.participants.single;
+    expect(
+      participant?.firstProperty('SUMMARY')?.decodedTextValue,
+      'Guest speaker',
+    );
+    expect(participant?.firstProperty('CALENDAR-ADDRESS'), isNull);
+    expect(
+      participant?.firstProperty('URL')?.rawValue,
+      'https://example.test/talk',
+    );
+  });
+
   testWidgets(
     'DAV event Save commits an unfinished web attachment and the associated URL',
     (tester) async {

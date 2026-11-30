@@ -12,6 +12,7 @@ import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
 import 'package:busymax/src/dav/ical/ical_recurrence.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/ical/ical_people.dart';
 import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/discovery/dav_discovery_models.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
@@ -93,12 +94,15 @@ void main() {
     await _seedDavAccount(database);
   }
 
-  Future<void> replayResource(String candidate) async {
+  Future<void> replayResource(
+    String candidate, {
+    String baselineEtag = '"one"',
+  }) async {
     var puts = 0;
     final transport = DavHttpTransport(
       client: MockClient((request) async {
         if (request.method == 'PUT') {
-          expect(request.headers['if-match'], '"one"');
+          expect(request.headers['if-match'], baselineEtag);
           expect(request.body, candidate);
           puts++;
           return http.Response('', 204, headers: {'etag': '"returned"'});
@@ -1688,76 +1692,212 @@ void main() {
     },
   );
 
-  test(
-    'Nextcloud occurrence reply persists only self response and requires scope',
-    () async {
-      await _seedScheduling(database, 'guest@example.test');
-      final baseline = _recurringEventResource().replaceFirst(
-        'X-SERIES-KEEP:opaque',
-        'X-SERIES-KEEP:opaque\r\nORGANIZER:mailto:owner@example.test\r\n'
-            'ATTENDEE;CN=Guest;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION;X-KEEP=yes:mailto:guest@example.test',
-      );
-      await _commitObjects(objectRepository, [
-        _prepared(
-          href: '${_collectionHref}reply.ics',
-          etag: '"meeting"',
-          body: baseline,
-        ),
-      ]);
-      final event = (await database.select(database.calendarEvents).get())
-          .singleWhere((e) => e.occurrenceKey!.contains('2026-08-10T09:00:00'));
-      await expectLater(
-        calendarRepository.respondToLocalEvent(
+  for (final provider in [BusyProvider.caldav, BusyProvider.nextcloud]) {
+    test(
+      '${provider.name} occurrence reply uses Schedule details and persists only self response',
+      () async {
+        await _seedScheduling(database, 'guest@example.test');
+        await database
+            .update(database.accounts)
+            .write(
+              AccountsCompanion(
+                provider: Value(provider.storageValue),
+                credentialKind: Value(
+                  provider == BusyProvider.caldav
+                      ? 'caldav_password'
+                      : 'nextcloud_app_password',
+                ),
+              ),
+            );
+        await database
+            .update(database.calendarSources)
+            .write(
+              CalendarSourcesCompanion(provider: Value(provider.storageValue)),
+            );
+        await database
+            .update(database.davCollections)
+            .write(
+              const DavCollectionsCompanion(
+                safeDisplayMetadataJson: Value('{"canReply":true}'),
+              ),
+            );
+        final baseline = _recurringEventResource().replaceFirst(
+          'X-SERIES-KEEP:opaque',
+          'X-SERIES-KEEP:opaque\r\nORGANIZER:mailto:owner@example.test\r\n'
+              'ATTENDEE;CN=Guest;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION;X-KEEP=yes:mailto:guest@example.test',
+        );
+        await _commitObjects(objectRepository, [
+          _prepared(
+            href: '${_collectionHref}reply.ics',
+            etag: '"meeting"',
+            body: baseline,
+          ),
+        ], provider: provider);
+        final event = (await database.select(database.calendarEvents).get())
+            .singleWhere(
+              (e) => e.occurrenceKey!.contains('2026-08-10T09:00:00'),
+            );
+        final items = await ScheduleRepository(database).listItems(
+          range: ScheduleRange(
+            start: DateTime.utc(2026, 8, 10),
+            end: DateTime.utc(2026, 8, 11),
+          ),
+          filters: const ScheduleFilters(),
+        );
+        final scheduled = items.whereType<CalendarScheduleItem>().singleWhere(
+          (item) => item.id == event.id,
+        );
+        expect(scheduled.canRespondToInvitation, isTrue);
+        expect(scheduled.timingEditable, isFalse);
+        await expectLater(
+          calendarRepository.respondToLocalEvent(
+            event.id,
+            CalendarInvitationResponse.accept,
+          ),
+          throwsUnsupportedError,
+        );
+        expect(await database.select(database.pendingOps).get(), isEmpty);
+        await calendarRepository.respondToLocalEvent(
           event.id,
           CalendarInvitationResponse.accept,
+          recurringScope: RecurringEventMutationScope.singleOccurrence,
+        );
+        final operation = await database
+            .select(database.pendingOps)
+            .getSingle();
+        final candidate = IcalSemanticDocument.parse(
+          DavMutationPatch.fromJsonString(operation.mutationPatchJson!)
+              .applyTo(baseline, nowUtc: _now),
+        );
+        final exception = candidate.components.singleWhere(
+          (c) => c.recurrenceId?.rawValue == '20260810T090000Z',
+        );
+        expect(
+          exception.documentComponent
+              .firstProperty('ATTENDEE')!
+              .parameterValue('PARTSTAT'),
+          'ACCEPTED',
+        );
+        expect(
+          exception.documentComponent
+              .firstProperty('ATTENDEE')!
+              .parameterValue('X-KEEP'),
+          'yes',
+        );
+        expect(
+          exception.documentComponent
+              .firstProperty('ATTENDEE')!
+              .parameterValue('ROLE'),
+          'OPT-PARTICIPANT',
+        );
+        expect(exception.sequence, candidate.components.first.sequence);
+        expect(
+          candidate.components.first.documentComponent
+              .firstProperty('ATTENDEE')!
+              .parameterValue('PARTSTAT'),
+          'NEEDS-ACTION',
+        );
+        expect(operation.operationType, 'dav.update');
+        expect(
+          (await database.select(database.calendarEvents).get()).where(
+            (e) => e.syncStatus == 'pending',
+          ),
+          isNotEmpty,
+        );
+        if (provider == BusyProvider.caldav) {
+          await database
+              .update(database.davAccountServices)
+              .write(
+                const DavAccountServicesCompanion(
+                  capabilitiesJson: Value('{}'),
+                ),
+              );
+          final replayed = await DavPendingOperationsReplayer(
+            database: database,
+            accountId: _accountId,
+            nowUtc: () => _now,
+            serviceFactory: ({required account, required collection}) async =>
+                throw TestFailure(
+                  'Reply dispatched after scheduling was revoked',
+                ),
+          ).replayDueOperations();
+          expect(replayed.appliedCount, 0);
+          final pending = await database
+              .select(database.pendingOps)
+              .getSingle();
+          expect(pending.id, operation.id);
+          expect(pending.lastErrorCode, 'DavSchedulingIdentityUnavailable');
+        }
+      },
+    );
+  }
+
+  test(
+    'ordinary event and task creation preserve the structured draft on reopen',
+    () async {
+      await usePersistentFixture();
+      final participant = IcalDocument.parse(
+        _ical([
+          'BEGIN:VCALENDAR',
+          'BEGIN:PARTICIPANT',
+          'UID:field-editor@example.test',
+          'PARTICIPANT-TYPE:CONTACT',
+          'SUMMARY:Field editor',
+          r'DESCRIPTION:A name\, with punctuation',
+          'URL:https://example.test/profile',
+          'END:PARTICIPANT',
+          'END:VCALENDAR',
+        ]),
+      ).calendarComponents.single;
+      final draft = DavParticipantsDraft(
+        baseline: '',
+        participants: [participant],
+      );
+      await calendarRepository.createLocalEvent(
+        _newEventDraft().copyWith(
+          title: 'Structured event',
+          participants: draft,
         ),
-        throwsUnsupportedError,
       );
-      expect(await database.select(database.pendingOps).get(), isEmpty);
-      await calendarRepository.respondToLocalEvent(
-        event.id,
-        CalendarInvitationResponse.accept,
-        recurringScope: RecurringEventMutationScope.singleOccurrence,
-      );
-      final operation = await database.select(database.pendingOps).getSingle();
-      final candidate = IcalSemanticDocument.parse(
-        DavMutationPatch.fromJsonString(operation.mutationPatchJson!)
-            .applyTo(baseline, nowUtc: _now),
-      );
-      final exception = candidate.components.singleWhere(
-        (c) => c.recurrenceId?.rawValue == '20260810T090000Z',
-      );
-      expect(
-        exception.documentComponent
-            .firstProperty('ATTENDEE')!
-            .parameterValue('PARTSTAT'),
-        'ACCEPTED',
-      );
-      expect(
-        exception.documentComponent
-            .firstProperty('ATTENDEE')!
-            .parameterValue('X-KEEP'),
-        'yes',
-      );
-      expect(
-        exception.documentComponent
-            .firstProperty('ATTENDEE')!
-            .parameterValue('ROLE'),
-        'OPT-PARTICIPANT',
-      );
-      expect(exception.sequence, candidate.components.first.sequence);
-      expect(
-        candidate.components.first.documentComponent
-            .firstProperty('ATTENDEE')!
-            .parameterValue('PARTSTAT'),
-        'NEEDS-ACTION',
-      );
-      expect(operation.operationType, 'dav.update');
-      expect(
-        (await database.select(database.calendarEvents).get()).where(
-          (e) => e.syncStatus == 'pending',
+      final taskId = await tasksRepository.createTask(
+        _taskListId,
+        TaskCreateInput(
+          title: 'Structured task',
+          fields: {'taskParticipants': draft.toJson()},
         ),
-        isNotEmpty,
+      );
+      await reopen();
+      final eventId =
+          (await database.select(database.calendarEvents).get()).first.id;
+      final event = (await calendarRepository.nativeEventExport(eventId))!;
+      final task = (await tasksRepository.nativeTaskExport(
+        _taskListId,
+        taskId,
+      ))!;
+      for (final data in [event, task]) {
+        final component = IcalDocument.parse(data).calendarComponents.single;
+        expect(component.propertiesNamed('ATTENDEE'), isEmpty);
+        final stored = component.componentsNamed('PARTICIPANT').single;
+        expect(
+          semanticComponentHash(stored),
+          semanticComponentHash(participant),
+        );
+      }
+      await tasksRepository.patchTask(
+        _taskListId,
+        taskId,
+        TaskPatchInput({
+          'taskParticipants': DavParticipantsDraft(
+            baseline: DavParticipantsDraft.fingerprint([participant]),
+            participants: const [],
+          ).toJson(),
+        }),
+      );
+      expect(
+        IcalDocument.parse(
+          (await tasksRepository.nativeTaskExport(_taskListId, taskId))!,
+        ).calendarComponents.single.componentsNamed('PARTICIPANT'),
+        isEmpty,
       );
     },
   );
@@ -2161,6 +2301,186 @@ void main() {
       },
     );
   }
+
+  test('detached VTODO assignment role and assignee reply are durable and scoped', () async {
+    await usePersistentFixture();
+    await _seedScheduling(database, 'owner@example.test');
+    const organizer = 'ORGANIZER:mailto:owner@example.test';
+    const own =
+        'ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:staff@example.test';
+    const guest =
+        'X-SECOND.ATTENDEE;CN=Other;PARTSTAT=ACCEPTED:mailto:other@example.test';
+    final master = _taskResource(
+      uid: 'assignment',
+      summary: 'Organizer title',
+      extra: [
+        'DTSTART:20260808T110000Z',
+        'RRULE:FREQ=DAILY;COUNT=3',
+        'STATUS:NEEDS-ACTION',
+        'PERCENT-COMPLETE:10',
+        organizer,
+        own,
+        guest,
+      ],
+    );
+    final baseline = master.replaceFirst(
+      'END:VCALENDAR',
+      [
+        'BEGIN:VTODO',
+        'UID:assignment',
+        'RECURRENCE-ID:20260809T110000Z',
+        'DTSTART:20260809T110000Z',
+        'DTSTAMP:20260808T110000Z',
+        'SUMMARY:Detached',
+        'STATUS:NEEDS-ACTION',
+        'PERCENT-COMPLETE:20',
+        organizer,
+        own,
+        guest,
+        'END:VTODO',
+        'END:VCALENDAR',
+      ].join('\r\n'),
+    );
+    await _commitObjects(objectRepository, [
+      _prepared(
+        href: '${_collectionHref}assignment.ics',
+        etag: '"one"',
+        body: baseline,
+      ),
+    ]);
+    final task = (await database.select(database.tasks).get()).singleWhere(
+      (task) => task.recurrenceIdKey != null,
+    );
+    final original = IcalSemanticDocument.parse(baseline)
+        .components
+        .last
+        .documentComponent;
+    await tasksRepository.patchTask(
+      _taskListId,
+      task.id,
+      TaskPatchInput({
+        'taskAssignment': DavTaskAssignmentDraft(
+          baseline: DavTaskAssignmentDraft.fingerprint(original),
+          attendees: [
+            DavRawPropertyValue.fromProperty(
+              original.propertiesNamed('ATTENDEE').first.deepCopy()
+                ..parameters.firstWhere((p) => p.name == 'ROLE').values[0] =
+                    'OPT-PARTICIPANT',
+            ),
+            DavRawPropertyValue.fromProperty(
+              original.propertiesNamed('ATTENDEE').last,
+            ),
+          ],
+        ).toJson(),
+      }),
+    );
+    final changed = (await tasksRepository.nativeTaskExport(
+      _taskListId,
+      task.id,
+    ))!;
+    final edited = IcalSemanticDocument.parse(changed).components;
+    expect(
+      edited.first.documentComponent
+          .firstProperty('ATTENDEE')
+          ?.parameterValue('ROLE'),
+      'REQ-PARTICIPANT',
+    );
+    expect(
+      edited.last.documentComponent
+          .firstProperty('ATTENDEE')
+          ?.parameterValue('ROLE'),
+      'OPT-PARTICIPANT',
+    );
+    await replayResource(changed);
+
+    await _seedScheduling(database, 'staff@example.test');
+    await expectLater(
+      tasksRepository.patchTask(
+        _taskListId,
+        task.id,
+        const TaskPatchInput({'title': 'Unauthorized'}),
+      ),
+      throwsUnsupportedError,
+    );
+    final masterTask = (await database.select(database.tasks).get())
+        .singleWhere((task) => task.recurrenceIdKey == null);
+    await expectLater(
+      tasksRepository.patchTask(
+        _taskListId,
+        masterTask.id,
+        const TaskPatchInput({'title': 'Unauthorized'}),
+      ),
+      throwsA(isA<DavException>()),
+    );
+    await expectLater(
+      tasksRepository.respondToDavTask(
+        _taskListId,
+        task.id,
+        attendeeAddress: 'mailto:other@example.test',
+        response: DavTaskAssignmentResponse.inProgress,
+        observedRecurrenceIdKey: task.recurrenceIdKey,
+      ),
+      throwsA(isA<DavException>()),
+    );
+    expect(await database.select(database.pendingOps).get(), isEmpty);
+    for (final response in DavTaskAssignmentResponse.values) {
+      await tasksRepository.respondToDavTask(
+        _taskListId,
+        task.id,
+        attendeeAddress: 'mailto:staff@example.test',
+        response: response,
+        observedRecurrenceIdKey: task.recurrenceIdKey,
+      );
+    }
+    await reopen();
+    final raw = (await tasksRepository.nativeTaskExport(_taskListId, task.id))!;
+    final components = IcalSemanticDocument.parse(raw).components;
+    expect(
+      components.first.documentComponent
+          .firstProperty('ATTENDEE')
+          ?.parameterValue('PARTSTAT'),
+      'NEEDS-ACTION',
+    );
+    final detached = components.last;
+    expect(detached.status, 'NEEDS-ACTION');
+    expect(detached.percentComplete, 20);
+    expect(
+      detached.documentComponent
+          .firstProperty('ATTENDEE')
+          ?.parameterValue('PARTSTAT'),
+      'COMPLETED',
+    );
+    expect(
+      detached.documentComponent
+          .propertiesNamed('ATTENDEE')
+          .last
+          .serializeLogicalLine(),
+      guest,
+    );
+    for (final percent in [45, 100]) {
+      await tasksRepository.respondToDavTask(
+        _taskListId,
+        task.id,
+        attendeeAddress: 'mailto:staff@example.test',
+        response: percent == 100
+            ? DavTaskAssignmentResponse.complete
+            : DavTaskAssignmentResponse.inProgress,
+        observedRecurrenceIdKey: task.recurrenceIdKey,
+        progress: percent,
+      );
+      final latest = IcalSemanticDocument.parse(
+        (await tasksRepository.nativeTaskExport(_taskListId, task.id))!,
+      ).components;
+      expect(latest.first.percentComplete, 10);
+      expect(latest.last.percentComplete, percent);
+      expect(latest.last.status, 'NEEDS-ACTION');
+      expect(latest.last.completed != null, percent == 100);
+    }
+    await replayResource(
+      (await tasksRepository.nativeTaskExport(_taskListId, task.id))!,
+      baselineEtag: '"returned"',
+    );
+  });
 
   test('existing detached exception is patched in place', () async {
     const href = '${_collectionHref}recurring-exception.ics';

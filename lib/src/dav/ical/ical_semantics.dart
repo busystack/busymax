@@ -613,3 +613,80 @@ String? _utcText(IcalTemporalValue? value) {
   if (value == null || value.kind != IcalTemporalKind.utcDateTime) return null;
   return value.localValue.toUtc().toIso8601String();
 }
+
+/// Selects a stored item or the effective range override for a projected
+/// occurrence. The master remains available for legacy alarm inheritance.
+(IcalComponent, IcalComponent) resolveIcalItemComponent(
+  IcalDocument document,
+  IcalComponentKey target, {
+  String? occurrenceKey,
+}) {
+  final selector = IcalDocumentPatcher(document);
+  var component = selector.requireComponent(target);
+  final master = target.recurrenceIdKey == null
+      ? component
+      : selector.requireComponent(
+          IcalComponentKey(
+            componentType: target.componentType,
+            uid: target.uid,
+          ),
+        );
+  if (target.recurrenceIdKey == null && occurrenceKey != null) {
+    final anchor = parseIcalTemporal(
+      master.firstProperty('DTSTART') ?? master.firstProperty('DUE'),
+    );
+    if (anchor != null) {
+      final position = _occurrencePosition(occurrenceKey, anchor);
+      DateTime? latest;
+      for (final candidate in document.calendarComponents) {
+        if (candidate.name != target.componentType.toUpperCase() ||
+            candidate.firstProperty('UID')?.rawValue != target.uid) {
+          continue;
+        }
+        final property = candidate.firstProperty('RECURRENCE-ID');
+        if (property?.parameterValue('RANGE')?.toUpperCase() !=
+            'THISANDFUTURE') {
+          continue;
+        }
+        final value = parseIcalTemporal(property)!;
+        if (value.kind != anchor.kind ||
+            value.timeZoneId != anchor.timeZoneId) {
+          throw const FormatException('Inconsistent recurrence identity.');
+        }
+        if (!value.localValue.isAfter(position) &&
+            (latest == null || value.localValue.isAfter(latest))) {
+          latest = value.localValue;
+          component = candidate;
+        }
+      }
+    }
+  }
+  return (component, master);
+}
+
+DateTime _occurrencePosition(String key, IcalTemporalValue anchor) {
+  final prefix = switch (anchor.kind) {
+    IcalTemporalKind.date => 'DATE:',
+    IcalTemporalKind.floatingDateTime => 'FLOATING:',
+    IcalTemporalKind.utcDateTime => 'UTC:',
+    IcalTemporalKind.tzidDateTime => 'TZID=${anchor.timeZoneId}:',
+  };
+  final position = key.startsWith(prefix)
+      ? DateTime.tryParse(key.substring(prefix.length))
+      : null;
+  if (position == null) {
+    throw const FormatException('The occurrence identity is unavailable.');
+  }
+  return anchor.kind == IcalTemporalKind.utcDateTime
+      ? position.toUtc()
+      : DateTime.utc(
+          position.year,
+          position.month,
+          position.day,
+          position.hour,
+          position.minute,
+          position.second,
+          position.millisecond,
+          position.microsecond,
+        );
+}

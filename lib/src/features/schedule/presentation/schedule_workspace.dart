@@ -2577,7 +2577,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     if (item is CalendarScheduleItem && item.providerRecurringEventId != null) {
       recurringScope = await _chooseRecurringEventMutationScope(
         item.provider,
-        supportsFollowingOverride: item.isNextcloudAttendee ? false : null,
+        supportsFollowingOverride: item.isDavSchedulingAttendee ? false : null,
       );
       if (recurringScope == null || !mounted) return;
     }
@@ -2598,18 +2598,19 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       final confirmed = await showBusyMaxConfirm(
         context,
         title: item is CalendarScheduleItem
-            ? item.isNextcloudAttendee
+            ? item.isDavSchedulingAttendee
                   ? context.l10n.nextcloudDeclineAndRemove
                   : context.l10n.deleteEvent
             : context.l10n.deleteTask,
-        message: item is CalendarScheduleItem && item.isNextcloudAttendee
+        message: item is CalendarScheduleItem && item.isDavSchedulingAttendee
             ? context.l10n.nextcloudDeclineRemovalWarning
             : item is TaskScheduleItem
             ? item.isAssigned
                   ? '${context.l10n.deleteTaskConfirmation(item.title)}\n\n${context.l10n.deleteAssignedTaskWarning}'
                   : context.l10n.deleteTaskConfirmation(item.title)
             : context.l10n.deleteCalendarConfirmation(item.title),
-        confirmLabel: item is CalendarScheduleItem && item.isNextcloudAttendee
+        confirmLabel:
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee
             ? context.l10n.nextcloudDeclineAndRemove
             : context.l10n.delete,
         destructive: true,
@@ -2659,8 +2660,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     if (!item.canRespondToInvitation) return;
     try {
       RecurringEventMutationScope? scope;
-      if (item.provider == BusyProvider.nextcloud &&
-          item.providerRecurringEventId != null) {
+      if (item.usesDavScheduling && item.providerRecurringEventId != null) {
         scope = await _chooseRecurringEventMutationScope(
           item.provider,
           editing: true,
@@ -2679,7 +2679,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         SnackBar(
           content: Text(
             context.l10n.invitationResponseFailed(
-              item.provider == BusyProvider.nextcloud
+              item.usesDavScheduling
                   ? localizedNextcloudCollectionError(context.l10n, error)
                   : redactForLog(error),
             ),

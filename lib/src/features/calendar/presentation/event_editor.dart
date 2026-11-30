@@ -3,6 +3,8 @@ import '../../../dav/mutation/dav_mutation_patch.dart';
 import '../../../journal/presentation/journal_desktop_files.dart';
 import '../../../journal/presentation/linux_journal_controls.dart';
 import '../../attachments/dav_attachment_providers.dart';
+import '../../people/dav_item_people_providers.dart';
+import '../../people/presentation/dav_item_participants_editor.dart';
 import '../../attachments/presentation/dav_attachments_section.dart';
 import '../application/save_event_draft.dart';
 import '../../recurrence/presentation/recurrence_summary.dart'
@@ -621,6 +623,30 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                   ),
               ],
             ),
+            if (native)
+              DavEventParticipantsEditor(
+                target: !hasStoredResource || _draft.eventId == null
+                    ? null
+                    : davEventPeopleTarget(
+                        _draft.eventId!,
+                        _draft.recurringMutationScope,
+                      ),
+                layout: const LinuxJournalControls(),
+                controls: const LinuxJournalControls(),
+                draft: _draft.participants,
+                onChanged:
+                    !_saving &&
+                        (widget.initialDraft.originalDetail == null ||
+                            detailAllowsTimingEdit(
+                              widget.initialDraft.originalDetail!,
+                            ))
+                    ? (participants) => setState(
+                        () => _draft = _draft.copyWith(
+                          participants: participants,
+                        ),
+                      )
+                    : null,
+              ),
             if (native && storedLinks?.hasError == true)
               Text(l10n.attachmentsNotLoaded)
             else if (native && (_draft.eventId == null || links != null))
@@ -1002,6 +1028,10 @@ class _EventEditorState extends ConsumerState<EventEditor> {
         scope,
         (value) =>
             ref.read(davEventLinksForScope(before.eventId!, value).future),
+        readPeople: (value) => ref.read(
+          davEventPeopleProvider(davEventPeopleTarget(before.eventId!, value))
+              .future,
+        ),
       );
       if (!mounted || !identical(before, _draft)) return;
       setState(() {

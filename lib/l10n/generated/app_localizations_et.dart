@@ -4312,6 +4312,39 @@ class AppLocalizationsEt extends AppLocalizations {
   String get journalParticipants => 'Osalejad';
 
   @override
+  String get participantName => 'Osaleja nimi';
+
+  @override
+  String get participantDescription => 'Osaleja kirjeldus';
+
+  @override
+  String get participantUrl => 'Osaleja URL';
+
+  @override
+  String get reportAssignmentProgress => 'Teata edenemisest';
+
+  @override
+  String get assignmentProgressPercent => 'Edenemine (0–100%)';
+
+  @override
+  String get participantCalendarAddress => 'Kalendriaadress';
+
+  @override
+  String get participantType => 'Osaleja tüüp';
+
+  @override
+  String get invalidCalendarAddress => 'Sisesta kalendri- või meiliaadress.';
+
+  @override
+  String get attendeeRole => 'Osalemisroll';
+
+  @override
+  String get attendeeChair => 'Juhataja';
+
+  @override
+  String get attendeeNonParticipant => 'Mitteosaleja';
+
+  @override
   String get journalEditParticipant => 'Muuda osalejat';
 
   @override

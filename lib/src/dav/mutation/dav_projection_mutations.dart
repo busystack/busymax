@@ -1,8 +1,11 @@
+import 'package:collection/collection.dart';
+
 import '../dav_errors.dart';
 import '../../features/tasks/domain/dav_task_assignment_draft.dart';
 import '../../features/maps/domain/geographic_point.dart';
 import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
+import '../ical/ical_people.dart';
 import '../ical/ical_recurrence.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_task_alarm.dart';
@@ -84,6 +87,7 @@ final class DavEventMutationInput {
     this.observedUrl,
     this.attachments,
     this.attachmentsBaseline,
+    this.participants,
     this.recurrence,
     this.recurrenceChanged = false,
     this.reminders,
@@ -114,6 +118,7 @@ final class DavEventMutationInput {
   final String? observedUrl;
   final List<DavRawPropertyValue>? attachments;
   final String? attachmentsBaseline;
+  final DavParticipantsDraft? participants;
   final Object? recurrence;
   final bool recurrenceChanged;
   final Object? reminders;
@@ -167,6 +172,8 @@ DavNewObject buildDavEventObject(
       DavPatchOperation.setRaw('URL', _authoredUrl(input.url)),
     if (input.attachments case final attachments? when attachments.isNotEmpty)
       DavPatchOperation.replaceRepeatedRaw('ATTACH', attachments),
+    if (input.participants case final participants?)
+      DavPatchOperation.replaceParticipants(participants),
     if (input.attendees.isNotEmpty) ...[
       DavPatchOperation.setRaw('ORGANIZER', input.organizerAddress),
       DavPatchOperation.replaceRepeatedRaw(
@@ -311,6 +318,9 @@ DavMutationPatch? buildDavEventUpdatePatch({
   }
   if (input.remindersChanged) {
     operations.addAll(_eventAlarmUpdateOperations(current, input.reminders));
+  }
+  if (input.participants case final participants?) {
+    operations.add(DavPatchOperation.replaceParticipants(participants));
   }
   if (input.attendeesChanged) {
     operations.add(
@@ -919,6 +929,9 @@ DavNewObject buildDavTaskObject(
       .components
       .single;
   final operations = <DavPatchOperation>[
+    if (DavParticipantsDraft.fromJson(fields['taskParticipants'])
+        case final participants?)
+      DavPatchOperation.replaceParticipants(participants),
     ..._taskAssignmentOperations(
       fields,
       initialComponent.documentComponent,
@@ -1039,6 +1052,13 @@ List<DavPatchOperation> _taskAssignmentOperations(
       throw schedulingDenied('DavTaskAssignmentAddressInvalid');
     }
     final prior = priorByAddress[normalizeCalendarAddress(row.rawValue)];
+    final roles = row.parameters.where((p) => p.name == 'ROLE').toList();
+    if (row.parameterValue('ROLE') != prior?.parameterValue('ROLE') &&
+        (roles.length != 1 ||
+            roles.single.values.length != 1 ||
+            !icalParticipationRoles.contains(roles.single.values.single))) {
+      throw schedulingDenied('DavTaskAssignmentParametersInvalid');
+    }
     if (prior == null &&
         row.parameters.any(
           (parameter) => !const {
@@ -1052,20 +1072,35 @@ List<DavPatchOperation> _taskAssignmentOperations(
     }
     if (prior != null) {
       if (prior.isDerived) throw schedulingDenied('DavDerivedTaskAssignment');
-      String withoutName(IcalProperty property) => DavRawPropertyValue(
-        value: property.rawValue,
-        group: property.group,
-        parameters: property.parameters.where((p) => p.name != 'CN').toList(),
-      ).toProperty('ATTENDEE').serializeLogicalLine();
-      if (withoutName(prior) != withoutName(row)) {
+      String withoutEditableParameters(IcalProperty property) =>
+          DavRawPropertyValue(
+            value: property.rawValue,
+            group: property.group,
+            parameters: property.parameters
+                .where((p) => p.name != 'CN' && p.name != 'ROLE')
+                .toList(),
+          ).toProperty('ATTENDEE').serializeLogicalLine();
+      if (withoutEditableParameters(prior) != withoutEditableParameters(row)) {
         throw schedulingDenied('DavTaskAssignmentParametersInvalid');
       }
     }
   }
-  if (edit.attendees.isEmpty && current.isEmpty) return const [];
+  if (const ListEquality<String>().equals(
+    current.map((row) => row.serializeLogicalLine()).toList(),
+    desired.map((row) => row.serializeLogicalLine()).toList(),
+  )) {
+    return const [];
+  }
   return [
     if (component.firstProperty('ORGANIZER') == null && desired.isNotEmpty)
       DavPatchOperation.setRaw('ORGANIZER', organizerAddress),
+    if (current.isNotEmpty &&
+        component.firstProperty('SEQUENCE')?.isDerived != true)
+      DavPatchOperation.setRaw(
+        'SEQUENCE',
+        '${(int.tryParse(component.firstProperty('SEQUENCE')?.rawValue ?? '') ?? 0) + 1}',
+        preserveParameters: true,
+      ),
     DavPatchOperation.replaceRepeatedRaw('ATTENDEE', edit.attendees),
   ];
 }
@@ -1085,12 +1120,16 @@ DavMutationPatch? buildDavTaskUpdatePatch({
         candidate.uid == target.uid &&
         candidate.recurrenceIdKey == target.recurrenceIdKey,
   );
+  final assignment = _taskAssignmentOperations(
+    fields,
+    component.documentComponent,
+    assignmentOrganizer,
+  );
   final operations = <DavPatchOperation>[
-    ..._taskAssignmentOperations(
-      fields,
-      component.documentComponent,
-      assignmentOrganizer,
-    ),
+    if (DavParticipantsDraft.fromJson(fields['taskParticipants'])
+        case final participants?)
+      DavPatchOperation.replaceParticipants(participants),
+    ...assignment,
   ];
   if (fields.containsKey('title')) {
     operations.add(
@@ -1329,6 +1368,7 @@ DavMutationPatch? buildDavTaskUpdatePatch({
   }
   return DavMutationPatch(
     target: target,
+    requiresScheduling: assignment.isNotEmpty,
     scope: target.recurrenceIdKey == null
         ? DavMutationScope.recurrenceMaster
         : DavMutationScope.recurrenceException,

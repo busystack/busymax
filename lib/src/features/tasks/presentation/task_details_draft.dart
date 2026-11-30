@@ -1,4 +1,5 @@
 import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/ical/ical_people.dart';
 import '../../../dav/mutation/dav_mutation_patch.dart';
 
 import 'dart:convert';
@@ -128,6 +129,7 @@ class TaskDetailsDraft {
     this.attachments,
     this.attachmentsBaseline,
     this.assignment,
+    this.participants,
     required this.classification,
     required this.pinned,
     required this.hideSubtasks,
@@ -215,6 +217,7 @@ class TaskDetailsDraft {
       taskUrl.isNotEmpty ||
       (attachments?.isNotEmpty ?? false) ||
       assignment != null ||
+      participants != null ||
       classification != 'PUBLIC' ||
       pinned ||
       hideSubtasks ||
@@ -311,6 +314,7 @@ class TaskDetailsDraft {
   final List<DavRawPropertyValue>? attachments;
   final String? attachmentsBaseline;
   final DavTaskAssignmentDraft? assignment;
+  final DavParticipantsDraft? participants;
   final String classification;
   final bool pinned;
   final bool hideSubtasks;
@@ -436,6 +440,7 @@ class TaskDetailsDraft {
         attachments == other.attachments &&
         attachmentsBaseline == other.attachmentsBaseline &&
         assignment == other.assignment &&
+        participants == other.participants &&
         classification == other.classification &&
         pinned == other.pinned &&
         hideSubtasks == other.hideSubtasks &&
@@ -586,6 +591,9 @@ class TaskDetailsDraft {
       fields['locationPoint'] = locationChange.selection?.point.toJson();
     }
     if (assignment != null) fields['taskAssignment'] = assignment!.toJson();
+    if (participants != null) {
+      fields['taskParticipants'] = participants!.toJson();
+    }
     if (capabilities.supportsUrl && attachments != null) {
       fields['icalAttachments'] = [
         for (final attachment in attachments!) attachment.toJson(),
@@ -716,6 +724,7 @@ class TaskDetailsDraft {
     List<DavRawPropertyValue>? attachments,
     String? attachmentsBaseline,
     DavTaskAssignmentDraft? assignment,
+    DavParticipantsDraft? participants,
     String? classification,
     bool? pinned,
     bool? hideSubtasks,
@@ -782,6 +791,7 @@ class TaskDetailsDraft {
       attachments: attachments ?? this.attachments,
       attachmentsBaseline: attachmentsBaseline ?? this.attachmentsBaseline,
       assignment: assignment ?? this.assignment,
+      participants: participants ?? this.participants,
       classification: classification ?? this.classification,
       pinned: pinned ?? this.pinned,
       hideSubtasks: hideSubtasks ?? this.hideSubtasks,
