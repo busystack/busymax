@@ -1683,7 +1683,8 @@ Future<void> _selectJournalCollection(
     if (tester.widget<BusyMaxComboRow<String>>(picker).selected == source.id) {
       return;
     }
-    await _selectLinuxJournalMenu(
+    await _scrollEditorTo(tester, picker);
+    await selectLinuxJournalMenu(
       tester,
       picker,
       (entry) => entry.value == source.id,
@@ -1829,12 +1830,13 @@ Future<void> _selectMoveDestination(WidgetTester tester, String title) async {
   }
 }
 
-Future<void> _selectLinuxJournalMenu(
+Future<void> selectLinuxJournalMenu(
   WidgetTester tester,
   Finder picker,
   bool Function(BusyMaxMenuEntry<String>) matches,
 ) async {
-  await _scrollEditorTo(tester, picker);
+  await waitJournalWidget(tester, picker);
+  await tester.ensureVisible(picker);
   final menu = tester.widget<BusyMaxMenuButton<String>>(
     find.descendant(
       of: picker,

@@ -38,7 +38,12 @@ import 'support/journal_linux_files.dart'
         tapLinuxJournalControl,
         waitForLinuxJournalFile;
 import 'support/journal_workflow.dart'
-    show desktopJournalFixture, journalScheduleSearchInput, openJournalSearch;
+    show
+        desktopJournalFixture,
+        journalScheduleSearchInput,
+        openJournalSearch,
+        selectLinuxJournalMenu,
+        waitJournalWidget;
 
 enum _LinkState { created, edited, cleared }
 
@@ -782,9 +787,9 @@ Finder _participantField(String label) => find.byWidgetPredicate(
 );
 
 Future<void> _stageParticipant(WidgetTester tester) async {
-  final add = find.widgetWithText(BusyMaxActionRow, 'Add participant').last;
-  await _until(tester, () async => add.evaluate().isNotEmpty);
-  await tapLinuxJournalControl(tester, add);
+  final add = find.widgetWithText(BusyMaxActionRow, 'Add participant');
+  await waitJournalWidget(tester, add);
+  await tapLinuxJournalControl(tester, add.last);
   await tester.enterText(
     _participantField('Participant name'),
     'Field speaker',
@@ -793,8 +798,17 @@ Future<void> _stageParticipant(WidgetTester tester) async {
     _participantField('Participant URL'),
     'https://example.invalid/speaker',
   );
-  await tapLinuxJournalControl(tester, find.text('Active').last);
-  await tapLinuxJournalControl(tester, find.text('Speaker').last);
+  FocusManager.instance.primaryFocus?.unfocus();
+  final types = find.byWidgetPredicate(
+    (widget) =>
+        widget is BusyMaxComboRow<String> && widget.title == 'Participant type',
+  );
+  await selectLinuxJournalMenu(
+    tester,
+    types,
+    (item) => item.value == 'SPEAKER',
+  );
+  await waitJournalWidget(tester, find.text('Speaker'));
   await tapLinuxJournalControl(
     tester,
     find.widgetWithText(BusyMaxActionRow, 'Done').last,
