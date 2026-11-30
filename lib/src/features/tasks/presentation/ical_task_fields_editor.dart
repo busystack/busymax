@@ -32,6 +32,7 @@ class IcalTaskFieldsEditor extends ConsumerStatefulWidget {
     required this.capabilities,
     required this.enabled,
     required this.onChanged,
+    this.onUrlChanged,
     this.canEditUrl = true,
     this.useNativeDatePicker = false,
     this.dialogBarrierColor,
@@ -46,6 +47,7 @@ class IcalTaskFieldsEditor extends ConsumerStatefulWidget {
   final bool enabled;
   final bool canEditUrl;
   final ValueChanged<TaskDetailsDraft> onChanged;
+  final ValueChanged<String>? onUrlChanged;
   final bool useNativeDatePicker;
   final Color? dialogBarrierColor;
   final String? savedLocation;
@@ -316,8 +318,10 @@ class _IcalTaskFieldsEditorState extends ConsumerState<IcalTaskFieldsEditor> {
                     ? null
                     : l10n.invalidTaskUrl,
               ),
-              onChanged: (value) =>
-                  widget.onChanged(widget.draft.copyWith(taskUrl: value)),
+              onChanged:
+                  widget.onUrlChanged ??
+                  (value) =>
+                      widget.onChanged(widget.draft.copyWith(taskUrl: value)),
             ),
           ),
       ],

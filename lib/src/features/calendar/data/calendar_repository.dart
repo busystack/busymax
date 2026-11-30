@@ -600,24 +600,25 @@ class CalendarRepository {
     final key = detail.occurrenceKey;
     final storedStart = detail.allDay ? detail.startDate : detail.startDateTime;
     final zone = detail.startTimeZone;
-    final wallTime = storedStart == null
-        ? null
-        : DateTime.tryParse(
-            detail.allDay || storedStart.endsWith('Z')
-                ? storedStart
-                : '${storedStart}Z',
-          );
-    if (key == null || wallTime == null) {
+    if (key == null || storedStart == null) {
       throw StateError('The calendar occurrence is no longer available.');
     }
+    final utc = storedStart.endsWith('Z');
+    final wallTime = DateTime.parse(
+      detail.allDay
+          ? '${storedStart}T00:00:00Z'
+          : utc
+          ? storedStart
+          : '${storedStart}Z',
+    );
     return exportDavEventOccurrence(
       document,
       occurrenceKey: key,
       projectedStart: IcalTemporalValue(
-        rawValue: storedStart!,
+        rawValue: storedStart,
         kind: switch ((detail.allDay, zone)) {
           (true, _) => IcalTemporalKind.date,
-          (_, 'UTC') => IcalTemporalKind.utcDateTime,
+          (_, _) when utc => IcalTemporalKind.utcDateTime,
           (_, null) => IcalTemporalKind.floatingDateTime,
           _ => IcalTemporalKind.tzidDateTime,
         },

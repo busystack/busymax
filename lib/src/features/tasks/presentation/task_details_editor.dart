@@ -338,18 +338,21 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
                           );
                         },
                         onChanged: canEditLinks
-                            ? (properties) => _updateDraft(
-                                draft.copyWith(
-                                  attachments: properties
-                                      .map(DavRawPropertyValue.fromProperty)
-                                      .toList(),
-                                  attachmentsBaseline:
-                                      draft.attachmentsBaseline ??
-                                      icalAttachmentInventoryFingerprint(
-                                        editableAttachmentProperties(links),
-                                      ),
-                                ),
-                              )
+                            ? (properties) {
+                                final current = _draft ?? draft;
+                                _updateDraft(
+                                  current.copyWith(
+                                    attachments: properties
+                                        .map(DavRawPropertyValue.fromProperty)
+                                        .toList(),
+                                    attachmentsBaseline:
+                                        current.attachmentsBaseline ??
+                                        icalAttachmentInventoryFingerprint(
+                                          editableAttachmentProperties(links),
+                                        ),
+                                  ),
+                                );
+                              }
                             : null,
                       ),
                     if (_editingTask.googleSourceLinks.isNotEmpty)
@@ -743,6 +746,9 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
                         enabled: _canWrite,
                         useNativeDatePicker: widget.useNativeDatePicker,
                         dialogBarrierColor: widget.dialogBarrierColor,
+                        onUrlChanged: (value) => _updateDraft(
+                          (_draft ?? draft).copyWith(taskUrl: value),
+                        ),
                         onChanged: _updateDraft,
                       ),
                     if (widget.capabilities.supportsReminderDateTime &&

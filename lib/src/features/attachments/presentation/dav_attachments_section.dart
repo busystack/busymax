@@ -120,7 +120,7 @@ class CalDavAttachmentsSection extends ConsumerStatefulWidget {
   final ValueChanged<Uri>? addInlineLink;
   final VoidCallback? pickFile;
   final ValueChanged<int>? remove;
-  final void Function(int, String)? editLink;
+  final bool Function(int, String)? editLink;
   final ValueChanged<int>? replaceFile;
   final DavPendingAttachmentLink? pendingLink;
   final ValueChanged<DavPendingAttachmentLink?>? onPendingLinkChanged;
@@ -139,6 +139,7 @@ class CalDavAttachmentsSectionState
   final _link = TextEditingController();
   bool _addingLink = false;
   int? _editingLink;
+  IcalAttachment? _editingAttachment;
   String? _linkError;
 
   @override
@@ -160,6 +161,7 @@ class CalDavAttachmentsSectionState
     setState(() {
       _addingLink = true;
       _editingLink = attachment?.index;
+      _editingAttachment = attachment;
       _linkError = null;
       _link.text = attachment?.rawValue ?? '';
     });
@@ -170,6 +172,7 @@ class CalDavAttachmentsSectionState
     setState(() {
       _addingLink = false;
       _editingLink = null;
+      _editingAttachment = null;
       _linkError = null;
       _link.clear();
     });
@@ -186,10 +189,14 @@ class CalDavAttachmentsSectionState
 
   bool _confirmLink() {
     final editing = _editingLink;
+    final original = _editingAttachment?.property.serializeLogicalLine();
     if (editing != null &&
         !(widget.draft?.any(
               (attachment) =>
-                  attachment.index == editing && attachment.isEditable,
+                  attachment.index == editing &&
+                  attachment.isEditable &&
+                  (original == null ||
+                      attachment.property.serializeLogicalLine() == original),
             ) ??
             false)) {
       setState(() => _linkError = context.l10n.attachmentsNotLoaded);
@@ -206,8 +213,9 @@ class CalDavAttachmentsSectionState
     }
     if (index == null) {
       widget.addInlineLink!(uri);
-    } else {
-      widget.editLink!(index, _link.text.trim());
+    } else if (!widget.editLink!(index, _link.text.trim())) {
+      setState(() => _linkError = context.l10n.attachmentsNotLoaded);
+      return false;
     }
     _cancelLink();
     return true;
@@ -321,13 +329,13 @@ class CalDavAttachmentsSectionState
     final launchable = safeScheduleWebUri(url) != null;
     final save = binary && attachment.canSave && widget.saveInline != null;
     final editable = attachment.isEditable && !_addingLink;
-    final removable = widget.remove != null && editable;
+    final remove = editable ? widget.remove : null;
     final canEditLink =
         !binary &&
         widget.editLink != null &&
         editable &&
         widget.linkInputBuilder != null;
-    final canReplaceFile = binary && widget.replaceFile != null && editable;
+    final replaceFile = binary && editable ? widget.replaceFile : null;
     return KeyedSubtree(
       key: save ? ValueKey('dav-attachment-save-${attachment.index}') : null,
       child: _rowBuilder(context)(
@@ -343,11 +351,11 @@ class CalDavAttachmentsSectionState
             : (binary ? !attachment.canSave : attachment.uri == null)
             ? l10n.attachmentInvalidOrTooLarge
             : null,
-        remove: removable ? () => widget.remove!(attachment.index) : null,
+        remove: remove == null ? null : () => remove(attachment.index),
         edit: canEditLink
             ? () => _beginLink(attachment)
-            : canReplaceFile
-            ? () => widget.replaceFile!(attachment.index)
+            : replaceFile != null
+            ? () => replaceFile(attachment.index)
             : null,
       ),
     );
@@ -494,37 +502,71 @@ class DavItemAttachmentsEditor extends StatefulWidget {
 class _DavItemAttachmentsEditorState extends State<DavItemAttachmentsEditor> {
   bool _picking = false;
   List<String> _failed = const [];
+  List<IcalProperty>? _staged;
 
-  void _change(void Function(List<IcalProperty>) apply) {
-    final properties = List<IcalProperty>.of(widget.properties);
-    apply(properties);
-    widget.onChanged?.call(List.unmodifiable(properties));
+  List<IcalProperty> get _properties => _staged ?? widget.properties;
+
+  @override
+  void didUpdateWidget(DavItemAttachmentsEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _staged = null;
   }
 
-  Future<void> _pick([int? index]) async {
+  void _change(void Function(List<IcalProperty>) apply) {
+    final onChanged = widget.onChanged;
+    if (onChanged == null) return;
+    final properties = List<IcalProperty>.of(_properties);
+    apply(properties);
+    // Keep consecutive actions consistent until the parent renders its draft.
+    final changed = _staged = List.unmodifiable(properties);
+    onChanged(changed);
+  }
+
+  int? _locate(List<IcalProperty> rendered, int index) {
+    final original = rendered[index];
+    final current = _properties;
+    final retained = current.indexOf(original);
+    if (retained >= 0) return retained;
+
+    // Some editors rebuild properties from their durable raw values. Match the
+    // full line, including group and parameters, and retain the duplicate order.
+    final line = original.serializeLogicalLine();
+    bool matches(IcalProperty property) =>
+        property.rawValue == original.rawValue &&
+        property.serializeLogicalLine() == line;
+    final candidates = [
+      for (final (position, property) in current.indexed)
+        if (matches(property)) position,
+    ];
+    if (candidates.isEmpty ||
+        candidates.length != rendered.where(matches).length) {
+      return null;
+    }
+    return candidates[rendered.take(index).where(matches).length];
+  }
+
+  Future<void> _pick([int? Function()? locate]) async {
     final files = widget.files;
-    if (files == null || _picking) return;
+    if (files == null || widget.onChanged == null || _picking) return;
+    final selectedIndex = locate?.call();
+    if (locate != null && selectedIndex == null) return;
+    final original = selectedIndex == null ? null : _properties[selectedIndex];
     setState(() {
       _picking = true;
       _failed = const [];
     });
-    final original = index == null ? null : widget.properties[index];
     try {
-      final selected = await files.chooseAttachments(multiple: index == null);
+      final selected = await files.chooseAttachments(multiple: locate == null);
       if (!mounted || widget.onChanged == null || selected.isEmpty) return;
-      if (index != null &&
-          (index >= widget.properties.length ||
-              widget.properties[index].serializeLogicalLine() !=
-                  original!.serializeLogicalLine())) {
-        return;
-      }
+      final index = locate?.call();
+      if (locate != null && index == null) return;
       final failures = <String>[];
       final additions = <IcalProperty>[];
       for (final file in selected) {
         final bytes = file.bytes;
         if (bytes == null ||
             (index == null &&
-                widget.properties.length + additions.length >=
+                _properties.length + additions.length >=
                     maximumIcalAttachments)) {
           failures.add(file.name);
           continue;
@@ -553,7 +595,7 @@ class _DavItemAttachmentsEditorState extends State<DavItemAttachmentsEditor> {
     final l10n = context.l10n;
     final layout = widget.layout;
     final files = widget.files;
-    final properties = widget.properties;
+    final properties = List<IcalProperty>.of(_properties);
     final editable = widget.onChanged != null;
     final canAdd = editable && properties.length < maximumIcalAttachments;
     if (properties.length > maximumIcalAttachments) {
@@ -583,20 +625,30 @@ class _DavItemAttachmentsEditorState extends State<DavItemAttachmentsEditor> {
                 )
               : null,
           editLink: editable && !_picking
-              ? (index, text) => _change((values) {
-                  values[index] = values[index].deepCopy()
-                    ..rawValue = text
-                    ..isDirty = true;
-                })
+              ? (index, text) {
+                  final position = _locate(properties, index);
+                  if (position == null) return false;
+                  _change((values) {
+                    values[position] = values[position].deepCopy()
+                      ..rawValue = text
+                      ..isDirty = true;
+                  });
+                  return true;
+                }
               : null,
           pickFile: canAdd && files != null && !_picking
               ? () => unawaited(_pick())
               : null,
           replaceFile: editable && files != null && !_picking
-              ? (index) => unawaited(_pick(index))
+              ? (index) => unawaited(_pick(() => _locate(properties, index)))
               : null,
           remove: editable && !_picking
-              ? (index) => _change((values) => values.removeAt(index))
+              ? (index) {
+                  final position = _locate(properties, index);
+                  if (position != null) {
+                    _change((values) => values.removeAt(position));
+                  }
+                }
               : null,
         ),
         for (final file in _failed)

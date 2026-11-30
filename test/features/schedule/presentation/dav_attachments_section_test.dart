@@ -8,7 +8,9 @@ import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/features/attachments/presentation/dav_attachments_section.dart';
 import 'package:busymax/src/features/schedule/presentation/dav_attachments_section.dart';
+import 'package:busymax/src/journal/presentation/linux_journal_controls.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:busymax/src/ui/common/flutter_material.dart';
@@ -77,6 +79,46 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('consecutive attachment actions use the current draft', (
+    tester,
+  ) async {
+    final section = GlobalKey<CalDavAttachmentsSectionState>();
+    final document = IcalDocument.parse(
+      'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n'
+      'one.ATTACH;X-ROLE=first:https://files.example.test/duplicate\r\n'
+      'two.ATTACH;X-ROLE=second:https://files.example.test/duplicate\r\n'
+      'ATTACH;X-FILENAME=inline.bin;VALUE=BINARY;ENCODING=BASE64:AA==\r\n'
+      'END:VEVENT\r\nEND:VCALENDAR\r\n',
+    );
+    var properties = document.calendarComponents.single.properties.toList();
+    await tester.pumpWidget(
+      localizedTestApp(
+        child: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: DavItemAttachmentsEditor(
+              sectionKey: section,
+              properties: properties,
+              layout: const LinuxJournalControls(),
+              controls: const LinuxJournalControls(),
+              files: null,
+              onChanged: (next) => setState(() => properties = next),
+            ),
+          ),
+        ),
+      ),
+    );
+    final remove = find.byTooltip('Remove');
+    expect(remove, findsNWidgets(3));
+    await tester.tap(remove.first);
+    await tester.tap(remove.last);
+    await tester.pumpAndSettle();
+
+    expect(properties.single.group, 'two');
+    expect(properties.single.parameterValue('X-ROLE'), 'second');
+    expect(find.text('https://files.example.test/duplicate'), findsOneWidget);
+    expect(find.text('inline.bin'), findsNothing);
+  });
 
   testWidgets(
     'HTTP/HTTPS gestures use the existing external handler without credentials',

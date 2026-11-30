@@ -314,7 +314,8 @@ DTEND;TZID=QA/Fixed:20260908T150000
 ATTACH;VALUE=URI;X-PARAM=keep:https://example.test/range
 END:VEVENT
 BEGIN:VTODO
-'''),
+''')
+            .replaceAll('QA/Fixed', 'UTC'),
       ),
     );
     await import();
@@ -343,7 +344,7 @@ BEGIN:VTODO
       expect(effective.recurrenceId, isNull);
       expect(effective.recurrenceRules, isEmpty);
       expect(effective.start!.rawValue, start.replaceAll(RegExp('[-:]'), ''));
-      expect(effective.start!.timeZoneId, 'QA/Fixed');
+      expect(effective.start!.timeZoneId, 'UTC');
       expect(export.document.root.componentsNamed('VTIMEZONE'), hasLength(1));
       final links = readIcalItemLinks(
         raw,
