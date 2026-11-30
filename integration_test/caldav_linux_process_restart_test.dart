@@ -4,10 +4,15 @@ import 'dart:io';
 import 'package:busymax/src/app/app_settings.dart';
 import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/dav/dav_errors.dart';
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/features/calendar/domain/event_editor_draft.dart';
-import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
+import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
+import 'package:busymax/src/features/tasks/presentation/task_details_draft.dart';
 import 'package:busymax/src/features/notifications/desktop_notification_service.dart';
 import 'package:busymax/src/platform/linux/linux_notification_backend.dart';
+import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -15,6 +20,13 @@ import 'package:integration_test/integration_test.dart';
 import '../test/dav/support/caldav_fixture.dart';
 import '../test/dav/support/caldav_qa_targets.dart';
 import 'support/caldav_native_secret_store.dart';
+
+const _restartUrl = 'https://example.invalid/restart/project';
+const _restartUris = [
+  'https://example.invalid/restart/first',
+  'https://example.invalid/restart/second',
+];
+const _restartBytes = [0, 35, 255, 0, 128, 13];
 
 /// Run twice as distinct native Linux processes with the same fixture directory.
 /// Production libsecret storage is used; only key names and the database path
@@ -53,9 +65,49 @@ void main() {
                     .singleWhere(
                       (s) => s.davCollectionId == f.eventCollectionId,
                     );
+            final input = File('${f.directory.path}/restart.bin');
+            await input.writeAsBytes(_restartBytes);
+            final attachments = [
+              for (final uri in _restartUris) DavRawPropertyValue(value: uri),
+              DavRawPropertyValue(
+                value: base64Encode(await input.readAsBytes()),
+                parameters: const [
+                  IcalParameter(
+                    name: 'VALUE',
+                    values: ['BINARY'],
+                    wasQuoted: false,
+                  ),
+                  IcalParameter(
+                    name: 'ENCODING',
+                    values: ['BASE64'],
+                    wasQuoted: false,
+                  ),
+                  IcalParameter(
+                    name: 'FMTTYPE',
+                    values: ['application/octet-stream'],
+                    wasQuoted: false,
+                  ),
+                  IcalParameter(
+                    name: 'X-FILENAME',
+                    values: ['restart.bin'],
+                    wasQuoted: false,
+                  ),
+                ],
+              ),
+            ];
+            final task = TaskDetailsDraft.forCreation(
+              taskListId: list.id,
+              provider: BusyProvider.caldav,
+              timeZone: 'America/Vancouver',
+              title: 'Linux keyring queued task',
+              taskUrl: _restartUrl,
+            ).copyWith(attachments: attachments);
             await f.tasks.createTask(
               list.id,
-              const TaskCreateInput(title: 'Linux keyring queued task'),
+              task.toCreateInput(
+                caldavTaskCollectionCapabilities,
+                localTimeZone: 'America/Vancouver',
+              ),
             );
             await f.calendars.createLocalEvent(
               EventEditorDraft.newEvent(
@@ -64,8 +116,13 @@ void main() {
                 providerCalendarId: source.providerCalendarId,
                 start: DateTime(2027, 3, 14, 9),
                 end: DateTime(2027, 3, 14, 10),
-              ).copyWith(title: 'Linux keyring queued event'),
+              ).copyWith(
+                title: 'Linux keyring queued event',
+                url: _restartUrl,
+                attachments: attachments,
+              ),
             );
+            await input.delete();
             fault.enabled = true;
             for (final component in ['VEVENT', 'VTODO']) {
               await expectLater(
@@ -105,6 +162,10 @@ void main() {
                 .singleWhere((r) => r['server'] == server.key);
             await f.restoreAfterProcessRestart(record);
             try {
+              expect(
+                File('${f.directory.path}/restart.bin').existsSync(),
+                isFalse,
+              );
               expect(
                 await f.persistence.generation(f.id),
                 record['generation'],
@@ -160,14 +221,34 @@ void main() {
                 final object =
                     (await f.database.select(f.database.davObjects).get())
                         .singleWhere((o) => o.id == objectId);
-                expect(
-                  (await f.independentRequest(
-                    'GET',
-                    Uri.parse(object.requestUri),
-                  )).body,
-                  contains('SUMMARY:Linux keyring queued'),
+                final fetched = await f.independentRequest(
+                  'GET',
+                  Uri.parse(object.requestUri),
                 );
+                expect(fetched.statusCode, 200);
+                expect(fetched.body, contains('SUMMARY:Linux keyring queued'));
+                final links = readIcalItemLinks(
+                  fetched.body,
+                  IcalComponentKey(
+                    componentType: object.dominantComponentType!,
+                    uid: object.primaryUid!,
+                  ),
+                );
+                expect(links.url?.rawValue, _restartUrl);
+                expect(links.attachments, hasLength(3));
+                expect(
+                  links.attachments
+                      .map((attachment) => attachment.uri)
+                      .nonNulls,
+                  _restartUris,
+                );
+                expect(links.attachments.last.suggestedName, 'restart.bin');
+                expect(links.attachments.last.decode(), _restartBytes);
               }
+              // ignore: avoid_print
+              print(
+                'BUSYMAX_CALDAV_LINUX_RESTART_LINKS_PASS ${server.key} VEVENT VTODO',
+              );
               final identity = File(
                 '${f.directory.path}/native-notifications.json',
               );

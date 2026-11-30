@@ -82,6 +82,14 @@ BUSYMAX_CALDAV_FIXTURE_DIR="$PWD/test/interop/caldav/.runtime" \
 GDK_BACKEND=x11 flutter test integration_test/caldav_workflows_test.dart -d linux --reporter expanded
 ```
 
+Set `BUSYMAX_JOURNAL_LIVE_FIXTURE` to the private journal qualification
+profile to run the same event and task checks against stock Nextcloud. On
+Linux the test opens saved items from Schedule, saves an embedded file through
+GTK, edits and removes web links, replaces and removes files, and checks the
+independently fetched calendar resources after each Save. The export check
+reads the ICS file saved through GTK. Set `BUSYMAX_DETAILS_REVIEW_DIR` to
+capture the Schedule details and edit states.
+
 The default harness provisions collections through BusyMax's production service.
 Under the explicitly approved provider-neutral policy, unavailable child OPTIONS
 leaves method capability unknown; a user-requested persisted creation can use
@@ -406,13 +414,14 @@ checks the preceding and following occurrence titles. The resulting marker
 covers this DATE and journal-link scenario.
 
 Set `BUSYMAX_LINUX_JOURNAL_FILES=1` with a private X11 session and `xdotool`
-to exercise the native GTK file adapter against both fixtures. The test
-saves a binary attachment to disk, exports and reimports an ICS file with a
-distinct UID, and checks both resources and attachment bytes by HTTPS GET.
-It reopens and explicitly clears the completed import review before
-collection deletion. Require `gtk-journal-files-provider-readback PASS`
-for each provider and a passing test result. This case covers ordinary
-binary attachments and ICS transfer.
+to exercise the native GTK file adapter against both fixtures. The test edits
+the URL and one web attachment, removes the other web attachment, replaces an
+embedded file and saves its bytes to disk. It exports and reimports an ICS
+file with a distinct UID and checks both resources by HTTPS GET. It reopens
+and clears the completed import review before clearing the original URL and
+attachments. Require `gtk-journal-files-provider-readback PASS` and
+`gtk-journal-url-and-attachments-removed PASS` for each provider and a passing
+test result.
 
 Set `BUSYMAX_LINUX_JOURNAL_CONFLICTS=1` when running
 `integration_test/journal_linux_workflows_test.dart` against a disposable
@@ -616,12 +625,16 @@ GDK_BACKEND=x11 flutter test integration_test/caldav_linux_process_restart_test.
   -d linux --reporter expanded
 ```
 
-The first process prints `BUSYMAX_CALDAV_LINUX_PROCESS_PREPARED`: two queued
-edits and two remotely committed creations with lost responses per server.
+The first process prints `BUSYMAX_CALDAV_LINUX_PROCESS_PREPARED` after queuing an
+event and task and observing two remotely committed collection creations with
+lost responses per server. Each queued item includes its associated URL, two
+URI attachments, and an embedded file. The first process deletes the original
+file before exiting.
 The second must have a different PID, recover production secure storage and
 SQLite, reconcile by persisted operation UUID without another MKCALENDAR,
-independently verify the stored items, deliver reminders through the real
-freedesktop daemon, then remove its owned fixtures and secure credentials.
+independently verify the stored URLs and exact binary bytes, deliver reminders
+through the real freedesktop daemon, then remove its owned fixtures and secure
+credentials.
 Only QA key names are prefixed; the native secure-storage plugin is real.
 Its receipt contains no secrets. This does not claim Snap confinement or
 Windows acceptance. Do not delete the receipt before recovery/cleanup.

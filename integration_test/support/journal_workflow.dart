@@ -1100,6 +1100,28 @@ void runJournalWorkflow({
         await tester.enterText(input('Search'), '');
         await _tapVisible(tester, journalResultTitle(title));
         await enterJournalEditor(tester);
+        const editedUrl = 'https://example.invalid/journal-edited';
+        const editedAttachment = 'https://example.invalid/journal-link-edited';
+        Finder attachmentAction(String label, String tooltip) =>
+            find.descendant(
+              of: find.widgetWithText(BusyMaxActionRow, label),
+              matching: find.byTooltip(tooltip),
+            );
+        await waitJournalWidget(tester, url);
+        await _scrollEditorTo(tester, url);
+        await tester.enterText(url, editedUrl);
+        await _editorAction(
+          tester,
+          attachmentAction(firstAttachment, 'Replace…'),
+        );
+        await waitJournalWidget(tester, webInput);
+        await tester.enterText(webInput, editedAttachment);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await waitJournalWidget(tester, find.text(editedAttachment));
+        await _editorAction(
+          tester,
+          attachmentAction(secondAttachment, 'Remove'),
+        );
         final attachment = await transferFiles(
           tester,
           title,
@@ -1124,10 +1146,15 @@ void runJournalWorkflow({
             expect(content, contains('BEGIN:VJOURNAL'));
             expect(content, contains('DESCRIPTION:First body'));
             expect(content, contains('DESCRIPTION:Second body'));
-            final property = const LineSplitter()
-                .convert(content)
-                .singleWhere((line) => line.startsWith('ATTACH;'));
+            final lines = const LineSplitter().convert(content);
+            expect(lines, contains('URL:$editedUrl'));
+            expect(lines, contains('ATTACH:$editedAttachment'));
+            expect(lines, isNot(contains('ATTACH:$secondAttachment')));
+            final property = lines.singleWhere(
+              (line) => line.startsWith('ATTACH;'),
+            );
             expect(property, contains('VALUE=BINARY'));
+            expect(property, contains('X-FILENAME=replacement.bin'));
             expect(property, endsWith(':$attachment'));
             if (uri == imported.requestUri) {
               expect(content, contains('SUMMARY:$importedTitle'));
@@ -1160,6 +1187,31 @@ void runJournalWorkflow({
         await searchFor(importedTitle);
         await searchFor(title);
         record('gtk-journal-files-provider-readback');
+        await _tapVisible(tester, journalResultTitle(title));
+        await enterJournalEditor(tester);
+        await waitJournalWidget(tester, url);
+        await _scrollEditorTo(tester, url);
+        await tester.enterText(url, '');
+        await _editorAction(
+          tester,
+          attachmentAction(editedAttachment, 'Remove'),
+        );
+        await _editorAction(
+          tester,
+          attachmentAction('replacement.bin', 'Remove'),
+        );
+        await _editorAction(tester, button('Save', true));
+        await waitJournalWidget(tester, find.byType(JournalPane), absent: true);
+        await refresh();
+        final cleared = (await tester.runAsync(
+          () => request('GET', object.requestUri),
+        ))!;
+        expect(cleared.statusCode, 200);
+        expect(
+          cleared.body,
+          isNot(matches(RegExp(r'^(URL|ATTACH)[;:]', multiLine: true))),
+        );
+        record('gtk-journal-url-and-attachments-removed');
       }
       final beforeDelete = (await tester.runAsync(
         () => request(

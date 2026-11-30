@@ -1,7 +1,10 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/app_router.dart';
+import 'package:busymax/src/app/busymax_app.dart';
 import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
@@ -9,14 +12,18 @@ import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/dav/http/dav_account_http_client.dart';
 import 'package:busymax/src/dav/sync/dav_account_sync_engine.dart';
+import 'package:busymax/src/features/calendar/application/save_event_draft.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/calendar/presentation/event_editor.dart';
 import 'package:busymax/src/features/calendar/domain/event_editor_draft.dart';
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_agenda_view.dart';
 import 'package:busymax/src/features/settings/presentation/settings_screen.dart';
 import 'package:busymax/src/features/tasks/presentation/new_task_dialog.dart';
 import 'package:busymax/src/platform/common/desktop_services.dart';
+import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -25,8 +32,19 @@ import '../test/dav/support/caldav_fixture.dart';
 import '../test/dav/support/caldav_qa_targets.dart';
 import '../test/dav/support/nextcloud_extended_fixture.dart';
 import '../test/support/memory_settings_store.dart';
-import 'support/journal_linux_files.dart' show selectLinuxJournalFile;
-import 'support/journal_workflow.dart' show desktopJournalFixture;
+import 'support/journal_linux_files.dart'
+    show
+        selectLinuxJournalFile,
+        tapLinuxJournalControl,
+        waitForLinuxJournalFile;
+import 'support/journal_workflow.dart'
+    show desktopJournalFixture, journalScheduleSearchInput, openJournalSearch;
+
+enum _LinkState { created, edited, cleared }
+
+final _scheduleSettings = AppSettings.defaults().copyWith(
+  scheduleViewMode: ScheduleViewMode.agenda,
+);
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -48,6 +66,7 @@ void main() {
             authorizationPersistenceProvider.overrideWithValue(f.persistence),
             davAccountOnboardingServiceProvider.overrideWithValue(f.onboarding),
             localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),
+            initialAppSettingsProvider.overrideWithValue(_scheduleSettings),
             localTimeZoneProvider.overrideWithValue('America/Vancouver'),
             networkAvailabilityProvider.overrideWith(
               (ref) => Stream.value(NetworkAvailability.online),
@@ -228,16 +247,35 @@ void main() {
           final objects = (await tester.runAsync(
             () => f.database.select(f.database.davObjects).get(),
           ))!;
-          for (final object in objects.where(
+          final created = objects.where(
             (o) =>
                 {f.collectionId, f.eventCollectionId}.contains(o.collectionId),
-          )) {
-            final response = await tester.runAsync(
-              () => f.independentRequest('GET', Uri.parse(object.requestUri)),
-            );
-            expect(response!.statusCode, 200);
+          );
+          expect(created, hasLength(2));
+          Future<String> read(Uri uri) async {
+            final response = await f.independentRequest('GET', uri);
+            expect(response.statusCode, 200);
             expect(response.body, contains('Native CalDAV'));
-            _expectItemLinks(response.body);
+            return response.body;
+          }
+
+          for (final object in created) {
+            _expectItemLinks(
+              (await tester.runAsync(
+                () => read(Uri.parse(object.requestUri)),
+              ))!,
+            );
+          }
+          if (Platform.isLinux) {
+            await _editScheduleItems(
+              tester,
+              container,
+              created,
+              titles: ('Native CalDAV café', 'Native CalDAV task'),
+              evidenceLabel: server.key.replaceAll(RegExp(r'[^\w]+'), '-'),
+              synchronize: f.synchronize,
+              read: read,
+            );
           }
           expect(
             await tester.runAsync(
@@ -281,6 +319,7 @@ void main() {
           databaseProvider.overrideWithValue(fixture.database),
           secretStoreProvider.overrideWithValue(fixture.secrets),
           localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),
+          initialAppSettingsProvider.overrideWithValue(_scheduleSettings),
           localTimeZoneProvider.overrideWithValue('UTC'),
           networkAvailabilityProvider.overrideWith(
             (ref) => Stream.value(NetworkAvailability.online),
@@ -332,23 +371,54 @@ void main() {
           await _stageItemLinks(tester, find.byKey(Key(urlKey)), kind);
           await tester.tap(find.text(saveLabel).last);
           await _until(tester, () async => title.evaluate().isEmpty);
+          await _until(tester, () async {
+            final db = fixture.database;
+            return kind == 'event'
+                ? (await db.select(db.calendarEvents).get()).any(
+                    (row) => row.title == 'Native Nextcloud $kind',
+                  )
+                : (await db.select(db.tasks).get()).any(
+                    (row) => row.title == 'Native Nextcloud $kind',
+                  );
+          });
+          debugPrint('CalDAV native Nextcloud: $kind created locally');
         }
         await tester.runAsync(fixture.synchronize);
         final objects = (await tester.runAsync(
           () => fixture.database.select(fixture.database.davObjects).get(),
         ))!.where((object) => object.collectionId == fixture.collection.id);
-        expect(objects, hasLength(2));
+        final outstanding = (await tester.runAsync(
+          () => fixture.database.select(fixture.database.pendingOps).get(),
+        ))!;
+        expect(
+          objects.map((object) => object.dominantComponentType),
+          unorderedEquals(['VEVENT', 'VTODO']),
+          reason:
+              'Pending operation outcomes: ${outstanding.map((op) => (op.entityType, op.state, op.lastErrorCode)).join(', ')}',
+        );
+        final remote = (await tester.runAsync(
+          fixture.collections.openContext,
+        ))!;
+        Future<String> read(Uri uri) async {
+          final response = await remote.send('GET', uri);
+          expect(response.statusCode, 200);
+          return response.bodyText;
+        }
+
         await tester.runAsync(() async {
-          final remote = await fixture.collections.openContext();
           for (final object in objects) {
-            final response = await remote.send(
-              'GET',
-              Uri.parse(object.requestUri),
-            );
-            expect(response.statusCode, 200);
-            _expectItemLinks(response.bodyText);
+            _expectItemLinks(await read(Uri.parse(object.requestUri)));
           }
         });
+        await _editScheduleItems(
+          tester,
+          container,
+          objects,
+          titles: ('Native Nextcloud event', 'Native Nextcloud task'),
+          evidenceLabel: 'nextcloud',
+          synchronize: fixture.synchronize,
+          read: read,
+        );
         debugPrint('BUSYMAX_CALDAV_NATIVE_PASS Stock Nextcloud linux');
       } finally {
         await tester.pumpWidget(const SizedBox());
@@ -362,7 +432,7 @@ void main() {
   );
 }
 
-void _expectItemLinks(String raw) {
+void _expectItemLinks(String raw, [_LinkState state = _LinkState.created]) {
   final component = IcalDocument.parse(raw).calendarComponents
       .singleWhere((component) => component.name != 'VTIMEZONE');
   final kind = component.name == 'VEVENT' ? 'event' : 'task';
@@ -373,21 +443,212 @@ void _expectItemLinks(String raw) {
       uid: component.firstProperty('UID')!.rawValue,
     ),
   );
-  expect(links.url?.rawValue, 'https://example.invalid/$kind/project');
-  expect(links.attachments.map((attachment) => attachment.uri).nonNulls, [
-    'https://example.invalid/$kind/one',
-    'https://example.invalid/$kind/two',
-  ]);
+  expect(links.url?.rawValue, switch (state) {
+    _LinkState.created => 'https://example.invalid/$kind/project',
+    _LinkState.edited => 'https://example.invalid/$kind/project-edited',
+    _LinkState.cleared => null,
+  });
+  expect(
+    links.attachments.map((attachment) => attachment.uri).nonNulls,
+    switch (state) {
+      _LinkState.created => [
+        'https://example.invalid/$kind/one',
+        'https://example.invalid/$kind/two',
+      ],
+      _LinkState.edited => ['https://example.invalid/$kind/edited'],
+      _LinkState.cleared => isEmpty,
+    },
+  );
   if (Platform.isLinux) {
     expect(
       links.attachments
           .where((attachment) => attachment.canSave)
           .map((attachment) => attachment.decode()),
-      [
-        [0, 1, 128, 255],
-        [4, 0, 128, 254],
-      ],
+      switch (state) {
+        _LinkState.created => [
+          [0, 1, 128, 255],
+          [4, 0, 128, 254],
+        ],
+        _LinkState.edited => [
+          [0, 33, 129, 0, 255],
+        ],
+        _LinkState.cleared => isEmpty,
+      },
     );
+  }
+}
+
+Future<void> _editScheduleItems(
+  WidgetTester tester,
+  ProviderContainer container,
+  Iterable<DavObject> objects, {
+  required (String, String) titles,
+  required String evidenceLabel,
+  required Future<void> Function() synchronize,
+  required Future<String> Function(Uri) read,
+}) async {
+  container.read(appRouterProvider).go('/schedule');
+  final captureKey = GlobalKey();
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: captureKey,
+      child: UncontrolledProviderScope(
+        container: container,
+        child: const LinuxBusyMaxApp(),
+      ),
+    ),
+  );
+  final directory = await tester.runAsync(
+    () => Directory.systemTemp.createTemp('busymax-native-replacement-'),
+  );
+  addTearDown(() => directory!.delete(recursive: true));
+  final details = find.byKey(const ValueKey('schedule-item-details-scroll'));
+
+  Future<void> openDetails(String title) async {
+    await openJournalSearch(tester);
+    final search = journalScheduleSearchInput();
+    if (tester.widget<TextField>(search).controller!.text != title) {
+      await tester.enterText(search, title);
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+    final result = find.descendant(
+      of: find.byType(ScheduleAgendaView),
+      matching: find.text(title),
+    );
+    await _until(
+      tester,
+      () async => result.hitTestable().evaluate().isNotEmpty,
+    );
+    await tapLinuxJournalControl(tester, result.hitTestable().first);
+    await _until(tester, () async => details.evaluate().isNotEmpty);
+  }
+
+  Future<void> capture(String stage) async {
+    final path = Platform.environment['BUSYMAX_DETAILS_REVIEW_DIR'];
+    if (path == null) return;
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      final target = Directory(path)..createSync(recursive: true);
+      final surface =
+          captureKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+      final image = await surface.toImage(
+        pixelRatio: tester.view.devicePixelRatio,
+      );
+      try {
+        final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        await File('${target.path}/linux-$evidenceLabel-$stage.png')
+            .writeAsBytes(png.buffer.asUint8List());
+      } finally {
+        image.dispose();
+      }
+    });
+  }
+
+  Finder row(String title) => find.widgetWithText(BusyMaxActionRow, title);
+  Finder action(String title, String tooltip) =>
+      find.descendant(of: row(title), matching: find.byTooltip(tooltip));
+
+  for (final (kind, component, title, editLabel, urlKey) in [
+    ('event', 'VEVENT', titles.$1, 'Edit event', 'event-url-field'),
+    ('task', 'VTODO', titles.$2, 'Edit Task', 'ical-task-url'),
+  ]) {
+    final item = objects.singleWhere(
+      (value) => value.dominantComponentType == component,
+    );
+    final uri = Uri.parse(item.requestUri);
+    final base = 'https://example.invalid/$kind';
+    final urlField = find.byKey(ValueKey(urlKey));
+    final initial = (await tester.runAsync(() => read(uri)))!;
+    debugPrint('CalDAV native $evidenceLabel: inspect and edit $component');
+    await openDetails(title);
+    expect(find.text('$base/project', findRichText: true), findsOneWidget);
+    await tapLinuxJournalControl(tester, row('$kind-1.bin'));
+    final saved = File('${directory!.path}/$kind-saved.bin');
+    await tester.runAsync(() => selectLinuxJournalFile(saved, saving: true));
+    await waitForLinuxJournalFile(tester, saved);
+    expect(saved.readAsBytesSync(), [0, 1, 128, 255]);
+    debugPrint('CalDAV native $evidenceLabel: verified $component file save');
+    await capture('$kind-details');
+
+    Future<void> startEdit() async {
+      await tapLinuxJournalControl(tester, find.byTooltip(editLabel));
+      await _until(tester, () async => urlField.evaluate().isNotEmpty);
+      await tester.ensureVisible(urlField);
+    }
+
+    Future<void> save(_LinkState state) async {
+      final before = (await tester.runAsync(() => read(uri)))!;
+      await tapLinuxJournalControl(
+        tester,
+        find.text('Save').hitTestable().last,
+      );
+      await _until(tester, () async => urlField.evaluate().isEmpty);
+      await tester.runAsync(synchronize);
+      var stored = before;
+      await _until(tester, () async {
+        if (stored == before) stored = await read(uri);
+        return stored != before;
+      });
+      _expectItemLinks(stored, state);
+    }
+
+    await startEdit();
+    await tester.enterText(urlField, '$base/project-edited');
+    await tapLinuxJournalControl(tester, action('$base/one', 'Replace…'));
+    final inline = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Web link',
+    );
+    await tester.enterText(inline, '$base/edited');
+    await capture('$kind-inline-link');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _until(tester, () async => row('$base/edited').evaluate().isNotEmpty);
+    await tapLinuxJournalControl(tester, action('$base/two', 'Remove'));
+    await tapLinuxJournalControl(tester, action('$kind-2.bin', 'Remove'));
+    final replacement = File('${directory.path}/$kind-replacement.bin');
+    await tester.runAsync(() => replacement.writeAsBytes([0, 33, 129, 0, 255]));
+    await tapLinuxJournalControl(tester, action('$kind-1.bin', 'Replace…'));
+    await tester.runAsync(
+      () => selectLinuxJournalFile(replacement, saving: false),
+    );
+    await _until(
+      tester,
+      () async => row('$kind-replacement.bin').evaluate().isNotEmpty,
+    );
+    await tester.runAsync(replacement.delete);
+    expect(await tester.runAsync(() => read(uri)), initial);
+    await capture('$kind-edited');
+    await save(_LinkState.edited);
+    debugPrint(
+      'CalDAV native $evidenceLabel: verified $component edit readback',
+    );
+
+    await openDetails(title);
+    expect(
+      find.text('$base/project-edited', findRichText: true),
+      findsOneWidget,
+    );
+    await tapLinuxJournalControl(tester, find.byTooltip('Export'));
+    await tester.pumpAndSettle();
+    final exported = File('${directory.path}/$kind.ics');
+    await tester.runAsync(() => selectLinuxJournalFile(exported, saving: true));
+    await waitForLinuxJournalFile(tester, exported);
+    _expectItemLinks(exported.readAsStringSync(), _LinkState.edited);
+    debugPrint(
+      'CalDAV native $evidenceLabel: verified $component export bytes',
+    );
+
+    await openDetails(title);
+    await startEdit();
+    await tester.enterText(urlField, '');
+    await tapLinuxJournalControl(tester, action('$base/edited', 'Remove'));
+    await tapLinuxJournalControl(
+      tester,
+      action('$kind-replacement.bin', 'Remove'),
+    );
+    await save(_LinkState.cleared);
+    debugPrint('BUSYMAX_CALDAV_NATIVE_EDIT_PASS $evidenceLabel $component');
   }
 }
 
@@ -482,7 +743,8 @@ class _EditorActions extends ConsumerWidget {
               .watchAccounts()
               .first;
           if (!context.mounted) return;
-          final result = await showBusyMaxEventEditorDialog(
+          final repository = ref.read(calendarRepositoryProvider);
+          await showBusyMaxEventEditorDialog(
             context,
             initialDraft: EventEditorDraft.newEvent(
               accountId: accountId,
@@ -495,12 +757,16 @@ class _EditorActions extends ConsumerWidget {
               CalendarSourceEntity.fromRow(source, davCollection: collection),
             ],
             accounts: accounts,
+            submit: (draft, guestPolicy) async {
+              await saveEventDraft(
+                repository: repository,
+                draft: draft,
+                guestPolicy: guestPolicy,
+                rememberDestination: () async {},
+                requestSync: () {},
+              );
+            },
           );
-          if (result?.draft != null) {
-            await ref
-                .read(calendarRepositoryProvider)
-                .createLocalEvent(result!.draft!);
-          }
         },
       ),
       TextButton(
