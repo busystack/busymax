@@ -147,6 +147,10 @@ final class CalendarEventDetail {
   final String? providerRecurringEventId;
   final String? providerOriginalStartKey;
 
+  bool get hasRecurrenceForExport => provider.isDav
+      ? _hasProjectedIcalRecurrence(recurrence) || recurrenceIdKey != null
+      : recurrence != null || providerRecurringEventId != null;
+
   /// Whether this row has enough authoritative recurrence identity to require
   /// the user to choose an occurrence/series mutation scope.
   ///

@@ -1996,16 +1996,13 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       if (item is CalendarScheduleItem) {
         final repository = ref.read(calendarRepositoryProvider);
         final detail = await repository.loadEventDetail(item.id);
-        final recurring =
-            detail != null &&
-            (detail.recurrence != null ||
-                detail.providerRecurringEventId != null);
+        final recurring = detail?.hasRecurrenceForExport == true;
         final series =
             recurring &&
                 canExportAuthoritativeEventSeries(
                   provider: item.provider,
                   providerEventId: item.providerEventId,
-                  davCollectionId: detail.davCollectionId,
+                  davCollectionId: detail?.davCollectionId,
                 )
             ? await _chooseSeriesExport()
             : false;

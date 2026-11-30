@@ -37,6 +37,22 @@ String exportDavEventOccurrence(
 
   final document = calendar.document;
   final component = occurrence.effectiveComponent.documentComponent;
+  final master = occurrence.master.documentComponent;
+  final inherited = [
+    for (final property in master.properties)
+      if (const {
+            'SUMMARY',
+            'DESCRIPTION',
+            'LOCATION',
+          }.contains(property.name) &&
+          component.firstProperty(property.name) == null)
+        property.deepCopy(),
+  ];
+  final nested = component.children.indexWhere((node) => node is IcalComponent);
+  component.children.insertAll(
+    nested < 0 ? component.children.length : nested,
+    inherited,
+  );
   document.root.children.removeWhere(
     (node) =>
         node is IcalComponent && node.name == 'VEVENT' && node != component,

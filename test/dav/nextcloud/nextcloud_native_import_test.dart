@@ -311,7 +311,6 @@ RECURRENCE-ID;TZID=QA/Fixed;RANGE=THISANDFUTURE:20260908T100000
 DTSTAMP:20260901T000000Z
 DTSTART;TZID=QA/Fixed:20260908T140000
 DTEND;TZID=QA/Fixed:20260908T150000
-SUMMARY:Range start
 ATTACH;VALUE=URI;X-PARAM=keep:https://example.test/range
 END:VEVENT
 BEGIN:VTODO
@@ -329,6 +328,10 @@ BEGIN:VTODO
       ('2026-09-09T14:00:00', null, 'range', false),
     ]) {
       final event = events.singleWhere((event) => event.startDateTime == start);
+      expect(
+        (await repository.loadEventDetail(event.id))!.hasRecurrenceForExport,
+        isTrue,
+      );
       final raw = (await repository.nativeEventExport(
         event.id,
         singleOccurrence: true,
@@ -336,6 +339,7 @@ BEGIN:VTODO
       final export = IcalSemanticDocument.parse(raw);
       final effective = export.components.single;
       expect(effective.uid, '${event.id}@busymax');
+      expect(effective.summary, binary ? 'Exception' : 'Meeting');
       expect(effective.recurrenceId, isNull);
       expect(effective.recurrenceRules, isEmpty);
       expect(effective.start!.rawValue, start.replaceAll(RegExp('[-:]'), ''));

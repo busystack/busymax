@@ -1421,6 +1421,8 @@ void main() {
               .select(database.calendarEvents)
               .getSingle();
           final detail = (await calendarRepository.loadEventDetail(row.id))!;
+          expect(detail.recurrence, isA<Map>());
+          expect(detail.hasRecurrenceForExport, isFalse);
           await calendarRepository.updateLocalEvent(
             EventEditorDraft.fromEventDetail(
               detail,
