@@ -23,6 +23,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
 
 import '../dav/nextcloud/nextcloud_admin_fixture.dart';
 
@@ -637,7 +638,9 @@ void main() {
     );
     final recovery = jsonDecode(
       files
-          .singleWhere((file) => file.path.endsWith('/journal-recovery-1.json'))
+          .singleWhere(
+            (file) => p.basename(file.path) == 'journal-recovery-1.json',
+          )
           .readAsStringSync(),
     ) as Map;
     expect(recovery['requestJson'], operation.requestJson);

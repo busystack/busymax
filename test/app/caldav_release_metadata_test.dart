@@ -39,7 +39,7 @@ void main() {
         windowsRunner,
         contains('#define VERSION_AS_STRING "$pubspecVersion"'),
       );
-      expect(androidBuild, contains('versionCode = 11'));
+      expect(androidBuild, contains('versionCode = 12'));
       expect(androidBuild, contains('versionName = flutter.versionName'));
 
       for (final document in [snap, metainfo]) {

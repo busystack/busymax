@@ -70,14 +70,12 @@ android {
         }
         minSdk = 24
         targetSdk = 37
-        // Keep Android's required monotonic package code separate from the
-        // public version declared in pubspec.yaml. The owner confirmed 4 is
-        // the highest distributed base code; v0.3.0 advances to 5. For split APKs,
-        // 1000 * ABI_VERSION is added automatically by Flutter.
+        // Android requires a monotonic package code. For split APKs, Flutter
+        // adds 1000 * ABI_VERSION to this base code.
         // (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
-        versionCode = 11
+        versionCode = 12
         versionName = flutter.versionName
         manifestPlaceholders["busymaxMsalRedirectHost"] = applicationId!!
         manifestPlaceholders["busymaxMsalSignatureHash"] = msalSignatureHash
