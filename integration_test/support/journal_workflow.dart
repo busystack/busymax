@@ -1284,9 +1284,18 @@ void runJournalWorkflow({
           () => request('GET', object.requestUri),
         ))!;
         expect(cleared.statusCode, 200);
+        final clearedJournal = IcalDocument.parse(cleared.body)
+            .calendarComponents
+            .single;
+        expect(clearedJournal.firstProperty('URL'), isNull);
+        expect(clearedJournal.propertiesNamed('ATTACH'), isEmpty);
         expect(
-          cleared.body,
-          isNot(matches(RegExp(r'^(URL|ATTACH)[;:]', multiLine: true))),
+          clearedJournal
+              .componentsNamed('PARTICIPANT')
+              .single
+              .firstProperty('URL')
+              ?.rawValue,
+          'https://example.invalid/presenter',
         );
         record('gtk-journal-url-and-attachments-removed');
       }
