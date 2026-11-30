@@ -1,6 +1,16 @@
 import '../../features/sync/sync_request.dart';
 import '../../features/sync/sync_activity_icon.dart';
 import 'windows_sync_feedback.dart';
+import 'windows_journal_page.dart';
+import '../../journal/presentation/journal_pane.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import '../../journal/presentation/journal_item_details.dart';
+import '../../journal/journal_repository.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../schedule/schedule_sidebar_sources.dart'
+    show scheduleJournalSourcesProvider;
+import '../../dav/storage/dav_collection_capabilities.dart';
 
 import 'package:busymax/src/l10n/time_format_scope.dart';
 
@@ -23,6 +33,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import '../../l10n/l10n.dart';
 import '../../app/app_bootstrap.dart';
 import '../../app/busymax_shortcuts.dart';
 import '../../app/common/busymax_design_values.dart';
@@ -52,6 +63,9 @@ import '../../features/tasks/domain/task_mutation_result.dart';
 import '../common/schedule/schedule_interactions.dart';
 import '../common/schedule/schedule_preview_label.dart';
 import 'windows_schedule_day_week_view.dart';
+import '../common/schedule/schedule_presentation.dart';
+import 'windows_schedule_presentation.dart';
+import '../common/schedule/schedule_live_item.dart';
 import 'windows_event_attachments_dialog.dart';
 import '../../schedule/schedule_range.dart';
 import '../../schedule/schedule_navigation_intent.dart';
@@ -80,6 +94,27 @@ class WindowsSchedulePage extends ConsumerStatefulWidget {
   ConsumerState<WindowsSchedulePage> createState() =>
       _WindowsSchedulePageState();
 }
+
+Widget windowsScheduleDetailButton(
+  String label,
+  IconData glyph,
+  VoidCallback? onPressed,
+) => Tooltip(
+  message: label,
+  child: Semantics(
+    label: label,
+    child: SizedBox.square(
+      dimension: 32,
+      child: IconButton(
+        icon: Icon(glyph, size: 16),
+        style: const ButtonStyle(
+          padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        ),
+        onPressed: onPressed,
+      ),
+    ),
+  ),
+);
 
 class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   final _searchController = TextEditingController();
@@ -324,6 +359,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
             final visibility = ScheduleSourceVisibility.fromSources(
               calendarSources: sources,
               taskLists: taskLists,
+              journals:
+                  ref.watch(scheduleJournalSourcesProvider).valueOrNull ??
+                  const [],
               settings: settings,
             );
             return _buildPage(
@@ -352,6 +390,15 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     if (_searchActive && _searchCriteria == null) _initializeSearch();
     final settings = ref.read(appSettingsControllerProvider);
     final allCalendars = writableCalendarSources(sources);
+    final creationJournal =
+        (ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const [])
+            .where(
+              (source) =>
+                  visibility.visibleJournalSourceIds.contains(source.id) &&
+                  collectionCapabilitiesFromStored(source)
+                      .canAttemptCreateJournal,
+            )
+            .firstOrNull;
     final visibleCalendars = allCalendars
         .where(
           (source) => visibility.visibleCalendarSourceIds.contains(source.id),
@@ -601,6 +648,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                 commandBar: SizedBox(
                   width: double.infinity,
                   child: CommandBar(
+                    key: ValueKey((
+                      _searchActive,
+                      _mode == ScheduleViewMode.agenda,
+                      showSourcePane,
+                    )),
                     compactBreakpointWidth: BusyMaxBreakpoints.compact,
                     primaryItems: [
                       if (!showSourcePane)
@@ -649,23 +701,58 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                           onPressed: () => _movePeriod(1),
                         ),
                       ],
-                      CommandBarButton(
-                        icon: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
-                        label: Text(l10n.newEvent),
-                        key: const ValueKey('windows-new-event'),
-                        onPressed: _creationCalendar == null
-                            ? null
-                            : () => unawaited(_createEvent()),
+                      CommandBarBuilderItem(
+                        wrappedItem: CommandBarButton(
+                          icon: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
+                          label: Text(l10n.create),
+                          onPressed: null,
+                        ),
+                        builder: (context, mode, _) => DropDownButton(
+                          key: const ValueKey('windows-create-schedule-item'),
+                          leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
+                          title: Text(l10n.create),
+                          items: [
+                            MenuFlyoutItem(
+                              leading: Icon(
+                                windowsBusyMaxGlyph(BusyMaxGlyph.calendar),
+                              ),
+                              text: Text(
+                                l10n.newEvent,
+                                key: const ValueKey('windows-new-event'),
+                              ),
+                              onPressed: _creationCalendar == null
+                                  ? null
+                                  : () => unawaited(_createEvent()),
+                            ),
+                            MenuFlyoutItem(
+                              leading: Icon(
+                                windowsBusyMaxGlyph(BusyMaxGlyph.task),
+                              ),
+                              text: Text(l10n.newTask),
+                              onPressed: _creationTaskList == null
+                                  ? null
+                                  : () => unawaited(_createTask()),
+                            ),
+                            MenuFlyoutItem(
+                              leading: Icon(
+                                windowsBusyMaxGlyph(BusyMaxGlyph.journal),
+                              ),
+                              text: Text(l10n.newJournalEntry),
+                              onPressed: creationJournal == null
+                                  ? null
+                                  : () => unawaited(
+                                      showWindowsJournalDialog(
+                                        context,
+                                        JournalPaneAction.create,
+                                        sourceId: creationJournal.id,
+                                      ),
+                                    ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                     secondaryItems: [
-                      CommandBarButton(
-                        icon: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.task)),
-                        label: Text(l10n.newTask),
-                        onPressed: _creationTaskList == null
-                            ? null
-                            : () => unawaited(_createTask()),
-                      ),
                       CommandBarButton(
                         icon: SyncActivityIcon(
                           scope: allSyncScope,
@@ -869,6 +956,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
               ],
               locale: locale,
               onOpen: _showItemDetails,
+              onTaskCompletionChanged: _setTaskCompleted,
               searchCriteria: criteria,
               searchQuery: query,
               taskMutationIntent: mutationIntent,
@@ -1200,6 +1288,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       firstWeekday: _firstWeekday,
       sourceIds: visibility.visibleCalendarSourceIds,
       taskListKeys: visibility.visibleTaskListKeys,
+      journalSourceIds: visibility.visibleJournalSourceIds,
     ).remapTaskLists(ref.read(taskListIdReplacementsProvider));
     _searchCriteria = _initialSearchCriteria;
   }
@@ -1239,6 +1328,8 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       ],
       sources: sources,
       taskLists: taskLists,
+      journalSources:
+          ref.read(scheduleJournalSourcesProvider).valueOrNull ?? const [],
       onChanged: (value) {
         setState(
           () => _searchCriteria = value.copyWith(
@@ -1313,6 +1404,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     required int agendaTaskLimit,
   }) {
     final calendarIds = visibility.visibleCalendarSourceIds.toList()..sort();
+    final journalIds = visibility.visibleJournalSourceIds.toList()..sort();
     final taskKeys =
         visibility.visibleTaskListKeys
             .map((key) => '${key.accountId}/${key.taskListId}')
@@ -1327,6 +1419,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       range.end.toIso8601String(),
       accountIds.join(','),
       calendarIds.join(','),
+      journalIds.join(','),
       taskKeys.join(','),
     ].join('|');
     if (_normalItemsKey == normalKey && _normalItemsFuture != null) {
@@ -1338,8 +1431,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       accountIds: accountIds.toSet(),
       sourceIds: visibility.visibleCalendarSourceIds,
       taskListKeys: visibility.visibleTaskListKeys,
+      journalSourceIds: visibility.visibleJournalSourceIds,
       sourceFilterActive: true,
       taskListFilterActive: true,
+      journalSourceFilterActive: true,
+      includeJournals: true,
       includeCalendarEvents: true,
       includeTasks: true,
       taskCompletion: ScheduleTaskCompletion.all,
@@ -1395,6 +1491,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
             range: range,
             sourceIds: filters.sourceIds,
             taskListKeys: filters.taskListKeys,
+            journalSourceIds: filters.journalSourceIds,
             accountIds: filters.accountIds,
             overdueLimit: agendaTaskLimit,
             noDateLimit: agendaTaskLimit,
@@ -1630,6 +1727,18 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   }
 
   Future<void> _showItemDetails(ScheduleItem item) async {
+    final journal = item is JournalScheduleItem
+        ? await JournalItemDetails.load(
+            JournalRepository(ref.read(databaseProvider)),
+            item,
+            context.l10n.scheduleUnavailable,
+          )
+        : null;
+    if (!mounted) return;
+    if (item is JournalScheduleItem && journal?.hasConflict == true) {
+      await _openJournalEditor(item);
+      return;
+    }
     final locationDestination = await resolveSavedScheduleLocation(
       item: item,
       repository: ref.read(locationResolutionRepositoryProvider),
@@ -1637,196 +1746,385 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final time = item is CalendarScheduleItem
-        ? scheduleEventIntervalLabel(context, item)
-        : _itemDateLabel(context, item, locale);
+    final time = switch (item) {
+      CalendarScheduleItem() => scheduleEventIntervalLabel(context, item),
+      JournalScheduleItem() => journalItemDateLabel(context, item),
+      TaskScheduleItem() => _itemDateLabel(context, item, locale),
+    };
+    final attachments = journal?.attachments;
+    final detailsTitle = journal?.title ?? item.title;
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => ContentDialog(
-        title: Text(item.title),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SelectableText(
-                [
-                  time,
-                  ?item.sourceName,
-                  ?item.accountDisplayName,
-                  if (item is CalendarScheduleItem)
-                    calendarEventDescription(item),
-                  if (item is CalendarScheduleItem)
-                    ...googleStatusDetailLines(
-                      l10n,
-                      item.eventType,
-                      item.googleStatusProperties,
+        title: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(dialogContext).height / 3,
+          ),
+          child: SingleChildScrollView(
+            primary: false,
+            child: SelectableText(
+              item is JournalScheduleItem && detailsTitle.trim().isEmpty
+                  ? l10n.untitledJournal
+                  : detailsTitle,
+            ),
+          ),
+        ),
+        content: SelectionArea(
+          child: SingleChildScrollView(
+            key: const ValueKey('windows-schedule-details-scroll'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  [
+                    time,
+                    ?(journal?.sourceName ?? item.sourceName),
+                    ?(journal == null
+                        ? item.accountDisplayName
+                        : item.accountDisplayName ??
+                              item.accountEmail ??
+                              item.provider.displayName),
+                    if (journal != null) ...[
+                      ?journal.status(dialogContext),
+                      ...journal.descriptions,
+                      ...journal.messages(dialogContext),
+                    ],
+                    if (item is CalendarScheduleItem)
+                      ...googleStatusDetailLines(
+                        l10n,
+                        item.eventType,
+                        item.googleStatusProperties,
+                      ),
+                    if (item case TaskScheduleItem(:final notes?)) notes,
+                  ].where((value) => value.trim().isNotEmpty).join('\n'),
+                ),
+                DavSchedulePeopleDetails(
+                  item: item,
+                  layout: const WindowsJournalControls(),
+                  controls: const WindowsJournalControls(),
+                  journal: journal?.people,
+                ),
+                if (item is CalendarScheduleItem &&
+                    calendarEventDescription(item).trim().isNotEmpty)
+                  Text.rich(scheduleEventDescriptionSpan(item)),
+                if (journal != null && item is JournalScheduleItem) ...[
+                  if (journal.url case final url?) _associatedUrl(url),
+                  if (attachments == null)
+                    Text(l10n.attachmentsNotLoaded)
+                  else if (attachments.isNotEmpty)
+                    CalDavAttachmentsSection.draft(
+                      layout: const WindowsJournalControls(),
+                      attachments: attachments,
+                      saveInline: journalDesktopFiles.saveAttachment,
+                      buttonBuilder: (label, action) =>
+                          Button(onPressed: action, child: Text(label)),
                     ),
-                  if (item case TaskScheduleItem(:final notes?)) notes,
-                ].where((value) => value.trim().isNotEmpty).join('\n'),
-              ),
-              if (locationDestination != null) ...[
-                const SizedBox(height: 12),
-                _buildLocationRow(dialogContext, item, locationDestination),
-              ] else if (item case CalendarScheduleItem(:final location?)) ...[
-                if (location.trim().isNotEmpty) ...[
+                  if (journal.canReview ||
+                      (journal.canEdit && item.occurrence != null))
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (journal.canReview)
+                          Button(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+                              unawaited(_openJournalEditor(item));
+                            },
+                            child: Text(l10n.journalDetails),
+                          ),
+                        if (journal.canEdit && item.occurrence != null)
+                          for (final future in [false, true])
+                            Button(
+                              onPressed: () {
+                                Navigator.pop(dialogContext);
+                                unawaited(
+                                  _openJournalEditor(item, scope: future),
+                                );
+                              },
+                              child: Text(
+                                future
+                                    ? l10n.journalEditFuture
+                                    : l10n.journalEditOccurrence,
+                              ),
+                            ),
+                      ],
+                    ),
+                ],
+                if (locationDestination != null) ...[
                   const SizedBox(height: 12),
-                  SelectableText(location),
+                  _buildLocationRow(dialogContext, item, locationDestination),
+                ] else if (scheduleItemLocationText(item)
+                    .trim()
+                    .isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(scheduleItemLocationText(item)),
                 ],
-              ],
-              if (item is CalendarScheduleItem) ...[
-                if (item.joinMeetingUrl case final meetingLink?)
-                  Button(
-                    onPressed: () => unawaited(
-                      _openEventWebLink(meetingLink, meeting: true),
+                if (item is CalendarScheduleItem) ...[
+                  if (item.joinMeetingUrl case final meetingLink?)
+                    Button(
+                      onPressed: () => unawaited(
+                        _openEventWebLink(meetingLink, meeting: true),
+                      ),
+                      child: Text(l10n.joinMeeting),
                     ),
-                    child: Text(l10n.joinMeeting),
-                  ),
-                if (item.eventLinkUrl case final eventLink?)
-                  Button(
-                    onPressed: () => unawaited(_openEventWebLink(eventLink)),
-                    child: Text(l10n.eventLink),
-                  ),
-                if (item.attachmentsMayExist || item.attachmentLinks.isNotEmpty)
-                  Text(l10n.attachments),
-                for (final attachment in item.attachmentLinks)
-                  Button(
-                    onPressed: () =>
-                        unawaited(_openEventWebLink(attachment.url)),
-                    child: Text(attachment.name),
-                  ),
-                if (item.provider.isDav && item.attachmentsLoaded)
-                  WindowsDavAttachmentsSection.event(
-                    eventId: item.id,
-                    showHeading:
-                        !item.attachmentsMayExist &&
-                        item.attachmentLinks.isEmpty,
-                  ),
-                if (item.attachmentsMayExist && !item.attachmentsLoaded)
-                  Text(l10n.attachmentsNotLoaded),
-                if (item.provider == BusyProvider.microsoft &&
-                    item.providerEventId != null)
-                  Button(
-                    onPressed: () {
-                      Navigator.pop(dialogContext);
-                      unawaited(
-                        showWindowsEventAttachmentsDialog(context, item),
-                      );
-                    },
-                    child: Text(l10n.attachments),
-                  ),
-                for (final uri in calendarEventDescriptionLinks(item))
-                  Button(
-                    onPressed: () =>
-                        unawaited(_openEventWebLink(uri.toString())),
-                    child: Text(uri.toString()),
-                  ),
-                if (item.canSendReply) Text(l10n.nextcloudAttendeeRestrictions),
-                if (item.organizer != null)
-                  SelectableText(
-                    '${l10n.organizer}: ${scheduleEventPersonName(item.organizer)}',
-                  ),
-                if (item.currentUserResponse case final response?)
-                  SelectableText(
-                    '${l10n.yourResponse}: ${scheduleEventResponseLabel(dialogContext, response)}',
-                  ),
-                for (final attendee in item.attendees) ...[
-                  SelectableText(
-                    scheduleEventAttendeeLabel(dialogContext, attendee),
-                  ),
-                  if (attendee['scheduleStatus'] != null)
-                    SelectableText(
-                      '${l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
+                  if (item.eventLinkUrl case final eventLink?)
+                    if (item.provider.isDav)
+                      _associatedUrl(eventLink)
+                    else
+                      Button(
+                        onPressed: () =>
+                            unawaited(_openEventWebLink(eventLink)),
+                        child: Text(l10n.eventLink),
+                      ),
+                  if (item.attachmentsMayExist ||
+                      item.attachmentLinks.isNotEmpty)
+                    Text(l10n.attachments),
+                  for (final attachment in item.attachmentLinks)
+                    Button(
+                      onPressed: () =>
+                          unawaited(_openEventWebLink(attachment.url)),
+                      child: Text(attachment.name),
                     ),
-                ],
-                if (item.canRespondToInvitation) ...[
-                  if (item.provider == BusyProvider.nextcloud)
-                    Text(l10n.nextcloudSchedulingPending),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (response, label) in [
-                        (
-                          CalendarInvitationResponse.accept,
-                          l10n.acceptInvitation,
-                        ),
-                        (
-                          CalendarInvitationResponse.tentative,
-                          l10n.tentativeInvitation,
-                        ),
-                        (
-                          CalendarInvitationResponse.decline,
-                          l10n.declineInvitation,
-                        ),
-                      ])
-                        Button(
-                          onPressed: () {
-                            Navigator.pop(dialogContext);
-                            unawaited(_respondToInvitation(item, response));
-                          },
-                          child: Text(label),
+                  if (item.provider.isDav && item.attachmentsLoaded)
+                    WindowsDavAttachmentsSection.event(
+                      eventId: item.id,
+                      showHeading:
+                          !item.attachmentsMayExist &&
+                          item.attachmentLinks.isEmpty,
+                    ),
+                  if (item.attachmentsMayExist && !item.attachmentsLoaded)
+                    Text(l10n.attachmentsNotLoaded),
+                  if (item.provider == BusyProvider.microsoft &&
+                      item.providerEventId != null)
+                    Button(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                        unawaited(
+                          showWindowsEventAttachmentsDialog(context, item),
+                        );
+                      },
+                      child: Text(l10n.attachments),
+                    ),
+                  for (final uri in calendarEventDescriptionLinks(item))
+                    Button(
+                      onPressed: () =>
+                          unawaited(_openEventWebLink(uri.toString())),
+                      child: Text(uri.toString()),
+                    ),
+                  if (item.canSendReply)
+                    Text(l10n.nextcloudAttendeeRestrictions),
+                  if (!item.hasDavResource && item.organizer != null)
+                    Text(
+                      '${l10n.organizer}: ${scheduleEventPersonName(item.organizer)}',
+                    ),
+                  if (item.currentUserResponse case final response?)
+                    Text(
+                      '${l10n.yourResponse}: ${scheduleEventResponseLabel(dialogContext, response)}',
+                    ),
+                  if (!item.hasDavResource)
+                    for (final attendee in item.attendees) ...[
+                      Text(scheduleEventAttendeeLabel(dialogContext, attendee)),
+                      if (attendee['scheduleStatus'] != null)
+                        Text(
+                          '${l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
                         ),
                     ],
-                  ),
+                  if (item.canRespondToInvitation) ...[
+                    if (item.provider == BusyProvider.nextcloud)
+                      Text(l10n.nextcloudSchedulingPending),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (response, label) in [
+                          (
+                            CalendarInvitationResponse.accept,
+                            l10n.acceptInvitation,
+                          ),
+                          (
+                            CalendarInvitationResponse.tentative,
+                            l10n.tentativeInvitation,
+                          ),
+                          (
+                            CalendarInvitationResponse.decline,
+                            l10n.declineInvitation,
+                          ),
+                        ])
+                          Button(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+                              unawaited(_respondToInvitation(item, response));
+                            },
+                            child: Text(label),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+                if (item is TaskScheduleItem) ...[
+                  if (item.taskUrl case final url?) _associatedUrl(url),
+                  if (item.hasDavResource)
+                    WindowsDavAttachmentsSection.task(
+                      target: (
+                        accountId: item.accountId,
+                        taskListId: item.sourceId,
+                        taskId: item.id,
+                      ),
+                    ),
+                  for (final link in item.availableSourceLinks)
+                    Button(
+                      onPressed: () => unawaited(_openEventWebLink(link.url)),
+                      child: Text(
+                        link.label?.isNotEmpty == true
+                            ? link.label!
+                            : l10n.openInProvider,
+                      ),
+                    ),
                 ],
               ],
-              if (item is TaskScheduleItem)
-                for (final link in item.availableSourceLinks)
-                  Button(
-                    onPressed: () => unawaited(_openEventWebLink(link.url)),
-                    child: Text(
-                      link.label?.isNotEmpty == true
-                          ? link.label!
-                          : l10n.openInProvider,
-                    ),
-                  ),
-            ],
+            ),
           ),
         ),
         actions: [
-          if (item.capabilities.canEdit)
-            Button(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                unawaited(_edit(item));
+          windowsScheduleDetailButton(
+            l10n.export,
+            FluentIcons.share,
+            journal?.canExport == false
+                ? null
+                : () {
+                    Navigator.pop(dialogContext);
+                    if (item is JournalScheduleItem) {
+                      unawaited(
+                        _runJournalDetailsAction(
+                          item,
+                          (actions) => actions.export(),
+                        ),
+                      );
+                    } else {
+                      unawaited(_export(item));
+                    }
+                  },
+          ),
+          if (journal?.canEdit ?? item.capabilities.canEdit)
+            windowsScheduleDetailButton(
+              switch (item) {
+                JournalScheduleItem() => l10n.editJournalEntry,
+                TaskScheduleItem() => l10n.editTask,
+                CalendarScheduleItem() => l10n.editEvent,
               },
-              child: Text(
-                item is TaskScheduleItem ? l10n.editTask : l10n.editEvent,
-              ),
+              windowsBusyMaxGlyph(BusyMaxGlyph.edit),
+              () {
+                Navigator.pop(dialogContext);
+                unawaited(
+                  item is JournalScheduleItem
+                      ? _openJournalEditor(item)
+                      : _edit(item),
+                );
+              },
             ),
-          if (item.capabilities.canDelete)
-            Button(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                unawaited(_delete(item));
-              },
-              child: Text(switch (item) {
-                CalendarScheduleItem(isNextcloudAttendee: true) =>
+          if (journal?.canDelete ?? item.capabilities.canDelete)
+            windowsScheduleDetailButton(
+              switch (item) {
+                CalendarScheduleItem(isDavSchedulingAttendee: true) =>
                   l10n.nextcloudDeclineAndRemove,
                 CalendarScheduleItem(
-                  isNextcloudMeeting: true,
+                  isDavScheduledMeeting: true,
                   isOrganizer: true,
                 ) =>
                   l10n.nextcloudCancelMeeting,
                 _ => l10n.delete,
-              }),
+              },
+              windowsBusyMaxGlyph(BusyMaxGlyph.delete),
+              () {
+                Navigator.pop(dialogContext);
+                unawaited(
+                  item is JournalScheduleItem && journal != null
+                      ? _deleteJournal(item, journal)
+                      : _delete(item),
+                );
+              },
             ),
-          Button(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              unawaited(_export(item));
-            },
-            child: Text(l10n.export),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(l10n.close),
+          windowsScheduleDetailButton(
+            l10n.close,
+            windowsBusyMaxGlyph(BusyMaxGlyph.close),
+            () => Navigator.pop(dialogContext),
           ),
         ],
       ),
     );
   }
+
+  Future<void> _openJournalEditor(JournalScheduleItem item, {bool? scope}) =>
+      showWindowsJournalDialog(
+        context,
+        JournalPaneAction.open,
+        item: item,
+        initialOccurrenceScope: scope,
+        openLinkedJournal: (_, linked) => _showItemDetails(linked),
+      );
+
+  Future<void> _runJournalDetailsAction(
+    JournalScheduleItem item,
+    Future<void> Function(JournalItemDetailsActions) run,
+  ) async {
+    final actions = JournalItemDetailsActions(
+      JournalRepository(ref.read(databaseProvider)),
+      item,
+      journalDesktopFiles,
+    );
+    try {
+      await run(actions);
+    } on Object {
+      if (!mounted) return;
+      await displayInfoBar(
+        context,
+        builder: (context, close) => InfoBar(
+          title: Text(context.l10n.journalOperationFailed),
+          severity: InfoBarSeverity.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteJournal(
+    JournalScheduleItem item,
+    JournalItemDetails details,
+  ) async {
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ContentDialog(
+        title: Text(dialogContext.l10n.delete),
+        content: Text(dialogContext.l10n.journalDeleteSeries),
+        actions: [
+          Button(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(dialogContext.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(dialogContext.l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (answer != true || !mounted) return;
+    await _runJournalDetailsAction(item, (actions) async {
+      if (await actions.delete(details.snapshot!) && mounted) {
+        await _openJournalEditor(item);
+      }
+    });
+  }
+
+  Widget _associatedUrl(String url) => ScheduleAssociatedUrlRow(
+    url: url,
+    linkButton: (label, open) => Tooltip(
+      message: label,
+      child: IconButton(icon: const Icon(FluentIcons.link), onPressed: open),
+    ),
+    onOpen: () => unawaited(_openEventWebLink(url)),
+  );
 
   Future<void> _openEventWebLink(String value, {bool meeting = false}) async {
     if (await openScheduleWebLink(value) || !mounted) return;
@@ -1866,8 +2164,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final locationText = SelectableText(displayedLocation);
-        if (constraints.maxWidth < 320) {
+        final locationText = Text(displayedLocation);
+        if (constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(320)) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [locationText, const SizedBox(height: 8), action],
@@ -1947,8 +2246,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     final l10n = AppLocalizations.of(context);
     try {
       RecurringEventMutationScope? scope;
-      if (item.provider == BusyProvider.nextcloud &&
-          item.providerRecurringEventId != null) {
+      if (item.usesDavScheduling && item.providerRecurringEventId != null) {
         scope = await showWindowsRecurringEventMutationScope(
           context,
           item.provider,
@@ -1972,7 +2270,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
         builder: (dialogContext) => ContentDialog(
           content: InfoBar(
             title: Text(
-              item.provider == BusyProvider.nextcloud
+              item.usesDavScheduling
                   ? localizedNextcloudCollectionError(l10n, error)
                   : l10n.operationFailed,
             ),
@@ -1997,16 +2295,13 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
         final repository = ref.read(calendarRepositoryProvider);
         final detail = await repository.loadEventDetail(item.id);
         if (!mounted) return;
-        final recurring =
-            detail != null &&
-            (detail.recurrence != null ||
-                detail.providerRecurringEventId != null);
+        final recurring = detail?.hasRecurrenceForExport == true;
         final series =
             recurring &&
                 canExportAuthoritativeEventSeries(
                   provider: item.provider,
                   providerEventId: item.providerEventId,
-                  davCollectionId: detail.davCollectionId,
+                  davCollectionId: detail?.davCollectionId,
                 )
             ? await showDialog<bool>(
                 context: context,
@@ -2044,8 +2339,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
             eventId: item.providerEventId!,
             nowUtc: DateTime.now().toUtc(),
           );
-        } else if (series || !recurring) {
-          rawICalendar = await repository.nativeEventExport(item.id);
+        } else if (series || !recurring || item.provider.isDav) {
+          rawICalendar = await repository.nativeEventExport(
+            item.id,
+            singleOccurrence: recurring && !series,
+          );
         }
       } else if (item is TaskScheduleItem && item.provider.isDav) {
         rawICalendar = await ref
@@ -2114,7 +2412,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
               child: Text(l10n.singleOccurrence),
             ),
             if (supportsThisAndFollowingEventMutation(item.provider) &&
-                !item.isNextcloudAttendee)
+                !item.isDavSchedulingAttendee)
               Button(
                 onPressed: () => Navigator.pop(
                   context,
@@ -2151,20 +2449,20 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       if (choice == null) return;
       guestUpdatePolicy = choice;
     } else if (scope == null ||
-        (item is CalendarScheduleItem && item.isNextcloudAttendee)) {
+        (item is CalendarScheduleItem && item.isDavSchedulingAttendee)) {
       if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => ContentDialog(
           title: Text(
-            item is CalendarScheduleItem && item.isNextcloudAttendee
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee
                 ? l10n.nextcloudDeclineAndRemove
                 : item is TaskScheduleItem
                 ? l10n.deleteTask
                 : l10n.deleteEvent,
           ),
           content: Text(
-            item is CalendarScheduleItem && item.isNextcloudAttendee
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee
                 ? l10n.nextcloudDeclineRemovalWarning
                 : item is TaskScheduleItem && item.isAssigned
                 ? '${l10n.deleteTaskConfirmation(item.title)}\n\n${l10n.deleteAssignedTaskWarning}'
@@ -2186,6 +2484,8 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     }
     try {
       switch (item) {
+        case JournalScheduleItem():
+          return;
         case CalendarScheduleItem():
           final accountId = await ref
               .read(calendarRepositoryProvider)
@@ -2340,6 +2640,7 @@ class _ScheduleModeView extends StatelessWidget {
         locale: locale,
         onOpen: onOpen,
         onSelectDate: onSelectDate,
+        onTaskCompletionChanged: onTaskCompletionChanged,
       ),
       ScheduleViewMode.year => WindowsScheduleYearView(
         firstWeekday: firstWeekday,
@@ -2356,6 +2657,7 @@ class _ScheduleModeView extends StatelessWidget {
         locale: locale,
         onOpen: onOpen,
         onLoadMore: onLoadMoreAgenda,
+        onTaskCompletionChanged: onTaskCompletionChanged,
         taskMutationIntent: taskMutationIntent,
         onTaskMutationConsumed: onTaskMutationConsumed,
       ),
@@ -2384,6 +2686,7 @@ class _AgendaList extends StatelessWidget {
     required this.locale,
     required this.onOpen,
     this.onLoadMore,
+    this.onTaskCompletionChanged,
     this.taskMutationIntent,
     this.onTaskMutationConsumed,
     this.emptyBuilder,
@@ -2395,6 +2698,7 @@ class _AgendaList extends StatelessWidget {
   final String locale;
   final ValueChanged<ScheduleItem> onOpen;
   final VoidCallback? onLoadMore;
+  final void Function(TaskScheduleItem, bool)? onTaskCompletionChanged;
   final TaskListMutationIntent? taskMutationIntent;
   final ValueChanged<TaskListMutationIntent>? onTaskMutationConsumed;
   final WidgetBuilder? emptyBuilder;
@@ -2421,7 +2725,7 @@ class _AgendaList extends StatelessWidget {
       emptyBuilder:
           emptyBuilder ??
           (context) =>
-              Center(child: Text(AppLocalizations.of(context).noEventsOrTasks)),
+              Center(child: Text(AppLocalizations.of(context).noScheduleItems)),
       padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 24),
       footer: onLoadMore == null
           ? null
@@ -2467,6 +2771,12 @@ class _AgendaList extends StatelessWidget {
               completedOverride: item is TaskScheduleItem
                   ? _displayedCompletion(item)
                   : null,
+              onCompletion:
+                  item is TaskScheduleItem &&
+                      item.capabilities.canEdit &&
+                      onTaskCompletionChanged != null
+                  ? (value) => onTaskCompletionChanged!(item, value)
+                  : null,
               onPressed: () => onOpen(item),
             ),
           ],
@@ -2509,6 +2819,7 @@ class WindowsScheduleMonthView extends StatelessWidget {
     required this.locale,
     required this.onOpen,
     required this.onSelectDate,
+    this.onTaskCompletionChanged,
   });
 
   final DateTime selectedDate;
@@ -2519,6 +2830,7 @@ class WindowsScheduleMonthView extends StatelessWidget {
   final String locale;
   final ValueChanged<ScheduleItem> onOpen;
   final ValueChanged<DateTime> onSelectDate;
+  final void Function(TaskScheduleItem, bool)? onTaskCompletionChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -2560,7 +2872,15 @@ class WindowsScheduleMonthView extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final scale = MediaQuery.textScalerOf(context).scale(1);
-                final rowHeight = 30.0 * scale;
+                final contentWidth =
+                    (constraints.maxWidth - 32) / DateTime.daysPerWeek - 12;
+                final rowHeight =
+                    ScheduleCompactItemContent.heightForWidth(
+                      const WindowsSchedulePresentation(),
+                      contentWidth,
+                      18 * scale,
+                    ) +
+                    ScheduleSpacing.xs;
                 final headingHeight = 32.0 * scale;
                 final cellHeight = math.max(
                   headingHeight + rowHeight + 10,
@@ -2620,6 +2940,15 @@ class WindowsScheduleMonthView extends StatelessWidget {
                                   child: _CompactScheduleItem(
                                     item: item,
                                     locale: locale,
+                                    onCompletion:
+                                        item is TaskScheduleItem &&
+                                            item.capabilities.canEdit &&
+                                            onTaskCompletionChanged != null
+                                        ? (value) => onTaskCompletionChanged!(
+                                            item,
+                                            value,
+                                          )
+                                        : null,
                                     onPressed: () => onOpen(item),
                                   ),
                                 ),
@@ -2668,14 +2997,22 @@ class WindowsScheduleMonthView extends StatelessWidget {
         height: math.min(420, MediaQuery.sizeOf(context).height * .55),
         child: ListView(
           children: [
-            for (final item in dayItems)
-              _CompactScheduleItem(
-                item: item,
-                locale: locale,
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  onOpen(item);
-                },
+            for (final original in dayItems)
+              ScheduleLiveItem(
+                item: original,
+                builder: (context, item) => _CompactScheduleItem(
+                  item: item,
+                  locale: locale,
+                  onCompletion:
+                      item is TaskScheduleItem &&
+                          onTaskCompletionChanged != null
+                      ? (value) => onTaskCompletionChanged!(item, value)
+                      : null,
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    onOpen(item);
+                  },
+                ),
               ),
           ],
         ),
@@ -2865,19 +3202,21 @@ class _CompactScheduleItem extends StatelessWidget {
     required this.item,
     required this.locale,
     required this.onPressed,
+    this.onCompletion,
   });
 
   final ScheduleItem item;
   final String locale;
   final VoidCallback onPressed;
+  final ValueChanged<bool>? onCompletion;
 
   @override
   Widget build(BuildContext context) {
     final start = item.start;
-    final task = item is TaskScheduleItem ? item as TaskScheduleItem : null;
-    final label = item.allDay || start == null
-        ? item.title
-        : '${BusyMaxTimeFormatScope.of(context).format(start)} ${item.title}';
+    final time = item.allDay || start == null
+        ? null
+        : BusyMaxTimeFormatScope.of(context).format(start);
+    final label = time == null ? item.title : '$time ${item.title}';
     return Tooltip(
       message: [
         label,
@@ -2888,33 +3227,18 @@ class _CompactScheduleItem extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 3),
         child: Button(
           onPressed: onPressed,
-          child: Row(
-            children: [
-              Icon(
-                windowsBusyMaxGlyph(
-                  task != null
-                      ? task.completed
-                            ? BusyMaxGlyph.check
-                            : BusyMaxGlyph.task
-                      : BusyMaxGlyph.calendar,
-                ),
-                size: 13,
-                color: _compactItemColor(context, item),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: FluentTheme.of(context).typography.caption?.copyWith(
-                    decoration: task?.completed == true
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                ),
-              ),
-            ],
+          style: const ButtonStyle(
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.all(ScheduleSpacing.xxs),
+            ),
+          ),
+          child: ScheduleCompactItemContent(
+            item: item,
+            presentation: const WindowsSchedulePresentation(),
+            titleStyle: FluentTheme.of(context).typography.caption,
+            onCompleted: onCompletion,
+            subtitle: time,
+            subtitleStyle: FluentTheme.of(context).typography.caption,
           ),
         ),
       ),
@@ -2944,10 +3268,10 @@ class _WindowsScheduleEmptyState extends StatelessWidget {
             searching
                 ? noVisibleSources
                       ? l10n.searchNoSources
-                      : l10n.scheduleNoSearchResults
+                      : l10n.scheduleNoMatchingItems
                 : noVisibleSources
                 ? l10n.scheduleNoSources
-                : l10n.noEventsOrTasks,
+                : l10n.noScheduleItems,
             style: FluentTheme.of(context).typography.subtitle,
           ),
           if (searching) ...[
@@ -2969,6 +3293,7 @@ class _ScheduleItemCard extends StatelessWidget {
     required this.onPressed,
     this.animateCompletion = false,
     this.completedOverride,
+    this.onCompletion,
   });
 
   final ScheduleSearchCriteria? searchCriteria;
@@ -2978,6 +3303,7 @@ class _ScheduleItemCard extends StatelessWidget {
   final VoidCallback onPressed;
   final bool animateCompletion;
   final bool? completedOverride;
+  final ValueChanged<bool>? onCompletion;
 
   @override
   Widget build(BuildContext context) {
@@ -2987,12 +3313,11 @@ class _ScheduleItemCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
         child: ListTile(
-          leading: Icon(
-            windowsBusyMaxGlyph(
-              item.kind == ScheduleItemKind.task
-                  ? BusyMaxGlyph.task
-                  : BusyMaxGlyph.calendar,
-            ),
+          leading: ScheduleItemLeading(
+            item: item,
+            completed: completed,
+            onCompleted: onCompletion,
+            presentation: const WindowsSchedulePresentation(),
           ),
           title: AnimatedDefaultTextStyle(
             duration:
@@ -3008,7 +3333,11 @@ class _ScheduleItemCard extends StatelessWidget {
                           ? FluentTheme.of(context).inactiveColor
                           : null,
                     ),
-            child: Text(item.title),
+            child: Text(
+              item is JournalScheduleItem && item.title.isEmpty
+                  ? AppLocalizations.of(context).untitledJournal
+                  : item.title,
+            ),
           ),
           subtitle: Text(
             searchCriteria != null

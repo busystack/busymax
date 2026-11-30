@@ -1,3 +1,5 @@
+import '../storage/dav_collection_capabilities.dart';
+
 import 'dart:async';
 
 import 'package:busymax/src/ui/common/flutter_material.dart';
@@ -22,12 +24,14 @@ Future<void> showLinuxNextcloudCollectionDialog(
   BuildContext context, {
   required String accountId,
   required String collectionId,
+  Future<void> Function(BuildContext)? onImportJournal,
 }) => showBusyMaxModalDialog<void>(
   context,
   barrierDismissible: false,
   builder: (dialogContext) => LinuxNextcloudCollectionDialog(
     accountId: accountId,
     collectionId: collectionId,
+    onImportJournal: onImportJournal,
   ),
 );
 
@@ -36,9 +40,11 @@ class LinuxNextcloudCollectionDialog extends ConsumerStatefulWidget {
     super.key,
     required this.accountId,
     required this.collectionId,
+    this.onImportJournal,
   });
   final String accountId;
   final String collectionId;
+  final Future<void> Function(BuildContext)? onImportJournal;
   @override
   ConsumerState<LinuxNextcloudCollectionDialog> createState() =>
       _LinuxNextcloudCollectionDialogState();
@@ -142,24 +148,45 @@ class _LinuxNextcloudCollectionDialogState
     onChanged: (value) => model.change(property, value ? yes : no),
   );
 
-  Future<void> _showExportComplete(String path) => showBusyMaxModalDialog<void>(
-    context,
-    builder: (dialogContext) => BusyMaxDialogShell(
-      title: context.l10n.nextcloudExportCollection,
-      actions: [
-        BusyMaxPushButton.suggested(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(context.l10n.close),
+  Future<void> _showExportResult(String? path, int excluded) =>
+      showBusyMaxModalDialog<void>(
+        context,
+        builder: (dialogContext) => BusyMaxDialogShell(
+          title: context.l10n.nextcloudExportCollection,
+          actions: [
+            BusyMaxPushButton.suggested(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(context.l10n.close),
+            ),
+          ],
+          children: [
+            if (path != null) Text(context.l10n.exportedFile(path)),
+            if (excluded > 0)
+              Text(context.l10n.journalCollectionExportRecovery),
+          ],
         ),
-      ],
-      children: [Text(context.l10n.exportedFile(path))],
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final state = model.state;
+    final stored = state?.collection.collection;
+    final journal = stored?.journalProjectionEnabled == true;
+    final selected = journal
+        ? ref
+              .watch(davCollectionsStreamProvider)
+              .valueOrNull
+              ?.where((item) => item.id == widget.collectionId)
+              .firstOrNull
+              ?.journalsSelected
+        : null;
+    final journalOnly = journal && stored?.eventProjectionEnabled != true;
+    final caps = journal ? collectionCapabilitiesFromStored(stored!) : null;
+    final canImport =
+        caps != null &&
+        (caps.canAttemptCreateJournal || caps.canAttemptUpdateJournal);
+
     final role = state == null
         ? ''
         : switch (state.collection.role) {
@@ -215,7 +242,9 @@ class _LinuxNextcloudCollectionDialogState
               filled: true,
               children: [
                 YaruListTile.square(
-                  leading: const Icon(YaruIcons.calendar),
+                  leading: Icon(
+                    journalOnly ? YaruIcons.book : YaruIcons.calendar,
+                  ),
                   title: Text(state.collection.collection.displayName),
                   subtitle: Text(role),
                 ),
@@ -231,7 +260,7 @@ class _LinuxNextcloudCollectionDialogState
                 ),
                 _field(
                   const DavPropertyName(appleIcalNamespace, 'calendar-color'),
-                  l10n.calendarColor,
+                  journalOnly ? l10n.journalColor : l10n.calendarColor,
                 ),
                 _field(
                   const DavPropertyName(appleIcalNamespace, 'calendar-order'),
@@ -258,13 +287,14 @@ class _LinuxNextcloudCollectionDialogState
                           leading: const Icon(Icons.person_outline),
                           title: SelectableText(owner),
                         ),
-                      _field(
-                        const DavPropertyName(
-                          caldavNamespace,
-                          'calendar-timezone',
+                      if (!journalOnly)
+                        _field(
+                          const DavPropertyName(
+                            caldavNamespace,
+                            'calendar-timezone',
+                          ),
+                          l10n.nextcloudCalendarTimezone,
                         ),
-                        l10n.nextcloudCalendarTimezone,
-                      ),
                     ],
                   ),
                 ),
@@ -274,17 +304,33 @@ class _LinuxNextcloudCollectionDialogState
                   '1',
                   '0',
                 ),
-                _check(
-                  const DavPropertyName(
-                    caldavNamespace,
-                    'schedule-calendar-transp',
+                if (!journalOnly)
+                  _check(
+                    const DavPropertyName(
+                      caldavNamespace,
+                      'schedule-calendar-transp',
+                    ),
+                    l10n.nextcloudAvailability,
+                    'opaque',
+                    'transparent',
                   ),
-                  l10n.nextcloudAvailability,
-                  'opaque',
-                  'transparent',
-                ),
               ],
             ),
+            if (journal)
+              BusyMaxGroupedList(
+                filled: true,
+                children: [
+                  BusyMaxSwitchRow(
+                    title: l10n.journals,
+                    value: selected ?? stored!.journalsSelected,
+                    onChanged: (value) => unawaited(
+                      ref
+                          .read(davSettingsRepositoryProvider)
+                          .setJournalsSelected(widget.collectionId, value),
+                    ),
+                  ),
+                ],
+              ),
             BusyMaxGroupedList(
               title: l10n.nextcloudSharing,
               filled: true,
@@ -406,17 +452,27 @@ class _LinuxNextcloudCollectionDialogState
                       collectionId: widget.collectionId,
                     ),
                   ),
+                if (journal && widget.onImportJournal != null)
+                  BusyMaxActionRow(
+                    title: l10n.importIcsFile,
+                    leading: const Icon(YaruIcons.document_open),
+                    enabled: !model.busy && canImport,
+                    onTap: () => widget.onImportJournal!(context),
+                  ),
                 BusyMaxActionRow(
                   title: l10n.nextcloudExportCollection,
                   leading: const Icon(Icons.file_download_outlined),
                   enabled: !model.busy,
-                  onTap: () => model.exportTo((resources) async {
-                    final path =
-                        await exportNativeCollectionWithDirectoryDialog(
-                          resources,
-                        );
-                    if (mounted && path != null) {
-                      await _showExportComplete(path);
+                  onTap: () => model.exportTo((snapshot) async {
+                    final path = await exportDavCollectionWithDirectoryDialog(
+                      snapshot,
+                    );
+                    if (mounted &&
+                        (path != null || snapshot.excludedJournalCount > 0)) {
+                      await _showExportResult(
+                        path,
+                        snapshot.excludedJournalCount,
+                      );
                     }
                   }),
                 ),

@@ -23,9 +23,10 @@ enum DavCalendarCollectionCreationStatus {
 }
 
 final class DavCalendarCollectionCreationResult {
-  const DavCalendarCollectionCreationResult(this.status);
+  const DavCalendarCollectionCreationResult(this.status, {this.memberUri});
 
   final DavCalendarCollectionCreationStatus status;
+  final Uri? memberUri;
 
   bool get refreshPending =>
       status == DavCalendarCollectionCreationStatus.createdRefreshPending ||
@@ -80,22 +81,36 @@ final class DavCalendarCollectionMutationService
   Future<DavCalendarCollectionCreationResult> createEventCalendar(
     String title, {
     DavCancellationToken? cancellationToken,
-  }) async {
+  }) => _createCalendar(title, 'VEVENT', cancellationToken);
+
+  Future<DavCalendarCollectionCreationResult> createJournalCollection(
+    String title, {
+    DavCancellationToken? cancellationToken,
+  }) => _createCalendar(title, 'VJOURNAL', cancellationToken);
+
+  Future<DavCalendarCollectionCreationResult> _createCalendar(
+    String title,
+    String component,
+    DavCancellationToken? cancellationToken,
+  ) async {
     final displayName = _requiredCalendarTitle(title);
     final account = await (_database.select(
       _database.accounts,
     )..where((r) => r.id.equals(_accountId))).getSingleOrNull();
     if (account?.provider == 'caldav') {
-      final result = await DavCollectionAdministration(
-        database: _database,
-        creationGate: _creationGate,
-        secrets: _secretStore,
-        client: _httpClient,
-        accountId: _accountId,
-        refresh: _refreshAfterMutation,
-        requireNetwork: _requireNetwork,
-      ).create(displayName, const {'VEVENT'}, cancellation: cancellationToken);
-      return DavCalendarCollectionCreationResult(switch (result) {
+      final result =
+          await DavCollectionAdministration(
+            database: _database,
+            creationGate: _creationGate,
+            secrets: _secretStore,
+            client: _httpClient,
+            accountId: _accountId,
+            refresh: _refreshAfterMutation,
+            requireNetwork: _requireNetwork,
+          ).createWithIdentity(displayName, {
+            component,
+          }, cancellation: cancellationToken);
+      return DavCalendarCollectionCreationResult(switch (result.outcome) {
         DavCollectionAdministrationOutcome.committed =>
           DavCalendarCollectionCreationStatus.created,
         DavCollectionAdministrationOutcome.refreshPending =>
@@ -104,17 +119,18 @@ final class DavCalendarCollectionMutationService
           DavCalendarCollectionCreationStatus.reconciled,
         DavCollectionAdministrationOutcome.reconciledRefreshPending =>
           DavCalendarCollectionCreationStatus.reconciledRefreshPending,
-      });
+      }, memberUri: result.memberUri);
     }
     cancellationToken?.throwIfCancelled();
     await _requireNetwork();
     final context = await _loadContext();
     final existing = await _activeCollections();
-    if (existing.any(
-      (collection) =>
-          collection.eventProjectionEnabled &&
-          collection.displayName == displayName,
-    )) {
+    if (component != 'VJOURNAL' &&
+        existing.any(
+          (collection) =>
+              collection.eventProjectionEnabled &&
+              collection.displayName == displayName,
+        )) {
       throw const DavException(
         kind: DavErrorKind.conflict,
         code: 'DavCalendarNameConflict',
@@ -130,7 +146,11 @@ final class DavCalendarCollectionMutationService
         for (final collection in existing) Uri.parse(collection.requestUri),
       ],
     );
-    final targetUri = homeUri.resolve('$memberName/');
+    final targetUri = homeUri.resolve(
+      component == 'VJOURNAL'
+          ? 'busymax-${const Uuid().v4()}/'
+          : '$memberName/',
+    );
     _validateTarget(
       profile: context.profile,
       authority: context.authority,
@@ -145,7 +165,7 @@ final class DavCalendarCollectionMutationService
           uri: targetUri,
           accountId: _accountId,
           correlationId: _correlationIdFactory(),
-          body: _eventCalendarMkcalendarXml(displayName),
+          body: _calendarMkcalendarXml(displayName, component),
           retryClass: DavRetryClass.never,
         ),
         credential: context.credential,
@@ -159,10 +179,11 @@ final class DavCalendarCollectionMutationService
       }
     } on DavException catch (error) {
       if (!_calendarCreationMayHaveCommitted(error) ||
-          !await _isMatchingEventCalendar(
+          !await _isMatchingCalendar(
             context,
             targetUri,
             displayName: displayName,
+            component: component,
             cancellationToken: cancellationToken,
           )) {
         rethrow;
@@ -171,12 +192,14 @@ final class DavCalendarCollectionMutationService
 
     try {
       await _refreshAfterMutation();
-      return const DavCalendarCollectionCreationResult(
+      return DavCalendarCollectionCreationResult(
         DavCalendarCollectionCreationStatus.created,
+        memberUri: targetUri,
       );
     } on Object {
-      return const DavCalendarCollectionCreationResult(
+      return DavCalendarCollectionCreationResult(
         DavCalendarCollectionCreationStatus.createdRefreshPending,
+        memberUri: targetUri,
       );
     }
   }
@@ -260,10 +283,11 @@ final class DavCalendarCollectionMutationService
         .get();
   }
 
-  Future<bool> _isMatchingEventCalendar(
+  Future<bool> _isMatchingCalendar(
     _DavCalendarCollectionContext context,
     Uri uri, {
     required String displayName,
+    required String component,
     DavCancellationToken? cancellationToken,
   }) async {
     try {
@@ -308,15 +332,15 @@ final class DavCalendarCollectionMutationService
               element.name.namespaceUri == caldavNamespace &&
               element.name.local == 'calendar',
         );
-        final supportsEvents = components?.childElements.any(
+        final supportsComponent = components?.childElements.any(
           (element) =>
               element.name.namespaceUri == caldavNamespace &&
               element.name.local == 'comp' &&
-              element.getAttribute('name')?.toUpperCase() == 'VEVENT',
+              element.getAttribute('name')?.toUpperCase() == component,
         );
         if (isCollection == true &&
             isCalendar == true &&
-            supportsEvents == true &&
+            supportsComponent == true &&
             name == displayName) {
           return true;
         }
@@ -380,13 +404,13 @@ String _requiredCalendarTitle(String title) {
   return value;
 }
 
-String _eventCalendarMkcalendarXml(String displayName) =>
+String _calendarMkcalendarXml(String displayName, String component) =>
     '<?xml version="1.0" encoding="utf-8"?>'
     '<c:mkcalendar xmlns:d="$davNamespace" xmlns:c="$caldavNamespace">'
     '<d:set><d:prop>'
     '<d:displayname>${escapeDavXmlText(displayName)}</d:displayname>'
     '<c:supported-calendar-component-set>'
-    '<c:comp name="VEVENT"/>'
+    '<c:comp name="$component"/>'
     '</c:supported-calendar-component-set>'
     '</d:prop></d:set>'
     '</c:mkcalendar>';

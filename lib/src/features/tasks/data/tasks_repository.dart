@@ -15,6 +15,9 @@ import '../../../dav/ical/ical_semantics.dart';
 import '../../../dav/ical/ical_timezone.dart';
 import '../../../dav/mutation/dav_conditional_mutation_service.dart';
 import '../../../dav/mutation/dav_mutation_patch.dart';
+import '../../../dav/nextcloud/nextcloud_meeting_mutations.dart';
+import '../../../dav/nextcloud/nextcloud_scheduling_policy.dart';
+import '../../../dav/nextcloud/nextcloud_scheduling_mutations.dart';
 import '../../../dav/mutation/dav_pending_operations.dart';
 import '../../../dav/mutation/dav_projection_mutations.dart';
 import '../../../dav/storage/dav_object_repository.dart';
@@ -22,6 +25,7 @@ import '../../../db/app_database.dart';
 import '../../../db/creation_receipt_store.dart';
 import '../../../google_tasks/api/google_tasks_json.dart';
 import '../domain/task_checklist_item.dart';
+import '../domain/dav_task_assignment_draft.dart';
 import '../domain/task_remote_client.dart';
 import '../domain/task_remote_models.dart';
 import '../domain/google_task_assignment_policy.dart';
@@ -776,6 +780,12 @@ class TasksRepository {
     if (taskList.davCollectionId != null) {
       return _createDavTask(taskList, input);
     }
+    if (input.fields.containsKey('taskAssignment') ||
+        input.fields.containsKey('taskParticipants')) {
+      throw UnsupportedError(
+        'The destination does not support these DAV task people changes.',
+      );
+    }
     if (input.locationChange.changed) {
       throw UnsupportedError(
         'This task collection does not support locations.',
@@ -1116,6 +1126,12 @@ class TasksRepository {
       );
       return;
     }
+    if (input.fields.containsKey('taskAssignment') ||
+        input.fields.containsKey('taskParticipants')) {
+      throw UnsupportedError(
+        'The destination does not support these DAV task people changes.',
+      );
+    }
     if (input.locationChange.changed) {
       throw UnsupportedError(
         'This task collection does not support locations.',
@@ -1452,7 +1468,11 @@ class TasksRepository {
     return result.localId;
   }
 
-  Future<String?> nativeTaskExport(String taskListId, String taskId) async {
+  Future<String?> nativeTaskExport(
+    String taskListId,
+    String taskId, {
+    bool forDisplay = false,
+  }) async {
     final taskList = await _requiredTaskList(taskListId);
     if (taskList.davCollectionId == null) return null;
     final task = await _requiredTask(taskList.id, taskId);
@@ -1461,15 +1481,45 @@ class TasksRepository {
       final create = await _pendingDavCreateForProjection(task.id);
       return create == null ? null : _pendingDavCreateRawIcs(create);
     }
-    return DavPendingOperationQueue(
+    final queue = DavPendingOperationQueue(
       database: _database,
       idFactory: _uuid.v4,
       nowUtc: _nowUtc,
-    ).exportRawIcsForObject(
+    );
+    final read = forDisplay
+        ? queue.visibleRawIcsForObject
+        : queue.exportRawIcsForObject;
+    return read(
       accountId: _accountId,
       collectionId: taskList.davCollectionId!,
       objectId: objectId,
     );
+  }
+
+  Future<String?> _taskAssignmentOrganizer(
+    String collectionId,
+    Map<String, Object?> fields,
+  ) async {
+    if (!fields.containsKey('taskAssignment')) return null;
+    final collection =
+        await (_database.select(_database.davCollections)..where(
+              (row) =>
+                  row.accountId.equals(_accountId) &
+                  row.id.equals(collectionId),
+            ))
+            .getSingle();
+    final account = await (_database.select(
+      _database.accounts,
+    )..where((row) => row.id.equals(_accountId))).getSingle();
+    final policy = await NextcloudSchedulingPolicy.loadForProvider(
+      _database,
+      collection,
+      BusyProviderCodec.requireStorageValue(account.provider),
+    );
+    if (policy?.canInvite != true || policy?.organizerAddress == null) {
+      throw schedulingDenied('DavTaskAssignmentDenied');
+    }
+    return policy!.organizerAddress;
   }
 
   Future<String> _createDavTask(
@@ -1484,15 +1534,13 @@ class TasksRepository {
       input.parentTaskId,
       childTaskId: null,
     );
-    if (parent != null &&
-        !_requestsDavTaskCompletion(fields) &&
-        _davTaskCompleted(parent)) {
-      await _updateDavTaskHierarchyNode(taskList, parent.id, const {
-        'percentComplete': 0,
-      }, visited: <String>{});
-    }
+    final assignmentOrganizer = await _taskAssignmentOrganizer(
+      collectionId,
+      fields,
+    );
     final object = buildDavTaskObject(
       fields,
+      assignmentOrganizer: assignmentOrganizer,
       parentUid: parent?.icalUid,
       idFactory: _uuid.v4,
       nowUtc: _nowUtc,
@@ -1513,6 +1561,13 @@ class TasksRepository {
       ),
     });
     await _database.transaction(() async {
+      if (parent != null &&
+          !_requestsDavTaskCompletion(fields) &&
+          _davTaskCompleted(parent)) {
+        await _updateDavTaskHierarchyNode(taskList, parent.id, const {
+          'percentComplete': 0,
+        }, visited: <String>{});
+      }
       await _database.tasksDao.upsertTask(
         TasksCompanion.insert(
           accountId: _accountId,
@@ -1543,6 +1598,7 @@ class TasksRepository {
         accountId: _accountId,
         collectionId: collectionId,
         object: object,
+        allowScheduling: assignmentOrganizer != null,
         localProjectionId: localId,
       );
     });
@@ -1739,7 +1795,10 @@ class TasksRepository {
       task,
       changesClassification: requestedFields.containsKey('taskClassification'),
     );
-    if (task.recurrenceIdKey != null) {
+    if (task.recurrenceIdKey != null &&
+        !requestedFields.keys.every(
+          const {'taskAssignment', 'taskParticipants'}.contains,
+        )) {
       throw UnsupportedError(
         'Editing an individual recurring DAV task occurrence is disabled.',
       );
@@ -1784,10 +1843,15 @@ class TasksRepository {
       );
     }
     final mutationNow = _nowUtc().toUtc();
+    final assignmentOrganizer = await _taskAssignmentOrganizer(
+      collectionId,
+      fields,
+    );
     final patch = _buildDavTaskMutationPatch(
       target: target,
       baselineRawIcs: baselineRawIcs,
       fields: fields,
+      assignmentOrganizer: assignmentOrganizer,
       parentUid: parentUid,
       mutationNowUtc: mutationNow,
     );
@@ -1802,6 +1866,7 @@ class TasksRepository {
           collectionId: collectionId,
           localProjectionId: task.id,
           patch: durablePatch,
+          allowScheduling: assignmentOrganizer != null,
         );
         if (!updated) {
           throw StateError(
@@ -1899,6 +1964,148 @@ class TasksRepository {
     }
   }
 
+  /// Replies as the selected assignee on their copy of the component.
+  Future<void> respondToDavTask(
+    String taskListId,
+    String taskId, {
+    required String attendeeAddress,
+    required DavTaskAssignmentResponse response,
+    required String? observedRecurrenceIdKey,
+    int? progress,
+  }) async {
+    if (progress != null &&
+        (progress < 0 ||
+            progress > 100 ||
+            response !=
+                (progress == 100
+                    ? DavTaskAssignmentResponse.complete
+                    : DavTaskAssignmentResponse.inProgress))) {
+      throw ArgumentError.value(progress, 'progress');
+    }
+    final changed = await _database.transaction(() async {
+      final list = await _requiredTaskList(taskListId);
+      final task = await _requiredTask(list.id, taskId);
+      final collectionId = list.davCollectionId;
+      final objectId = task.davObjectId;
+      final uid = task.icalUid;
+      if (collectionId == null ||
+          objectId == null ||
+          uid == null ||
+          task.pendingDelete == true ||
+          task.serverMissing == true ||
+          task.providerStatus?.toUpperCase() == 'CANCELLED' ||
+          task.recurrenceIdKey != observedRecurrenceIdKey) {
+        throw schedulingDenied('DavTaskAssignmentDenied');
+      }
+      await _ensureDavTaskMutable(list, task);
+      final collection =
+          await (_database.select(_database.davCollections)..where(
+                (row) =>
+                    row.accountId.equals(_accountId) &
+                    row.id.equals(collectionId),
+              ))
+              .getSingle();
+      final account = await (_database.select(
+        _database.accounts,
+      )..where((row) => row.id.equals(_accountId))).getSingle();
+      final provider = BusyProviderCodec.requireStorageValue(account.provider);
+      final policy = await NextcloudSchedulingPolicy.loadForProvider(
+        _database,
+        collection,
+        provider,
+      );
+      final queue = DavPendingOperationQueue(
+        database: _database,
+        idFactory: _uuid.v4,
+        nowUtc: _nowUtc,
+      );
+      final baseline = await queue.editableRawIcsForObject(
+        accountId: _accountId,
+        collectionId: collectionId,
+        objectId: objectId,
+      );
+      final key = IcalComponentKey(
+        componentType: 'VTODO',
+        uid: uid,
+        recurrenceIdKey: task.recurrenceIdKey,
+      );
+      final component = IcalDocumentPatcher(IcalDocument.parse(baseline))
+          .requireComponent(key);
+      final address = normalizeCalendarAddress(attendeeAddress);
+      final matching =
+          policy
+              ?.replyAttendees(component)
+              .where((row) => normalizeCalendarAddress(row.rawValue) == address)
+              .toSet() ??
+          {};
+      if (matching.isEmpty) throw schedulingDenied('DavTaskAssignmentDenied');
+      final percentage = component.firstProperty('PERCENT-COMPLETE');
+      final completed = component.firstProperty('COMPLETED');
+      if (progress != null &&
+          (percentage?.isDerived == true || completed?.isDerived == true)) {
+        throw schedulingDenied('DavTaskAssignmentDenied');
+      }
+      final progressChanged =
+          progress != null &&
+          (percentage?.rawValue != '$progress' ||
+              (completed != null) != (progress == 100));
+      if (matching.every(
+            (row) => row.parameterValue('PARTSTAT') == response.status,
+          ) &&
+          !progressChanged) {
+        return false;
+      }
+      final now = _nowUtc().toUtc();
+      final stamp = nextcloudIcalUtc(now);
+      final patch = DavMutationPatch(
+        target: key,
+        requiresScheduling: true,
+        scope: task.recurrenceIdKey == null
+            ? DavMutationScope.recurrenceMaster
+            : DavMutationScope.recurrenceException,
+        operations: [
+          DavPatchOperation.replaceRepeatedRaw('ATTENDEE', [
+            for (final row in component.propertiesNamed('ATTENDEE'))
+              matching.contains(row)
+                  ? davAttendeeResponse(row, response.status)
+                  : DavRawPropertyValue.fromProperty(row),
+          ]),
+          if (progressChanged) ...[
+            DavPatchOperation.setRaw(
+              'PERCENT-COMPLETE',
+              '$progress',
+              preserveParameters: true,
+            ),
+            DavPatchOperation.setRaw(
+              'COMPLETED',
+              progress == 100 ? completed?.rawValue ?? stamp : null,
+              preserveParameters: true,
+            ),
+          ],
+          DavPatchOperation.setRaw('DTSTAMP', stamp),
+          DavPatchOperation.setRaw('LAST-MODIFIED', stamp),
+        ],
+      );
+      await queue.enqueueUpdate(
+        accountId: _accountId,
+        collectionId: collectionId,
+        objectId: objectId,
+        patch: patch,
+      );
+      await DavObjectRepository(database: _database)
+          .projectLocalMutationCandidate(
+            accountId: _accountId,
+            collectionId: collectionId,
+            provider: provider,
+            objectId: objectId,
+            candidateRawIcs: patch.applyTo(baseline, nowUtc: now),
+            projectedAtUtc: now,
+          );
+      return true;
+    });
+    if (changed) _onMutationQueued?.call();
+  }
+
   Future<void> _validateObservedDavTask(
     TaskEntity? observed,
     TaskEntity current,
@@ -1939,7 +2146,7 @@ class TasksRepository {
         recurrenceIdKey: current.recurrenceIdKey,
       ),
       baselineRawIcs: baseline,
-      fields: fields,
+      fields: Map.of(fields)..remove('taskAssignment'),
       mutationNowUtc: _nowUtc().toUtc(),
     );
     final properties = patch?.changedProperties ?? const <String>{};
@@ -3810,6 +4017,7 @@ DavMutationPatch? _buildDavTaskMutationPatch({
   required Map<String, Object?> fields,
   required DateTime mutationNowUtc,
   String? parentUid,
+  String? assignmentOrganizer,
 }) {
   DavMutationPatch? regular(Map<String, Object?> values) =>
       buildDavTaskUpdatePatch(
@@ -3817,6 +4025,7 @@ DavMutationPatch? _buildDavTaskMutationPatch({
         baselineRawIcs: baselineRawIcs,
         fields: values,
         parentUid: parentUid,
+        assignmentOrganizer: assignmentOrganizer,
         nowUtc: () => mutationNowUtc,
       );
 
@@ -3861,6 +4070,7 @@ DavMutationPatch? _buildDavTaskMutationPatch({
   return DavMutationPatch(
     target: target,
     scope: DavMutationScope.recurrenceMaster,
+    requiresScheduling: preceding.requiresScheduling,
     operations: [...preceding.operations, ...completion.operations],
   );
 }

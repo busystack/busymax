@@ -2,15 +2,20 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 
+import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/android/android_background.dart';
+import 'package:busymax/src/android/presentation/android_tasks_screen.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/dav/http/dav_account_http_client.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/mutation/dav_collection_administration.dart';
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
 import 'package:busymax/src/features/calendar/domain/event_editor_draft.dart';
-import 'package:flutter/widgets.dart';
+import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -26,6 +31,8 @@ void main() {
   testWidgets(
     'Android durable CalDAV credentials and work survive an actual process restart',
     (tester) async {
+      tester.testTextInput.register();
+      addTearDown(tester.testTextInput.unregister);
       await tester.runAsync(() async {
         final config = jsonDecode(utf8.decode(base64Decode(encoded))) as Map;
         final credentials = config['credentials'] as Map;
@@ -159,7 +166,15 @@ void main() {
               );
               await tasks.createTask(
                 list.id,
-                const TaskCreateInput(title: 'Before actual process restart'),
+                const TaskCreateInput(
+                  title: 'Before actual process restart',
+                  fields: {
+                    'icalAttachments': [
+                      {'value': _originalLink},
+                      {'value': _removedLink},
+                    ],
+                  },
+                ),
               );
               await sync(id);
               final task = (await db.select(db.tasks).get()).singleWhere(
@@ -200,6 +215,12 @@ void main() {
                       'title': 'After actual process restart',
                     }),
                   );
+              await _exerciseAttachmentDraft(
+                tester,
+                runtime,
+                record,
+                restore: false,
+              );
             }
             expect((await db.select(db.pendingOps).get()).length, 4);
             await phase.writeAsString(jsonEncode(records), flush: true);
@@ -217,6 +238,12 @@ void main() {
                 record['generation'],
               );
               expect(await secrets.readCredential(id), isNotNull);
+              await _exerciseAttachmentDraft(
+                tester,
+                runtime,
+                record,
+                restore: true,
+              );
               await sync(id);
               final task = (await db.select(db.tasks).get()).singleWhere(
                 (t) => t.id == record['task'],
@@ -261,9 +288,16 @@ void main() {
                 headers: headers,
               );
               expect(remote.statusCode, 200);
+              final calendar = IcalDocument.parse(remote.body)
+                  .calendarComponents
+                  .single;
               expect(
-                remote.body,
-                contains('SUMMARY:After actual process restart'),
+                calendar.firstProperty('SUMMARY')?.rawValue,
+                'After actual process restart',
+              );
+              expect(
+                calendar.propertiesNamed('ATTACH').map((item) => item.rawValue),
+                [_replacementLink, _addedLink, _pendingLink],
               );
               final updated = await independent.put(
                 Uri.parse(object.requestUri),
@@ -306,6 +340,7 @@ void main() {
             await phase.delete();
           }
         } finally {
+          await tester.pumpWidget(const SizedBox());
           independent.close();
           await runtime.dispose();
           await network.dispose();
@@ -316,4 +351,142 @@ void main() {
     skip: encoded.isEmpty || !Platform.isAndroid,
     timeout: const Timeout(Duration(minutes: 8)),
   );
+}
+
+const _originalLink = 'https://example.invalid/original';
+const _removedLink = 'https://example.invalid/remove-this';
+const _replacementLink = 'https://example.invalid/replacement';
+const _addedLink = 'https://example.invalid/added';
+const _pendingLink = 'https://example.invalid/unfinished';
+
+Future<void> _exerciseAttachmentDraft(
+  WidgetTester tester,
+  AndroidHeadlessRuntime runtime,
+  Map record, {
+  required bool restore,
+}) async {
+  final task = (await runtime.database.select(runtime.database.tasks).get())
+      .singleWhere((row) => row.id == record['task']);
+  final store = runtime.container.read(secureStorageProvider);
+  final identity = base64Url.encode(
+    utf8.encode(jsonEncode([task.accountId, task.taskListId, task.id])),
+  );
+  final key = 'busymax.android.task-draft.v2.$identity';
+
+  Future<void> waitFor(FutureOr<bool> Function() ready) async {
+    for (var i = 0; i < 150; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (await ready()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw TestFailure('Android attachment draft state did not converge.');
+  }
+
+  Future<void> tap(Finder control) async {
+    await waitFor(() => control.evaluate().isNotEmpty);
+    await tester.ensureVisible(control);
+    await tester.tap(control.hitTestable());
+    await tester.pumpAndSettle();
+  }
+
+  final opener = find.byKey(
+    const Key('open-existing-task-for-attachment-restart'),
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: runtime.container,
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const Key('open-existing-task-for-attachment-restart'),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => AndroidTaskEditor(
+                    accountId: task.accountId,
+                    provider: BusyProvider.caldav,
+                    task: TaskEntity.fromRow(task),
+                    accountLabel: 'CalDAV QA',
+                    listLabel: 'Process restart',
+                  ),
+                ),
+              ),
+              child: const Text('Open existing task'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tap(opener);
+
+  final input = find.widgetWithText(TextField, 'Web link');
+  final webLink = find.widgetWithText(ListTile, 'Web link');
+
+  Future<void> scrollTo(Finder control) async {
+    final scrollable = find
+        .descendant(
+          of: find.byType(AndroidTaskEditor),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    if (control.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(control, 320, scrollable: scrollable);
+    }
+    await tester.ensureVisible(control);
+  }
+
+  Future<void> enterLink(String url, {bool confirm = true}) async {
+    await scrollTo(input);
+    await tester.enterText(input, url);
+    await tester.pump();
+    if (confirm) {
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+    }
+  }
+
+  if (restore) {
+    expect(await store.read(key: key), isNotNull);
+    await tap(find.text('Restore'));
+    await scrollTo(input);
+    expect(tester.widget<TextField>(input).controller?.text, _pendingLink);
+    expect(find.text(_replacementLink), findsOneWidget);
+    expect(find.text(_addedLink), findsOneWidget);
+    expect(find.text(_originalLink), findsNothing);
+    expect(find.text(_removedLink), findsNothing);
+    await tap(find.widgetWithText(TextButton, 'Save'));
+    await waitFor(() async => await store.read(key: key) == null);
+  } else {
+    final original = find.widgetWithText(ListTile, _originalLink);
+    await scrollTo(original);
+    await tap(
+      find.descendant(of: original, matching: find.byTooltip('Replace…')),
+    );
+    await enterLink(_replacementLink);
+
+    final removed = find.widgetWithText(ListTile, _removedLink);
+    await scrollTo(removed);
+    await tap(find.descendant(of: removed, matching: find.byTooltip('Remove')));
+    await scrollTo(webLink);
+    await tap(webLink);
+    await enterLink(_addedLink);
+    await tap(webLink);
+    await enterLink(_pendingLink, confirm: false);
+    await waitFor(() async {
+      final stored = await store.read(key: key);
+      if (stored == null) return false;
+      final values = jsonDecode(stored) as Map;
+      final pending = values['pendingAttachmentLink'] as Map?;
+      final attachments = values['icalAttachments'] as List?;
+      return pending?['text'] == _pendingLink &&
+          values['attachmentsBaseline'] is String &&
+          attachments?.length == 2;
+    });
+  }
+
+  await tester.pumpWidget(const SizedBox());
 }

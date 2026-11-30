@@ -230,7 +230,12 @@ class _ScheduleAgendaViewState extends State<ScheduleAgendaView> {
     List<ScheduleItem> items,
   ) {
     final dated = items.where((item) => item.start != null).toList();
-    final noDateTasks = ScheduleProjection.noDateTasks(items);
+    final noDateTasks = [
+      ...ScheduleProjection.noDateTasks(items),
+      ...items.whereType<JournalScheduleItem>().where(
+        (item) => item.start == null,
+      ),
+    ];
     final groups = ScheduleProjection.groupByDay(
       dated,
       visibleRange: widget.range,
@@ -568,8 +573,9 @@ class _ScheduleAgendaViewState extends State<ScheduleAgendaView> {
           : (context) => widget.onItemAnchorAvailable!(task, context),
       onTap: (context, [globalPosition]) =>
           widget.onItemSelected(context, task, globalPosition),
-      onCompletionChanged: (completed) =>
-          widget.onTaskCompletionChanged(task, completed),
+      onCompletionChanged: task.capabilities.canEdit
+          ? (completed) => widget.onTaskCompletionChanged(task, completed)
+          : null,
     );
     return _wrapTaskMutation(task, row);
   }
@@ -588,7 +594,9 @@ class _ScheduleAgendaViewState extends State<ScheduleAgendaView> {
       animateCompletion: completionOverride != null,
       onTap: (context, [globalPosition]) =>
           widget.onItemSelected(context, parent, globalPosition),
-      onCompletionChanged: widget.onChecklistItemCompletionChanged == null
+      onCompletionChanged:
+          widget.onChecklistItemCompletionChanged == null ||
+              !parent.capabilities.canEdit
           ? null
           : (completed) => widget.onChecklistItemCompletionChanged!(
               parent,
@@ -778,8 +786,6 @@ class _AgendaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final task = item is TaskScheduleItem ? item as TaskScheduleItem : null;
-    final completed = completedOverride ?? task?.completed ?? false;
     final onAnchorAvailable = this.onAnchorAvailable;
     if (onAnchorAvailable != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -808,16 +814,11 @@ class _AgendaRow extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-      leading: _AgendaItemMarker(item: item),
-      trailing: task == null
-          ? null
-          : ScheduleCheckbox(
-              value: completed,
-
-              onChanged: onTaskCompletionChanged == null
-                  ? null
-                  : (value) => onTaskCompletionChanged!(value ?? false),
-            ),
+      leading: ScheduleItemLeading(
+        item: item,
+        completed: completedOverride,
+        onCompleted: onTaskCompletionChanged,
+      ),
       onActivated: onTap,
     );
   }
@@ -928,51 +929,22 @@ class _AgendaSubtaskRow extends StatelessWidget {
               child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
             subtitle: subtitle,
-            leading: Icon(
+            leading: ScheduleTaskLeading(
+              value: completed,
+              label: title,
+              onCompleted: onCompletionChanged,
+            ),
+            trailing: Icon(
               SchedulePresentation.of(context)
                   .subdirectoryIcon(Directionality.of(context)),
               size: ScheduleSizes.iconSm,
               color: colors.mutedForeground,
-            ),
-            trailing: ScheduleCheckbox(
-              value: completed,
-
-              onChanged: onCompletionChanged == null
-                  ? null
-                  : (value) => onCompletionChanged!(value ?? false),
             ),
             onActivated: onTap,
           ),
         ),
       ),
     );
-  }
-}
-
-class _AgendaItemMarker extends StatelessWidget {
-  const _AgendaItemMarker({required this.item});
-
-  final ScheduleItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final isTask = item.kind == ScheduleItemKind.task;
-    final color = isTask
-        ? BusyMaxSurfaceColors.of(context).mutedForeground
-        : ScheduleProjection.colorForItem(
-            item,
-            Theme.of(context).colorScheme.brightness,
-          );
-    final task = item is TaskScheduleItem ? item as TaskScheduleItem : null;
-    final icon = task?.parentId != null
-        ? SchedulePresentation.of(context)
-              .subdirectoryIcon(Directionality.of(context))
-        : task?.hasSubtasks == true
-        ? Icons.account_tree_outlined
-        : isTask
-        ? SchedulePresentation.of(context).taskIcon
-        : SchedulePresentation.of(context).calendarIcon;
-    return Icon(icon, size: ScheduleSizes.iconSm, color: color);
   }
 }
 
@@ -1002,7 +974,13 @@ class _AgendaItemTitle extends StatelessWidget {
         decoration: completed ? TextDecoration.lineThrough : null,
         color: completed ? colorScheme.onSurfaceVariant : colorScheme.onSurface,
       ),
-      child: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      child: Text(
+        item is JournalScheduleItem && item.title.isEmpty
+            ? context.l10n.untitledJournal
+            : item.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }

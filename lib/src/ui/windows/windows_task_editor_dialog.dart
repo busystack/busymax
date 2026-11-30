@@ -1,3 +1,9 @@
+import '../../dav/dav_errors.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import 'windows_journal_page.dart';
+
 import 'dart:async';
 
 import 'windows_time_picker.dart';
@@ -18,7 +24,12 @@ import '../../providers/busy_provider.dart';
 import '../common/busymax_glyph.dart';
 import '../common/editor_state_builder.dart';
 import 'windows_busymax_glyphs.dart';
+import 'windows_editor_fields.dart';
 import 'windows_recurrence_dialog.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
 import 'windows_time_zone_dialog.dart';
 
@@ -90,6 +101,11 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
   final title = TextEditingController();
   final notes = TextEditingController();
   final location = TextEditingController();
+  final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavTaskAssignmentDraft? assignment;
+  DavParticipantsDraft? participants;
+  List<DavRawPropertyValue>? attachments;
+  DavPendingAttachmentLink? pendingAttachmentLink;
   final taskUrl = TextEditingController();
   final categories = TextEditingController();
   final settings = ref.read(appSettingsControllerProvider);
@@ -132,30 +148,35 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
   final initialListId = selectedList.id;
   final originalAccountId = selectedList.accountId;
   final initialTimeZone = selectedTimeZone;
-  TaskDetailsDraft currentDraft() => TaskDetailsDraft.forCreation(
-    taskListId: selectedList.id,
-    provider: accountsById[selectedList.accountId]!.provider,
-    timeZone: selectedTimeZone,
-    title: title.text,
-    notes: notes.text,
-    due: due,
-    start: start,
-    reminder: reminder,
-    alarms: alarms,
-    scheduledAllDay: scheduledAllDay,
-    recurrence: recurrence,
-    importance: importance,
-    status: status,
-    priority: priority,
-    progress: progress,
-    location: location.text,
-    taskUrl: taskUrl.text,
-    classification: classification,
-    pinned: pinned,
-    hideSubtasks: hideSubtasks,
-    hideCompletedSubtasks: hideCompletedSubtasks,
-    categories: _categories(categories.text),
-  );
+  TaskDetailsDraft currentDraft() =>
+      TaskDetailsDraft.forCreation(
+        taskListId: selectedList.id,
+        provider: accountsById[selectedList.accountId]!.provider,
+        timeZone: selectedTimeZone,
+        title: title.text,
+        notes: notes.text,
+        due: due,
+        start: start,
+        reminder: reminder,
+        alarms: alarms,
+        scheduledAllDay: scheduledAllDay,
+        recurrence: recurrence,
+        importance: importance,
+        status: status,
+        priority: priority,
+        progress: progress,
+        location: location.text,
+        taskUrl: taskUrl.text,
+        classification: classification,
+        pinned: pinned,
+        hideSubtasks: hideSubtasks,
+        hideCompletedSubtasks: hideCompletedSubtasks,
+        categories: _categories(categories.text),
+      ).copyWith(
+        attachments: attachments,
+        assignment: assignment,
+        participants: participants,
+      );
   bool hasPendingEdits() =>
       selectedList.id != initialListId ||
       selectedList.accountId != originalAccountId ||
@@ -164,6 +185,10 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
       notes.text.isNotEmpty ||
       location.text.isNotEmpty ||
       taskUrl.text.isNotEmpty ||
+      attachments != null ||
+      assignment != null ||
+      participants != null ||
+      (pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       categories.text.isNotEmpty ||
       due != initialDue ||
       start != null ||
@@ -222,13 +247,10 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  InfoLabel(
-                    label: l10n.title,
-                    child: TextBox(
-                      controller: title,
-                      autofocus: true,
-                      onChanged: (_) => setState(() {}),
-                    ),
+                  windowsEditorTitleField(
+                    l10n.title,
+                    title,
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
                   InfoLabel(
@@ -353,10 +375,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                     ),
                   ],
                   const SizedBox(height: 12),
-                  InfoLabel(
-                    label: l10n.notes,
-                    child: TextBox(controller: notes, maxLines: 4),
-                  ),
+                  windowsEditorDescriptionField(l10n.notes, notes),
                   if (capability.supportsReminderDateTime ||
                       capability.supportsRecurrence) ...[
                     const SizedBox(height: 12),
@@ -550,6 +569,69 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                       ),
                     ),
                   ],
+                  if (capability.supportsUrl) ...[
+                    const SizedBox(height: 12),
+                    InfoLabel(
+                      label: l10n.taskUrl,
+                      child: TextBox(
+                        controller: taskUrl,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    if (!validUrl)
+                      InfoBar(
+                        title: Text(l10n.invalidTaskUrl),
+                        severity: InfoBarSeverity.warning,
+                      ),
+                  ],
+                  if (selectedList.davCollectionId != null)
+                    DavTaskAssignmentEditor(
+                      key: ValueKey((selectedList.accountId, selectedList.id)),
+                      accountId: selectedList.accountId,
+                      listId: selectedList.id,
+                      taskId: null,
+                      layout: const WindowsJournalControls(),
+                      draft: assignment,
+                      onChanged: !saving && capability.canCreateTasks
+                          ? (value) => setState(() => assignment = value)
+                          : null,
+                    ),
+                  if (selectedList.davCollectionId != null)
+                    DavTaskParticipantsEditor(
+                      target: (
+                        accountId: selectedList.accountId,
+                        taskListId: selectedList.id,
+                        taskId: null,
+                      ),
+                      controls: const WindowsJournalControls(),
+                      layout: const WindowsJournalControls(),
+                      draft: participants,
+                      onChanged: !saving && capability.canCreateTasks
+                          ? (value) => setState(() => participants = value)
+                          : null,
+                    ),
+                  if (capability.supportsUrl)
+                    DavItemAttachmentsEditor(
+                      sectionKey: attachmentsKey,
+                      properties:
+                          attachments
+                              ?.map((value) => value.toProperty('ATTACH'))
+                              .toList() ??
+                          const [],
+                      layout: const WindowsJournalControls(),
+                      controls: const WindowsJournalControls(),
+                      files: journalDesktopFiles,
+                      pendingLink: pendingAttachmentLink,
+                      onPendingLinkChanged: (pending) =>
+                          setState(() => pendingAttachmentLink = pending),
+                      onChanged: !saving && capability.canCreateTasks
+                          ? (properties) => setState(() {
+                              attachments = properties
+                                  .map(DavRawPropertyValue.fromProperty)
+                                  .toList();
+                            })
+                          : null,
+                    ),
                   if (capability.supportsProgressDetails ||
                       capability.supportsOrganizationDetails) ...[
                     const SizedBox(height: 12),
@@ -646,21 +728,6 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                               ),
                             ),
                           ],
-                          if (capability.supportsUrl) ...[
-                            const SizedBox(height: 12),
-                            InfoLabel(
-                              label: l10n.taskUrl,
-                              child: TextBox(
-                                controller: taskUrl,
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            if (!validUrl)
-                              InfoBar(
-                                title: Text(l10n.invalidTaskUrl),
-                                severity: InfoBarSeverity.warning,
-                              ),
-                          ],
                           if (capability.supportsClassification) ...[
                             const SizedBox(height: 12),
                             _StringCombo(
@@ -751,6 +818,10 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                           setState(() => error = l10n.reminderTimeInPast);
                           return;
                         }
+                        if (attachmentsKey.currentState?.finishLink() ==
+                            false) {
+                          return;
+                        }
                         setState(() {
                           saving = true;
                           error = null;
@@ -785,10 +856,15 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                             taskId: taskId,
                           );
                           closeDialog();
-                        } on Object catch (_) {
+                        } on Object catch (failure) {
                           setState(() {
                             saving = false;
-                            error = l10n.operationFailed;
+                            error =
+                                failure is DavException &&
+                                    failure.kind ==
+                                        DavErrorKind.maximumResourceSize
+                                ? failure.safeMessage
+                                : l10n.operationFailed;
                           });
                         }
                       },

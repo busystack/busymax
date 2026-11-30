@@ -316,11 +316,22 @@ final class DavCollectionAdministration {
     String title,
     Set<String> components, {
     DavCancellationToken? cancellation,
+  }) async => (await createWithIdentity(
+    title,
+    components,
+    cancellation: cancellation,
+  )).outcome;
+
+  Future<({DavCollectionAdministrationOutcome outcome, Uri memberUri})>
+  createWithIdentity(
+    String title,
+    Set<String> components, {
+    DavCancellationToken? cancellation,
   }) async {
     if (title.trim().isEmpty ||
         title.length > 1024 ||
         components.isEmpty ||
-        !const {'VEVENT', 'VTODO'}.containsAll(components)) {
+        !const {'VEVENT', 'VTODO', 'VJOURNAL'}.containsAll(components)) {
       throw ArgumentError('Invalid collection');
     }
     final c = await _open();
@@ -373,7 +384,10 @@ final class DavCollectionAdministration {
             createdAtUtc: DateTime.now().toUtc().toIso8601String(),
           ),
         );
-    return resumeCreation(id, cancellation: cancellation);
+    return (
+      outcome: await resumeCreation(id, cancellation: cancellation),
+      memberUri: target,
+    );
   }
 
   /// Only a persisted, account-bound operation ID authorizes recovery/retry.
@@ -487,7 +501,7 @@ final class DavCollectionAdministration {
       throw _error(400, 'DavCollectionCreationInvalid');
     }
     if (components.isEmpty ||
-        !const {'VEVENT', 'VTODO'}.containsAll(components)) {
+        !const {'VEVENT', 'VTODO', 'VJOURNAL'}.containsAll(components)) {
       throw _error(400, 'DavCollectionCreationInvalid');
     }
     if (operation.state == 'committed') {

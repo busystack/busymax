@@ -666,7 +666,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get scheduleNoSourcesDescription => '설정에서 표시할 항목을 선택한 다음 새로 고침하세요.';
 
   @override
+  String get scheduleNoVisibleSources => '표시할 캘린더, 할 일 목록 또는 일지가 없습니다';
+
+  @override
   String get scheduleNoSearchResults => '일치하는 일정 또는 할 일이 없습니다';
+
+  @override
+  String get scheduleNoMatchingItems => '일치하는 일정, 할 일 또는 일지 항목이 없습니다';
 
   @override
   String get scheduleNoSearchResultsDescription => '다른 검색어를 사용하거나 현재 필터를 지우세요.';
@@ -3986,4 +3992,286 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => '날짜 더 불러오기';
+
+  @override
+  String get journals => '일지';
+
+  @override
+  String get newJournalEntry => '새 일지 항목';
+
+  @override
+  String get newJournalSource => '새 일지';
+
+  @override
+  String get editJournalEntry => '일지 항목 편집';
+
+  @override
+  String get noScheduleItems => '일정, 할 일 또는 일지 항목이 없습니다';
+
+  @override
+  String get newJournal => '새 항목';
+
+  @override
+  String get newJournalCollection => '새 일지 모음';
+
+  @override
+  String get journalEditorSource => '일지';
+
+  @override
+  String get journalCollection => '일지 모음';
+
+  @override
+  String get untitledJournal => '제목 없는 항목';
+
+  @override
+  String get journalNoEntries => '일지 항목을 찾을 수 없습니다.';
+
+  @override
+  String get journalOperationFailed => '일지 작업에 실패했습니다.';
+
+  @override
+  String get journalPendingRecovery =>
+      '대기 중인 이 저널 항목에 동일한 반복 회차의 충돌하는 버전이 있습니다. 보내기 전에 회차마다 한 버전을 선택하세요. 원래 요청을 복구 번들로 내보낼 수 있습니다.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      '원래 요청이 서버에 도착했을 수 있습니다. 서버에서 요청을 안전하게 교체할 수 있음을 확인하면 복구할 수 있습니다. 복구 번들은 계속 내보낼 수 있습니다.';
+
+  @override
+  String get journalCheckRecovery => '복구 전에 서버 확인';
+
+  @override
+  String get journalExportRecovery => '복구 묶음 내보내기 (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => '검토한 저널 항목을 대기열에 추가';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      '복구 대기 중인 항목은 캘린더 내보내기에서 제외되었습니다. 저널에서 해당 항목을 열어 대기 중인 요청을 검토하거나 내보내세요.';
+
+  @override
+  String get journalDraftSaved => '이 기기에 초안을 저장했습니다';
+
+  @override
+  String get journalDraftWriteFailed => '이 기기에 일지 초안을 저장할 수 없습니다.';
+
+  @override
+  String get journalDraftStale =>
+      '초안을 작성한 후 일지 항목이 변경되었습니다. 초안을 버리고 항목을 다시 열기 전에 변경 내용을 복사할 수 있습니다.';
+
+  @override
+  String get journalEditOccurrence => '이번 항목 편집';
+
+  @override
+  String get journalEditFuture => '이번 및 이후 항목 편집';
+
+  @override
+  String get journalDeleteOccurrence => '이번 항목 삭제';
+
+  @override
+  String get journalCancelFuture => '이번 및 이후 항목 취소';
+
+  @override
+  String get journalDeleteFuture => '이번 및 이후 항목 삭제';
+
+  @override
+  String get journalMove => '일지 항목 이동';
+
+  @override
+  String get journalExportCollection => '일지 모음 내보내기';
+
+  @override
+  String get journalDeleteCollection => '모음 삭제';
+
+  @override
+  String get journalDeleteCollectionConfirmation => '이 모음과 모든 내용을 영구 삭제할까요?';
+
+  @override
+  String get journalCollectionHasDrafts => '이 모음을 삭제하기 전에 일지 초안을 저장하거나 버리세요.';
+
+  @override
+  String get journalDetails => '일지 세부 정보';
+
+  @override
+  String get journalDetailField => '일지 필드';
+
+  @override
+  String get journalAddField => '필드 추가';
+
+  @override
+  String get journalAddParameter => '매개변수 추가';
+
+  @override
+  String get journalParameterName => '매개변수 이름';
+
+  @override
+  String get journalParameterValues => '매개변수 값, 한 줄에 하나씩';
+
+  @override
+  String get journalPickDate => '날짜 선택';
+
+  @override
+  String get journalPickTime => '시간 선택';
+
+  @override
+  String get journalDated => '날짜가 있는 항목';
+
+  @override
+  String get journalDate => '날짜';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      '반복 일정의 시간 모드를 변경해도 현지 날짜와 시간은 유지됩니다. 종일 반복 일정에서는 선택한 시간이 원래 날짜마다 적용됩니다.';
+
+  @override
+  String get journalEntry => '저널 항목';
+
+  @override
+  String get journalStatusDraft => '초안';
+
+  @override
+  String get journalStatusFinal => '최종';
+
+  @override
+  String get journalEditingUnavailable => '이 항목은 편집할 수 없습니다.';
+
+  @override
+  String get journalStatus => '상태';
+
+  @override
+  String get journalAddDescription => '설명 추가';
+
+  @override
+  String get journalRemoveDescription => '설명 제거';
+
+  @override
+  String get journalDuplicate => '항목 복제';
+
+  @override
+  String get journalDeleteSeries => '항목과 모든 반복을 삭제할까요?';
+
+  @override
+  String get journalFloatingTime => '현지 시각';
+
+  @override
+  String get journalZonedTime => '시간대가 있는 시각';
+
+  @override
+  String get journalRetainedDrafts => '로컬 저널 초안';
+
+  @override
+  String get journalDiscardConfirmation => '이 저널 항목의 저장하지 않은 변경 사항이 삭제됩니다.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      '이 작업은 저장된 항목을 사용합니다. 저장하지 않은 변경 사항은 로컬 초안에 유지됩니다.';
+
+  @override
+  String get journalStatusUnspecified => '지정되지 않음';
+
+  @override
+  String get journalStatusCancelled => '취소됨';
+
+  @override
+  String get journalDescriptionSettings => '설명 설정';
+
+  @override
+  String get journalDescriptionLanguage => '언어';
+
+  @override
+  String get journalAlternateRepresentation => '대체 표현';
+
+  @override
+  String get journalRelatedItems => '관련 항목';
+
+  @override
+  String get journalInspectOccurrences => '반복 항목 찾기';
+
+  @override
+  String get journalTechnicalDetails => '기술 세부 정보';
+
+  @override
+  String get journalStoredProperties => '저장된 속성';
+
+  @override
+  String get journalAdditionalProperties => '추가 속성';
+
+  @override
+  String get journalAdditionalComponents => '추가 구조화 구성 요소';
+
+  @override
+  String get journalPropertyType => '속성 유형';
+
+  @override
+  String get journalComponentType => '구성 요소 유형';
+
+  @override
+  String get journalAddProperty => '속성 추가';
+
+  @override
+  String get journalAddComponent => '구성 요소 추가';
+
+  @override
+  String get journalPersonSearch => '이름 또는 이메일';
+
+  @override
+  String get journalParticipants => '참가자';
+
+  @override
+  String get participantName => '참가자 이름';
+
+  @override
+  String get participantDescription => '참가자 설명';
+
+  @override
+  String get participantUrl => '참가자 URL';
+
+  @override
+  String get reportAssignmentProgress => '진행률 보고';
+
+  @override
+  String get assignmentProgressPercent => '진행률(0~100%)';
+
+  @override
+  String get participantCalendarAddress => '캘린더 주소';
+
+  @override
+  String get participantType => '참가자 유형';
+
+  @override
+  String get invalidCalendarAddress => '캘린더 주소 또는 이메일 주소를 입력하세요.';
+
+  @override
+  String get attendeeRole => '참가 역할';
+
+  @override
+  String get attendeeChair => '의장';
+
+  @override
+  String get attendeeNonParticipant => '비참가자';
+
+  @override
+  String get journalEditParticipant => '참가자 편집';
+
+  @override
+  String get journalAddParticipant => '참가자 추가';
+
+  @override
+  String get journalTimeReference => '시간 기준';
+
+  @override
+  String get refreshJournal => '저널 새로 고침';
+
+  @override
+  String get journalColor => '저널 색상';
+
+  @override
+  String get journalAddRelatedItem => '관련 항목 추가';
+
+  @override
+  String get journalChangeRelatedItem => '관련 항목 변경';
+
+  @override
+  String get journalResumeImport => '가져오기 재개';
 }

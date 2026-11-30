@@ -9,30 +9,118 @@ import '../../../schedule/schedule_projection.dart';
 /// Keep the package's conflict/column layout, with enough visual space for two
 /// boundary hit regions and a clickable body even for a five-minute event.
 class SchedulePlannerEventArranger extends icv.SideEventArranger {
-  const SchedulePlannerEventArranger() : super(paddingLeft: 4, paddingRight: 4);
+  const SchedulePlannerEventArranger({this.minimumTileHeight = 22})
+    : super(paddingLeft: 4, paddingRight: 4);
+
+  final double minimumTileHeight;
+
   @override
   List<icv.OrganizedEvent> arrange({
     required List<icv.Event> events,
     required double height,
     required double width,
     required double heightPerMinute,
-  }) => [
-    for (final event in super.arrange(
-      events: events,
-      height: height,
-      width: width,
-      heightPerMinute: heightPerMinute,
-    ))
-      icv.OrganizedEvent(
-        startDuration: event.startDuration,
-        endDuration: event.endDuration,
-        top: event.top,
-        bottom: math.min(event.bottom, height - event.top - 22),
-        left: event.left,
-        right: event.right,
-        event: event.event,
+  }) {
+    int minutes(DateTime time) => time.hour * 60 + time.minute;
+    if (!events.any(
+      (event) =>
+          event.eventType == ScheduleItemKind.journal ||
+          (minutes(event.endTime!) - minutes(event.startTime)) *
+                  heightPerMinute <
+              minimumTileHeight,
+    )) {
+      return super.arrange(
+        events: events,
+        height: height,
+        width: width,
+        heightPerMinute: heightPerMinute,
+      );
+    }
+
+    // Reserve the drawn area for short items as well as point journals. The
+    // column arranger sees visual intervals, while gestures keep original data.
+    final layoutDay = DateTime.utc(2000);
+    DateTime layoutTime(double pixel) => layoutDay.add(
+      Duration(
+        microseconds: (pixel / heightPerMinute * Duration.microsecondsPerMinute)
+            .round(),
       ),
-  ];
+    );
+    final tiles =
+        <({icv.Event item, double top, double end, icv.Event proxy})>[];
+    for (final event in events) {
+      final journal = event.eventType == ScheduleItemKind.journal;
+      final start = event.startTime;
+      final top =
+          (start.hour * 60 + start.minute + (journal ? start.second / 60 : 0)) *
+          heightPerMinute;
+      final end = event.endTime!;
+      final visualEnd = math.max(
+        top + minimumTileHeight,
+        journal ? top : (end.hour * 60 + end.minute) * heightPerMinute,
+      );
+      tiles.add((
+        item: event,
+        top: top,
+        end: visualEnd,
+        proxy: event.copyWith(
+          startTime: layoutTime(top),
+          endTime: layoutTime(visualEnd),
+        ),
+      ));
+    }
+    final ordered = tiles.toList()..sort((a, b) => a.top.compareTo(b.top));
+    final availableWidth = math.max(1.0, width - paddingLeft - paddingRight);
+    final bounds = <icv.Event, (double, double)>{};
+    // Use the same lane width for the whole connected group. A long event and
+    // two nearby markers can form a chain even when the end tiles don't touch.
+    for (var first = 0; first < ordered.length;) {
+      var end = ordered[first].end;
+      var next = first + 1;
+      while (next < ordered.length && ordered[next].top < end) {
+        end = math.max(end, ordered[next++].end);
+      }
+      final arranged = super.arrange(
+        events: [for (var i = first; i < next; i++) ordered[i].proxy],
+        width: availableWidth + paddingLeft + paddingRight,
+        height: height,
+        heightPerMinute: heightPerMinute,
+      );
+      final lanes = {
+        for (final tile in arranged)
+          tile.event:
+              ((tile.left - paddingLeft) /
+                      (availableWidth -
+                          tile.left -
+                          tile.right +
+                          paddingLeft +
+                          paddingRight))
+                  .round(),
+      };
+      final count = lanes.values.reduce(math.max) + 1;
+      for (final entry in lanes.entries) {
+        bounds[entry.key] = (
+          paddingLeft + entry.value * availableWidth / count,
+          paddingRight + (count - entry.value - 1) * availableWidth / count,
+        );
+      }
+      first = next;
+    }
+    return [
+      for (final tile in tiles)
+        icv.OrganizedEvent(
+          startDuration: tile.item.startTime,
+          endDuration: tile.item.eventType == ScheduleItemKind.journal
+              ? tile.item.startTime
+              : tile.item.endTime!,
+          top: tile.top,
+          bottom: math.max(0.0, height - tile.end),
+          left: bounds[tile.proxy]!.$1,
+          right: bounds[tile.proxy]!.$2,
+          event: tile.item,
+        ),
+    ];
+  }
 }
 
 /// Display-only planner adapters. Never use their adapted ends for editing.
@@ -73,7 +161,9 @@ class SchedulePlannerEvents {
             title: entries.first.item.title,
             description: groupLabel(entries.length),
             data: ScheduleSlotGroup([for (final entry in entries) entry.item]),
-            eventType: ScheduleSlotGroup,
+            eventType: entries.first.item is JournalScheduleItem
+                ? ScheduleItemKind.journal
+                : ScheduleSlotGroup,
           ),
     ];
   }
@@ -108,7 +198,11 @@ class SchedulePlannerEvents {
       );
     }
 
-    final end = item.end != null && item.end!.isAfter(start)
+    // The planner package requires a positive adapter interval. The arranger
+    // resolves the journal's visual marker size independently of this value.
+    final end = item is JournalScheduleItem
+        ? start.add(const Duration(microseconds: 1))
+        : item.end != null && item.end!.isAfter(start)
         ? item.end!
         : start.add(const Duration(minutes: 30));
     return icv.Event(

@@ -690,8 +690,16 @@ class AppLocalizationsVi extends AppLocalizations {
       'Chọn nội dung cần hiển thị trong Cài đặt, sau đó làm mới lịch biểu.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'Không có lịch, danh sách công việc hoặc nhật ký nào đang hiển thị';
+
+  @override
   String get scheduleNoSearchResults =>
       'Không có sự kiện hoặc công việc phù hợp';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'Không có sự kiện, công việc hoặc mục nhật ký phù hợp';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4081,4 +4089,290 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'Tải thêm ngày';
+
+  @override
+  String get journals => 'Nhật ký';
+
+  @override
+  String get newJournalEntry => 'Mục nhật ký mới';
+
+  @override
+  String get newJournalSource => 'Nhật ký mới';
+
+  @override
+  String get editJournalEntry => 'Chỉnh sửa mục nhật ký';
+
+  @override
+  String get noScheduleItems => 'Không có sự kiện, công việc hoặc mục nhật ký';
+
+  @override
+  String get newJournal => 'Mục mới';
+
+  @override
+  String get newJournalCollection => 'Bộ sưu tập nhật ký mới';
+
+  @override
+  String get journalEditorSource => 'Nhật ký';
+
+  @override
+  String get journalCollection => 'Bộ sưu tập nhật ký';
+
+  @override
+  String get untitledJournal => 'Mục không có tiêu đề';
+
+  @override
+  String get journalNoEntries => 'Không tìm thấy mục nhật ký nào.';
+
+  @override
+  String get journalOperationFailed => 'Thao tác với nhật ký không thành công.';
+
+  @override
+  String get journalPendingRecovery =>
+      'Mục nhật ký đang chờ này chứa các phiên bản xung đột của cùng một lần lặp. Hãy chọn một phiên bản cho mỗi lần lặp trước khi gửi. Bạn có thể xuất yêu cầu ban đầu dưới dạng gói khôi phục.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'Yêu cầu ban đầu có thể đã đến máy chủ. Bạn có thể sửa sau khi máy chủ xác nhận rằng yêu cầu có thể được thay thế an toàn. Bạn vẫn có thể xuất gói khôi phục.';
+
+  @override
+  String get journalCheckRecovery => 'Kiểm tra máy chủ trước khi sửa';
+
+  @override
+  String get journalExportRecovery => 'Xuất gói khôi phục (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => 'Xếp hàng mục nhật ký đã xem xét';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'Các mục đang chờ khôi phục không có trong bản xuất lịch. Hãy mở mục bị ảnh hưởng trong Nhật ký để xem xét hoặc xuất yêu cầu đang chờ.';
+
+  @override
+  String get journalDraftSaved => 'Đã lưu bản nháp trên thiết bị này';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'Không thể lưu bản nháp nhật ký trên thiết bị này.';
+
+  @override
+  String get journalDraftStale =>
+      'Mục nhật ký đã thay đổi kể từ khi bạn bắt đầu bản nháp. Bạn có thể sao chép các chỉnh sửa trước khi bỏ bản nháp và mở lại mục.';
+
+  @override
+  String get journalEditOccurrence => 'Sửa lần lặp này';
+
+  @override
+  String get journalEditFuture => 'Sửa lần lặp này và các lần sau';
+
+  @override
+  String get journalDeleteOccurrence => 'Xóa lần lặp này';
+
+  @override
+  String get journalCancelFuture => 'Hủy lần lặp này và các lần sau';
+
+  @override
+  String get journalDeleteFuture => 'Xóa lần lặp này và các lần sau';
+
+  @override
+  String get journalMove => 'Di chuyển mục nhật ký';
+
+  @override
+  String get journalExportCollection => 'Xuất bộ sưu tập nhật ký';
+
+  @override
+  String get journalDeleteCollection => 'Xóa bộ sưu tập';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'Xóa vĩnh viễn bộ sưu tập này và toàn bộ nội dung?';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'Hãy lưu hoặc bỏ bản nháp nhật ký trong bộ sưu tập trước khi xóa bộ sưu tập.';
+
+  @override
+  String get journalDetails => 'Chi tiết nhật ký';
+
+  @override
+  String get journalDetailField => 'Trường nhật ký';
+
+  @override
+  String get journalAddField => 'Thêm trường';
+
+  @override
+  String get journalAddParameter => 'Thêm tham số';
+
+  @override
+  String get journalParameterName => 'Tên tham số';
+
+  @override
+  String get journalParameterValues => 'Giá trị tham số, mỗi dòng một giá trị';
+
+  @override
+  String get journalPickDate => 'Chọn ngày';
+
+  @override
+  String get journalPickTime => 'Chọn giờ';
+
+  @override
+  String get journalDated => 'Mục có ngày';
+
+  @override
+  String get journalDate => 'Ngày';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'Đổi chế độ giờ của chuỗi sẽ giữ nguyên ngày và giờ địa phương. Với chuỗi cả ngày, giờ đã chọn sẽ được áp dụng cho từng ngày gốc.';
+
+  @override
+  String get journalEntry => 'Mục nhật ký';
+
+  @override
+  String get journalStatusDraft => 'Bản nháp';
+
+  @override
+  String get journalStatusFinal => 'Hoàn chỉnh';
+
+  @override
+  String get journalEditingUnavailable => 'Không thể chỉnh sửa mục này.';
+
+  @override
+  String get journalStatus => 'Trạng thái';
+
+  @override
+  String get journalAddDescription => 'Thêm mô tả';
+
+  @override
+  String get journalRemoveDescription => 'Xóa mô tả';
+
+  @override
+  String get journalDuplicate => 'Nhân đôi mục';
+
+  @override
+  String get journalDeleteSeries => 'Xóa toàn bộ mục và các lần lặp?';
+
+  @override
+  String get journalFloatingTime => 'Giờ địa phương';
+
+  @override
+  String get journalZonedTime => 'Giờ có múi giờ';
+
+  @override
+  String get journalRetainedDrafts => 'Bản nháp nhật ký trên thiết bị';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Các thay đổi chưa lưu của mục nhật ký này sẽ bị hủy.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Thao tác này sử dụng mục đã lưu. Các thay đổi chưa lưu của bạn sẽ được giữ trong bản nháp trên thiết bị.';
+
+  @override
+  String get journalStatusUnspecified => 'Chưa xác định';
+
+  @override
+  String get journalStatusCancelled => 'Đã hủy';
+
+  @override
+  String get journalDescriptionSettings => 'Cài đặt mô tả';
+
+  @override
+  String get journalDescriptionLanguage => 'Ngôn ngữ';
+
+  @override
+  String get journalAlternateRepresentation => 'Cách biểu thị thay thế';
+
+  @override
+  String get journalRelatedItems => 'Mục liên quan';
+
+  @override
+  String get journalInspectOccurrences => 'Tìm một lần lặp';
+
+  @override
+  String get journalTechnicalDetails => 'Chi tiết kỹ thuật';
+
+  @override
+  String get journalStoredProperties => 'Thuộc tính đã lưu';
+
+  @override
+  String get journalAdditionalProperties => 'Thuộc tính bổ sung';
+
+  @override
+  String get journalAdditionalComponents => 'Thành phần có cấu trúc bổ sung';
+
+  @override
+  String get journalPropertyType => 'Loại thuộc tính';
+
+  @override
+  String get journalComponentType => 'Loại thành phần';
+
+  @override
+  String get journalAddProperty => 'Thêm thuộc tính';
+
+  @override
+  String get journalAddComponent => 'Thêm thành phần';
+
+  @override
+  String get journalPersonSearch => 'Tên hoặc email';
+
+  @override
+  String get journalParticipants => 'Người tham gia';
+
+  @override
+  String get participantName => 'Tên người tham gia';
+
+  @override
+  String get participantDescription => 'Mô tả người tham gia';
+
+  @override
+  String get participantUrl => 'URL của người tham gia';
+
+  @override
+  String get reportAssignmentProgress => 'Báo cáo tiến độ';
+
+  @override
+  String get assignmentProgressPercent => 'Tiến độ (0–100%)';
+
+  @override
+  String get participantCalendarAddress => 'Địa chỉ lịch';
+
+  @override
+  String get participantType => 'Loại người tham gia';
+
+  @override
+  String get invalidCalendarAddress => 'Nhập địa chỉ lịch hoặc địa chỉ email.';
+
+  @override
+  String get attendeeRole => 'Vai trò tham gia';
+
+  @override
+  String get attendeeChair => 'Chủ tọa';
+
+  @override
+  String get attendeeNonParticipant => 'Không tham gia';
+
+  @override
+  String get journalEditParticipant => 'Chỉnh sửa người tham gia';
+
+  @override
+  String get journalAddParticipant => 'Thêm người tham gia';
+
+  @override
+  String get journalTimeReference => 'Mốc tham chiếu thời gian';
+
+  @override
+  String get refreshJournal => 'Làm mới nhật ký';
+
+  @override
+  String get journalColor => 'Màu nhật ký';
+
+  @override
+  String get journalAddRelatedItem => 'Thêm mục liên quan';
+
+  @override
+  String get journalChangeRelatedItem => 'Thay đổi mục liên quan';
+
+  @override
+  String get journalResumeImport => 'Tiếp tục nhập';
 }

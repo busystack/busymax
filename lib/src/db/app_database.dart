@@ -32,6 +32,8 @@ part 'daos/tasks_dao.dart';
     DavCollections,
     DavObjects,
     DavObjectComponents,
+    DavJournalEntries,
+    DavJournalDrafts,
     DavConflictSnapshots,
     TaskLists,
     Tasks,

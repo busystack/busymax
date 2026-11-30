@@ -1,3 +1,9 @@
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import 'android_journal_controls.dart';
+import 'android_journal_dialog.dart';
 import '../../features/tasks/application/save_task_draft.dart';
 import 'android_editor_group.dart';
 import '../../features/accounts/data/accounts_repository.dart';
@@ -13,8 +19,6 @@ import 'android_recurrence_dialog.dart';
 import '../../features/recurrence/presentation/recurrence_summary.dart';
 
 import 'package:busymax/src/core/auth/authorization_attempt.dart';
-
-import 'android_dav_attachments_section.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -33,6 +37,12 @@ import '../../features/task_lists/data/task_lists_repository.dart';
 import '../../features/tasks/data/tasks_repository.dart';
 import '../../features/tasks/domain/task_capabilities.dart';
 import '../../features/tasks/domain/task_source_links.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
+import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
 import '../../features/tasks/presentation/task_recurrence.dart';
 import '../../features/recurrence/domain/event_recurrence_codec.dart';
@@ -469,6 +479,8 @@ class _TaskHierarchyEditors extends InheritedWidget {
 
 class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   Future<ExternalLocationDestination?>? _savedLocation;
+  final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
   late String _creationAccountId = widget.accountId;
   late BusyProvider _creationProvider = widget.provider;
   String get _accountId =>
@@ -558,7 +570,11 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     BusyProvider.webCal => noTaskCollectionCapabilities,
   };
 
+  bool _davTaskReadOnly = false;
+
   bool get _canWrite =>
+      !_davTaskReadOnly &&
+      widget.task?.recurrenceIdKey == null &&
       !_saving &&
       !_hierarchyNavigationPending &&
       _recoveryLoaded &&
@@ -575,7 +591,9 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   bool get _hasDraftEdits => !_draft.hasSameValues(_initialDraft);
 
   bool get _hasPendingEdits =>
-      _hasDraftEdits || _pendingMoveDestinationId != null;
+      (_pendingAttachmentLink?.text.isNotEmpty ?? false) ||
+      _hasDraftEdits ||
+      _pendingMoveDestinationId != null;
 
   String get _recoveryKey => widget.task == null
       ? 'busymax.android.task-draft.v2.new.'
@@ -796,7 +814,33 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       );
     }
     final capabilities = _capabilities;
+    final native = _provider.isDav && capabilities.supportsUrl;
+    final observed = _observedTask ?? widget.task;
+    _davTaskReadOnly =
+        native &&
+        observed?.davCollectionId != null &&
+        ref
+                .watch(
+                  davTaskPeopleProvider((
+                    accountId: observed!.accountId,
+                    taskListId: observed.taskListId,
+                    taskId: observed.id,
+                  )),
+                )
+                .valueOrNull
+                ?.canEditPeople ==
+            false;
     final canWrite = _canWrite;
+    final storedLinks = native && observed?.davCollectionId != null
+        ? ref.watch(
+            davTaskItemLinksProvider((
+              accountId: observed!.accountId,
+              taskListId: observed.taskListId,
+              taskId: observed.id,
+            )),
+          )
+        : null;
+    final links = storedLinks?.valueOrNull;
     ref.watch(scheduleTaskListsProvider);
     return PopScope<void>(
       canPop: _allowPop || (!_saving && !_hasPendingEdits),
@@ -882,16 +926,100 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
                           }
                         },
                       ),
-                  if (_provider.isDav &&
-                      widget.task != null &&
-                      (_observedTask ?? widget.task!).icalUid != null &&
-                      (_observedTask ?? widget.task!).davCollectionId != null)
-                    AndroidDavAttachmentsSection.task(
+                  if (native && _recoveryLoaded && widget.task != null)
+                    if (widget.task?.recurrenceIdKey != null)
+                      DavTaskPeopleDetails(
+                        target: (
+                          accountId: _accountId,
+                          taskListId: widget.task!.taskListId,
+                          taskId: widget.task!.id,
+                        ),
+                        layout: const AndroidJournalControls(),
+                        controls: const AndroidJournalControls(),
+                      )
+                    else
+                      DavTaskReplyControls(
+                        target: (
+                          accountId: _accountId,
+                          taskListId: widget.task!.taskListId,
+                          taskId: widget.task!.id,
+                        ),
+                        layout: const AndroidJournalControls(),
+                      ),
+                  if (native &&
+                      _recoveryLoaded &&
+                      widget.task?.recurrenceIdKey == null)
+                    DavTaskAssignmentEditor(
+                      key: ValueKey((
+                        _accountId,
+                        _draft.taskListId,
+                        _draft.taskId,
+                      )),
+                      accountId: _accountId,
+                      listId: _draft.taskListId,
+                      taskId: widget.task?.id,
+                      layout: const AndroidJournalControls(),
+                      draft: _draft.assignment,
+                      onChanged: canWrite
+                          ? (assignment) => setState(
+                              () => _draft = _draft.copyWith(
+                                assignment: assignment,
+                              ),
+                            )
+                          : null,
+                    ),
+                  if (native &&
+                      _recoveryLoaded &&
+                      widget.task?.recurrenceIdKey == null)
+                    DavTaskParticipantsEditor(
                       target: (
                         accountId: _accountId,
-                        taskListId: (_observedTask ?? widget.task!).taskListId,
-                        taskId: (_observedTask ?? widget.task!).id,
+                        taskListId: _draft.taskListId,
+                        taskId: widget.task?.id,
                       ),
+                      controls: const AndroidJournalControls(),
+                      layout: const AndroidJournalControls(),
+                      draft: _draft.participants,
+                      onChanged: canWrite
+                          ? (participants) => setState(
+                              () => _draft = _draft.copyWith(
+                                participants: participants,
+                              ),
+                            )
+                          : null,
+                    ),
+                  if (native && storedLinks?.hasError == true)
+                    Text(context.l10n.attachmentsNotLoaded)
+                  else if (_recoveryLoaded &&
+                      native &&
+                      (storedLinks == null || links != null))
+                    DavItemAttachmentsEditor(
+                      sectionKey: _attachmentsKey,
+                      properties:
+                          _draft.attachments
+                              ?.map((value) => value.toProperty('ATTACH'))
+                              .toList() ??
+                          editableAttachmentProperties(links),
+                      layout: const AndroidJournalControls(),
+                      controls: const AndroidJournalControls(),
+                      files: androidJournalFiles,
+                      pendingLink: _pendingAttachmentLink,
+                      onPendingLinkChanged: (pending) =>
+                          setState(() => _pendingAttachmentLink = pending),
+                      onChanged: canWrite
+                          ? (properties) => setState(() {
+                              _draft = _draft.copyWith(
+                                attachments: properties
+                                    .map(DavRawPropertyValue.fromProperty)
+                                    .toList(),
+                                attachmentsBaseline:
+                                    _draft.attachmentsBaseline ??
+                                    icalAttachmentInventoryFingerprint(
+                                      editableAttachmentProperties(links),
+                                    ),
+                              );
+                            })
+                          : null,
                     ),
                   if (_provider == BusyProvider.microsoft &&
                       widget.task != null)
@@ -1508,7 +1636,10 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
                       key: _urlFieldKey,
                       controller: _url,
                       focusNode: _urlFocus,
-                      enabled: canWrite,
+                      readOnly:
+                          !canWrite ||
+                          (storedLinks != null && links == null) ||
+                          links?.url?.isDerived == true,
                       keyboardType: TextInputType.url,
                       decoration: InputDecoration(
                         labelText: context.l10n.taskUrl,
@@ -3110,7 +3241,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   }
 
   Future<void> _save() async {
-    if (!_canWrite) {
+    if (!_canWrite || _attachmentsKey.currentState?.finishLink() == false) {
       return;
     }
     if (_draft.hasNewPastReminder(
@@ -3270,6 +3401,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     TaskOccurrenceChangedException() => context.l10n.taskDraftConflict,
     DavException(code: 'DavTaskDurationRequiresStart') =>
       context.l10n.taskDurationRequiresStart,
+    DavException(:final safeMessage) => safeMessage,
     _ => '$error',
   };
 
@@ -4272,6 +4404,17 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
           restoredValues[key] = map[key];
         }
       }
+      // These fields belong to the recovered editor session. An existing
+      // task's fresh draft has no value for them, even when it has attachments.
+      for (final key in const [
+        'icalAttachments',
+        'attachmentsBaseline',
+        'taskAssignment',
+        'taskParticipants',
+        'pendingAttachmentLink',
+      ]) {
+        if (map.containsKey(key)) restoredValues[key] = map[key];
+      }
       if (recoveredObserved != null && widget.task != null) {
         final original = recoveredObserved.toDraftBaselineJson();
         final composed = widget.task!.toDraftBaselineJson();
@@ -4412,12 +4555,26 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         completedTime: values['completedTime'],
         location: values['location']?.toString(),
         taskUrl: values['taskUrl']?.toString(),
+        attachments: DavRawPropertyValue.listFromJson(
+          values['icalAttachments'],
+        ),
+        attachmentsBaseline: values['attachmentsBaseline'] as String?,
+        assignment: DavTaskAssignmentDraft.fromJson(values['taskAssignment']),
+        participants: DavParticipantsDraft.fromJson(values['taskParticipants']),
         classification: values['classification']?.toString(),
         pinned: values['pinned'] as bool?,
         hideSubtasks: values['hideSubtasks'] as bool?,
         hideCompletedSubtasks: values['hideCompletedSubtasks'] as bool?,
         alarms: alarms,
       );
+      final rawPendingLink = values['pendingAttachmentLink'];
+      final DavPendingAttachmentLink? recoveredPendingLink =
+          rawPendingLink is Map && rawPendingLink['text'] is String
+          ? (
+              index: rawPendingLink['index'] as int?,
+              text: rawPendingLink['text'] as String,
+            )
+          : null;
       RecurrenceRule? creationRule;
       final rawCreationRecurrence = map['creationRecurrence'];
       if (widget.task == null && rawCreationRecurrence is Map) {
@@ -4487,6 +4644,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         _recoveryOriginalBaseTitle = recoveryOriginalBaseTitle;
         _recoveryComparisonTask = recoveryComparisonTask;
         _observedTask = recoveredObserved ?? _observedTask;
+        _pendingAttachmentLink = recoveredPendingLink;
         _pendingMoveDestinationId = pendingMoveDestinationId;
         if (_pendingMoveDestinationId == recovered.taskListId) {
           _pendingMoveDestinationId = null;
@@ -4531,6 +4689,16 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     'completedTime': draft.completedTime,
     'location': draft.location,
     'taskUrl': draft.taskUrl,
+    if (draft.attachments case final attachments?)
+      'icalAttachments': [for (final item in attachments) item.toJson()],
+    if (draft.attachmentsBaseline case final baseline?)
+      'attachmentsBaseline': baseline,
+    if (draft.participants case final participants?)
+      'taskParticipants': participants.toJson(),
+    if (draft.assignment case final assignment?)
+      'taskAssignment': assignment.toJson(),
+    if (_pendingAttachmentLink case final pending?)
+      'pendingAttachmentLink': {'index': pending.index, 'text': pending.text},
     'classification': draft.classification,
     'pinned': draft.pinned,
     'hideSubtasks': draft.hideSubtasks,

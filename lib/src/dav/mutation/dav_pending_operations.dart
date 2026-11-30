@@ -12,9 +12,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../calendar_providers/calendar_mutation.dart';
 import '../../db/app_database.dart';
+import '../../journal/journal_component.dart';
 import '../../features/accounts/domain/account_connection_state.dart';
 import '../../providers/busy_provider.dart';
 import '../dav_errors.dart';
+import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_timezone.dart';
@@ -29,6 +31,8 @@ import 'dav_pending_operation_selection.dart';
 const davPendingOperationSchemaVersion = 1;
 const davPartialMoveRetryClassification = 'partial_move';
 const _davMoveMayHaveCompletedRequestKey = 'moveMayHaveCompleted';
+const _reviewableJournalRecovery = 'journal_recovery_reviewable';
+const _reconciledJournalRecovery = 'journal_recovery_reconciled';
 
 bool isDavPartiallyCompletedMove(PendingOp operation) =>
     operation.operationType == 'dav.move' &&
@@ -74,6 +78,67 @@ extension on DavPendingState {
   };
 }
 
+final class DavJournalPendingRecovery {
+  const DavJournalPendingRecovery._(this.operation, this.invalidCandidate);
+
+  final PendingOp operation;
+  final String invalidCandidate;
+
+  /// The retry confirmed an absent create target or the unchanged server
+  /// baseline. The row stays available for reviewed repair or discard.
+  static bool isReconciled(PendingOp operation) =>
+      operation.entityType == 'journal' &&
+      operation.state == DavPendingState.failed.storageValue &&
+      operation.retryClassification == _reconciledJournalRecovery &&
+      operation.lastErrorCode == duplicateJournalPositionCode;
+
+  static Map<String?, List<IcalSemanticComponent>> competingComponents(
+    IcalSemanticDocument candidate,
+  ) {
+    final positions = <String?, List<IcalSemanticComponent>>{};
+    for (final component in candidate.components) {
+      final position = journalRecurrencePosition(component.recurrenceId);
+      (positions[position] ??= []).add(component);
+    }
+    return positions..removeWhere((_, components) => components.length < 2);
+  }
+
+  bool get canReplace =>
+      operation.davObjectId != null &&
+      operation.operationType != 'dav.move' &&
+      ((operation.state == 'pending' &&
+              !_davOperationNeedsReconciliation(operation)) ||
+          (operation.state == 'failed' &&
+              const {
+                _reviewableJournalRecovery,
+                _reconciledJournalRecovery,
+              }.contains(operation.retryClassification)));
+
+  bool get canCheckServer =>
+      !canReplace &&
+      operation.davObjectId != null &&
+      operation.operationType != 'dav.move' &&
+      operation.state == 'failed' &&
+      operation.retryClassification == 'permanent';
+
+  Map<String, Object?> toJson() => {
+    'format': 'busymax-journal-pending-recovery',
+    'version': 2,
+    'diagnostic': duplicateJournalPositionCode,
+    'operationId': operation.id,
+    'operationType': operation.operationType,
+    'operationState': operation.state,
+    'dependsOnOperationId': operation.dependsOnOpId,
+    'collectionId': operation.davCollectionId,
+    'resourceHref': operation.davMemberHref,
+    'baselineEtag': operation.baselineEtag,
+    'baselineIcs': operation.baselineRawIcs,
+    'mutationPatchJson': operation.mutationPatchJson,
+    'requestJson': operation.requestJson,
+    'invalidCandidateIcs': invalidCandidate,
+  };
+}
+
 final class DavPendingOperationQueue {
   DavPendingOperationQueue({
     required AppDatabase database,
@@ -112,10 +177,13 @@ final class DavPendingOperationQueue {
       throw _invalidPendingOperation();
     }
     final capabilities = collectionCapabilitiesFromStored(context.collection);
-    final isEvent = _componentIsEvent(object.componentType);
-    final canCreate = isEvent
-        ? capabilities.canAttemptCreateEvent
-        : capabilities.canAttemptCreateTask;
+    final canCreate = switch (object.componentType.toUpperCase()) {
+      'VEVENT' => capabilities.canAttemptCreateEvent,
+      'VTODO' => capabilities.canAttemptCreateTask,
+      'VJOURNAL' =>
+        context.account.journalsEnabled && capabilities.canAttemptCreateJournal,
+      _ => false,
+    };
     if (!canCreate) throw _permissionError();
     if (localObjectId != null) {
       final local = await _objectContext(
@@ -139,6 +207,11 @@ final class DavPendingOperationQueue {
       throw _invalidPendingOperation();
     }
     _validateTaskTemporalRange(parsed);
+    _validateCalendarCandidate(
+      parsed,
+      object.rawIcs,
+      capabilities.maximumResourceSize,
+    );
     await _validateScheduling(
       context,
       null,
@@ -173,8 +246,12 @@ final class DavPendingOperationQueue {
         mutationScope: Value(DavMutationScope.object.name),
         retryClassification: const Value('conditional_create'),
         localTempId: Value(object.uid),
-        eventId: Value(isEvent ? localProjectionId : null),
-        taskId: Value(isEvent ? null : localProjectionId),
+        eventId: Value(
+          object.componentType == 'VEVENT' ? localProjectionId : null,
+        ),
+        taskId: Value(
+          object.componentType == 'VTODO' ? localProjectionId : null,
+        ),
         dependsOnOpId: Value(dependsOnOperationId),
         requestJson: jsonEncode({
           'schemaVersion': davPendingOperationSchemaVersion,
@@ -204,10 +281,17 @@ final class DavPendingOperationQueue {
     final materializedPatch = patch.materialize(nowUtc);
     final context = await _objectContext(accountId, collectionId, objectId);
     final capabilities = collectionCapabilitiesFromStored(context.collection);
-    final event = _componentIsEvent(patch.target.componentType);
-    if (event
-        ? !capabilities.canAttemptUpdateEvent
-        : !capabilities.canAttemptUpdateTask) {
+    final canUpdate = switch (patch.target.componentType.toUpperCase()) {
+      'VEVENT' => capabilities.canAttemptUpdateEvent,
+      'VTODO' => capabilities.canAttemptUpdateTask,
+      'VJOURNAL' =>
+        context.account.journalsEnabled &&
+            capabilities.canAttemptUpdateJournal &&
+            (context.object.etag == null ||
+                context.collection.journalInventoryComplete),
+      _ => false,
+    };
+    if (!canUpdate) {
       throw _permissionError();
     }
     final etag = context.object.etag;
@@ -239,11 +323,18 @@ final class DavPendingOperationQueue {
           _required(existing.baselineRawIcs),
           nowUtc: nowUtc,
         );
-        _validateTaskTemporalRange(IcalSemanticDocument.parse(candidate));
+        final parsed = IcalSemanticDocument.parse(candidate);
+        _validateTaskTemporalRange(parsed);
+        _validateCalendarCandidate(
+          parsed,
+          candidate,
+          capabilities.maximumResourceSize,
+        );
         await _validateScheduling(
           context,
           context.object.rawIcsBody,
           candidate,
+          requiresScheduling: coalesced.requiresScheduling,
         );
         await (_database.update(
           _database.pendingOps,
@@ -268,8 +359,19 @@ final class DavPendingOperationQueue {
       context.object.rawIcsBody,
       nowUtc: nowUtc,
     );
-    _validateTaskTemporalRange(IcalSemanticDocument.parse(candidate));
-    await _validateScheduling(context, context.object.rawIcsBody, candidate);
+    final parsed = IcalSemanticDocument.parse(candidate);
+    _validateTaskTemporalRange(parsed);
+    _validateCalendarCandidate(
+      parsed,
+      candidate,
+      capabilities.maximumResourceSize,
+    );
+    await _validateScheduling(
+      context,
+      context.object.rawIcsBody,
+      candidate,
+      requiresScheduling: materializedPatch.requiresScheduling,
+    );
 
     final id = _idFactory();
     final now = nowUtc.toIso8601String();
@@ -327,6 +429,31 @@ final class DavPendingOperationQueue {
         .applyTo(existing.baselineRawIcs!, nowUtc: _nowUtc().toUtc());
   }
 
+  /// The ordinary item view can include unsent edits on the current baseline.
+  /// A later server representation always takes precedence over an old pending
+  /// payload, which is still available through explicit recovery and export.
+  Future<String> visibleRawIcsForObject({
+    required String accountId,
+    required String collectionId,
+    required String objectId,
+  }) async {
+    final context = await _objectContext(accountId, collectionId, objectId);
+    final existing = await _activeObjectOperation(objectId);
+    if (existing == null) return context.object.rawIcsBody;
+    if (isDavCreateLocallyEditable(existing)) {
+      return _decodeCreate(existing.requestJson).rawIcs;
+    }
+    if (existing.operationType == 'dav.update' &&
+        existing.state == DavPendingState.pending.storageValue &&
+        existing.attemptCount == 0 &&
+        existing.baselineEtag == context.object.etag &&
+        existing.baselineRawIcs == context.object.rawIcsBody) {
+      return _decodePatch(existing)
+          .applyTo(context.object.rawIcsBody, nowUtc: _nowUtc().toUtc());
+    }
+    return context.object.rawIcsBody;
+  }
+
   /// Reading an export is safe even while an immutable operation is replaying.
   Future<String> exportRawIcsForObject({
     required String accountId,
@@ -334,7 +461,16 @@ final class DavPendingOperationQueue {
     required String objectId,
   }) async {
     final context = await _objectContext(accountId, collectionId, objectId);
-    final operation = await _effectiveObjectOperation(objectId);
+    final operations = await _objectOperations(objectId);
+    final operation = effectiveDavExportOperation(operations, objectId);
+    for (final candidate in _operationChain(operation, operations)) {
+      if (identical(candidate, operation)) continue;
+      _pendingJournalCandidate(candidate, _nowUtc().toUtc());
+    }
+    final journal = operation == null
+        ? null
+        : _pendingJournalCandidate(operation, _nowUtc().toUtc());
+    if (journal != null) return journal;
     if (operation?.operationType == 'dav.create') {
       return _decodeCreate(operation!.requestJson).rawIcs;
     }
@@ -349,6 +485,184 @@ final class DavPendingOperationQueue {
     return context.object.rawIcsBody;
   }
 
+  Future<DavJournalPendingRecovery?> journalRecoveryForObject({
+    required String accountId,
+    required String collectionId,
+    required String objectId,
+  }) async {
+    final context = await _objectContext(accountId, collectionId, objectId);
+    final operations = await _objectOperations(objectId);
+    final effective = effectiveDavExportOperation(operations, objectId);
+    for (final operation in _operationChain(
+      effective,
+      operations,
+    ).toList().reversed) {
+      final recovery = _invalidJournalRecovery(operation, _nowUtc().toUtc());
+      if (recovery != null &&
+          _canReviewJournalRecovery(context.collection, operation)) {
+        return recovery;
+      }
+    }
+    return null;
+  }
+
+  Future<DavJournalPendingRecovery?> journalRecoveryForUnanchoredCreate(
+    PendingOp operation,
+  ) async {
+    if (operation.operationType != 'dav.create' ||
+        operation.davObjectId != null) {
+      throw _invalidPendingOperation();
+    }
+    final context = await _context(
+      operation.accountId,
+      _required(operation.davCollectionId),
+    );
+    return _canReviewJournalRecovery(context.collection, operation)
+        ? _invalidJournalRecovery(operation, _nowUtc().toUtc())
+        : null;
+  }
+
+  /// Replaces a reviewed invalid write in place so queued
+  /// dependents still wait for the same conditional operation.
+  Future<void> replaceRecoveredJournal({
+    required DavJournalPendingRecovery reviewed,
+    required String rawIcs,
+  }) => _database.transaction(() async {
+    final operation = reviewed.operation;
+    final current = await journalRecoveryForObject(
+      accountId: operation.accountId,
+      collectionId: _required(operation.davCollectionId),
+      objectId: _required(operation.davObjectId),
+    );
+    if (current == null ||
+        current.operation != operation ||
+        !current.canReplace) {
+      throw _operationAlreadyPending();
+    }
+    final context = await _objectContext(
+      operation.accountId,
+      _required(operation.davCollectionId),
+      _required(operation.davObjectId),
+    );
+    final capabilities = collectionCapabilitiesFromStored(context.collection);
+    if (!context.account.journalsEnabled ||
+        !_canReviewJournalRecovery(context.collection, operation)) {
+      throw _permissionError();
+    }
+    final now = _nowUtc().toUtc();
+    if (operation.operationType == 'dav.create') {
+      final original = _decodeCreate(operation.requestJson);
+      final candidate = IcalSemanticDocument.parse(rawIcs);
+      if (context.object.serverDeleted ||
+          context.object.etag != null ||
+          context.object.primaryUid != original.uid ||
+          candidate.primaryUid != original.uid ||
+          candidate.dominantComponentType != 'VJOURNAL') {
+        throw _operationAlreadyPending();
+      }
+      _validateCalendarCandidate(
+        candidate,
+        rawIcs,
+        capabilities.maximumResourceSize,
+      );
+      final request = (jsonDecode(operation.requestJson) as Map)
+        ..['rawIcs'] = rawIcs;
+      await _resumeReviewedJournal(
+        operation,
+        now,
+        requestJson: jsonEncode(request),
+      );
+      await DavObjectRepository(database: _database)
+          .projectLocalMutationCandidate(
+            accountId: operation.accountId,
+            collectionId: context.collection.id,
+            objectId: context.object.id,
+            provider: context.provider,
+            candidateRawIcs: rawIcs,
+          );
+      return;
+    }
+    if (context.object.serverDeleted ||
+        context.object.etag != operation.baselineEtag ||
+        context.object.rawIcsBody != operation.baselineRawIcs ||
+        context.object.hrefKey != operation.davMemberHref) {
+      throw const DavException(
+        kind: DavErrorKind.conflict,
+        code: 'DavJournalRecoveryBaselineChanged',
+        safeMessage: 'The server version has changed. Export the recovery bundle before reconciling the entry.',
+      );
+    }
+    final components = IcalSemanticDocument.parse(context.object.rawIcsBody)
+        .components;
+    final existing =
+        components.where((item) => item.recurrenceId == null).firstOrNull ??
+        components.first;
+    final patch = DavMutationPatch(
+      target: IcalComponentKey(
+        componentType: 'VJOURNAL',
+        uid: existing.uid!,
+        recurrenceIdKey: existing.recurrenceIdKey,
+      ),
+      scope: DavMutationScope.object,
+      operations: [DavPatchOperation.replaceJournalResource(rawIcs)],
+    );
+    final valid = patch.applyTo(context.object.rawIcsBody, nowUtc: now);
+    _validateCalendarCandidate(
+      IcalSemanticDocument.parse(valid),
+      valid,
+      capabilities.maximumResourceSize,
+    );
+    await _resumeReviewedJournal(operation, now, patch: patch);
+    await DavObjectRepository(database: _database)
+        .projectLocalMutationCandidate(
+          accountId: operation.accountId,
+          collectionId: context.collection.id,
+          objectId: context.object.id,
+          provider: context.provider,
+          candidateRawIcs: valid,
+        );
+  });
+
+  Future<void> _resumeReviewedJournal(
+    PendingOp operation,
+    DateTime timestamp, {
+    String? requestJson,
+    DavMutationPatch? patch,
+  }) =>
+      (_database.update(
+        _database.pendingOps,
+      )..where((row) => row.id.equals(operation.id))).write(
+        PendingOpsCompanion(
+          requestJson: requestJson == null
+              ? const Value.absent()
+              : Value(requestJson),
+          mutationPatchJson: patch == null
+              ? const Value.absent()
+              : Value(patch.toJsonString()),
+          mutationPatchSchemaVersion: patch == null
+              ? const Value.absent()
+              : Value(patch.schemaVersion),
+          targetComponentKey: patch == null
+              ? const Value.absent()
+              : Value(_componentKeyJson(patch.target)),
+          mutationScope: patch == null
+              ? const Value.absent()
+              : Value(patch.scope.name),
+          state: const Value('pending'),
+          retryClassification: Value(
+            operation.retryClassification == _reconciledJournalRecovery
+                ? 'manual_retry'
+                : patch == null
+                ? 'conditional_create'
+                : 'conditional_update',
+          ),
+          lastErrorCode: const Value(null),
+          lastErrorMessage: const Value(null),
+          nextAttemptAtUtc: const Value(null),
+          updatedAtUtc: Value(timestamp.toIso8601String()),
+        ),
+      );
+
   /// Applies a typed patch to a create that is still entirely local.
   ///
   /// This is deliberately limited to an operation that has never been sent,
@@ -359,6 +673,7 @@ final class DavPendingOperationQueue {
     required String collectionId,
     required String localProjectionId,
     required DavMutationPatch patch,
+    bool allowScheduling = false,
   }) async {
     await _context(accountId, collectionId);
     final operation = await _editableCreate(
@@ -367,14 +682,15 @@ final class DavPendingOperationQueue {
       localProjectionId: localProjectionId,
     );
     if (operation == null) return false;
-    await _writeCreatePatch(operation, patch);
+    await _writeCreatePatch(operation, patch, allowScheduling: allowScheduling);
     return true;
   }
 
   Future<void> _writeCreatePatch(
     PendingOp operation,
-    DavMutationPatch patch,
-  ) async {
+    DavMutationPatch patch, {
+    bool allowScheduling = false,
+  }) async {
     final object = _decodeCreate(operation.requestJson);
     if (patch.target.componentType.toUpperCase() !=
             object.componentType.toUpperCase() ||
@@ -386,10 +702,16 @@ final class DavPendingOperationQueue {
     final updatedRaw = materialized.applyTo(object.rawIcs, nowUtc: nowUtc);
     _validateTaskTemporalRange(IcalSemanticDocument.parse(updatedRaw));
     final consent =
+        allowScheduling ||
         (jsonDecode(operation.requestJson) as Map)['schedulingConsent'] == true;
     final context = await _context(
       operation.accountId,
       _required(operation.davCollectionId),
+    );
+    _validateCalendarCandidate(
+      IcalSemanticDocument.parse(updatedRaw),
+      updatedRaw,
+      context.collection.maximumResourceSize,
     );
     if (context.provider == BusyProvider.caldav &&
         !consent &&
@@ -549,7 +871,7 @@ final class DavPendingOperationQueue {
       for (final dependent in operations.skip(1)) {
         if (!isDavPendingOperation(dependent) ||
             dependent.state != DavPendingState.pending.storageValue ||
-            dependent.attemptCount != 0) {
+            _davOperationNeedsReconciliation(dependent)) {
           throw StateError(
             'A dependent DAV operation cannot be discarded safely.',
           );
@@ -629,6 +951,31 @@ final class DavPendingOperationQueue {
   }
 
   void _ensureDavDiscardable(PendingOp operation) {
+    final journalWrite =
+        operation.entityType == 'journal' &&
+        (operation.operationType == 'dav.create' ||
+            operation.operationType == 'dav.update');
+    if (journalWrite) {
+      if (operation.state == DavPendingState.failed.storageValue &&
+          operation.lastErrorCode == duplicateJournalPositionCode) {
+        // Reconciliation records an absent create target or an unchanged
+        // update baseline with a strong ETag. Both permit local discard.
+        if (operation.retryClassification == _reconciledJournalRecovery ||
+            (operation.retryClassification == _reviewableJournalRecovery &&
+                !_davOperationNeedsReconciliation(operation))) {
+          return;
+        }
+        throw StateError(
+          'This journal failure cannot be discarded without reconciliation.',
+        );
+      }
+      if (operation.state == DavPendingState.pending.storageValue &&
+          _davOperationNeedsReconciliation(operation)) {
+        throw StateError(
+          'This journal operation cannot be discarded until its outcome is known.',
+        );
+      }
+    }
     if (operation.operationType == 'dav.create') {
       if (!isDavCreateLocallyEditable(operation)) {
         throw StateError(
@@ -781,10 +1128,17 @@ final class DavPendingOperationQueue {
   }) async {
     final context = await _objectContext(accountId, collectionId, objectId);
     final capabilities = collectionCapabilitiesFromStored(context.collection);
-    final event = _componentIsEvent(target.componentType);
-    if (event
-        ? !capabilities.canAttemptDeleteEvent
-        : !capabilities.canAttemptDeleteTask) {
+    final canDelete = switch (target.componentType.toUpperCase()) {
+      'VEVENT' => capabilities.canAttemptDeleteEvent,
+      'VTODO' => capabilities.canAttemptDeleteTask,
+      'VJOURNAL' =>
+        context.account.journalsEnabled &&
+            capabilities.canAttemptDeleteJournal &&
+            (context.object.etag == null ||
+                context.collection.journalInventoryComplete),
+      _ => false,
+    };
+    if (!canDelete) {
       throw _permissionError();
     }
     final etag = context.object.etag;
@@ -842,7 +1196,9 @@ final class DavPendingOperationQueue {
         mutationScope: Value(scope.name),
         retryClassification: const Value('conditional_delete'),
         dependsOnOpId: Value(dependsOnOperationId),
-        requestJson: jsonEncode({'isEvent': event}),
+        requestJson: jsonEncode({
+          'isEvent': target.componentType.toUpperCase() == 'VEVENT',
+        }),
         state: Value(DavPendingState.pending.storageValue),
         createdAtUtc: now,
         updatedAtUtc: now,
@@ -871,12 +1227,14 @@ final class DavPendingOperationQueue {
       destinationAccountId ?? accountId,
       destinationCollectionId,
     );
+    final entityType = _entityType(target.componentType);
+    final event = entityType == 'event';
+    final journal = entityType == 'journal';
     final providerSupportsMove = source.provider.isDav;
     if (!providerSupportsMove ||
-        (destination.provider != source.provider &&
-            target.componentType != 'VEVENT') ||
-        (destination.account.id != accountId &&
-            target.componentType != 'VEVENT') ||
+        (!event &&
+            (destination.provider != source.provider ||
+                destination.account.id != accountId)) ||
         source.collection.id == destination.collection.id) {
       throw _invalidPendingOperation();
     }
@@ -886,18 +1244,26 @@ final class DavPendingOperationQueue {
     final destinationCapabilities = collectionCapabilitiesFromStored(
       destination.collection,
     );
-    if (source.provider == BusyProvider.caldav &&
+    if ((source.provider == BusyProvider.caldav || journal) &&
         !sourceCapabilities.supportsMove) {
       throw _invalidPendingOperation();
     }
-    final event = _componentIsEvent(target.componentType);
-    final canDelete = event
+    final canDelete = journal
+        ? source.account.journalsEnabled &&
+              source.collection.journalInventoryComplete &&
+              sourceCapabilities.canAttemptDeleteJournal
+        : event
         ? sourceCapabilities.canAttemptDeleteEvent
         : sourceCapabilities.canAttemptDeleteTask;
-    final canCreate = event
+    final canCreate = journal
+        ? destination.account.journalsEnabled &&
+              destinationCapabilities.canAttemptCreateJournal
+        : event
         ? destinationCapabilities.canAttemptCreateEvent
         : destinationCapabilities.canAttemptCreateTask;
-    final canUpdate = event
+    final canUpdate = journal
+        ? destinationCapabilities.canAttemptUpdateJournal
+        : event
         ? destinationCapabilities.canAttemptUpdateEvent
         : destinationCapabilities.canAttemptUpdateTask;
     if (!canDelete ||
@@ -961,28 +1327,33 @@ final class DavPendingOperationQueue {
             intendedSourceRaw,
       );
     }
-    if (source.provider == BusyProvider.nextcloud && event) {
-      final policy = await NextcloudSchedulingPolicy.load(
+    if ((source.provider == BusyProvider.nextcloud && event) || !event) {
+      final policy = await NextcloudSchedulingPolicy.loadForProvider(
         _database,
         source.collection,
+        source.provider,
       );
-      policy.validateMoveTo(
+      policy?.validateMoveTo(
         await NextcloudSchedulingPolicy.load(_database, destination.collection),
         intendedSourceRaw,
         materializedPatch?.applyTo(intendedSourceRaw, nowUtc: nowUtc) ??
             intendedSourceRaw,
       );
     }
-    if (materializedPatch != null) {
-      if (!_sameTarget(materializedPatch.target, target)) {
-        throw _invalidPendingOperation();
-      }
-      _validateTaskTemporalRange(
-        IcalSemanticDocument.parse(
-          materializedPatch.applyTo(intendedSourceRaw, nowUtc: nowUtc),
-        ),
-      );
+    if (materializedPatch != null &&
+        !_sameTarget(materializedPatch.target, target)) {
+      throw _invalidPendingOperation();
     }
+    final candidate =
+        materializedPatch?.applyTo(intendedSourceRaw, nowUtc: nowUtc) ??
+        intendedSourceRaw;
+    final parsedCandidate = IcalSemanticDocument.parse(candidate);
+    _validateTaskTemporalRange(parsedCandidate);
+    _validateCalendarCandidate(
+      parsedCandidate,
+      candidate,
+      destination.collection.maximumResourceSize,
+    );
 
     final id = _idFactory();
     final now = nowUtc.toIso8601String();
@@ -991,7 +1362,7 @@ final class DavPendingOperationQueue {
         id: id,
         accountId: accountId,
         provider: Value(source.provider.storageValue),
-        entityType: _entityType(target.componentType),
+        entityType: entityType,
         operation: 'dav_move',
         operationType: const Value('dav.move'),
         davCollectionId: Value(sourceCollectionId),
@@ -1010,7 +1381,7 @@ final class DavPendingOperationQueue {
         destinationCollectionHref: Value(destination.collection.hrefKey),
         destinationMemberHref: Value(destinationUri.path),
         retryClassification: const Value('conditional_move'),
-        taskId: Value(event ? null : localProjectionId),
+        taskId: Value(event || journal ? null : localProjectionId),
         eventId: Value(event ? localProjectionId : null),
         dependsOnOpId: Value(dependency),
         requestJson: jsonEncode({
@@ -1056,12 +1427,17 @@ final class DavPendingOperationQueue {
     String? baseline,
     String? candidate, {
     bool silent = false,
+    bool requiresScheduling = false,
   }) async {
-    if (context.provider != BusyProvider.nextcloud) return;
-    (await NextcloudSchedulingPolicy.load(
+    final policy = await NextcloudSchedulingPolicy.loadForProvider(
       _database,
       context.collection,
-    )).validateChange(
+      context.provider,
+    );
+    if (requiresScheduling && policy == null) {
+      throw schedulingDenied('DavSchedulingIdentityUnavailable');
+    }
+    policy?.validateChange(
       baseline: baseline,
       candidate: candidate,
       silentImport: silent,
@@ -1109,12 +1485,10 @@ final class DavPendingOperationQueue {
         .getSingleOrNull();
   }
 
-  Future<PendingOp?> _effectiveObjectOperation(String objectId) async {
-    final operations = await (_database.select(
-      _database.pendingOps,
-    )..where((row) => row.davObjectId.equals(objectId))).get();
-    return effectiveDavExportOperation(operations, objectId);
-  }
+  Future<List<PendingOp>> _objectOperations(String objectId) =>
+      (_database.select(
+        _database.pendingOps,
+      )..where((row) => row.davObjectId.equals(objectId))).get();
 
   Future<PendingOp?> _editableCreate({
     required String accountId,
@@ -1143,8 +1517,8 @@ final class DavPendingOperationQueue {
   }
 }
 
-/// Whether a local DAV create may be rewritten or cancelled without risking a
-/// duplicate remote object.
+/// Whether a local DAV create is eligible for ordinary coalesced edits.
+/// Journal recovery has separate repair and discard rules.
 ///
 /// A pending, never-attempted create is entirely local. A permanently failed
 /// create is also safe only when the stored message proves that the server
@@ -1259,25 +1633,37 @@ final class DavPendingOperationsReplayer {
           continue;
         }
         try {
-          final source = collectionCapabilitiesFromStored(
-            await _requiredCollection(op),
-          );
+          final sourceCollection = await _requiredCollection(op);
+          final source = collectionCapabilitiesFromStored(sourceCollection);
           if (!source.permissionsKnown || !source.canRead) continue;
           final event = switch (op.operationType) {
             'dav.create' =>
               _decodeCreate(op.requestJson).componentType == 'VEVENT',
             'dav.update' => _decodePatch(op).target.componentType == 'VEVENT',
+            'dav.move' => _moveComponentType(op) == 'VEVENT',
             _ => _deleteIsEvent(op),
           };
-          final permitted = switch (op.operationType) {
-            'dav.create' =>
-              event ? source.canCreateEvent : source.canCreateTask,
-            'dav.update' =>
-              event ? source.canUpdateEvent : source.canUpdateTask,
-            'dav.delete' ||
-            'dav.move' => event ? source.canDeleteEvent : source.canDeleteTask,
-            _ => false,
-          };
+          final journal = op.entityType == 'journal';
+          final permitted = journal
+              ? switch (op.operationType) {
+                  'dav.create' => source.canAttemptCreateJournal,
+                  'dav.update' =>
+                    sourceCollection.journalInventoryComplete &&
+                        source.canAttemptUpdateJournal,
+                  'dav.delete' || 'dav.move' =>
+                    sourceCollection.journalInventoryComplete &&
+                        source.canAttemptDeleteJournal,
+                  _ => false,
+                }
+              : switch (op.operationType) {
+                  'dav.create' =>
+                    event ? source.canCreateEvent : source.canCreateTask,
+                  'dav.update' =>
+                    event ? source.canUpdateEvent : source.canUpdateTask,
+                  'dav.delete' || 'dav.move' =>
+                    event ? source.canDeleteEvent : source.canDeleteTask,
+                  _ => false,
+                };
           if (!permitted) continue;
           if (op.operationType == 'dav.move') {
             final destination = collectionCapabilitiesFromStored(
@@ -1286,7 +1672,9 @@ final class DavPendingOperationsReplayer {
             if (!source.supportsMove ||
                 !destination.permissionsKnown ||
                 !destination.canRead ||
-                !(event
+                !(journal
+                    ? destination.canAttemptCreateJournal
+                    : event
                     ? destination.canCreateEvent
                     : destination.canCreateTask)) {
               continue;
@@ -1400,6 +1788,7 @@ final class DavPendingOperationsReplayer {
       }
       try {
         final result = await _replay(op);
+        if (result == null) continue;
         if (result.outcome == DavMutationOutcome.conflict) {
           await _recordConflict(op, result);
           conflicts += 1;
@@ -1493,17 +1882,107 @@ final class DavPendingOperationsReplayer {
     );
   }
 
-  Future<DavMutationResult> _replay(PendingOp op) async {
+  Future<void> _quarantineInvalidJournal(PendingOp op) async {
+    var classification = 'permanent';
+    if (op.operationType != 'dav.move') {
+      if (op.state == 'pending' && !_davOperationNeedsReconciliation(op)) {
+        classification = _reviewableJournalRecovery;
+      } else {
+        final collection = await _requiredCollection(op);
+        final account = await (_database.select(
+          _database.accounts,
+        )..where((row) => row.id.equals(_accountId))).getSingle();
+        if (!account.journalsEnabled ||
+            !_canReviewJournalRecovery(collection, op)) {
+          throw _permissionError();
+        }
+        final service = await _serviceFactory(
+          account: account,
+          collection: collection,
+        );
+        final creating = op.operationType == 'dav.create';
+        final remote = await service.fetchForJournalRecovery(
+          uri: creating
+              ? davCreationMemberUri(
+                  Uri.parse(collection.requestUri),
+                  _decodeCreate(op.requestJson).initialMemberName,
+                )
+              : await _requiredObjectUri(op, collection),
+          correlationId: _idFactory(),
+        );
+        if (creating
+            ? remote.missing
+            : !remote.missing &&
+                  op.baselineEtag != null &&
+                  !op.baselineEtag!.startsWith('W/') &&
+                  remote.etag == op.baselineEtag &&
+                  _sameJournalRecoveryBaseline(
+                    remote.rawIcsBody,
+                    op.baselineRawIcs,
+                  )) {
+          classification = _reconciledJournalRecovery;
+        }
+      }
+    }
+    const error = DavException(
+      kind: DavErrorKind.invalidCalendarData,
+      code: duplicateJournalPositionCode,
+      safeMessage:
+          'Review the competing occurrences before sending this journal.',
+    );
+    await _block(
+      op,
+      state: DavPendingState.failed,
+      classification: classification,
+      error: error,
+    );
+    await _reportPermanentFailure(op, error);
+  }
+
+  bool _sameJournalRecoveryBaseline(String? fetched, String? baseline) {
+    if (fetched == null || baseline == null) return false;
+    // XML normalizes line endings in REPORT calendar-data. GET delivers
+    // the resource directly. Require exact content after this normalization.
+    final lineEnd = RegExp(r'\r\n?');
+    return fetched.replaceAll(lineEnd, '\n') ==
+        baseline.replaceAll(lineEnd, '\n');
+  }
+
+  Future<DavMutationResult?> _replay(PendingOp op) async {
+    final String? journal;
+    try {
+      journal = _pendingJournalCandidate(op, _nowUtc().toUtc());
+    } on DavException catch (error) {
+      if (op.entityType != 'journal' ||
+          error.code != duplicateJournalPositionCode) {
+        rethrow;
+      }
+      await _quarantineInvalidJournal(op);
+      return null;
+    }
     final collection = await _requiredCollection(op);
     final account = await (_database.select(
       _database.accounts,
     )..where((row) => row.id.equals(_accountId))).getSingle();
     final capabilities = collectionCapabilitiesFromStored(collection);
+    if (journal != null) {
+      final destination = op.operationType == 'dav.move'
+          ? await _requiredDestinationCollection(op)
+          : collection;
+      _validateCalendarCandidate(
+        IcalSemanticDocument.parse(journal),
+        journal,
+        destination.maximumResourceSize,
+      );
+    }
     final reconcileFirst = _davOperationNeedsReconciliation(op);
-    final allowDeletedMoveSource =
-        op.operationType == 'dav.move' && reconcileFirst;
-    if (op.operationType == 'dav.move') {
-      if (account.provider == 'caldav' && !capabilities.supportsMove) {
+    final moveComponentType = op.operationType == 'dav.move'
+        ? _moveComponentType(op)
+        : null;
+    final allowDeletedMoveSource = moveComponentType != null && reconcileFirst;
+    if (moveComponentType != null) {
+      if ((account.provider == 'caldav' || moveComponentType == 'VJOURNAL') &&
+          !capabilities.supportsMove) {
         throw const DavException(
           kind: DavErrorKind.protocol,
           code: 'DavMoveUnsupported',
@@ -1513,14 +1992,24 @@ final class DavPendingOperationsReplayer {
       await _requiredMoveSource(
         op,
         collection,
+        componentType: moveComponentType,
         allowServerDeleted: allowDeletedMoveSource,
       );
     }
-    if (account.provider == 'nextcloud') {
-      final policy = await NextcloudSchedulingPolicy.load(
-        _database,
-        collection,
-      );
+    final schedulingProvider = BusyProviderCodec.requireStorageValue(
+      account.provider,
+    );
+    final policy = await NextcloudSchedulingPolicy.loadForProvider(
+      _database,
+      collection,
+      schedulingProvider,
+    );
+    if (policy == null &&
+        op.operationType == 'dav.update' &&
+        _decodePatch(op).requiresScheduling) {
+      throw schedulingDenied('DavSchedulingIdentityUnavailable');
+    }
+    if (policy != null) {
       switch (op.operationType) {
         case 'dav.create':
           final created = _decodeCreate(op.requestJson);
@@ -1536,7 +2025,9 @@ final class DavPendingOperationsReplayer {
           );
         case 'dav.delete':
           policy.validateChange(baseline: _required(op.baselineRawIcs));
-        case 'dav.move':
+        case 'dav.move'
+            when schedulingProvider == BusyProvider.nextcloud ||
+                moveComponentType == 'VTODO':
           final destination = await _requiredDestinationCollection(op);
           final baseline = _required(op.baselineRawIcs);
           policy.validateMoveTo(
@@ -1548,8 +2039,7 @@ final class DavPendingOperationsReplayer {
           );
       }
     }
-    if (op.operationType == 'dav.move' &&
-        _deleteIsEvent(op) &&
+    if (moveComponentType == 'VEVENT' &&
         (account.provider == 'caldav' ||
             _moveDestinationAccountId(op) != _accountId)) {
       final destination = await _requiredDestinationCollection(op);
@@ -1564,6 +2054,12 @@ final class DavPendingOperationsReplayer {
                 ?.applyTo(baseline, nowUtc: _nowUtc()) ??
             baseline,
       );
+    }
+    if (op.entityType == 'journal' &&
+        (!account.journalsEnabled ||
+            (op.operationType != 'dav.create' &&
+                !collection.journalInventoryComplete))) {
+      throw _permissionError();
     }
     final service = await _serviceFactory(
       account: account,
@@ -1663,7 +2159,7 @@ final class DavPendingOperationsReplayer {
         destinationUri: _moveDestinationRequestUri(op, destinationCollection!),
         baselineEtag: _required(op.baselineEtag),
         baselineRawIcs: _required(op.baselineRawIcs),
-        isEvent: _deleteIsEvent(op),
+        componentType: moveComponentType!,
         sourceCapabilities: capabilities,
         destinationCapabilities: collectionCapabilitiesFromStored(
           destinationCollection,
@@ -2199,25 +2695,24 @@ final class DavPendingOperationsReplayer {
   Future<DavObject> _requiredMoveSource(
     PendingOp op,
     DavCollection collection, {
+    required String componentType,
     required bool allowServerDeleted,
   }) async {
-    if (op.operationType != 'dav.move') throw _invalidPendingOperation();
     final object = await _requiredObject(
       op,
       collection,
       allowServerDeleted: allowServerDeleted,
     );
     final baseline = IcalSemanticDocument.parse(_required(op.baselineRawIcs));
-    final expectedComponentType = _deleteIsEvent(op) ? 'VEVENT' : 'VTODO';
     if (baseline.primaryUid == null ||
         baseline.components.isEmpty ||
         baseline.components.any(
           (component) =>
               component.uid != baseline.primaryUid ||
-              component.componentType != expectedComponentType,
+              component.componentType != componentType,
         ) ||
         object.primaryUid != baseline.primaryUid ||
-        object.dominantComponentType != expectedComponentType) {
+        object.dominantComponentType != componentType) {
       throw _invalidPendingOperation();
     }
     return object;
@@ -2317,6 +2812,27 @@ final class _DavObjectContext extends _DavContext {
   });
 
   final DavObject object;
+}
+
+void _validateCalendarCandidate(
+  IcalSemanticDocument parsed,
+  String rawIcs,
+  int? maximumResourceSize,
+) {
+  validateIcalResourceSize(rawIcs, maximumResourceSize);
+  if (parsed.dominantComponentType != 'VJOURNAL') return;
+  JournalComponent.validateAuthored(parsed);
+  if (parsed.components.any(
+    (entry) => entry.recurrenceRules.any(
+      (rule) => RegExp(r'(?:^|;)RSCALE=', caseSensitive: false).hasMatch(rule),
+    ),
+  )) {
+    throw const DavException(
+      kind: DavErrorKind.unsupportedComponent,
+      code: 'DavUnsupportedRecurrenceScale',
+      safeMessage: 'This journal uses an unsupported recurrence calendar.',
+    );
+  }
 }
 
 void _validateTaskTemporalRange(IcalSemanticDocument document) {
@@ -2452,6 +2968,8 @@ DavMutationPatch? _coalesceUnsentUpdate(
     return DavMutationPatch(
       target: previous.target,
       scope: DavMutationScope.object,
+      requiresScheduling:
+          previous.requiresScheduling || patch.requiresScheduling,
       operations: [...previous.operations, ...changes],
     );
   }
@@ -2469,6 +2987,7 @@ DavMutationPatch? _coalesceUnsentUpdate(
     // mutation. Folding its subsequent property edits into that add operation
     // does not merge independent recurrence scopes.
     scope: previous.scope,
+    requiresScheduling: previous.requiresScheduling || patch.requiresScheduling,
     operations: [...previous.operations, ...patch.operations],
   );
 }
@@ -2511,6 +3030,69 @@ String _moveCandidateRaw(PendingOp op, DateTime nowUtc) {
   return patch == null
       ? baseline
       : patch.applyTo(baseline, nowUtc: nowUtc.toUtc());
+}
+
+Iterable<PendingOp> _operationChain(
+  PendingOp? terminal,
+  List<PendingOp> operations,
+) sync* {
+  final byId = {for (final operation in operations) operation.id: operation};
+  final seen = <String>{};
+  var current = terminal;
+  while (current != null && seen.add(current.id)) {
+    yield current;
+    current = byId[current.dependsOnOpId];
+  }
+}
+
+bool _canReviewJournalRecovery(DavCollection collection, PendingOp operation) {
+  final capabilities = collectionCapabilitiesFromStored(collection);
+  return collection.journalInventoryComplete &&
+      capabilities.canRead &&
+      (operation.operationType == 'dav.create'
+          ? capabilities.canAttemptCreateJournal
+          : capabilities.canAttemptUpdateJournal);
+}
+
+String? _pendingJournalCandidate(PendingOp op, DateTime nowUtc) {
+  if (op.entityType != 'journal') return null;
+  final raw = switch (op.operationType) {
+    'dav.create' => _decodeCreate(op.requestJson).rawIcs,
+    'dav.update' => _decodePatch(
+      op,
+    ).applyTo(_required(op.baselineRawIcs), nowUtc: nowUtc),
+    'dav.move' => _moveCandidateRaw(op, nowUtc),
+    _ => null,
+  };
+  if (raw == null) return null;
+  JournalComponent.validateAuthored(IcalSemanticDocument.parse(raw));
+  return raw;
+}
+
+DavJournalPendingRecovery? _invalidJournalRecovery(
+  PendingOp op,
+  DateTime nowUtc,
+) {
+  try {
+    _pendingJournalCandidate(op, nowUtc);
+    return null;
+  } on DavException catch (error) {
+    if (error.code != duplicateJournalPositionCode) rethrow;
+    final raw = switch (op.operationType) {
+      'dav.create' => _decodeCreate(op.requestJson).rawIcs,
+      'dav.update' => _decodePatch(
+        op,
+      ).renderJournalRecovery(_required(op.baselineRawIcs), nowUtc: nowUtc),
+      'dav.move' =>
+        _decodeOptionalMovePatch(op)?.renderJournalRecovery(
+              _required(op.baselineRawIcs),
+              nowUtc: nowUtc,
+            ) ??
+            _required(op.baselineRawIcs),
+      _ => throw _invalidPendingOperation(),
+    };
+    return DavJournalPendingRecovery._(op, raw);
+  }
 }
 
 bool _requestMarksMoveMayHaveCompleted(String source) {
@@ -2590,12 +3172,18 @@ String _componentKeyJson(IcalComponentKey key) => jsonEncode({
 });
 
 String _entityType(String componentType) =>
-    _componentIsEvent(componentType) ? 'event' : 'task';
-
-bool _componentIsEvent(String componentType) =>
     switch (componentType.toUpperCase()) {
-      'VEVENT' => true,
-      'VTODO' => false,
+      'VEVENT' => 'event',
+      'VTODO' => 'task',
+      'VJOURNAL' => 'journal',
+      _ => throw _invalidPendingOperation(),
+    };
+
+String _moveComponentType(PendingOp operation) =>
+    switch (operation.entityType) {
+      'event' => 'VEVENT',
+      'task' => 'VTODO',
+      'journal' => 'VJOURNAL',
       _ => throw _invalidPendingOperation(),
     };
 

@@ -10,7 +10,8 @@ import threading
 RUNTIME = pathlib.Path('/fixtures/.runtime')
 
 
-def serve(port, upstream, prefix='', untrusted=False):
+def create_server(port, upstream, prefix='', untrusted=False, well_known_caldav=None, *,
+                  listen='0.0.0.0', upstream_tls=None):
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
 
@@ -23,6 +24,12 @@ def serve(port, upstream, prefix='', untrusted=False):
             # A redirect must consume this request body before a keep-alive
             # connection can receive the client's redirected PROPFIND.
             payload = self.rfile.read(length)
+            if self.path == '/.well-known/caldav' and well_known_caldav is not None:
+                self.send_response(301)
+                self.send_header('Location', well_known_caldav)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
             if self.path == '/.well-known/caldav' and port == 18448:
                 # The origin's proxy owns well-known routing for both released
                 # root and configured servlet-subpath deployments.
@@ -67,7 +74,9 @@ def serve(port, upstream, prefix='', untrusted=False):
             if prefix and path.startswith(prefix + '/'):
                 path = path[len(prefix):]
                 headers['X-Script-Name'] = prefix
-            connection = http.client.HTTPConnection(upstream, timeout=30)
+            connection = (http.client.HTTPConnection(upstream, timeout=30)
+                          if upstream_tls is None else
+                          http.client.HTTPSConnection(upstream, context=upstream_tls, timeout=30))
             try:
                 connection.request(self.command, path, payload, headers)
                 response = connection.getresponse()
@@ -76,7 +85,11 @@ def serve(port, upstream, prefix='', untrusted=False):
                 for key, value in response.getheaders():
                     if key.lower() not in ('connection', 'transfer-encoding', 'content-length'):
                         self.send_header(key, value)
-                self.send_header('Content-Length', str(len(body)))
+                content_length = (
+                    response.getheader('Content-Length', '0')
+                    if self.command == 'HEAD' else str(len(body))
+                )
+                self.send_header('Content-Length', content_length)
                 self.end_headers()
                 self.wfile.write(body)
             finally:
@@ -84,18 +97,23 @@ def serve(port, upstream, prefix='', untrusted=False):
 
         do_GET = do_HEAD = do_OPTIONS = do_PROPFIND = do_REPORT = proxy
         do_PUT = do_DELETE = do_MKCALENDAR = do_MKCOL = do_PROPPATCH = do_MOVE = proxy
-        do_POST = proxy
+        do_COPY = do_POST = proxy
 
         def log_message(self, fmt, *args):
             # No headers, request bodies, URLs or credentials in diagnostics.
             pass
 
-    server = http.server.ThreadingHTTPServer(('0.0.0.0', port), Handler)
+    server = http.server.ThreadingHTTPServer((listen, port), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     kind = 'untrusted' if untrusted else 'server'
     context.load_cert_chain(RUNTIME / f'{kind}.pem', RUNTIME / f'{kind}.key')
     server.socket = context.wrap_socket(server.socket, server_side=True)
-    server.serve_forever()
+    return server
+
+
+def serve(port, upstream, prefix='', untrusted=False, well_known_caldav=None):
+    with create_server(port, upstream, prefix, untrusted, well_known_caldav) as server:
+        server.serve_forever()
 
 
 if __name__ == '__main__':

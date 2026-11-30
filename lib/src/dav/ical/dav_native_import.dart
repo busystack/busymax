@@ -4,10 +4,14 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../db/app_database.dart';
+import '../../journal/journal_component.dart';
+import '../../journal/journal_itip.dart';
+import '../../providers/busy_provider.dart';
 import '../dav_errors.dart';
 import '../ical/ical_document.dart';
 import '../ical/ical_semantics.dart';
 import '../mutation/dav_conditional_mutation_service.dart';
+import '../mutation/dav_mutation_patch.dart';
 import '../mutation/dav_pending_operations.dart';
 import '../storage/dav_collection_capabilities.dart';
 import '../storage/dav_object_repository.dart';
@@ -22,11 +26,15 @@ final class NativeImportItemResult {
     this.componentType,
     this.status, [
     this.code,
+    this.safeMessage,
+    this.operationId,
   ]);
   final String uid;
   final String componentType;
   final NativeImportItemStatus status;
   final String? code;
+  final String? safeMessage;
+  final String? operationId;
 }
 
 /// A resource is one component type and one UID recurrence set. Original
@@ -49,6 +57,10 @@ final class NextcloudNativeImportPreview {
   final String? schedulingMethod;
   bool get hasAttendees =>
       resources.any((resource) => icalHasAttendees(resource.rawIcs));
+  bool get isJournalMessage =>
+      schedulingMethod != null &&
+      resources.isNotEmpty &&
+      resources.every((r) => r.componentType == 'VJOURNAL');
 
   factory NextcloudNativeImportPreview.parse(IcalDocument document) {
     final groups = <(String, String), List<IcalComponent>>{};
@@ -56,7 +68,8 @@ final class NextcloudNativeImportPreview {
     for (final component in document.calendarComponents) {
       if (component.name == 'VTIMEZONE') continue;
       final uid = component.firstProperty('UID')?.rawValue.trim() ?? '';
-      if (!{'VEVENT', 'VTODO'}.contains(component.name) || uid.isEmpty) {
+      if (!const {'VEVENT', 'VTODO', 'VJOURNAL'}.contains(component.name) ||
+          uid.isEmpty) {
         rejected.add(
           NativeImportItemResult(
             uid,
@@ -80,15 +93,19 @@ final class NextcloudNativeImportPreview {
           (node) => node is IcalComponent && node.name != 'VTIMEZONE',
         );
         resource.root.children.addAll(entry.value.map((c) => c.deepCopy()));
-        resource.root.children.removeWhere(
-          (node) => node is IcalProperty && node.name == 'METHOD',
-        );
+        if (type != 'VJOURNAL') {
+          resource.root.children.removeWhere(
+            (node) => node is IcalProperty && node.name == 'METHOD',
+          );
+        }
         resource.root.structurallyDirty = true;
         final raw = resource.serialize();
         final semantic = IcalSemanticDocument.parse(raw);
         final identities = <String>{};
-        if (semantic.components.where((c) => c.recurrenceId == null).length !=
-                1 ||
+        final masters = semantic.components
+            .where((c) => c.recurrenceId == null)
+            .length;
+        if ((type == 'VJOURNAL' ? masters > 1 : masters != 1) ||
             semantic.components.any(
               (c) => !identities.add(c.recurrenceIdKey ?? 'master'),
             )) {
@@ -98,6 +115,23 @@ final class NextcloudNativeImportPreview {
             safeMessage: 'A recurrence set must have one master and distinct exceptions.',
           );
         }
+        if (type == 'VJOURNAL' &&
+            resource.root.firstProperty('METHOD') != null) {
+          if (groups.keys.any((key) => key.$1 != 'VJOURNAL') ||
+              (resource.root.firstProperty('METHOD')?.rawValue.toUpperCase() ==
+                      'CANCEL' &&
+                  groups.length != 1)) {
+            throw const DavException(
+              kind: DavErrorKind.invalidCalendarData,
+              code: 'IcalInvalidJournalMessage',
+              safeMessage:
+                  'The journal message contains incompatible components.',
+            );
+          }
+          JournalMessage.parse(resource);
+        } else {
+          JournalComponent.validateAuthored(semantic);
+        }
         resources.add(NativeImportResource(uid, type, raw));
       } on DavException catch (error) {
         rejected.add(
@@ -106,6 +140,7 @@ final class NextcloudNativeImportPreview {
             type,
             NativeImportItemStatus.unsupported,
             error.code,
+            error.safeMessage,
           ),
         );
       }
@@ -137,7 +172,9 @@ final class DavNativeImportService {
     bool normalizeSchedulingMethod = false,
     bool allowScheduling = false,
   }) async {
-    if (preview.schedulingMethod != null && !normalizeSchedulingMethod) {
+    if (preview.schedulingMethod != null &&
+        !preview.isJournalMessage &&
+        !normalizeSchedulingMethod) {
       throw const DavException(
         kind: DavErrorKind.unsupportedComponent,
         code: 'IcalSchedulingNormalizationRequired',
@@ -251,10 +288,22 @@ final class DavNativeImportService {
             database.accounts,
           )..where((r) => r.id.equals(accountId))).getSingle();
           final caps = collectionCapabilitiesFromStored(collection);
+          final message =
+              resource.componentType == 'VJOURNAL' && preview.isJournalMessage
+              ? JournalMessage.parse(IcalDocument.parse(resource.rawIcs))
+              : null;
+          final canCreate = switch (resource.componentType) {
+            'VEVENT' => caps.canAttemptCreateEvent,
+            'VTODO' => caps.canAttemptCreateTask,
+            'VJOURNAL' =>
+              account.journalsEnabled && caps.canAttemptCreateJournal,
+            _ => false,
+          };
           if (!const {'nextcloud', 'caldav'}.contains(account.provider) ||
-              !(resource.componentType == 'VEVENT'
-                  ? caps.canAttemptCreateEvent
-                  : caps.canAttemptCreateTask)) {
+              (!canCreate &&
+                  !(message != null &&
+                      account.journalsEnabled &&
+                      caps.canAttemptUpdateJournal))) {
             return NativeImportItemResult(
               resource.uid,
               resource.componentType,
@@ -262,9 +311,10 @@ final class DavNativeImportService {
               'DavImportDestinationDenied',
             );
           }
-          final uid =
-              replacements[(resource.componentType, resource.uid)] ??
-              resource.uid;
+          final uid = message != null
+              ? resource.uid
+              : replacements[(resource.componentType, resource.uid)] ??
+                    resource.uid;
           final existing =
               await (database.select(database.davObjects)..where(
                     (r) =>
@@ -282,6 +332,68 @@ final class DavNativeImportService {
                         r.operationType.equals('dav.create'),
                   ))
                   .get();
+          if (message != null && existing.isNotEmpty) {
+            if (existing.length != 1) {
+              throw StateError('Ambiguous journal resource');
+            }
+            final current = existing.single;
+            final queue = DavPendingOperationQueue(
+              database: database,
+              nowUtc: _nowUtc,
+            );
+            final effective = await queue.exportRawIcsForObject(
+              accountId: accountId,
+              collectionId: collectionId,
+              objectId: current.id,
+            );
+            final candidate = message.update(effective);
+            if (candidate == null) {
+              return NativeImportItemResult(
+                uid,
+                'VJOURNAL',
+                NativeImportItemStatus.duplicate,
+              );
+            }
+            final semantic = IcalSemanticDocument.parse(effective);
+            final target =
+                semantic.components
+                    .where((c) => c.recurrenceIdKey == null)
+                    .firstOrNull ??
+                semantic.components.first;
+            final operationId = await queue.enqueueUpdate(
+              accountId: accountId,
+              collectionId: collectionId,
+              objectId: current.id,
+              patch: DavMutationPatch(
+                target: IcalComponentKey(
+                  componentType: 'VJOURNAL',
+                  uid: uid,
+                  recurrenceIdKey: target.recurrenceIdKey,
+                ),
+                scope: DavMutationScope.object,
+                operations: [
+                  DavPatchOperation.replaceJournalResource(candidate),
+                ],
+              ),
+            );
+            await DavObjectRepository(
+              database: database,
+            ).projectLocalMutationCandidate(
+              accountId: accountId,
+              collectionId: collectionId,
+              objectId: current.id,
+              provider: BusyProviderCodec.requireStorageValue(account.provider),
+              candidateRawIcs: candidate,
+            );
+            return NativeImportItemResult(
+              uid,
+              'VJOURNAL',
+              NativeImportItemStatus.queued,
+              null,
+              null,
+              operationId,
+            );
+          }
           if (existing.isNotEmpty ||
               pending.any(
                 (op) => (jsonDecode(op.requestJson) as Map)['uid'] == uid,
@@ -292,8 +404,19 @@ final class DavNativeImportService {
               NativeImportItemStatus.duplicate,
             );
           }
-          final document = IcalDocument.parse(resource.rawIcs);
-          if (duplicates == NativeImportDuplicates.newCopies) {
+          if (!canCreate) {
+            return NativeImportItemResult(
+              uid,
+              resource.componentType,
+              NativeImportItemStatus.unsupported,
+              'DavImportDestinationDenied',
+            );
+          }
+          final document = IcalDocument.parse(
+            message?.initialResource() ?? resource.rawIcs,
+          );
+          if (message == null &&
+              duplicates == NativeImportDuplicates.newCopies) {
             for (final component in document.calendarComponents.where(
               (c) => c.name == resource.componentType,
             )) {
@@ -319,7 +442,9 @@ final class DavNativeImportService {
             initialMemberName: '${_idFactory()}.ics',
             rawIcs: document.serialize(),
             componentType: resource.componentType,
-            suppressScheduling: account.provider == 'nextcloud',
+            suppressScheduling:
+                account.provider == 'nextcloud' &&
+                resource.componentType != 'VJOURNAL',
           );
           final target = Uri.parse(
             collection.requestUri.endsWith('/')
@@ -358,6 +483,9 @@ final class DavNativeImportService {
             uid,
             resource.componentType,
             NativeImportItemStatus.queued,
+            null,
+            null,
+            queuedOperation,
           );
         });
         results.add(result);
@@ -378,6 +506,7 @@ final class DavNativeImportService {
             resource.componentType,
             NativeImportItemStatus.failed,
             error is DavException ? error.code : 'IcalLocalImportFailed',
+            error is DavException ? error.safeMessage : null,
           ),
         );
       }

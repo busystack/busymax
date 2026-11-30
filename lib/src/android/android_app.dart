@@ -204,6 +204,9 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
       return;
     }
     await ref.read(androidNotificationServiceProvider).refreshReadiness();
+    if (!mounted) {
+      return;
+    }
     try {
       await withSyncTrigger(
         SyncTrigger.foreground,
@@ -211,6 +214,9 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
       );
     } on Object {
       // SyncRuns and account state expose the individual failure.
+    }
+    if (!mounted) {
+      return;
     }
     await ref.read(notificationReconcilerProvider).reconcile();
   }
@@ -283,10 +289,14 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
     final database = ref.read(databaseProvider);
     database.notifyUpdates({
       TableUpdate.onTable(database.davCollections),
+      TableUpdate.onTable(database.davJournalEntries),
+      TableUpdate.onTable(database.davObjects),
       TableUpdate.onTable(database.domainSyncSchedules),
       TableUpdate.onTable(database.pendingOps),
       TableUpdate.onTable(database.davCollectionCreations),
       TableUpdate.onTable(database.davCollectionCreationAcknowledgments),
+      TableUpdate.onTable(database.webCalSubscriptions),
+      TableUpdate.onTable(database.calendarSources),
     });
     ref.invalidate(accountsStreamProvider);
     ref.invalidate(accountManagementStreamProvider);

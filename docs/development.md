@@ -183,6 +183,13 @@ built APK's ID, retain data for process-restart tests, and explicitly uninstall
 only the QA package created by the current task. Never install over a normal
 BusyMax profile or clear its data.
 
+Before running Flutter against an existing QA installation, compare the
+installed APK's signing certificate to the built APK using Android build-tools
+`apksigner verify --print-certs`. Use `adb install -r -t` to check that the
+update succeeds. A signing mismatch or a failed update leaves the installed
+QA package in place. Flutter 3.50.1 can uninstall on an install error even with
+`--no-uninstall`, which applies to cleanup after the test.
+
 ### Native HTTP reuse regression
 
 The slow-response reuse fixture in
@@ -312,6 +319,21 @@ dirty-close guards, retry, hierarchy, ordering and deletion through real native
 plugins. It does not contact a live provider. Use `GDK_BACKEND=x11` when selecting
 an X11 session. The separate `tool/release/check_linux_native.sh` gate runs
 native C++/GTK checks and requires `xvfb-run` from the `xvfb` package.
+
+## DAV journal storage
+
+The schema 27 `DavJournalEntries` projection indexes VJOURNAL components
+by account, collection, DAV object and recurrence identity. Resource href,
+UID, server ETag and local row IDs have separate roles. The authoritative
+resource is the server's returned iCalendar document and pending operations
+provide the effective local overlay. The migration rebuilds metadata and
+projections from stored documents without changing their server ETags.
+Journal enablement and access changes can require a complete inventory
+before existing entries can be edited. Mixed sources keep a single physical
+inventory and cursor.
+
+Use the [journal candidate qualification](../test/interop/caldav/README.md#journal-candidate-qualification)
+to reproduce the HTTPS admission and application tests.
 
 ## Repository contents
 

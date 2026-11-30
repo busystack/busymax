@@ -378,7 +378,11 @@ def package_gate(artifact, output, version, configuration, source, *, log=None, 
                          'grade': 'devel', 'confinement': 'strict'}.items():
         require(re.search(rf'^{field}: [\"\']?{re.escape(value)}[\"\']?$', recipe, re.M),
                 'Packaged Snap metadata is inconsistent.')
-    require(re.search(r'^    command: busymax$', recipe, re.M), 'Packaged launcher is inconsistent.')
+    require(re.search(r'^    command: bin/busymax-launch$', recipe, re.M), 'Packaged launcher is inconsistent.')
+    wrapper = unpacked / 'bin/busymax-launch'
+    require(wrapper.is_file() and os.access(wrapper, os.X_OK), 'Packaged launcher is missing or is not executable.')
+    require(wrapper.read_bytes() == (source / 'snap/local/busymax-launch').read_bytes(),
+            'Packaged launcher differs from source.')
     for asset in ['share/applications/io.busystack.busymax.desktop',
                   'share/metainfo/io.busystack.busymax.metainfo.xml',
                   'share/icons/hicolor/scalable/apps/io.busystack.busymax.svg']:

@@ -32,6 +32,7 @@ import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart'
 import 'package:busymax/src/platform/native_menu_service.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -40,6 +41,7 @@ import 'package:yaru/yaru.dart';
 
 import '../../../test_localized_app.dart';
 import '../../../support/memory_settings_store.dart';
+import '../../../support/local_journal_fixture.dart';
 
 const _nativeMenuChannel = MethodChannel(nativeMenuChannelName);
 
@@ -58,6 +60,104 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_nativeMenuChannel, null);
   });
+
+  testWidgets(
+    'journal menus follow Calendar ordering and enforce ownership and metadata privileges',
+    (tester) async {
+      const connectivity = MethodChannel(
+        'dev.fluttercommunity.plus/connectivity_status',
+      );
+      final binaryMessenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      binaryMessenger.setMockMethodCallHandler(connectivity, (_) async => null);
+      addTearDown(
+        () => binaryMessenger.setMockMethodCallHandler(connectivity, null),
+      );
+      final database = AppDatabase.memoryForTests();
+      addTearDown(database.close);
+      await tester.runAsync(() async {
+        final owned = await seedLocalJournalCollection(
+          database,
+          accountId: 'journal-account',
+          collectionId: 'owned',
+        );
+        await database
+            .into(database.davAccountServices)
+            .insert(
+              DavAccountServicesCompanion.insert(
+                accountId: owned.accountId,
+                canonicalServiceUri: 'https://example.invalid/',
+                canonicalOrigin: 'https://example.invalid',
+                principalHref: const Value('/principals/qa/'),
+                discoveredAtUtc: 'now',
+              ),
+            );
+        const metadata =
+            '{"providerAllowsCollectionMutation":true,'
+            '"parentPrivileges":["{DAV:}unbind"]}';
+        await (database.update(
+          database.davCollections,
+        )..where((row) => row.id.equals(owned.id))).write(
+          const DavCollectionsCompanion(
+            ownerHref: Value('/principals/qa/'),
+            safeDisplayMetadataJson: Value(metadata),
+          ),
+        );
+        for (final (id, privileges) in [
+          ('shared', '["{DAV:}all"]'),
+          ('reader', '["{DAV:}read"]'),
+        ]) {
+          await database
+              .into(database.davCollections)
+              .insert(
+                owned
+                    .toCompanion(false)
+                    .copyWith(
+                      id: Value(id),
+                      displayName: Value(id),
+                      hrefKey: Value('/dav/$id/'),
+                      requestUri: Value('https://example.invalid/dav/$id/'),
+                      ownerHref: const Value('/principals/another/'),
+                      currentUserPrivilegesJson: Value(privileges),
+                      safeDisplayMetadataJson: const Value(metadata),
+                      supportedComponentMask: const Value(11),
+                    ),
+              );
+        }
+      });
+      await _pumpSidebar(tester, [
+        _account(BusyProvider.caldav, id: 'journal-account'),
+      ], database: database);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
+      for (final (id, writes, removal) in [
+        ('owned', true, true),
+        ('shared', true, false),
+        ('reader', false, false),
+      ]) {
+        final options = tester.widget<BusyMaxMenuButton<String>>(
+          find.byKey(ValueKey(('journal-options', id))),
+        );
+        expect(options.entries.map((item) => item.label), [
+          'Collection settings',
+          'Move up',
+          'Move down',
+          'Refresh journal',
+          'Journal color',
+          'Rename',
+          'Delete',
+        ]);
+        expect(options.entries.every((item) => item.icon != null), isTrue);
+        expect(options.entries[4].enabled, writes);
+        expect(options.entries[5].enabled, writes);
+        expect(options.entries[6].enabled, removal);
+        expect(options.entries[6].destructive, isTrue);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'generic shared task list removal is disabled even without a DAV binding',
@@ -1200,7 +1300,15 @@ void main() {
           ),
         );
 
-    expect(menu.entries, hasLength(7));
+    expect(menu.entries, hasLength(8));
+    expect(
+      menu.entries
+          .singleWhere(
+            (item) => item.value == AccountHeaderCollectionAction.newJournal,
+          )
+          .enabled,
+      isFalse,
+    );
     expect(
       menu.entries.where((entry) => entry.enabled).map((entry) => entry.value),
       [AccountHeaderCollectionAction.settings],
@@ -1623,6 +1731,7 @@ void main() {
 Future<void> _pumpSidebar(
   WidgetTester tester,
   List<AccountEntity> accounts, {
+  AppDatabase? database,
   CalendarCollectionCreator? creationService,
   CalendarRepository? calendarRepository,
   Locale locale = const Locale('en'),
@@ -1693,6 +1802,7 @@ Future<void> _pumpSidebar(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (database != null) databaseProvider.overrideWithValue(database),
         if (gtkAnimations != null)
           gtkAnimationsEnabledProvider.overrideWith(
             (ref) => Stream.value(gtkAnimations),

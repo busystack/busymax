@@ -44,6 +44,46 @@ ATTACH:https://files.example.test/b.txt
     expect(item.decode(), isEmpty);
   });
 
+  test(
+    'a folded binary attachment can exceed the ordinary content-line cap',
+    () {
+      final bytes = Uint8List(850 * 1024);
+      for (var index = 0; index < bytes.length; index++) {
+        bytes[index] = index % 256;
+      }
+      final document = IcalDocument.parse(_calendar(''));
+      IcalDocumentPatcher(document).replaceRepeatedRaw(
+        target,
+        'ATTACH',
+        [
+          (
+            value: base64Encode(bytes),
+            parameters: const [
+              IcalParameter(
+                name: 'VALUE',
+                values: ['BINARY'],
+                wasQuoted: false,
+              ),
+              IcalParameter(
+                name: 'ENCODING',
+                values: ['BASE64'],
+                wasQuoted: false,
+              ),
+            ],
+          ),
+        ],
+        groups: ['qa'],
+      );
+      final source = document.serialize();
+      expect(utf8.encode(source).length, greaterThan(1024 * 1024));
+      validateIcalResourceSize(source, maximumIcalResourceBytes);
+      final attachment = readIcalAttachments(source, target).single;
+      expect(attachment.property.group, 'qa');
+      expect(attachment.decode(), orderedEquals(bytes));
+      expect(IcalDocument.parse(source).serialize(), source);
+    },
+  );
+
   for (final value in [
     'A',
     'AA',
@@ -147,12 +187,10 @@ END:VALARM
     );
   });
 
-  test(
-    'detached attachments are selected by identity, with master fallback',
-    () {
-      final source = _calendar(
-        'ATTACH:https://files.example.test/master\n',
-        extra: '''
+  test('detached attachments are selected by identity, including an empty inventory', () {
+    final source = _calendar(
+      'ATTACH:https://files.example.test/master\n',
+      extra: '''
 BEGIN:VEVENT
 UID:attached
 RECURRENCE-ID:20261111T090000
@@ -165,28 +203,27 @@ RECURRENCE-ID:20261112T090000
 DTSTART:20261112T110000
 END:VEVENT
 ''',
-      );
-      final detached = readIcalAttachments(
-        source,
-        const IcalComponentKey(
-          componentType: 'VEVENT',
-          uid: 'attached',
-          recurrenceIdKey: '20261111T090000',
-        ),
-      );
-      expect(detached.single.decode(), [1]);
-      final inherited = readIcalAttachments(
-        source,
-        const IcalComponentKey(
-          componentType: 'VEVENT',
-          uid: 'attached',
-          recurrenceIdKey: '20261112T090000',
-        ),
-      );
-      expect(inherited.single.uri, 'https://files.example.test/master');
-      expect(IcalDocument.parse(source).serialize(), source);
-    },
-  );
+    );
+    final detached = readIcalAttachments(
+      source,
+      const IcalComponentKey(
+        componentType: 'VEVENT',
+        uid: 'attached',
+        recurrenceIdKey: '20261111T090000',
+      ),
+    );
+    expect(detached.single.decode(), [1]);
+    final detachedWithoutAttachments = readIcalAttachments(
+      source,
+      const IcalComponentKey(
+        componentType: 'VEVENT',
+        uid: 'attached',
+        recurrenceIdKey: '20261112T090000',
+      ),
+    );
+    expect(detachedWithoutAttachments, isEmpty);
+    expect(IcalDocument.parse(source).serialize(), source);
+  });
 
   for (final zone in ['', ';TZID=America/Vancouver']) {
     test('THISANDFUTURE uses original occurrence identity ($zone)', () {

@@ -1,3 +1,12 @@
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import 'windows_journal_page.dart';
 import '../../features/calendar/application/attendee_suggestion_session.dart';
 import '../../features/calendar/application/save_event_draft.dart';
 import '../../features/calendar/domain/event_reminders.dart';
@@ -38,6 +47,7 @@ import '../../providers/busy_provider.dart';
 import '../common/busymax_glyph.dart';
 import '../common/editor_state_builder.dart';
 import 'windows_busymax_glyphs.dart';
+import 'windows_editor_fields.dart';
 import 'windows_guest_update_dialog.dart';
 import 'windows_recurrence_dialog.dart';
 import 'windows_time_zone_dialog.dart';
@@ -70,6 +80,7 @@ Future<bool> showWindowsEventEditorDialog(
         .read(calendarRepositoryProvider)
         .watchSourcesForAccounts(accounts.map((account) => account.id).toList())
         .first,
+    editingSourceId: detail?.sourceId,
   );
   if (!context.mounted) return false;
   if (sources.isEmpty) {
@@ -89,10 +100,24 @@ Future<bool> showWindowsEventEditorDialog(
     return false;
   }
 
+  var storedLinks = detail?.davCollectionId != null
+      ? await AsyncValue.guard(
+          () => ref.read(davEventItemLinksProvider(detail!.id).future),
+        )
+      : null;
+  if (!context.mounted) return false;
   final title = TextEditingController(text: originalDraft?.title);
   final description = TextEditingController(
     text: originalDraft?.editableDescription,
   );
+  final url = TextEditingController(text: originalDraft?.url);
+  final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  List<DavRawPropertyValue>? attachments;
+  String? attachmentsBaseline;
+  DavParticipantsDraft? participants;
+  String? urlBaseline;
+  RecurringEventMutationScope? selectedScope;
+  DavPendingAttachmentLink? pendingAttachmentLink;
   final location = TextEditingController(text: originalDraft?.location);
   final guestEmail = TextEditingController();
   final categories = TextEditingController(
@@ -230,6 +255,10 @@ Future<bool> showWindowsEventEditorDialog(
       guestEmail.text.isNotEmpty ||
       location.text != initialLocation ||
       locationChange.changed ||
+      url.text != (originalDraft?.url ?? '') ||
+      attachments != null ||
+      participants != null ||
+      (pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       categories.text != initialCategories ||
       start != initialStartValue ||
       end != initialEndValue ||
@@ -255,7 +284,14 @@ Future<bool> showWindowsEventEditorDialog(
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) => EditorStateBuilder(
-      textControllers: [title, description, location, guestEmail, categories],
+      textControllers: [
+        title,
+        description,
+        location,
+        url,
+        guestEmail,
+        categories,
+      ],
       builder: (context, setState) {
         contactsChanges ??= ref
             .read(busyMaxContactsControllerProvider)
@@ -267,6 +303,64 @@ Future<bool> showWindowsEventEditorDialog(
               }
             });
         final l10n = AppLocalizations.of(context);
+        final native =
+            selectedSource.provider.isDav &&
+            selectedSource.davCollectionId != null;
+        final links = storedLinks?.valueOrNull;
+        final canEditLinks =
+            !saving &&
+            (storedLinks == null || links != null) &&
+            (detail == null || detailAllowsTimingEdit(detail)) &&
+            !(selectedSource.provider == BusyProvider.nextcloud &&
+                originalDraft?.isOrganizer == false);
+        final validUrl =
+            !native ||
+            url.text == (urlBaseline ?? originalDraft?.url ?? '') ||
+            url.text.trim().isEmpty ||
+            safeIcalWebUri(url.text) != null;
+        Future<EventEditorDraft> applyScope(
+          EventEditorDraft draft,
+          RecurringEventMutationScope scope,
+        ) async {
+          IcalItemLinks? selectedLinks;
+          final next = await changeEventLinkScope(
+            draft,
+            scope,
+            (value) async {
+              final scoped = await ref.read(
+                davEventLinksForScope(draft.eventId!, value).future,
+              );
+              if (value == scope) selectedLinks = scoped;
+              return scoped;
+            },
+            readPeople: (value) => ref.read(
+              davEventPeopleProvider(
+                davEventPeopleTarget(draft.eventId!, value),
+              ).future,
+            ),
+          );
+          if (context.mounted) {
+            setState(() {
+              selectedScope = scope;
+              if (selectedLinks case final value?) {
+                storedLinks = AsyncData(value);
+              }
+              urlBaseline = next.urlBaseline;
+              attachments = next.attachments;
+              attachmentsBaseline = next.attachmentsBaseline;
+              participants = next.participants;
+              if (url.text != next.url) url.text = next.url;
+            });
+          }
+          return next;
+        }
+
+        bool canManageGuests() =>
+            (originalDraft?.canManageAttendees ?? true) &&
+            ((selectedSource.provider != BusyProvider.nextcloud &&
+                    selectedSource.provider != BusyProvider.caldav) ||
+                selectedSource.davEffectivePermissions['canInvite'] == true);
+
         final reminderEditor = EventReminderEditor(
           detail?.provider ?? selectedSource.provider,
           reminders,
@@ -322,13 +416,10 @@ Future<bool> showWindowsEventEditorDialog(
                       l10n.caldavSchedulingWarning,
                       key: const ValueKey('caldav-scheduling-warning'),
                     ),
-                  InfoLabel(
-                    label: l10n.title,
-                    child: TextBox(
-                      controller: title,
-                      autofocus: true,
-                      onChanged: (_) => setState(() {}),
-                    ),
+                  windowsEditorTitleField(
+                    l10n.title,
+                    title,
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
                   InfoLabel(
@@ -539,10 +630,123 @@ Future<bool> showWindowsEventEditorDialog(
                     ),
                   ),
                   const SizedBox(height: 12),
-                  InfoLabel(
-                    label: l10n.description,
-                    child: TextBox(controller: description, maxLines: 4),
-                  ),
+                  if (native) ...[
+                    if (originalDraft?.providerRecurringEventId != null)
+                      Button(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                if (attachmentsKey.currentState?.finishLink() ==
+                                    false) {
+                                  return;
+                                }
+                                final scope =
+                                    await showWindowsRecurringEventMutationScope(
+                                      dialogContext,
+                                      selectedSource.provider,
+                                      supportsFollowingOverride: detail == null
+                                          ? null
+                                          : eventSupportsThisAndFollowing(
+                                              detail,
+                                            ),
+                                    );
+                                if (scope == null ||
+                                    !dialogContext.mounted ||
+                                    saving) {
+                                  return;
+                                }
+                                setState(() => saving = true);
+                                try {
+                                  await applyScope(
+                                    originalDraft!.copyWith(
+                                      recurringMutationScope: selectedScope,
+                                      url: url.text,
+                                      urlBaseline: urlBaseline,
+                                      attachments: attachments,
+                                      attachmentsBaseline: attachmentsBaseline,
+                                      participants: participants,
+                                    ),
+                                    scope,
+                                  );
+                                } on Object {
+                                  if (dialogContext.mounted) {
+                                    setState(
+                                      () => error = l10n.attachmentsNotLoaded,
+                                    );
+                                  }
+                                } finally {
+                                  if (dialogContext.mounted) {
+                                    setState(() => saving = false);
+                                  }
+                                }
+                              },
+                        child: Text(switch (selectedScope) {
+                          RecurringEventMutationScope.entireSeries =>
+                            l10n.entireSeries,
+                          RecurringEventMutationScope.singleOccurrence =>
+                            l10n.singleOccurrence,
+                          RecurringEventMutationScope.thisAndFuture =>
+                            l10n.thisAndFollowingEvents,
+                          null => l10n.chooseRecurringEventScope,
+                        }),
+                      ),
+                    InfoLabel(
+                      label: l10n.taskUrl,
+                      child: TextBox(
+                        key: const ValueKey('windows-event-url-field'),
+                        controller: url,
+                        readOnly:
+                            !canEditLinks || links?.url?.isDerived == true,
+                      ),
+                    ),
+                    if (!validUrl)
+                      InfoBar(
+                        title: Text(l10n.invalidTaskUrl),
+                        severity: InfoBarSeverity.warning,
+                      ),
+                    DavEventParticipantsEditor(
+                      target: detail?.davCollectionId == null
+                          ? null
+                          : davEventPeopleTarget(detail!.id, selectedScope),
+                      controls: const WindowsJournalControls(),
+                      layout: const WindowsJournalControls(),
+                      draft: participants,
+                      onChanged:
+                          !saving &&
+                              (detail == null || detailAllowsTimingEdit(detail))
+                          ? (value) => setState(() => participants = value)
+                          : null,
+                    ),
+                    if (storedLinks?.hasError == true)
+                      Text(l10n.attachmentsNotLoaded)
+                    else if (storedLinks == null || links != null)
+                      DavItemAttachmentsEditor(
+                        sectionKey: attachmentsKey,
+                        properties:
+                            attachments
+                                ?.map((value) => value.toProperty('ATTACH'))
+                                .toList() ??
+                            editableAttachmentProperties(links),
+                        layout: const WindowsJournalControls(),
+                        controls: const WindowsJournalControls(),
+                        files: journalDesktopFiles,
+                        pendingLink: pendingAttachmentLink,
+                        onPendingLinkChanged: (pending) =>
+                            setState(() => pendingAttachmentLink = pending),
+                        onChanged: canEditLinks
+                            ? (properties) => setState(() {
+                                attachmentsBaseline ??=
+                                    icalAttachmentInventoryFingerprint(
+                                      editableAttachmentProperties(links),
+                                    );
+                                attachments = properties
+                                    .map(DavRawPropertyValue.fromProperty)
+                                    .toList();
+                              })
+                            : null,
+                      ),
+                  ],
+                  windowsEditorDescriptionField(l10n.description, description),
                   Expander(
                     header: Text('${l10n.reminder} · ${l10n.repeat}'),
                     initiallyExpanded:
@@ -1296,16 +1500,9 @@ Future<bool> showWindowsEventEditorDialog(
                               optionalLabel: l10n.attendeeOptional,
                               canEdit:
                                   !saving &&
-                                  selectedSource.provider !=
-                                      BusyProvider.caldav &&
                                   !attendee.self &&
                                   !attendee.organizer &&
-                                  (selectedSource.provider !=
-                                          BusyProvider.nextcloud ||
-                                      selectedSource
-                                              .davEffectivePermissions['canInvite'] ==
-                                          true) &&
-                                  (originalDraft?.canManageAttendees ?? true),
+                                  canManageGuests(),
                               onOptionalChanged: (optional) => setState(() {
                                 attendees = [
                                   for (final item in attendees)
@@ -1324,13 +1521,7 @@ Future<bool> showWindowsEventEditorDialog(
                                 attendeesChanged = true;
                               }),
                             ),
-                          if (selectedSource.provider != BusyProvider.caldav &&
-                              (originalDraft?.canManageAttendees ?? true) &&
-                              (selectedSource.provider !=
-                                      BusyProvider.nextcloud ||
-                                  selectedSource
-                                          .davEffectivePermissions['canInvite'] ==
-                                      true))
+                          if (canManageGuests())
                             _WindowsAddGuestRow(
                               controller: guestEmail,
                               label: l10n.addGuest,
@@ -1419,16 +1610,8 @@ Future<bool> showWindowsEventEditorDialog(
                                                 guestSuggestions.contains(
                                                   suggestion,
                                                 ) &&
-                                                (originalDraft
-                                                        ?.canManageAttendees ??
-                                                    true) &&
                                                 !saving &&
-                                                (selectedSource.provider !=
-                                                        BusyProvider
-                                                            .nextcloud ||
-                                                    selectedSource
-                                                            .davEffectivePermissions['canInvite'] ==
-                                                        true),
+                                                canManageGuests(),
                                           );
                                       if (!accepted || !dialogContext.mounted) {
                                         return;
@@ -1613,9 +1796,17 @@ Future<bool> showWindowsEventEditorDialog(
                 child: Text(l10n.cancel),
               ),
               FilledButton(
-                onPressed: saving || title.text.trim().isEmpty || !validEnd
+                onPressed:
+                    saving ||
+                        title.text.trim().isEmpty ||
+                        !validEnd ||
+                        !validUrl
                     ? null
                     : () async {
+                        if (attachmentsKey.currentState?.finishLink() ==
+                            false) {
+                          return;
+                        }
                         setState(() {
                           saving = true;
                           error = null;
@@ -1653,6 +1844,12 @@ Future<bool> showWindowsEventEditorDialog(
                                     providerCalendarId:
                                         selectedSource.providerCalendarId,
                                     title: title.text.trim(),
+                                    url: url.text,
+                                    attachments: attachments,
+                                    attachmentsBaseline: attachmentsBaseline,
+                                    participants: participants,
+                                    urlBaseline: urlBaseline,
+                                    recurringMutationScope: selectedScope,
                                     allDay: allDay,
                                     start: effectiveStart,
                                     end: effectiveEnd,
@@ -1749,7 +1946,8 @@ Future<bool> showWindowsEventEditorDialog(
                                         ? allowNewTimeProposals
                                         : null,
                                   );
-                          if (originalDraft?.providerRecurringEventId != null) {
+                          if (originalDraft?.providerRecurringEventId != null &&
+                              selectedScope == null) {
                             final scope =
                                 await showWindowsRecurringEventMutationScope(
                                   dialogContext,
@@ -1764,9 +1962,7 @@ Future<bool> showWindowsEventEditorDialog(
                               }
                               return;
                             }
-                            draft = draft.copyWith(
-                              recurringMutationScope: scope,
-                            );
+                            draft = await applyScope(draft, scope);
                           }
 
                           final moveSource = originalDraft == null
@@ -2004,6 +2200,7 @@ Future<bool> showWindowsEventEditorDialog(
   title.dispose();
   description.dispose();
   location.dispose();
+  url.dispose();
   guestEmail.dispose();
   categories.dispose();
   statusMessage.dispose();

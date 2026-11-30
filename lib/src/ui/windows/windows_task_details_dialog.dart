@@ -1,9 +1,14 @@
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import 'windows_journal_page.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
 import '../../features/tasks/application/save_task_draft.dart';
 
 import 'package:busymax/src/core/auth/authorization_attempt.dart';
 
 import 'windows_time_picker.dart';
-import 'windows_dav_attachments_section.dart';
 
 import 'package:busymax/src/l10n/time_format_scope.dart';
 
@@ -25,6 +30,12 @@ import '../../features/tasks/domain/task_capabilities.dart';
 import '../../features/tasks/domain/task_mutation_result.dart';
 import '../../features/tasks/data/tasks_repository.dart';
 import '../../features/tasks/domain/task_source_links.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
+import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
 import '../../core/time/provider_date_time.dart';
 import '../../features/schedule/presentation/schedule_item_exporter.dart';
@@ -94,6 +105,22 @@ Future<bool> showWindowsTaskDetailsDialog(
       !capabilities.supportsRecurringTaskOccurrenceEditing) {
     capabilities = capabilities.asReadOnly();
   }
+  if (original.davObjectId != null && capabilities.canUpdateTasks) {
+    try {
+      final people = await ref.read(
+        davTaskPeopleProvider((
+          accountId: original.accountId,
+          taskListId: original.taskListId,
+          taskId: original.id,
+        )).future,
+      );
+      if (people?.canEditPeople == false) {
+        capabilities = capabilities.asReadOnly();
+      }
+    } on Object {
+      capabilities = capabilities.asReadOnly();
+    }
+  }
   final taskLists = await ref
       .read(taskListsRepositoryForAccountProvider(task.accountId))
       .listTaskLists();
@@ -118,12 +145,31 @@ Future<bool> showWindowsTaskDetailsDialog(
         )
       : null;
   if (!context.mounted) return false;
+  final native = account.provider.isDav && original.davCollectionId != null;
+  final storedLinks = native
+      ? await AsyncValue.guard(
+          () => ref.read(
+            davTaskItemLinksProvider((
+              accountId: original.accountId,
+              taskListId: original.taskListId,
+              taskId: original.id,
+            )).future,
+          ),
+        )
+      : null;
+  if (!context.mounted) return false;
   final title = TextEditingController(text: original.title);
   final notes = TextEditingController(text: original.notes);
   final categories = TextEditingController(
     text: originalDraft.categories.join(', '),
   );
   final location = TextEditingController(text: originalDraft.location);
+  final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavTaskAssignmentDraft? assignment;
+  DavParticipantsDraft? participants;
+  List<DavRawPropertyValue>? attachments;
+  String? attachmentsBaseline;
+  DavPendingAttachmentLink? pendingAttachmentLink;
   final taskUrl = TextEditingController(text: originalDraft.taskUrl);
   final subtaskTitle = TextEditingController();
   var completed = original.status == 'completed';
@@ -205,7 +251,11 @@ Future<bool> showWindowsTaskDetailsDialog(
     completedTime: completedAt == null ? null : _timeOnly(completedAt!),
     location: location.text,
     locationChange: locationChange,
-    taskUrl: taskUrl.text.trim(),
+    taskUrl: taskUrl.text,
+    assignment: assignment,
+    participants: participants,
+    attachments: attachments,
+    attachmentsBaseline: attachmentsBaseline,
     classification: classification,
     pinned: pinned,
     hideSubtasks: hideSubtasks,
@@ -220,6 +270,11 @@ Future<bool> showWindowsTaskDetailsDialog(
     categories.text = originalDraft.categories.join(', ');
     location.text = originalDraft.location;
     taskUrl.text = originalDraft.taskUrl;
+    assignment = null;
+    participants = null;
+    attachments = null;
+    attachmentsBaseline = null;
+    pendingAttachmentLink = null;
     due = _taskDueDateTime(originalDraft);
     dueHasTime = originalDraft.microsoftDueTime != null;
     dueTimeZone = originalDraft.microsoftDueTimeZone ?? localTimeZone;
@@ -265,6 +320,7 @@ Future<bool> showWindowsTaskDetailsDialog(
   bool hasPendingEdits() =>
       !currentDraft().hasSameValues(originalDraft) ||
       subtaskTitle.text.isNotEmpty ||
+      (pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       (!capabilities.supportsTaskStatus &&
           completed != (original.status == 'completed'));
   void report(
@@ -298,9 +354,8 @@ Future<bool> showWindowsTaskDetailsDialog(
         final uploads = ref.watch(attachmentUploadCoordinatorProvider);
         final enabled = !busy && capabilities.canUpdateTasks;
         final provisionalDraft = currentDraft();
-        final validUrl =
-            taskUrl.text.trim().isEmpty ||
-            (Uri.tryParse(taskUrl.text.trim())?.hasScheme ?? false);
+        final validUrl = provisionalDraft.hasValidTaskUrlFor(capabilities);
+        final links = storedLinks?.valueOrNull;
         void closeDialog() {
           setState(() => allowPop = true);
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -448,15 +503,102 @@ Future<bool> showWindowsTaskDetailsDialog(
                       maxLines: 5,
                     ),
                   ),
-                  if (account.provider.isDav &&
-                      original.icalUid != null &&
-                      original.davCollectionId != null)
-                    WindowsDavAttachmentsSection.task(
+                  if (capabilities.supportsUrl) ...[
+                    const SizedBox(height: 12),
+                    InfoLabel(
+                      label: l10n.taskUrl,
+                      child: TextBox(
+                        controller: taskUrl,
+                        readOnly:
+                            !enabled ||
+                            (native && links == null) ||
+                            links?.url?.isDerived == true,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    if (!validUrl)
+                      InfoBar(
+                        title: Text(l10n.invalidTaskUrl),
+                        severity: InfoBarSeverity.warning,
+                      ),
+                  ],
+                  if (native)
+                    if (original.recurrenceIdKey != null)
+                      DavTaskPeopleDetails(
+                        target: (
+                          accountId: original.accountId,
+                          taskListId: original.taskListId,
+                          taskId: original.id,
+                        ),
+                        layout: const WindowsJournalControls(),
+                        controls: const WindowsJournalControls(),
+                      )
+                    else
+                      DavTaskReplyControls(
+                        target: (
+                          accountId: original.accountId,
+                          taskListId: original.taskListId,
+                          taskId: original.id,
+                        ),
+                        layout: const WindowsJournalControls(),
+                      ),
+                  if (native && original.recurrenceIdKey == null)
+                    DavTaskAssignmentEditor(
+                      key: ValueKey((
+                        original.accountId,
+                        original.taskListId,
+                        original.id,
+                      )),
+                      accountId: original.accountId,
+                      listId: original.taskListId,
+                      taskId: original.id,
+                      layout: const WindowsJournalControls(),
+                      draft: assignment,
+                      onChanged: enabled
+                          ? (value) => setState(() => assignment = value)
+                          : null,
+                    ),
+                  if (native && original.recurrenceIdKey == null)
+                    DavTaskParticipantsEditor(
                       target: (
                         accountId: original.accountId,
                         taskListId: original.taskListId,
                         taskId: original.id,
                       ),
+                      controls: const WindowsJournalControls(),
+                      layout: const WindowsJournalControls(),
+                      draft: participants,
+                      onChanged: enabled
+                          ? (value) => setState(() => participants = value)
+                          : null,
+                    ),
+                  if (native && storedLinks?.hasError == true)
+                    Text(l10n.attachmentsNotLoaded)
+                  else if (native && links != null)
+                    DavItemAttachmentsEditor(
+                      sectionKey: attachmentsKey,
+                      properties:
+                          attachments
+                              ?.map((value) => value.toProperty('ATTACH'))
+                              .toList() ??
+                          editableAttachmentProperties(links),
+                      layout: const WindowsJournalControls(),
+                      controls: const WindowsJournalControls(),
+                      files: journalDesktopFiles,
+                      pendingLink: pendingAttachmentLink,
+                      onPendingLinkChanged: (pending) =>
+                          setState(() => pendingAttachmentLink = pending),
+                      onChanged: enabled
+                          ? (properties) => setState(() {
+                              attachmentsBaseline ??=
+                                  icalAttachmentInventoryFingerprint(
+                                    editableAttachmentProperties(links),
+                                  );
+                              attachments = properties
+                                  .map(DavRawPropertyValue.fromProperty)
+                                  .toList();
+                            })
+                          : null,
                     ),
                   if (account.provider == BusyProvider.google)
                     for (final link in original.googleSourceLinks) ...[
@@ -1414,22 +1556,6 @@ Future<bool> showWindowsTaskDetailsDialog(
                               ),
                             ],
                           ],
-                          if (capabilities.supportsUrl) ...[
-                            const SizedBox(height: 12),
-                            InfoLabel(
-                              label: l10n.taskUrl,
-                              child: TextBox(
-                                controller: taskUrl,
-                                enabled: enabled,
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            if (!validUrl)
-                              InfoBar(
-                                title: Text(l10n.invalidTaskUrl),
-                                severity: InfoBarSeverity.warning,
-                              ),
-                          ],
                           if (capabilities.supportsClassification) ...[
                             const SizedBox(height: 12),
                             _StringCombo(
@@ -2128,6 +2254,10 @@ Future<bool> showWindowsTaskDetailsDialog(
                         provisionalDraft.scheduleIssue != TaskScheduleIssue.none
                     ? null
                     : () async {
+                        if (attachmentsKey.currentState?.finishLink() ==
+                            false) {
+                          return;
+                        }
                         setState(() => busy = true);
                         try {
                           final updatedDraft = currentDraft();
@@ -2240,6 +2370,10 @@ Future<bool> showWindowsTaskDetailsDialog(
                                       failure.code ==
                                           'DavTaskDurationRequiresStart'
                                 ? l10n.taskDurationRequiresStart
+                                : failure is DavException &&
+                                      failure.kind ==
+                                          DavErrorKind.maximumResourceSize
+                                ? failure.safeMessage
                                 : l10n.operationFailed;
                           });
                         }

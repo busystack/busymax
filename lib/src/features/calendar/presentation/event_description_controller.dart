@@ -139,48 +139,45 @@ class RichDescriptionController extends TextEditingController {
     required BuildContext context,
     TextStyle? style,
     required bool withComposing,
-  }) {
-    final text = value.text;
-    if (text.isEmpty) {
-      return TextSpan(style: style, text: '');
-    }
-    final children = <TextSpan>[];
-    final boundaries = <int>{0, text.length};
-    for (final range in _ranges) {
-      if (range.start >= 0 &&
-          range.end <= text.length &&
-          range.start < range.end) {
-        boundaries
-          ..add(range.start)
-          ..add(range.end);
-      }
-    }
-    final sorted = boundaries.toList()..sort();
-    for (var index = 0; index < sorted.length - 1; index += 1) {
-      final start = sorted[index];
-      final end = sorted[index + 1];
-      final styles = <CalendarDescriptionInlineStyle>{};
-      for (final range in _ranges) {
-        if (range.start <= start && range.end >= end) {
-          styles.addAll(range.styles);
-        }
-      }
-      children.add(
-        TextSpan(
-          text: text.substring(start, end),
-          style: _styleFor(style, styles),
-        ),
-      );
-    }
-    return TextSpan(style: style, children: children);
-  }
+  }) => calendarDescriptionTextSpan(value.text, _ranges, style: style);
 }
 
-TextStyle? _styleFor(
-  TextStyle? base,
-  Set<CalendarDescriptionInlineStyle> styles,
-) {
-  return base?.copyWith(
+TextSpan calendarDescriptionTextSpan(
+  String text,
+  List<CalendarDescriptionStyleRange> ranges, {
+  TextStyle? style,
+}) {
+  if (ranges.isEmpty) return TextSpan(style: style, text: text);
+  final children = <TextSpan>[];
+  final boundaries = <int>{0, text.length};
+  for (final range in ranges) {
+    if (range.start >= 0 &&
+        range.end <= text.length &&
+        range.start < range.end) {
+      boundaries
+        ..add(range.start)
+        ..add(range.end);
+    }
+  }
+  final sorted = boundaries.toList()..sort();
+  for (var index = 0; index < sorted.length - 1; index += 1) {
+    final start = sorted[index];
+    final end = sorted[index + 1];
+    final styles = <CalendarDescriptionInlineStyle>{};
+    for (final range in ranges) {
+      if (range.start <= start && range.end >= end) {
+        styles.addAll(range.styles);
+      }
+    }
+    children.add(
+      TextSpan(text: text.substring(start, end), style: _styleFor(styles)),
+    );
+  }
+  return TextSpan(style: style, children: children);
+}
+
+TextStyle _styleFor(Set<CalendarDescriptionInlineStyle> styles) {
+  return TextStyle(
     fontWeight: styles.contains(CalendarDescriptionInlineStyle.bold)
         ? FontWeight.w700
         : null,

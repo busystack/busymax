@@ -6,6 +6,9 @@ import '../../../l10n/localized_formatters.dart';
 import '../../../schedule/schedule_item.dart';
 import 'schedule_anchored_popover.dart';
 import 'schedule_item_chip.dart';
+import '../../../ui/common/schedule/schedule_live_item.dart';
+import '../../../ui/common/schedule/schedule_presentation.dart';
+import 'schedule_linux_presentation.dart';
 
 class ScheduleMorePopoverSelection {
   const ScheduleMorePopoverSelection({
@@ -57,11 +60,13 @@ Future<ScheduleMorePopoverSelection?> showScheduleMorePopover({
                 itemCount: items.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(height: BusyMaxSpacing.sm),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return ScheduleItemChip(
+                itemBuilder: (context, index) => ScheduleLiveItem(
+                  item: items[index],
+                  builder: (context, item) => ScheduleItemChip(
                     item: item,
-                    height: 34,
+                    height:
+                        const LinuxSchedulePresentation().compactLeadingExtent +
+                        2 * ScheduleSpacing.xs,
                     compact: false,
                     onTap: (itemAnchorContext, [globalPosition]) {
                       Navigator.of(context).pop(
@@ -79,8 +84,8 @@ Future<ScheduleMorePopoverSelection?> showScheduleMorePopover({
                         ? (completed) =>
                               onTaskCompletionChanged(item, completed)
                         : null,
-                  );
-                },
+                  ),
+                ),
               ),
             ),
           ],

@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../../providers/provider_capabilities.dart';
 import '../dav_errors.dart';
 import '../http/dav_http_transport.dart';
+import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_timezone.dart';
@@ -517,6 +518,15 @@ final class DavConditionalMutationService {
   final void Function({String? baseline, String? candidate})?
   schedulingValidator;
 
+  Future<DavFetchedMember> fetchForJournalRecovery({
+    required Uri uri,
+    required String correlationId,
+  }) => _remoteClient.fetch(
+    hrefKey: uri.path,
+    uri: uri,
+    correlationId: correlationId,
+  );
+
   bool _sameIntendedObject(String intended, String current) =>
       _sameSemanticObject(intended, current, scheduling: implicitScheduling);
 
@@ -537,12 +547,14 @@ final class DavConditionalMutationService {
     Future<void> Function(Uri uri)? beforeCreateDispatch,
     bool requireContentPreservation = false,
   }) async {
-    final allowed = object.componentType == 'VEVENT'
-        ? capabilities.canAttemptCreateEvent
-        : object.componentType == 'VTODO'
-        ? capabilities.canAttemptCreateTask
-        : false;
+    final allowed = switch (object.componentType) {
+      'VEVENT' => capabilities.canAttemptCreateEvent,
+      'VTODO' => capabilities.canAttemptCreateTask,
+      'VJOURNAL' => capabilities.canAttemptCreateJournal,
+      _ => false,
+    };
     if (!allowed) throw _readOnlyError(correlationId);
+    validateIcalResourceSize(object.rawIcs, capabilities.maximumResourceSize);
     if (!object.suppressScheduling) {
       schedulingValidator?.call(candidate: object.rawIcs);
     }
@@ -558,7 +570,7 @@ final class DavConditionalMutationService {
         : _remoteClient;
     var memberName = object.initialMemberName;
     if (reconcileFirst) {
-      final uri = _memberUri(collectionUri, memberName);
+      final uri = davCreationMemberUri(collectionUri, memberName);
       final existing = await remote.fetch(
         hrefKey: uri.path,
         uri: uri,
@@ -578,7 +590,7 @@ final class DavConditionalMutationService {
       }
     }
     for (var attempt = 0; attempt < maximumConditionalAttempts; attempt += 1) {
-      final uri = _memberUri(collectionUri, memberName);
+      final uri = davCreationMemberUri(collectionUri, memberName);
       final hrefKey = uri.path;
       // The queue must durably reserve each replacement filename before PUT.
       // A failed reservation must never transmit the request.
@@ -603,8 +615,13 @@ final class DavConditionalMutationService {
         if (!canonical.missing &&
             (_matchesCreatedCanonical(object.rawIcs, canonical.rawIcsBody!) ||
                 (!requireContentPreservation &&
+                    object.componentType != 'VJOURNAL' &&
                     implicitScheduling &&
                     _sameResourceIdentity(
+                      object.rawIcs,
+                      canonical.rawIcsBody!,
+                    ) &&
+                    _sameItemLinkProperties(
                       object.rawIcs,
                       canonical.rawIcsBody!,
                     )))) {
@@ -655,14 +672,17 @@ final class DavConditionalMutationService {
     required String correlationId,
     bool reconcileFirst = false,
   }) async {
-    final event = patch.target.componentType.toUpperCase() == 'VEVENT';
-    if (baselineEtag.isEmpty ||
-        (event
-            ? !capabilities.canAttemptUpdateEvent
-            : !capabilities.canAttemptUpdateTask)) {
+    final allowed = switch (patch.target.componentType.toUpperCase()) {
+      'VEVENT' => capabilities.canAttemptUpdateEvent,
+      'VTODO' => capabilities.canAttemptUpdateTask,
+      'VJOURNAL' => capabilities.canAttemptUpdateJournal,
+      _ => false,
+    };
+    if (baselineEtag.isEmpty || !allowed) {
       throw _readOnlyError(correlationId);
     }
     var expectedEtag = baselineEtag;
+    var effectivePatch = patch;
     var comparisonBaseline = baselineRawIcs;
     var candidate = patch.applyTo(baselineRawIcs, nowUtc: _nowUtc());
     DavFetchedMember? lastCurrent;
@@ -689,7 +709,7 @@ final class DavConditionalMutationService {
       final analysis = _conflictAnalyzer.analyzeUpdate(
         baselineRawIcs: baselineRawIcs,
         currentRemoteRawIcs: current.rawIcsBody!,
-        localPatch: patch,
+        localPatch: effectivePatch,
         nowUtc: _nowUtc(),
       );
       if (!analysis.canRetryWithRemoteEtag) {
@@ -702,8 +722,10 @@ final class DavConditionalMutationService {
       expectedEtag = current.etag!;
       comparisonBaseline = current.rawIcsBody!;
       candidate = analysis.mergedRawIcs!;
+      effectivePatch = analysis.rebasedPatch ?? effectivePatch;
     }
     for (var attempt = 0; attempt < maximumConditionalAttempts; attempt += 1) {
+      validateIcalResourceSize(candidate, capabilities.maximumResourceSize);
       schedulingValidator?.call(
         baseline: comparisonBaseline,
         candidate: candidate,
@@ -722,7 +744,17 @@ final class DavConditionalMutationService {
             correlationId: correlationId,
           );
           if (!canonical.missing) {
-            return DavMutationResult.succeeded(canonical);
+            if (_sameItemLinkProperties(candidate, canonical.rawIcsBody!)) {
+              return DavMutationResult.succeeded(canonical);
+            }
+            return DavMutationResult.conflict(
+              _moveConflict('DavConflictCalendarLinksNotPreserved', const {
+                'URL',
+                'ATTACH',
+              }),
+              remoteObject: canonical,
+              localCandidateRawIcs: candidate,
+            );
           }
         }
       } on DavException catch (error) {
@@ -748,7 +780,7 @@ final class DavConditionalMutationService {
       final analysis = _conflictAnalyzer.analyzeUpdate(
         baselineRawIcs: comparisonBaseline,
         currentRemoteRawIcs: current.rawIcsBody!,
-        localPatch: patch,
+        localPatch: effectivePatch,
         nowUtc: _nowUtc(),
       );
       if (!analysis.canRetryWithRemoteEtag) {
@@ -761,6 +793,7 @@ final class DavConditionalMutationService {
       expectedEtag = current.etag!;
       comparisonBaseline = current.rawIcsBody!;
       candidate = analysis.mergedRawIcs!;
+      effectivePatch = analysis.rebasedPatch ?? effectivePatch;
     }
     return DavMutationResult.conflict(
       _retryLimitConflict(patch.changedProperties),
@@ -776,20 +809,46 @@ final class DavConditionalMutationService {
     required Uri destinationUri,
     required String baselineEtag,
     required String baselineRawIcs,
-    required bool isEvent,
+    required String componentType,
     required CollectionCapabilities sourceCapabilities,
     required CollectionCapabilities destinationCapabilities,
     required String correlationId,
     DavMutationPatch? postMovePatch,
     bool reconcileFirst = false,
   }) async {
-    final canDelete = isEvent
+    final sourceSemantic = IcalSemanticDocument.parse(baselineRawIcs);
+    if (!const {'VEVENT', 'VTODO', 'VJOURNAL'}.contains(componentType) ||
+        sourceSemantic.primaryUid == null ||
+        sourceSemantic.components.isEmpty ||
+        sourceSemantic.components.any(
+          (component) =>
+              component.componentType != componentType ||
+              component.uid != sourceSemantic.primaryUid,
+        ) ||
+        (postMovePatch != null &&
+            (postMovePatch.target.componentType != componentType ||
+                postMovePatch.target.uid != sourceSemantic.primaryUid))) {
+      throw const DavException(
+        kind: DavErrorKind.invalidCalendarData,
+        code: 'DavMoveObjectInvalid',
+        safeMessage: 'The DAV object could not be moved safely.',
+      );
+    }
+    final journal = componentType == 'VJOURNAL';
+    final isEvent = componentType == 'VEVENT';
+    final canDelete = journal
+        ? sourceCapabilities.canAttemptDeleteJournal
+        : isEvent
         ? sourceCapabilities.canAttemptDeleteEvent
         : sourceCapabilities.canAttemptDeleteTask;
-    final canCreate = isEvent
+    final canCreate = journal
+        ? destinationCapabilities.canAttemptCreateJournal
+        : isEvent
         ? destinationCapabilities.canAttemptCreateEvent
         : destinationCapabilities.canAttemptCreateTask;
-    final canUpdate = isEvent
+    final canUpdate = journal
+        ? destinationCapabilities.canAttemptUpdateJournal
+        : isEvent
         ? destinationCapabilities.canAttemptUpdateEvent
         : destinationCapabilities.canAttemptUpdateTask;
     if (baselineEtag.isEmpty ||
@@ -802,21 +861,6 @@ final class DavConditionalMutationService {
         sourceUri.port != destinationUri.port) {
       throw _readOnlyError(correlationId);
     }
-    final sourceSemantic = IcalSemanticDocument.parse(baselineRawIcs);
-    if (sourceSemantic.components.isEmpty ||
-        sourceSemantic.components.first.componentType !=
-            (isEvent ? 'VEVENT' : 'VTODO') ||
-        (postMovePatch != null &&
-            (postMovePatch.target.componentType !=
-                    sourceSemantic.components.first.componentType ||
-                postMovePatch.target.uid != sourceSemantic.primaryUid))) {
-      throw const DavException(
-        kind: DavErrorKind.invalidCalendarData,
-        code: 'DavMoveObjectInvalid',
-        safeMessage: 'The DAV object could not be moved safely.',
-      );
-    }
-
     var expectedEtag = baselineEtag;
     var expectedRawIcs = baselineRawIcs;
     DavFetchedMember? lastRemote;
@@ -826,6 +870,16 @@ final class DavConditionalMutationService {
     while (attempt < maximumConditionalAttempts) {
       if (!reconcileBeforeMove) {
         attempt += 1;
+        validateIcalResourceSize(
+          expectedRawIcs,
+          destinationCapabilities.maximumResourceSize,
+        );
+        if (postMovePatch != null) {
+          validateIcalResourceSize(
+            _moveCandidate(expectedRawIcs, postMovePatch, _nowUtc()),
+            destinationCapabilities.maximumResourceSize,
+          );
+        }
         var moveSucceeded = false;
         try {
           final response = await _remoteClient.conditionalMove(
@@ -1004,10 +1058,15 @@ final class DavConditionalMutationService {
     required CollectionCapabilities capabilities,
     required String correlationId,
   }) async {
-    if (baselineEtag.isEmpty ||
-        (isEvent
-            ? !capabilities.canAttemptDeleteEvent
-            : !capabilities.canAttemptDeleteTask)) {
+    final journal =
+        IcalSemanticDocument.parse(baselineRawIcs).dominantComponentType ==
+        'VJOURNAL';
+    final allowed = journal
+        ? capabilities.canAttemptDeleteJournal
+        : isEvent
+        ? capabilities.canAttemptDeleteEvent
+        : capabilities.canAttemptDeleteTask;
+    if (baselineEtag.isEmpty || !allowed) {
       throw _readOnlyError(correlationId);
     }
     var expectedEtag = baselineEtag;
@@ -1093,7 +1152,7 @@ IcalProperty _newProperty(
   isDirty: true,
 );
 
-Uri _memberUri(Uri collectionUri, String memberName) {
+Uri davCreationMemberUri(Uri collectionUri, String memberName) {
   if (!RegExp(r'^[A-Za-z0-9-]+[.]ics$').hasMatch(memberName)) {
     throw ArgumentError.value(memberName, 'memberName');
   }
@@ -1101,6 +1160,43 @@ Uri _memberUri(Uri collectionUri, String memberName) {
       ? collectionUri
       : collectionUri.replace(path: '${collectionUri.path}/');
   return base.resolve(memberName);
+}
+
+bool _sameItemLinkProperties(String intended, String canonical) {
+  const changed = {'URL', 'ATTACH'};
+  try {
+    final before = IcalSemanticDocument.parse(intended);
+    final after = IcalSemanticDocument.parse(canonical);
+    String identity(IcalSemanticComponent entry) =>
+        '${entry.componentType}|${entry.uid}|${entry.recurrenceIdKey}';
+    final entries = {
+      for (final entry in after.components)
+        identity(entry): entry.documentComponent,
+    };
+    for (final entry in before.components) {
+      final original = entry.documentComponent;
+      final stored = entries.remove(identity(entry));
+      if (stored == null) {
+        if (original.properties.any(
+          (property) => changed.contains(property.name),
+        )) {
+          return false;
+        }
+      } else if (changedIcalProperties(
+        original,
+        stored,
+      ).any(changed.contains)) {
+        return false;
+      }
+    }
+    return !entries.values.any(
+      (component) => component.properties.any(
+        (property) => changed.contains(property.name),
+      ),
+    );
+  } on DavException {
+    return false;
+  }
 }
 
 bool _sameSemanticObject(

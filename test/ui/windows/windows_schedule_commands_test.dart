@@ -18,6 +18,10 @@ import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/dav/storage/dav_object_repository.dart';
+import 'package:busymax/src/journal/presentation/journal_pane.dart';
+import 'package:busymax/src/journal/journal_repository.dart';
+import 'package:busymax/src/ui/windows/windows_journal_page.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
@@ -36,8 +40,201 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../test_localized_app.dart';
 import '../../support/recording_notification_backend.dart';
 import '../../support/memory_settings_store.dart';
+import '../../support/local_journal_fixture.dart';
 
 void main() {
+  testWidgets('read-only journal uses the Schedule Fluent details actions', (
+    tester,
+  ) async {
+    final db = AppDatabase.memoryForTests();
+    addTearDown(db.close);
+    final calendar = CalendarRepository(database: db);
+    await _seed(db, calendar);
+    final source = await seedLocalJournalCollection(
+      db,
+      displayName: 'Shared journals',
+    );
+    final today = DateTime.now()
+        .toIso8601String()
+        .substring(0, 10)
+        .replaceAll('-', '');
+    await DavObjectRepository(database: db).commitConfirmedMutation(
+      accountId: source.accountId,
+      collectionId: source.id,
+      provider: BusyProvider.caldav,
+      canonicalObject: DavPreparedObject.parse(
+        hrefKey: '/source/shared.ics',
+        requestUri: Uri.parse('https://example.invalid/source/shared.ics'),
+        etag: '"shared"',
+        contentType: 'text/calendar',
+        rawIcsBody: [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//BusyMax//Details test//EN',
+          'BEGIN:VJOURNAL',
+          'UID:shared@example.invalid',
+          'DTSTAMP:20261126T000000Z',
+          'DTSTART;VALUE=DATE:$today',
+          'SUMMARY:Shared field note',
+          'STATUS:DRAFT',
+          'DESCRIPTION:Visible note',
+          'END:VJOURNAL',
+          'END:VCALENDAR',
+          '',
+        ].join('\r\n'),
+      ),
+      completedAtUtc: DateTime.utc(2026, 11, 28),
+    );
+    await (db.update(
+      db.davCollections,
+    )..where((row) => row.id.equals(source.id))).write(
+      const DavCollectionsCompanion(
+        currentUserPrivilegesJson: Value('["{DAV:}read"]'),
+      ),
+    );
+    await _mount(tester, db, calendar, view: ScheduleViewMode.agenda);
+    await _waitForDetails(
+      tester,
+      find.widgetWithText(ListTile, 'Shared field note'),
+    );
+    await tester.tap(find.widgetWithText(ListTile, 'Shared field note'));
+    await _waitForDetails(tester, find.byType(ContentDialog));
+    final dialog = find.byType(ContentDialog);
+    Finder inside(Finder matching) =>
+        find.descendant(of: dialog, matching: matching);
+    expect(find.byType(JournalPane), findsNothing);
+    expect(
+      inside(find.textContaining('Status: Draft', findRichText: true)),
+      findsWidgets,
+    );
+    expect(
+      inside(find.textContaining('Visible note', findRichText: true)),
+      findsWidgets,
+    );
+    expect(
+      inside(find.textContaining('Read-only', findRichText: true)),
+      findsWidgets,
+    );
+    expect(inside(find.byTooltip('Export')), findsOneWidget);
+    expect(inside(find.byTooltip('Edit journal entry')), findsNothing);
+    expect(inside(find.byTooltip('Delete')), findsNothing);
+    await tester.tap(inside(find.byTooltip('Close')));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+  });
+
+  testWidgets(
+    'Fluent journal editor uses native grouped actions and confirms discard',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      final calendar = CalendarRepository(database: db);
+      await _seed(db, calendar);
+      final source = await seedLocalJournalCollection(
+        db,
+        displayName: 'Field notes',
+      );
+      final journals = JournalRepository(db);
+      await _mount(tester, db, calendar, view: ScheduleViewMode.agenda);
+      unawaited(
+        showWindowsJournalDialog(
+          tester.element(find.byType(WindowsSchedulePage)),
+          JournalPaneAction.create,
+          sourceId: source.id,
+          accountId: source.accountId,
+        ),
+      );
+      final editor = find.byType(JournalPane);
+      Finder inside(Finder finder) =>
+          find.descendant(of: editor, matching: finder);
+      final title = inside(
+        find.descendant(
+          of: find.widgetWithText(InfoLabel, 'Title'),
+          matching: find.byType(TextBox),
+        ),
+      );
+      await _waitForDetails(tester, title);
+      expect(
+        inside(find.widgetWithText(ListTile, 'Choose file…')),
+        findsOneWidget,
+      );
+      expect(inside(find.widgetWithText(ListTile, 'Web link')), findsOneWidget);
+
+      final webLink = inside(find.widgetWithText(ListTile, 'Web link'));
+      await tester.ensureVisible(webLink);
+      await tester.tap(webLink);
+      await tester.pumpAndSettle();
+      final url = inside(
+        find.byWidgetPredicate(
+          (widget) => widget is TextBox && widget.placeholder == 'Web link',
+        ),
+      );
+      expect(url, findsOneWidget);
+      expect(find.byType(ContentDialog), findsOneWidget);
+      await tester.enterText(url, 'invalid link');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter an absolute URL, including its scheme.'),
+        findsOneWidget,
+      );
+      await tester.tap(inside(find.byTooltip('Cancel')));
+      await tester.pumpAndSettle();
+      expect(url, findsNothing);
+      expect(webLink, findsOneWidget);
+      expect(
+        inside(find.widgetWithText(ListTile, 'Technical details')),
+        findsOneWidget,
+      );
+      expect(inside(find.text('Journal details')), findsNothing);
+
+      final details = inside(find.text('Organization'));
+      await tester.ensureVisible(details);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(inside(find.text('Status')), findsOneWidget);
+      expect(inside(find.text('Not specified')), findsWidgets);
+      expect(inside(find.text('TZID')), findsNothing);
+      expect(inside(find.text('Property type')), findsNothing);
+
+      await tester.ensureVisible(title);
+      await tester.enterText(title, 'Changes in the Fluent editor');
+      await _waitForDetails(tester, inside(find.text('Cancel')));
+      await tester.tap(inside(find.text('Cancel')));
+      final confirmation = find.widgetWithText(
+        ContentDialog,
+        'Discard changes?',
+      );
+      await _waitForDetails(tester, confirmation);
+      await tester.tap(
+        find.descendant(of: confirmation, matching: find.text('Cancel')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextBox>(title).controller!.text,
+        'Changes in the Fluent editor',
+      );
+
+      await tester.tap(inside(find.text('Cancel')));
+      await _waitForDetails(tester, confirmation);
+      await tester.tap(
+        find.descendant(of: confirmation, matching: find.text('Discard')),
+      );
+      for (
+        var attempt = 0;
+        attempt < 30 && editor.evaluate().isNotEmpty;
+        attempt++
+      ) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
+      expect(editor, findsNothing);
+      expect(await tester.runAsync(journals.listNewDrafts), isEmpty);
+    },
+  );
+
   for (final linux in [false, true]) {
     testWidgets(
       '${linux ? 'Linux' : 'Windows'} Refresh all submits manual ordinary work and settles quietly',
@@ -131,7 +328,7 @@ void main() {
           );
         }
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('See more'));
+        await tester.tap(_createMenu());
         await tester.pumpAndSettle();
         final action = tester.widget<FlyoutListTile>(
           find.ancestor(
@@ -532,7 +729,7 @@ void main() {
       );
       expect(planner.initialDate, DateTime(2030, 9, 15));
       expect(container.read(scheduleWorkspaceCommandProvider), isNull);
-      await tester.tap(find.text('Close').last);
+      await tester.tap(find.byTooltip('Close').last);
       await tester.pumpAndSettle();
       container.read(scheduleWorkspaceCommandProvider.notifier).state =
           const ScheduleWorkspaceCommand(ScheduleWorkspaceCommandKind.today, 2);
@@ -617,11 +814,22 @@ void main() {
         findsOneWidget,
       );
       expect(container.read(scheduleWorkspaceCommandProvider), isNull);
-      await tester.tap(find.text('Close').last);
+      await tester.tap(find.byTooltip('Close').last);
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+}
+
+Future<void> _waitForDetails(WidgetTester tester, Finder finder) async {
+  for (var attempt = 0; attempt < 100 && finder.evaluate().isEmpty; attempt++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+  }
+  expect(finder, findsOneWidget);
+  await tester.pumpAndSettle();
 }
 
 Future<ProviderContainer> _mount(
@@ -632,6 +840,7 @@ Future<ProviderContainer> _mount(
   bool linux = false,
   ManualSyncRunner? refresh,
   ScheduleScope scope = ScheduleScope.all,
+  ScheduleViewMode view = ScheduleViewMode.day,
   TaskCollectionCapabilities davCapabilities =
       nextcloudTaskCollectionCapabilities,
 }) async {
@@ -657,7 +866,7 @@ Future<ProviderContainer> _mount(
       localTimeZoneProvider.overrideWithValue('UTC'),
       localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),
       initialAppSettingsProvider.overrideWithValue(
-        AppSettings.defaults().copyWith(scheduleViewMode: ScheduleViewMode.day),
+        AppSettings.defaults().copyWith(scheduleViewMode: view),
       ),
       accountsRepositoryProvider.overrideWithValue(
         AccountsRepository(database: db),
@@ -762,11 +971,26 @@ Future<void> _until(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-IconButton _eventAction(WidgetTester tester) =>
-    tester.widget<IconButton>(find.byKey(const ValueKey('windows-new-event')));
+Finder _createMenu() => find.byWidgetPredicate(
+  (widget) =>
+      widget is DropDownButton &&
+      widget.items.whereType<MenuFlyoutItem>().any(
+        (item) =>
+            item.text is Text &&
+            (item.text as Text).data == 'New journal entry',
+      ),
+);
+
+MenuFlyoutItem _eventAction(WidgetTester tester) => tester
+    .widget<DropDownButton>(_createMenu())
+    .items
+    .whereType<MenuFlyoutItem>()
+    .singleWhere(
+      (item) => item.text is Text && (item.text as Text).data == 'New event',
+    );
 
 Future<FlyoutListTile> _taskAction(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('See more'));
+  await tester.tap(_createMenu());
   await tester.pumpAndSettle();
   return tester.widget<FlyoutListTile>(
     find.ancestor(

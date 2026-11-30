@@ -1,3 +1,8 @@
+import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/ical/ical_people.dart';
+import '../../../dav/ical/ical_document.dart';
+import '../../../dav/dav_errors.dart';
+import '../../../dav/mutation/dav_mutation_patch.dart';
 import '../../../core/time/provider_date_time.dart';
 import '../../../calendar_providers/calendar_description.dart';
 import '../../maps/domain/geographic_point.dart';
@@ -189,6 +194,11 @@ class EventEditorDraft {
     this.locationPoint,
     this.locationChange = const LocationChange.unchanged(),
     this.description,
+    this.url = '',
+    this.attachments,
+    this.attachmentsBaseline,
+    this.participants,
+    this.urlBaseline,
     this.descriptionContentType,
     this.descriptionHtml,
     this.descriptionEditUnsafe = false,
@@ -247,10 +257,9 @@ class EventEditorDraft {
     final isOrganizer = switch (detail.provider) {
       BusyProvider.google => _jsonBool(organizer?['self']),
       BusyProvider.microsoft => _jsonBool(raw['isOrganizer']),
-      BusyProvider.nextcloud => _jsonBool(raw['isOrganizer']),
-      BusyProvider.appleICloud ||
-      BusyProvider.caldav ||
-      BusyProvider.webCal => null,
+      BusyProvider.nextcloud ||
+      BusyProvider.caldav => _jsonBool(raw['isOrganizer']),
+      BusyProvider.appleICloud || BusyProvider.webCal => null,
     };
     final hideAttendees = switch (detail.provider) {
       BusyProvider.google =>
@@ -294,6 +303,7 @@ class EventEditorDraft {
       location: detail.location,
       locationPoint: detail.locationPoint,
       description: detail.description,
+      url: detail.davCollectionId == null ? '' : detail.webLink ?? '',
       descriptionContentType: descriptionContentType,
       descriptionHtml: descriptionHtml,
       recurrence: detail.recurrence,
@@ -315,9 +325,9 @@ class EventEditorDraft {
       hideAttendees: hideAttendees,
       allowNewTimeProposals: _jsonBool(raw['allowNewTimeProposals']),
       isOrganizer: isOrganizer,
-      canManageAttendees: detail.provider == BusyProvider.caldav
-          ? false
-          : detail.provider == BusyProvider.nextcloud
+      canManageAttendees:
+          detail.provider == BusyProvider.caldav ||
+              detail.provider == BusyProvider.nextcloud
           ? raw['canManageAttendees'] == true
           : detail.provider != BusyProvider.google ||
                 isOrganizer == true ||
@@ -342,6 +352,7 @@ class EventEditorDraft {
     Map<String, Object?> googleStatusProperties = const {},
     RecurringEventMutationScope? recurringMutationScope,
     String? description,
+    String url = '',
     String? descriptionContentType,
     String? descriptionHtml,
     String? startTimeZone,
@@ -383,6 +394,7 @@ class EventEditorDraft {
       originalLocation: location,
       locationPoint: locationPoint,
       description: description,
+      url: url,
       descriptionContentType: descriptionContentType,
       descriptionHtml: descriptionHtml,
       recurrence: recurrence,
@@ -450,6 +462,97 @@ class EventEditorDraft {
   GeographicPoint? get effectiveLocationPoint =>
       locationChange.changed ? locationChange.selection?.point : locationPoint;
   final String? description;
+  final String url;
+  final List<DavRawPropertyValue>? attachments;
+  final String? attachmentsBaseline;
+  final DavParticipantsDraft? participants;
+  final String? urlBaseline;
+  String get observedUrl =>
+      urlBaseline ??
+      (originalDetail?.davCollectionId == null
+          ? ''
+          : originalDetail?.webLink ?? '');
+  bool get urlChanged => url != observedUrl;
+  bool get hasValidUrl =>
+      !urlChanged || url.trim().isEmpty || safeIcalWebUri(url) != null;
+
+  EventEditorDraft retargetDavLinks(
+    RecurringEventMutationScope scope, {
+    required IcalItemLinks from,
+    required IcalItemLinks to,
+  }) {
+    final original = editableAttachmentProperties(from);
+    final destination = editableAttachmentProperties(to);
+    final edited = attachments;
+    final targetUrl = to.url?.rawValue ?? '';
+    if ((urlChanged &&
+            (observedUrl != (from.url?.rawValue ?? '') ||
+                (to.url?.isDerived == true && url != targetUrl))) ||
+        (attachmentsBaseline != null &&
+            attachmentsBaseline !=
+                icalAttachmentInventoryFingerprint(original))) {
+      throw const DavException(
+        kind: DavErrorKind.conflict,
+        code: 'DavItemLinksChanged',
+        safeMessage: 'The calendar links changed. Reopen the editor to apply these changes.',
+      );
+    }
+
+    // Compare the authored inventory with the displayed component. Rows
+    // unique to the other scope have no corresponding deletion or replacement.
+    List<DavRawPropertyValue>? transferred;
+    if (edited != null) {
+      final authored = edited
+          .map((value) => value.toProperty('ATTACH'))
+          .toList();
+      Map<String, int> counts(Iterable<IcalProperty> rows) {
+        final result = <String, int>{};
+        for (final row in rows) {
+          result.update(
+            icalAttachmentPropertyFingerprint(row),
+            (n) => n + 1,
+            ifAbsent: () => 1,
+          );
+        }
+        return result;
+      }
+
+      bool take(Map<String, int> rows, IcalProperty row) {
+        final key = icalAttachmentPropertyFingerprint(row);
+        final remaining = rows[key] ?? 0;
+        if (remaining == 0) return false;
+        rows[key] = remaining - 1;
+        return true;
+      }
+
+      final authoredCounts = counts(authored);
+      final removed = counts(
+        original.where((row) => !take(authoredCounts, row)),
+      );
+      final originalCounts = counts(original);
+      final rebased = [
+        ...destination.where((row) => !take(removed, row)),
+        ...authored.where((row) => !take(originalCounts, row)),
+      ];
+      if (icalAttachmentInventoryFingerprint(destination) !=
+          icalAttachmentInventoryFingerprint(rebased)) {
+        transferred = rebased
+            .map(DavRawPropertyValue.fromProperty)
+            .toList(growable: false);
+      }
+    }
+    return copyWith(
+      recurringMutationScope: scope,
+      url: urlChanged ? url : targetUrl,
+      urlBaseline: targetUrl,
+      attachments: transferred,
+      attachmentsBaseline: transferred == null
+          ? null
+          : icalAttachmentInventoryFingerprint(destination),
+      clearAttachmentEdits: transferred == null,
+    );
+  }
+
   final String? descriptionContentType;
   final String? descriptionHtml;
 
@@ -538,7 +641,8 @@ class EventEditorDraft {
   final bool? isOrganizer;
   final bool canManageAttendees;
 
-  bool get canSave => title.trim().isNotEmpty && hasValidInterval;
+  bool get canSave =>
+      title.trim().isNotEmpty && hasValidInterval && hasValidUrl;
 
   bool get hasValidInterval {
     final start = this.start;
@@ -594,6 +698,13 @@ class EventEditorDraft {
     String? endTimeZone,
     String? location,
     String? description,
+    String? url,
+    List<DavRawPropertyValue>? attachments,
+    String? attachmentsBaseline,
+    DavParticipantsDraft? participants,
+    bool clearParticipantEdits = false,
+    String? urlBaseline,
+    bool clearAttachmentEdits = false,
     String? descriptionContentType,
     String? descriptionHtml,
     Object? recurrence,
@@ -735,6 +846,17 @@ class EventEditorDraft {
               : !matchesOriginalLocation
               ? const LocationChange.clear()
               : const LocationChange.unchanged()),
+      url: url ?? this.url,
+      urlBaseline: urlBaseline ?? this.urlBaseline,
+      attachments: clearAttachmentEdits
+          ? null
+          : attachments ?? this.attachments,
+      attachmentsBaseline: clearAttachmentEdits
+          ? null
+          : attachmentsBaseline ?? this.attachmentsBaseline,
+      participants: clearParticipantEdits
+          ? null
+          : participants ?? this.participants,
       description: clearDescription ? null : description ?? this.description,
       descriptionContentType: nextDescriptionContentType,
       descriptionHtml: nextDescriptionHtml,
@@ -797,6 +919,11 @@ class EventEditorDraft {
         other.startTimeZone == startTimeZone &&
         other.endTimeZone == endTimeZone &&
         other.location == location &&
+        other.url == url &&
+        other.attachments == attachments &&
+        other.attachmentsBaseline == attachmentsBaseline &&
+        other.participants == participants &&
+        other.urlBaseline == urlBaseline &&
         other.originalLocation == originalLocation &&
         other.locationPoint == locationPoint &&
         other.locationChange == locationChange &&
@@ -847,6 +974,11 @@ class EventEditorDraft {
     startTimeZone,
     endTimeZone,
     location,
+    url,
+    attachments,
+    attachmentsBaseline,
+    participants,
+    urlBaseline,
     originalLocation,
     locationPoint,
     locationChange,

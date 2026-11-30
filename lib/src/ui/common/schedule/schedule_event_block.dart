@@ -18,15 +18,17 @@ class ScheduleEventBlock extends StatefulWidget {
     this.width,
     this.compact = false,
     this.onTap,
+    this.onTaskCompletionChanged,
   });
 
   final SchedulePresentation? presentation;
 
-  final CalendarScheduleItem item;
+  final ScheduleItem item;
   final double height;
   final double? width;
   final bool compact;
   final ScheduleItemTapCallback? onTap;
+  final ValueChanged<bool>? onTaskCompletionChanged;
 
   @override
   State<ScheduleEventBlock> createState() => _ScheduleEventBlockState();
@@ -40,6 +42,7 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
 
   Offset? _pointerDownPosition;
   var _showFocusHighlight = false;
+  var _hovered = false;
 
   @override
   Widget build(BuildContext context) => SchedulePresentationScope(
@@ -49,14 +52,19 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
 
   Widget _build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final item = widget.item;
+    final task = item is TaskScheduleItem ? item : null;
     final surfaceColors = BusyMaxSurfaceColors.of(context);
     final blockHeight = scheduleSafeBlockHeight(widget.height);
     final blockWidth = scheduleSafeBlockWidth(widget.width);
-    final dense = widget.compact || blockHeight < 36;
-    final verticalPadding = dense ? 2.0 : 5.0;
+    final renderer = SchedulePresentation.of(context);
+    final dense =
+        widget.compact ||
+        blockHeight < renderer.compactLeadingExtent + 2 * ScheduleSpacing.xs;
+    final verticalPadding = dense ? ScheduleSpacing.xxs : ScheduleSpacing.xs;
     final contentHeight = blockHeight - verticalPadding * 2;
     final timeRange = _timeRange(context);
-    final showTime = !widget.item.allDay && !dense && contentHeight >= 34;
+    final showTime = !item.allDay && !dense && contentHeight >= 34;
     final titleMaxLines = showTime || contentHeight < 36 ? 1 : 2;
     final tooltipDetails = _tooltipDetails(context);
     final interactive = widget.onTap != null;
@@ -72,7 +80,7 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
       enabled: interactive,
       label: _semanticsLabel(context),
       onTap: interactive ? _activateWithoutPointer : null,
-      excludeSemantics: true,
+      excludeSemantics: task == null,
       child: FocusableActionDetector(
         enabled: interactive,
         mouseCursor: !interactive
@@ -91,6 +99,9 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
           if (_showFocusHighlight != value) {
             setState(() => _showFocusHighlight = value);
           }
+        },
+        onShowHoverHighlight: (value) {
+          if (_hovered != value) setState(() => _hovered = value);
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -120,56 +131,50 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   padding: EdgeInsets.symmetric(
-                    horizontal: dense ? 6 : 8,
+                    horizontal: renderer.itemHorizontalInset(dense: dense),
                     vertical: verticalPadding,
                   ),
                   decoration: BoxDecoration(
-                    color: surfaceColors.control,
+                    color: _hovered
+                        ? surfaceColors.controlActive
+                        : surfaceColors.control,
                     borderRadius: BorderRadius.circular(ScheduleRadius.sm),
-                    border: Border(
-                      left: BorderSide(
+                    border: BorderDirectional(
+                      start: BorderSide(
                         color: _showFocusHighlight
                             ? colorScheme.primary
                             : sourceAccent,
                         width: 4,
                       ),
                       top: _showFocusHighlight ? focusBorder : BorderSide.none,
-                      right: _showFocusHighlight
-                          ? focusBorder
-                          : BorderSide.none,
+                      end: _showFocusHighlight ? focusBorder : BorderSide.none,
                       bottom: _showFocusHighlight
                           ? focusBorder
                           : BorderSide.none,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: showTime
-                        ? MainAxisAlignment.spaceBetween
-                        : MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.max,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          widget.item.title,
-                          maxLines: titleMaxLines,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
-                              ),
-                        ),
-                      ),
-                      if (showTime && timeRange.isNotEmpty)
-                        Text(
-                          timeRange,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                    ],
+                  child: ScheduleCompactItemContent(
+                    item: item,
+                    maxLines: titleMaxLines,
+                    titleStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: task?.completed == true
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.onSurface,
+                    ),
+                    onCompleted: widget.onTaskCompletionChanged,
+                    subtitle: showTime ? timeRange : null,
+                    subtitleStyle: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
+                    indicator:
+                        (item is JournalScheduleItem && item.recurring ||
+                            item is CalendarScheduleItem &&
+                                item.providerRecurringEventId != null)
+                        ? Icon(
+                            SchedulePresentation.of(context).recurrenceIcon,
+                            size: 12,
+                          )
+                        : null,
                   ),
                 ),
               ),
@@ -181,21 +186,25 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
   }
 
   String _tooltipDetails(BuildContext context) {
+    final event = widget.item;
     final parts = <String>[
       if (!widget.item.allDay && widget.item.start != null) _timeRange(context),
-      if (widget.item.location != null && widget.item.location!.isNotEmpty)
-        widget.item.location!,
+      if (event is CalendarScheduleItem && event.location?.isNotEmpty == true)
+        event.location!,
       ScheduleProjection.sourceLabelForScheduleItem(widget.item),
     ];
     return parts.join(' · ');
   }
 
   String _semanticsLabel(BuildContext context) {
+    final event = widget.item;
     return <String>[
       widget.item.title,
       scheduleTimeRange(context, widget.item),
-      if (widget.item.location != null && widget.item.location!.isNotEmpty)
-        widget.item.location!,
+      if (event is JournalScheduleItem && event.hasEditorDraft)
+        context.l10n.journalDraftSaved,
+      if (event is CalendarScheduleItem && event.location?.isNotEmpty == true)
+        event.location!,
       ScheduleProjection.sourceLabelForScheduleItem(widget.item),
     ].where((part) => part.isNotEmpty).join(', ');
   }

@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/features/attachments/presentation/dav_attachments_section.dart';
 import 'package:busymax/src/features/schedule/presentation/dav_attachments_section.dart';
+import 'package:busymax/src/journal/presentation/linux_journal_controls.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:busymax/src/ui/common/flutter_material.dart';
@@ -77,6 +80,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('consecutive attachment actions use the current draft', (
+    tester,
+  ) async {
+    final section = GlobalKey<CalDavAttachmentsSectionState>();
+    final document = IcalDocument.parse(
+      'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n'
+      'one.ATTACH;X-ROLE=first:https://files.example.test/duplicate\r\n'
+      'two.ATTACH;X-ROLE=second:https://files.example.test/duplicate\r\n'
+      'ATTACH;X-FILENAME=inline.bin;VALUE=BINARY;ENCODING=BASE64:AA==\r\n'
+      'END:VEVENT\r\nEND:VCALENDAR\r\n',
+    );
+    var properties = document.calendarComponents.single.properties.toList();
+    await tester.pumpWidget(
+      localizedTestApp(
+        child: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: DavItemAttachmentsEditor(
+              sectionKey: section,
+              properties: properties,
+              layout: const LinuxJournalControls(),
+              controls: const LinuxJournalControls(),
+              files: null,
+              onChanged: (next) => setState(() => properties = next),
+            ),
+          ),
+        ),
+      ),
+    );
+    final remove = find.byTooltip('Remove');
+    expect(remove, findsNWidgets(3));
+    await tester.tap(remove.first);
+    await tester.tap(remove.last);
+    await tester.pumpAndSettle();
+
+    expect(properties.single.group, 'two');
+    expect(properties.single.parameterValue('X-ROLE'), 'second');
+    expect(find.text('https://files.example.test/duplicate'), findsOneWidget);
+    expect(find.text('inline.bin'), findsNothing);
+  });
+
   testWidgets(
     'HTTP/HTTPS gestures use the existing external handler without credentials',
     (tester) async {
@@ -84,9 +127,9 @@ void main() {
       await pump(tester);
       expect(launcher.urls, isEmpty);
       expect(davRequests, 0);
-      await tester.tap(find.text('http.bin'));
+      await tester.tap(find.text('http://files.example.test/http.bin'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('https.bin'));
+      await tester.tap(find.text('https://files.example.test/https.bin'));
       await tester.pumpAndSettle();
       expect(launcher.urls, [
         'http://files.example.test/http.bin',
@@ -113,7 +156,7 @@ void main() {
       final before = await tester.runAsync(() => _snapshot(db));
       await pump(tester);
       expect(selector.calls, 0);
-      await tester.tap(find.text('Save inline.bin'));
+      await tester.tap(find.text('inline.bin'));
       final deadline = DateTime.now().add(const Duration(seconds: 20));
       while (true) {
         await tester.pump();
@@ -182,9 +225,9 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
-      expect(find.text('http.bin'), findsNothing);
-      expect(find.text('new.bin'), findsOneWidget);
-      expect(find.text('https.bin'), findsOneWidget);
+      expect(find.text('http://files.example.test/http.bin'), findsNothing);
+      expect(find.text('http://files.example.test/new.bin'), findsOneWidget);
+      expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
       expect(launcher.urls, isEmpty);
       expect(davRequests, 0);
       expect(await db.select(db.pendingOps).get(), isEmpty);
@@ -209,13 +252,21 @@ void main() {
         );
       });
       await pump(tester);
-      expect(find.text('Save inline.bin'), findsNothing);
+      final invalidFile = find.widgetWithText(BusyMaxActionRow, 'inline.bin');
+      expect(invalidFile, findsOneWidget);
+      expect(tester.widget<BusyMaxActionRow>(invalidFile).onTap, isNull);
+      final unsafe = find.widgetWithText(
+        BusyMaxActionRow,
+        'javascript:alert(1)',
+      );
+      expect(unsafe, findsOneWidget);
+      expect(tester.widget<BusyMaxActionRow>(unsafe).onTap, isNull);
       expect(
         find.text('This attachment is invalid or exceeds the size limit.'),
         findsOneWidget,
       );
-      expect(find.text('http.bin'), findsOneWidget);
-      expect(find.text('https.bin'), findsOneWidget);
+      expect(find.text('http://files.example.test/http.bin'), findsOneWidget);
+      expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
       expect(find.text('private'), findsNothing);
       expect(launcher.urls, isEmpty);
       expect(davRequests, 0);

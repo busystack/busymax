@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../db/app_database.dart';
+import '../../providers/busy_provider.dart';
 import '../dav_errors.dart';
 import '../discovery/dav_discovery_models.dart';
 import '../ical/ical_document.dart';
@@ -8,6 +9,7 @@ import '../ical/ical_recurrence.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_timezone.dart';
 import '../xml/dav_xml.dart';
+import '../storage/dav_collection_capabilities.dart';
 
 /// Uses discovered calendar addresses and the selected principal/home context.
 /// A login name is never treated as an organizer or attendee address.
@@ -45,6 +47,25 @@ final class NextcloudSchedulingPolicy {
   bool ownsAddress(String? address) =>
       address != null && addresses.contains(normalizeCalendarAddress(address));
 
+  bool canEditTaskPeople(IcalComponent component) {
+    final organizer = component.firstProperty('ORGANIZER');
+    return !_isServerScheduled(component) ||
+        (canInvite && ownsAddress(organizer?.rawValue));
+  }
+
+  Iterable<IcalProperty> replyAttendees(IcalComponent component) {
+    final organizer = component.firstProperty('ORGANIZER');
+    if (!canReply ||
+        !_usesServerScheduling(organizer) ||
+        ownsAddress(organizer?.rawValue)) {
+      return const [];
+    }
+    return component.propertiesNamed('ATTENDEE').where(_canReplyAs);
+  }
+
+  bool _canReplyAs(IcalProperty row) =>
+      !row.isDerived && ownsAddress(row.rawValue) && _usesServerScheduling(row);
+
   static Future<NextcloudSchedulingPolicy> load(
     AppDatabase database,
     DavCollection collection,
@@ -54,6 +75,22 @@ final class NextcloudSchedulingPolicy {
               ..where((r) => r.accountId.equals(collection.accountId)))
             .getSingleOrNull();
     return NextcloudSchedulingPolicy.fromStored(collection, service);
+  }
+
+  static Future<NextcloudSchedulingPolicy?> loadForProvider(
+    AppDatabase database,
+    DavCollection collection,
+    BusyProvider provider,
+  ) async {
+    if (provider == BusyProvider.nextcloud) return load(database, collection);
+    if (provider != BusyProvider.caldav) return null;
+    final service =
+        await (database.select(database.davAccountServices)
+              ..where((r) => r.accountId.equals(collection.accountId)))
+            .getSingleOrNull();
+    return davUsesImplicitScheduling(service)
+        ? NextcloudSchedulingPolicy.fromStored(collection, service)
+        : null;
   }
 
   factory NextcloudSchedulingPolicy.fromStored(
@@ -100,11 +137,12 @@ final class NextcloudSchedulingPolicy {
         features.contains('calendar-auto-schedule') &&
         service?.lastDiscoveryErrorCode == null &&
         context != null &&
+        (owner.isEmpty || _samePath(owner, context.principalHref.toString())) &&
         !collection.deleted &&
         !collection.serverMissing &&
         !federated &&
         !types.contains('{http://calendarserver.org/ns/}subscribed') &&
-        collection.eventProjectionEnabled;
+        (collection.eventProjectionEnabled || collection.taskProjectionEnabled);
     final privileges = context?.outboxPrivileges ?? const <String>{};
     final inboxPrivileges = context?.inboxPrivileges ?? const <String>{};
     final inboxAvailable =
@@ -167,11 +205,12 @@ final class NextcloudSchedulingPolicy {
     final after = candidate == null
         ? null
         : IcalSemanticDocument.parse(candidate);
+    _validateTaskAssignmentChange(before, after);
     final events = [
       ...?before?.components,
       ...?after?.components,
     ].where((c) => c.componentType == 'VEVENT').toList();
-    if (!events.any((c) => c.organizers.isNotEmpty && c.attendees.isNotEmpty)) {
+    if (!events.any((c) => _isServerScheduled(c.documentComponent))) {
       return;
     }
     if (federated) {
@@ -183,7 +222,7 @@ final class NextcloudSchedulingPolicy {
       return;
     }
     final organizer = events
-        .firstWhere((c) => c.organizers.isNotEmpty)
+        .firstWhere((c) => _isServerScheduled(c.documentComponent))
         .documentComponent
         .firstProperty('ORGANIZER')!
         .rawValue;
@@ -200,10 +239,7 @@ final class NextcloudSchedulingPolicy {
       }
       return;
     }
-    if (!canReply ||
-        !events.any(
-          (c) => c.attendees.any((a) => ownsAddress(a['value']?.toString())),
-        )) {
+    if (!events.any((c) => replyAttendees(c.documentComponent).isNotEmpty)) {
       throw schedulingDenied('DavSchedulingIdentityUnavailable');
     }
     if (candidate == null) {
@@ -244,6 +280,7 @@ final class NextcloudSchedulingPolicy {
       final allowed = {
         'ATTENDEE',
         'TRANSP',
+        'VALARM',
         'DTSTAMP',
         'LAST-MODIFIED',
         if (addedException) ...{
@@ -268,6 +305,121 @@ final class NextcloudSchedulingPolicy {
     }
   }
 
+  void _validateTaskAssignmentChange(
+    IcalSemanticDocument? before,
+    IcalSemanticDocument? after,
+  ) {
+    if ((before ?? after)?.dominantComponentType != 'VTODO') return;
+    final original = {
+      for (final task in before?.components ?? const <IcalSemanticComponent>[])
+        task.recurrenceIdKey: task.documentComponent,
+    };
+    final current = {
+      for (final task in after?.components ?? const <IcalSemanticComponent>[])
+        task.recurrenceIdKey: task.documentComponent,
+    };
+    final scheduled = [
+      ...original.values.where(_isServerScheduled),
+      ...current.values.where(_isServerScheduled),
+    ];
+    if (scheduled.isEmpty) return;
+
+    final organizer = normalizeCalendarAddress(
+      scheduled.first.firstProperty('ORGANIZER')!.rawValue,
+    );
+    if (scheduled.any(
+      (component) =>
+          normalizeCalendarAddress(
+            component.firstProperty('ORGANIZER')!.rawValue,
+          ) !=
+          organizer,
+    )) {
+      throw schedulingDenied('DavOrganizerIdentityChanged');
+    }
+    if (ownsAddress(organizer)) {
+      if (!canInvite) throw schedulingDenied('DavSendInviteDenied');
+      for (final entry in current.entries) {
+        final prior = original[entry.key] ?? original[null];
+        final priorOrganizer = prior?.firstProperty('ORGANIZER');
+        if (priorOrganizer != null &&
+            _isServerScheduled(prior!) &&
+            !_sameOrganizer(priorOrganizer, entry.value)) {
+          throw schedulingDenied('DavOrganizerIdentityChanged');
+        }
+        _validateOrganizerTaskAttendees(prior, entry.value);
+      }
+      return;
+    }
+
+    if (before == null ||
+        !original.values.any((task) => replyAttendees(task).isNotEmpty)) {
+      throw schedulingDenied('DavTaskAssignmentDenied');
+    }
+    if (after == null) return;
+
+    const replyFields = {'ATTENDEE', 'DTSTAMP', 'LAST-MODIFIED'};
+    const personalProgress = {'PERCENT-COMPLETE', 'COMPLETED'};
+    if (original.length != current.length ||
+        !current.keys.toSet().containsAll(original.keys) ||
+        _timeZoneInventory(before) != _timeZoneInventory(after)) {
+      throw schedulingDenied('DavAttendeeCannotChangeTask');
+    }
+    for (final entry in original.entries) {
+      final previous = entry.value;
+      final updated = current[entry.key]!;
+      final owned = replyAttendees(previous).toSet();
+      final allowed = {
+        ...replyFields,
+        if (owned.isNotEmpty) ...{...personalProgress, 'TRANSP', 'VALARM'},
+      };
+      if (_protectedProperties(previous, allowed) !=
+              _protectedProperties(updated, allowed) ||
+          !_otherAttendeesUnchanged(
+            previous,
+            updated,
+            allowRsvpChange: false,
+          )) {
+        throw schedulingDenied('DavAttendeeCannotChangeTask');
+      }
+      final beforeRows = previous.propertiesNamed('ATTENDEE').toList();
+      final afterRows = updated.propertiesNamed('ATTENDEE').toList();
+      for (final (index, row) in beforeRows.indexed) {
+        final next = afterRows[index];
+        if (row.serializeLogicalLine() == next.serializeLogicalLine()) continue;
+        if (!owned.contains(row) ||
+            !_canReplyAs(next) ||
+            !davTaskResponseStatuses.contains(
+              next.parameterValue('PARTSTAT'),
+            ) ||
+            next.parameters.where((p) => p.name == 'PARTSTAT').length != 1) {
+          throw schedulingDenied('DavAttendeeCannotChangeTask');
+        }
+      }
+    }
+  }
+
+  void _validateOrganizerTaskAttendees(
+    IcalComponent? previous,
+    IcalComponent updated,
+  ) {
+    // The organizer can reset an attendee to NEEDS-ACTION, but the attendee
+    // supplies their own acceptance and individual task progress.
+    final priorRows = previous?.propertiesNamed('ATTENDEE') ?? const [];
+    for (final row in updated.propertiesNamed('ATTENDEE')) {
+      if (!_usesServerScheduling(row)) continue;
+      final status = _participationStatus(row);
+      if (status == 'NEEDS-ACTION' || ownsAddress(row.rawValue)) continue;
+      final address = normalizeCalendarAddress(row.rawValue);
+      if (!priorRows.any(
+        (p) =>
+            normalizeCalendarAddress(p.rawValue) == address &&
+            _participationStatus(p) == status,
+      )) {
+        throw schedulingDenied('DavTaskAssignmentDenied');
+      }
+    }
+  }
+
   void validateMoveTo(
     NextcloudSchedulingPolicy destination,
     String baseline,
@@ -276,9 +428,8 @@ final class NextcloudSchedulingPolicy {
     final document = IcalSemanticDocument.parse(baseline);
     if (!document.components.any(
       (c) =>
-          c.componentType == 'VEVENT' &&
-          c.organizers.isNotEmpty &&
-          c.attendees.isNotEmpty,
+          (c.componentType == 'VEVENT' || c.componentType == 'VTODO') &&
+          _isServerScheduled(c.documentComponent),
     )) {
       return;
     }
@@ -295,12 +446,19 @@ final class NextcloudSchedulingPolicy {
     destination.validateChange(baseline: baseline, candidate: candidate);
   }
 
-  bool _otherAttendeesUnchanged(IcalComponent before, IcalComponent after) {
+  bool _otherAttendeesUnchanged(
+    IcalComponent before,
+    IcalComponent after, {
+    bool allowRsvpChange = true,
+  }) {
     String protected(IcalProperty p) {
       final clone = p.deepCopy();
-      if (ownsAddress(p.rawValue)) {
+      if (_canReplyAs(p)) {
         clone.parameters.removeWhere(
-          (p) => {'PARTSTAT', 'RSVP', 'SCHEDULE-STATUS'}.contains(p.name),
+          (p) =>
+              p.name == 'PARTSTAT' ||
+              (allowRsvpChange &&
+                  (p.name == 'RSVP' || p.name == 'SCHEDULE-STATUS')),
         );
       }
       return clone.serializeLogicalLine();
@@ -312,6 +470,37 @@ final class NextcloudSchedulingPolicy {
     return jsonEncode(a) == jsonEncode(b);
   }
 }
+
+const davTaskResponseStatuses = {
+  'ACCEPTED',
+  'TENTATIVE',
+  'DECLINED',
+  'IN-PROCESS',
+  'COMPLETED',
+};
+
+bool _usesServerScheduling(IcalProperty? property) =>
+    property != null &&
+    (property.parameterValue('SCHEDULE-AGENT')?.toUpperCase() ?? 'SERVER') ==
+        'SERVER';
+
+bool _isServerScheduled(IcalComponent component) =>
+    _usesServerScheduling(component.firstProperty('ORGANIZER')) &&
+    component.propertiesNamed('ATTENDEE').any(_usesServerScheduling);
+
+bool _sameOrganizer(IcalProperty previous, IcalComponent next) {
+  final organizer = next.firstProperty('ORGANIZER');
+  return _usesServerScheduling(organizer) &&
+      normalizeCalendarAddress(previous.rawValue) ==
+          normalizeCalendarAddress(organizer!.rawValue);
+}
+
+String _participationStatus(IcalProperty row) =>
+    row.parameterValue('PARTSTAT')?.toUpperCase() ?? 'NEEDS-ACTION';
+
+String _timeZoneInventory(IcalSemanticDocument document) => IcalDocument.create(
+  components: document.timeZones.map((z) => z.deepCopy()).toList(),
+).serialize(canonicalizeUntouched: true);
 
 bool _sameOccurrenceTiming(
   IcalSemanticDocument before,
@@ -371,7 +560,13 @@ String _protectedProperties(IcalComponent component, Set<String> allowed) {
           .map((p) => p.serializeLogicalLine())
           .toList()
         ..sort();
-  return jsonEncode(values);
+  return jsonEncode([
+    values,
+    component.components
+        .where((child) => !allowed.contains(child.name))
+        .map(semanticComponentHash)
+        .toList(),
+  ]);
 }
 
 bool _schedulingAddressesChanged(

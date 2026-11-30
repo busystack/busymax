@@ -295,6 +295,23 @@ void main() {
       },
     );
   }
+  test('sync ignores unavailable member properties on the collection after a metadata write', () async {
+    const metadata =
+        '<d:response><d:href>/calendars/u/work/</d:href>'
+        '<d:propstat><d:prop><d:getetag/></d:prop>'
+        '<d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>'
+        '</d:response>';
+    final result = await _page(_multi(metadata + _changed()));
+    expect(result.changedMembers.single.hrefKey, endsWith('/a.ics'));
+    expect(result.deletedHrefKeys, isEmpty);
+    expect(result.truncated, isFalse);
+    expect(result.nextSyncToken, 'urn:test:page');
+    await expectLater(
+      _page(_multi(metadata.replaceFirst('/calendars/u/work/', 'missing.ics'))),
+      throwsA(isA<DavException>()),
+    );
+  });
+
   test('initial inventory retains existing tolerance for valid-form tombstones', () async {
     final page = await _page(
       _multi(

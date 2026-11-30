@@ -1170,58 +1170,27 @@ abstract final class BusyMaxPushButton {
   }
 }
 
-/// A contained circular action for compact popover toolbars.
-///
-/// Yaru owns focus, hover, press feedback, and desktop control geometry. The
-/// outer semantic surface only adds the persistent containment used by Ubuntu
-/// detail-popover actions.
+/// Compact toolbar action with the same geometry and focus as header controls.
 class BusyMaxPopoverIconButton extends StatelessWidget {
   const BusyMaxPopoverIconButton({
     super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
-    this.destructive = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
-  final bool destructive;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = BusyMaxSurfaceColors.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final foreground = destructive ? colorScheme.onError : null;
-    final background = destructive ? colorScheme.error : colors.control;
-    final enabled = onPressed != null;
-    return Material(
-      color: enabled ? background : colors.disabledControl,
-      shape: const CircleBorder(),
-      child: YaruIconButton(
-        icon: Icon(
-          icon,
-          size: BusyMaxSizes.popoverActionIcon,
-          color: enabled ? foreground : colors.disabledForeground,
-        ),
-        iconSize: BusyMaxSizes.popoverActionButton,
-        style: const ButtonStyle(
-          minimumSize: WidgetStatePropertyAll(
-            Size.square(BusyMaxSizes.popoverActionButton),
-          ),
-          maximumSize: WidgetStatePropertyAll(
-            Size.square(BusyMaxSizes.popoverActionButton),
-          ),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          side: WidgetStatePropertyAll(BorderSide.none),
-          shape: WidgetStatePropertyAll(CircleBorder()),
-        ),
-        tooltip: tooltip,
-        onPressed: onPressed,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => BusyMaxHeaderIconButton(
+    icon: Icon(icon),
+    tooltip: tooltip,
+    onPressed: onPressed,
+    iconSize: BusyMaxSizes.popoverActionIcon,
+    fixedSize: const Size.square(BusyMaxSizes.popoverActionButton),
+  );
 }
 
 Color busyMaxSelectedBackground(BuildContext context) {
@@ -1459,6 +1428,39 @@ Color busyMaxGroupedSurfaceColor(
     BusyMaxSurfaceRole.popover => colors.popover,
   };
   return Color.alphaBlend(colors.groupedSurface, parent);
+}
+
+Widget busyMaxEditorTitleRow(
+  BuildContext context, {
+  required String label,
+  Key? fieldKey,
+  String? initialValue,
+  TextEditingController? controller,
+  bool autofocus = false,
+  bool enabled = true,
+  ValueChanged<String>? onChanged,
+}) => YaruListTile.square(
+  title: TextFormField(
+    key: fieldKey,
+    initialValue: initialValue,
+    controller: controller,
+    autofocus: autofocus,
+    enabled: enabled,
+    decoration: busyMaxGroupedTextFieldDecoration(context, labelText: label),
+    onChanged: onChanged,
+  ),
+);
+
+class BusyMaxSourceColorDot extends StatelessWidget {
+  const BusyMaxSourceColorDot({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    child: const SizedBox.square(dimension: 10),
+  );
 }
 
 class BusyMaxGroupedList extends StatelessWidget {
@@ -1777,6 +1779,7 @@ class BusyMaxActionRow extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.hoverColor,
+    this.horizontalGap,
   }) : assert(onTap == null || onActivated == null);
 
   final String title;
@@ -1793,6 +1796,7 @@ class BusyMaxActionRow extends StatefulWidget {
   final bool autofocus;
   final FocusNode? focusNode;
   final Color? hoverColor;
+  final double? horizontalGap;
 
   @override
   State<BusyMaxActionRow> createState() => _BusyMaxActionRowState();
@@ -1834,6 +1838,7 @@ class _BusyMaxActionRowState extends State<BusyMaxActionRow> {
         widget.enabled && (widget.onTap != null || widget.onActivated != null);
     final row = YaruListTile.square(
       leading: widget.leading,
+      horizontalGap: widget.horizontalGap ?? BusyMaxSpacing.md,
       title:
           widget.titleWidget ??
           Text(
@@ -3645,6 +3650,7 @@ class BusyMaxEditorHeader extends StatelessWidget {
     required this.onSave,
     this.saving = false,
     this.cancelEnabled = true,
+    this.showSave = true,
   });
 
   final String title;
@@ -3654,6 +3660,7 @@ class BusyMaxEditorHeader extends StatelessWidget {
   final VoidCallback? onSave;
   final bool saving;
   final bool cancelEnabled;
+  final bool showSave;
 
   @override
   Widget build(BuildContext context) {
@@ -3687,30 +3694,34 @@ class BusyMaxEditorHeader extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              heightFactor: 1,
-              child: BusyMaxPushButton.suggested(
-                onPressed: onSave,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Opacity(
-                      opacity: saving ? 0 : 1,
-                      alwaysIncludeSemantics: true,
-                      child: Text(saveLabel),
-                    ),
-                    if (saving)
-                      const ExcludeSemantics(
-                        child: SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+            child: showSave
+                ? Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    heightFactor: 1,
+                    child: BusyMaxPushButton.suggested(
+                      onPressed: onSave,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Opacity(
+                            opacity: saving ? 0 : 1,
+                            alwaysIncludeSemantics: true,
+                            child: Text(saveLabel),
+                          ),
+                          if (saving)
+                            const ExcludeSemantics(
+                              child: SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
-              ),
-            ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),
@@ -3835,19 +3846,38 @@ class BusyMaxTimeModeRow extends StatelessWidget {
     super.key,
     required this.allDay,
     required this.onChanged,
-  });
+  }) : onOptionalChanged = null;
 
-  final bool allDay;
-  final ValueChanged<bool> onChanged;
+  const BusyMaxTimeModeRow.optional({
+    super.key,
+    required this.allDay,
+    required this.onOptionalChanged,
+  }) : onChanged = null;
+
+  final bool? allDay;
+  final ValueChanged<bool>? onChanged;
+  final ValueChanged<bool?>? onOptionalChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (onOptionalChanged case final change?) {
+      return BusyMaxModeSwitcher<bool?>(
+        values: const [null, true, false],
+        selected: allDay,
+        labelFor: (value) => switch (value) {
+          null => l10n.noDate,
+          true => l10n.allDay,
+          false => l10n.timeSlot,
+        },
+        onSelected: change,
+      );
+    }
     return BusyMaxModeSwitcher<bool>(
       values: const [true, false],
-      selected: allDay,
+      selected: allDay!,
       labelFor: (value) => value ? l10n.allDay : l10n.timeSlot,
-      onSelected: onChanged,
+      onSelected: onChanged!,
     );
   }
 }
@@ -3893,6 +3923,7 @@ class BusyMaxModalEditorScaffold extends StatelessWidget {
     required this.children,
     this.saving = false,
     this.cancelEnabled = true,
+    this.showSave = true,
     this.contentMaxWidth = 640,
   });
 
@@ -3903,6 +3934,7 @@ class BusyMaxModalEditorScaffold extends StatelessWidget {
   final VoidCallback? onSave;
   final bool saving;
   final bool cancelEnabled;
+  final bool showSave;
   final double contentMaxWidth;
   final List<Widget> children;
 
@@ -3924,6 +3956,7 @@ class BusyMaxModalEditorScaffold extends StatelessWidget {
             onSave: onSave,
             saving: saving,
             cancelEnabled: cancelEnabled,
+            showSave: showSave,
           ),
           Flexible(
             child: BusyMaxEditorScrollBody(

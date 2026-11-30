@@ -43,6 +43,115 @@ const _nativeDialogChannel = MethodChannel(nativeDialogChannelName);
 const _nativeMenuChannel = MethodChannel(nativeMenuChannelName);
 
 void main() {
+  testWidgets('CalDAV event editor saves a name-only structured participant', (
+    tester,
+  ) async {
+    EventEditorDraft? saved;
+    await tester.pumpWidget(
+      localizedTestApp(
+        child: Scaffold(
+          body: EventEditor(
+            initialDraft: EventEditorDraft.newEvent(
+              accountId: 'nextcloud-account',
+              sourceId: 'nextcloud-source',
+              providerCalendarId: '/calendars/work/',
+              start: DateTime(2026, 11, 29, 9),
+              end: DateTime(2026, 11, 29, 10),
+            ).copyWith(title: 'Guest lecture'),
+            sources: _nextcloudSources,
+            onCancel: () {},
+            onSave: (value) => saved = value,
+          ),
+        ),
+      ),
+    );
+    Future<void> tapRow(String label) async {
+      final row = find.widgetWithText(BusyMaxActionRow, label).last;
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    Finder field(String label) => find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == label,
+    );
+    await tapRow('Add participant');
+    await tester.enterText(field('Participant name'), 'Guest lecturer');
+    await tester.enterText(
+      field('Participant URL'),
+      'https://example.test/talk',
+    );
+    await tapRow('Done');
+    await tapRow('Guest lecturer');
+    await tester.enterText(field('Participant name'), 'Guest speaker');
+    await tapRow('Done');
+    await tester.tap(_headerButtonFinder('Save'));
+    await tester.pump();
+    expect(saved?.attendees, isEmpty);
+    final participant = saved?.participants?.participants.single;
+    expect(
+      participant?.firstProperty('SUMMARY')?.decodedTextValue,
+      'Guest speaker',
+    );
+    expect(participant?.firstProperty('CALENDAR-ADDRESS'), isNull);
+    expect(
+      participant?.firstProperty('URL')?.rawValue,
+      'https://example.test/talk',
+    );
+  });
+
+  testWidgets(
+    'DAV event Save commits an unfinished web attachment and the associated URL',
+    (tester) async {
+      final draft = EventEditorDraft.newEvent(
+        accountId: 'nextcloud-account',
+        sourceId: 'nextcloud-source',
+        providerCalendarId: '/calendars/work/',
+        start: DateTime(2026, 11, 29, 9),
+        end: DateTime(2026, 11, 29, 10),
+      ).copyWith(title: 'Archive review');
+      EventEditorDraft? saved;
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: EventEditor(
+              initialDraft: draft,
+              sources: _nextcloudSources,
+              onCancel: () {},
+              onSave: (value) => saved = value,
+            ),
+          ),
+        ),
+      );
+      final url = find.byKey(const ValueKey('event-url-field'));
+      expect(url, findsOneWidget);
+      await tester.enterText(url, 'https://example.test/project');
+      final webLink = find.widgetWithText(BusyMaxActionRow, 'Web link');
+      await tester.ensureVisible(webLink);
+      await tester.tap(webLink);
+      await tester.pump();
+      final entry = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Web link',
+      );
+      expect(entry, findsOneWidget);
+      expect(find.byType(BusyMaxPromptDialog), findsNothing);
+      await tester.enterText(entry, 'invalid');
+      await tester.tap(_headerButtonFinder('Save'));
+      await tester.pump();
+      expect(saved, isNull);
+      expect(
+        find.text('Enter an absolute URL, including its scheme.'),
+        findsOneWidget,
+      );
+      await tester.enterText(entry, 'https://example.test/file');
+      await tester.tap(_headerButtonFinder('Save'));
+      await tester.pump();
+      expect(saved?.url, 'https://example.test/project');
+      expect(saved?.attachments?.single.value, 'https://example.test/file');
+    },
+  );
+
   testWidgets(
     'a failed persistence attempt leaves the event editor and draft open',
     (tester) async {
@@ -3208,7 +3317,7 @@ void main() {
     expect(editor, isNot(contains('title: l10n.title')));
     expect(editor, isNot(contains('title: l10n.location')));
     expect(editor, isNot(contains('title: l10n.description')));
-    expect(editor, contains('labelText: l10n.title'));
+    expect(editor, contains('label: l10n.title'));
     expect(editor, isNot(contains('labelText: l10n.eventTitle')));
   });
 
@@ -3216,7 +3325,7 @@ void main() {
     final editor = File(
       'lib/src/features/calendar/presentation/event_editor.dart',
     ).readAsStringSync();
-    final titleLabelIndex = editor.indexOf('labelText: l10n.title');
+    final titleLabelIndex = editor.indexOf('label: l10n.title');
     final locationLabelIndex = editor.indexOf('labelText: l10n.location');
     final destinationGroupIndex = editor.indexOf(
       'children: [_accountRow(), _calendarRow()]',
@@ -3295,7 +3404,7 @@ void main() {
       expect(editor, isNot(contains('menuItemBuilder:')));
       expect(editor, isNot(contains('selectedBuilder:')));
       expect(editor, isNot(contains('_calendarSourceSelectedChoice')));
-      expect(editor, contains('class _CalendarSourceDot'));
+      expect(editor, contains('return BusyMaxSourceColorDot('));
       expect(editor, contains('source.backgroundColor'));
       expect(editor, contains('ScheduleProjection.deterministicSourceColor'));
       expect(editor, isNot(contains('SourcePicker(')));

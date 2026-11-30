@@ -698,7 +698,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'Elige qué mostrar en Configuración y, después, actualiza la agenda.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'No hay calendarios, listas de tareas ni diarios visibles';
+
+  @override
   String get scheduleNoSearchResults => 'No hay eventos ni tareas coincidentes';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'No hay eventos, tareas ni entradas de diario coincidentes';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4110,4 +4118,295 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'Cargar más días';
+
+  @override
+  String get journals => 'Diarios';
+
+  @override
+  String get newJournalEntry => 'Nueva entrada de diario';
+
+  @override
+  String get newJournalSource => 'Nuevo diario';
+
+  @override
+  String get editJournalEntry => 'Editar entrada de diario';
+
+  @override
+  String get noScheduleItems => 'No hay eventos, tareas ni entradas de diario';
+
+  @override
+  String get newJournal => 'Nueva entrada';
+
+  @override
+  String get newJournalCollection => 'Nueva colección de diario';
+
+  @override
+  String get journalEditorSource => 'Diario';
+
+  @override
+  String get journalCollection => 'Colección de diario';
+
+  @override
+  String get untitledJournal => 'Entrada sin título';
+
+  @override
+  String get journalNoEntries => 'No se encontraron entradas de diario.';
+
+  @override
+  String get journalOperationFailed =>
+      'No se pudo completar la operación en el diario.';
+
+  @override
+  String get journalPendingRecovery =>
+      'Esta entrada pendiente contiene versiones en conflicto de la misma ocurrencia. Elige una versión para cada ocurrencia antes de enviar. Puedes exportar la solicitud original como un paquete de recuperación.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'Es posible que la solicitud original haya llegado al servidor. Podrás reparar la entrada cuando el servidor confirme que se puede reemplazar la solicitud sin riesgo. Puedes seguir exportando el paquete de recuperación.';
+
+  @override
+  String get journalCheckRecovery => 'Comprobar el servidor antes de reparar';
+
+  @override
+  String get journalExportRecovery => 'Exportar paquete de recuperación (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate =>
+      'Poner en cola la entrada revisada';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'Las entradas pendientes de recuperación se omitieron en la exportación del calendario. Abre una entrada afectada en Diarios para revisar o exportar su solicitud pendiente.';
+
+  @override
+  String get journalDraftSaved => 'Borrador guardado en este dispositivo';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'No se pudo guardar el borrador del diario en este dispositivo.';
+
+  @override
+  String get journalDraftStale =>
+      'La entrada del diario cambió después de iniciar este borrador. Puedes copiar tus cambios antes de descartar el borrador y volver a abrir la entrada.';
+
+  @override
+  String get journalEditOccurrence => 'Editar esta ocurrencia';
+
+  @override
+  String get journalEditFuture => 'Editar esta ocurrencia y las siguientes';
+
+  @override
+  String get journalDeleteOccurrence => 'Eliminar esta ocurrencia';
+
+  @override
+  String get journalCancelFuture => 'Cancelar esta ocurrencia y las siguientes';
+
+  @override
+  String get journalDeleteFuture => 'Eliminar esta ocurrencia y las siguientes';
+
+  @override
+  String get journalMove => 'Mover entrada del diario';
+
+  @override
+  String get journalExportCollection => 'Exportar colección de diarios';
+
+  @override
+  String get journalDeleteCollection => 'Eliminar colección';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      '¿Eliminar permanentemente esta colección y todo su contenido?';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'Guarda o descarta los borradores del diario de esta colección antes de eliminarla.';
+
+  @override
+  String get journalDetails => 'Detalles del diario';
+
+  @override
+  String get journalDetailField => 'Campo del diario';
+
+  @override
+  String get journalAddField => 'Añadir campo';
+
+  @override
+  String get journalAddParameter => 'Añadir parámetro';
+
+  @override
+  String get journalParameterName => 'Nombre del parámetro';
+
+  @override
+  String get journalParameterValues => 'Valores del parámetro, uno por línea';
+
+  @override
+  String get journalPickDate => 'Elegir fecha';
+
+  @override
+  String get journalPickTime => 'Elegir hora';
+
+  @override
+  String get journalDated => 'Entradas con fecha';
+
+  @override
+  String get journalDate => 'Fecha';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'Al cambiar el modo horario de una serie se conservan las fechas y horas locales. En una serie de día completo, la hora elegida se aplica a cada fecha original.';
+
+  @override
+  String get journalEntry => 'Entrada del diario';
+
+  @override
+  String get journalStatusDraft => 'Borrador';
+
+  @override
+  String get journalStatusFinal => 'Definitiva';
+
+  @override
+  String get journalEditingUnavailable => 'No se puede editar esta entrada.';
+
+  @override
+  String get journalStatus => 'Estado';
+
+  @override
+  String get journalAddDescription => 'Añadir descripción';
+
+  @override
+  String get journalRemoveDescription => 'Quitar descripción';
+
+  @override
+  String get journalDuplicate => 'Duplicar entrada';
+
+  @override
+  String get journalDeleteSeries =>
+      '¿Eliminar la entrada completa y sus repeticiones?';
+
+  @override
+  String get journalFloatingTime => 'Hora local';
+
+  @override
+  String get journalZonedTime => 'Hora con zona horaria';
+
+  @override
+  String get journalRetainedDrafts => 'Borradores locales del diario';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Se descartarán los cambios sin guardar de esta entrada del diario.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Esta acción usa la entrada guardada. Los cambios sin guardar se conservarán en el borrador local.';
+
+  @override
+  String get journalStatusUnspecified => 'Sin especificar';
+
+  @override
+  String get journalStatusCancelled => 'Cancelada';
+
+  @override
+  String get journalDescriptionSettings => 'Configuración de la descripción';
+
+  @override
+  String get journalDescriptionLanguage => 'Idioma';
+
+  @override
+  String get journalAlternateRepresentation => 'Representación alternativa';
+
+  @override
+  String get journalRelatedItems => 'Elementos relacionados';
+
+  @override
+  String get journalInspectOccurrences => 'Buscar una ocurrencia';
+
+  @override
+  String get journalTechnicalDetails => 'Detalles técnicos';
+
+  @override
+  String get journalStoredProperties => 'Propiedades guardadas';
+
+  @override
+  String get journalAdditionalProperties => 'Propiedades adicionales';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Componentes estructurados adicionales';
+
+  @override
+  String get journalPropertyType => 'Tipo de propiedad';
+
+  @override
+  String get journalComponentType => 'Tipo de componente';
+
+  @override
+  String get journalAddProperty => 'Añadir propiedad';
+
+  @override
+  String get journalAddComponent => 'Añadir componente';
+
+  @override
+  String get journalPersonSearch => 'Nombre o correo electrónico';
+
+  @override
+  String get journalParticipants => 'Participantes';
+
+  @override
+  String get participantName => 'Nombre del participante';
+
+  @override
+  String get participantDescription => 'Descripción del participante';
+
+  @override
+  String get participantUrl => 'URL del participante';
+
+  @override
+  String get reportAssignmentProgress => 'Informar del progreso';
+
+  @override
+  String get assignmentProgressPercent => 'Progreso (0–100 %)';
+
+  @override
+  String get participantCalendarAddress => 'Dirección de calendario';
+
+  @override
+  String get participantType => 'Tipo de participante';
+
+  @override
+  String get invalidCalendarAddress =>
+      'Introduce una dirección de calendario o de correo electrónico.';
+
+  @override
+  String get attendeeRole => 'Rol de participación';
+
+  @override
+  String get attendeeChair => 'Presidencia';
+
+  @override
+  String get attendeeNonParticipant => 'No participante';
+
+  @override
+  String get journalEditParticipant => 'Editar participante';
+
+  @override
+  String get journalAddParticipant => 'Añadir participante';
+
+  @override
+  String get journalTimeReference => 'Referencia horaria';
+
+  @override
+  String get refreshJournal => 'Actualizar diario';
+
+  @override
+  String get journalColor => 'Color del diario';
+
+  @override
+  String get journalAddRelatedItem => 'Añadir elemento relacionado';
+
+  @override
+  String get journalChangeRelatedItem => 'Cambiar elemento relacionado';
+
+  @override
+  String get journalResumeImport => 'Reanudar importación';
 }

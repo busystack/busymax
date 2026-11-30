@@ -642,7 +642,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scheduleNoSourcesDescription => '请在设置中选择要显示的内容，然后刷新。';
 
   @override
+  String get scheduleNoVisibleSources => '没有可见的日历、任务列表或日志';
+
+  @override
   String get scheduleNoSearchResults => '没有匹配的日程或任务';
+
+  @override
+  String get scheduleNoMatchingItems => '没有匹配的日程、任务或日志条目';
 
   @override
   String get scheduleNoSearchResultsDescription => '请尝试其他搜索内容或清除当前筛选条件。';
@@ -3903,6 +3909,286 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => '加载更多日期';
+
+  @override
+  String get journals => '日志';
+
+  @override
+  String get newJournalEntry => '新建日志条目';
+
+  @override
+  String get newJournalSource => '新建日志';
+
+  @override
+  String get editJournalEntry => '编辑日志条目';
+
+  @override
+  String get noScheduleItems => '没有日程、任务或日志条目';
+
+  @override
+  String get newJournal => '新建条目';
+
+  @override
+  String get newJournalCollection => '新建日志集合';
+
+  @override
+  String get journalEditorSource => '日志';
+
+  @override
+  String get journalCollection => '日志集合';
+
+  @override
+  String get untitledJournal => '无标题条目';
+
+  @override
+  String get journalNoEntries => '未找到日志条目。';
+
+  @override
+  String get journalOperationFailed => '日志操作失败。';
+
+  @override
+  String get journalPendingRecovery =>
+      '这条待发送的日志含有同一次重复的冲突版本。发送前请为每次重复选择一个版本。你可以将原始请求导出为恢复包。';
+
+  @override
+  String get journalRecoveryUncertain =>
+      '原始请求可能已到达服务器。服务器确认可以安全替换请求后即可修复。你仍可导出恢复包。';
+
+  @override
+  String get journalCheckRecovery => '修复前检查服务器';
+
+  @override
+  String get journalExportRecovery => '导出恢复包 (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => '将已审核的日志条目加入队列';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      '等待恢复的条目未包含在日历导出中。请在“日志”中打开受影响的条目，以检查或导出其待发送请求。';
+
+  @override
+  String get journalDraftSaved => '草稿已保存在此设备上';
+
+  @override
+  String get journalDraftWriteFailed => '无法在此设备上保存日志草稿。';
+
+  @override
+  String get journalDraftStale => '日志条目在你开始编辑草稿后发生了变化。你可以在丢弃草稿并重新打开条目前复制所做的更改。';
+
+  @override
+  String get journalEditOccurrence => '编辑这次重复';
+
+  @override
+  String get journalEditFuture => '编辑这次及以后的重复';
+
+  @override
+  String get journalDeleteOccurrence => '删除这次重复';
+
+  @override
+  String get journalCancelFuture => '取消这次及以后的重复';
+
+  @override
+  String get journalDeleteFuture => '删除这次及以后的重复';
+
+  @override
+  String get journalMove => '移动日志条目';
+
+  @override
+  String get journalExportCollection => '导出日志集合';
+
+  @override
+  String get journalDeleteCollection => '删除集合';
+
+  @override
+  String get journalDeleteCollectionConfirmation => '要永久删除此集合及其所有内容吗？';
+
+  @override
+  String get journalCollectionHasDrafts => '删除此集合前，请保存或丢弃其中的日志草稿。';
+
+  @override
+  String get journalDetails => '日志详情';
+
+  @override
+  String get journalDetailField => '日志字段';
+
+  @override
+  String get journalAddField => '添加字段';
+
+  @override
+  String get journalAddParameter => '添加参数';
+
+  @override
+  String get journalParameterName => '参数名称';
+
+  @override
+  String get journalParameterValues => '参数值，每行一个';
+
+  @override
+  String get journalPickDate => '选择日期';
+
+  @override
+  String get journalPickTime => '选择时间';
+
+  @override
+  String get journalDated => '有日期的条目';
+
+  @override
+  String get journalDate => '日期';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      '更改序列的时间模式会保留本地日期和时刻。对于全天序列，所选时刻将应用到每个原始日期。';
+
+  @override
+  String get journalEntry => '日志条目';
+
+  @override
+  String get journalStatusDraft => '草稿';
+
+  @override
+  String get journalStatusFinal => '定稿';
+
+  @override
+  String get journalEditingUnavailable => '无法编辑此条目。';
+
+  @override
+  String get journalStatus => '状态';
+
+  @override
+  String get journalAddDescription => '添加描述';
+
+  @override
+  String get journalRemoveDescription => '移除描述';
+
+  @override
+  String get journalDuplicate => '复制条目';
+
+  @override
+  String get journalDeleteSeries => '删除整条日志及其重复项？';
+
+  @override
+  String get journalFloatingTime => '本地时间';
+
+  @override
+  String get journalZonedTime => '带时区的时间';
+
+  @override
+  String get journalRetainedDrafts => '本地日记草稿';
+
+  @override
+  String get journalDiscardConfirmation => '此操作会放弃这条日记中尚未保存的更改。';
+
+  @override
+  String get journalActionUsesSavedEntry => '此操作使用已保存的日记条目。未保存的更改会保留在本地草稿中。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => '已取消';
+
+  @override
+  String get journalDescriptionSettings => '描述设置';
+
+  @override
+  String get journalDescriptionLanguage => '语言';
+
+  @override
+  String get journalAlternateRepresentation => '替代表示';
+
+  @override
+  String get journalRelatedItems => '相关项目';
+
+  @override
+  String get journalInspectOccurrences => '查找一次重复';
+
+  @override
+  String get journalTechnicalDetails => '技术详细信息';
+
+  @override
+  String get journalStoredProperties => '已保存的属性';
+
+  @override
+  String get journalAdditionalProperties => '其他属性';
+
+  @override
+  String get journalAdditionalComponents => '其他结构化组件';
+
+  @override
+  String get journalPropertyType => '属性类型';
+
+  @override
+  String get journalComponentType => '组件类型';
+
+  @override
+  String get journalAddProperty => '添加属性';
+
+  @override
+  String get journalAddComponent => '添加组件';
+
+  @override
+  String get journalPersonSearch => '姓名或电子邮件地址';
+
+  @override
+  String get journalParticipants => '参与者';
+
+  @override
+  String get participantName => '参与者姓名';
+
+  @override
+  String get participantDescription => '参与者说明';
+
+  @override
+  String get participantUrl => '参与者网址';
+
+  @override
+  String get reportAssignmentProgress => '报告进度';
+
+  @override
+  String get assignmentProgressPercent => '进度（0–100%）';
+
+  @override
+  String get participantCalendarAddress => '日历地址';
+
+  @override
+  String get participantType => '参与者类型';
+
+  @override
+  String get invalidCalendarAddress => '请输入日历地址或电子邮件地址。';
+
+  @override
+  String get attendeeRole => '参与角色';
+
+  @override
+  String get attendeeChair => '主持人';
+
+  @override
+  String get attendeeNonParticipant => '不参与者';
+
+  @override
+  String get journalEditParticipant => '编辑参与者';
+
+  @override
+  String get journalAddParticipant => '添加参与者';
+
+  @override
+  String get journalTimeReference => '时间基准';
+
+  @override
+  String get refreshJournal => '刷新日志';
+
+  @override
+  String get journalColor => '日志颜色';
+
+  @override
+  String get journalAddRelatedItem => '添加关联项目';
+
+  @override
+  String get journalChangeRelatedItem => '更改关联项目';
+
+  @override
+  String get journalResumeImport => '继续导入';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -4536,7 +4822,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get scheduleNoSourcesDescription => '请在设置中选择要显示的内容，然后刷新。';
 
   @override
+  String get scheduleNoVisibleSources => '没有可见的日历、任务列表或日志';
+
+  @override
   String get scheduleNoSearchResults => '没有匹配的日程或任务';
+
+  @override
+  String get scheduleNoMatchingItems => '没有匹配的日程、任务或日志条目';
 
   @override
   String get scheduleNoSearchResultsDescription => '请尝试其他搜索内容或清除当前筛选条件。';
@@ -7797,6 +8089,286 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get agendaLoadMoreDays => '加载更多日期';
+
+  @override
+  String get journals => '日志';
+
+  @override
+  String get newJournalEntry => '新建日志条目';
+
+  @override
+  String get newJournalSource => '新建日志';
+
+  @override
+  String get editJournalEntry => '编辑日志条目';
+
+  @override
+  String get noScheduleItems => '没有日程、任务或日志条目';
+
+  @override
+  String get newJournal => '新建条目';
+
+  @override
+  String get newJournalCollection => '新建日志集合';
+
+  @override
+  String get journalEditorSource => '日志';
+
+  @override
+  String get journalCollection => '日志集合';
+
+  @override
+  String get untitledJournal => '无标题条目';
+
+  @override
+  String get journalNoEntries => '未找到日志条目。';
+
+  @override
+  String get journalOperationFailed => '日志操作失败。';
+
+  @override
+  String get journalPendingRecovery =>
+      '这条待发送的日志含有同一次重复的冲突版本。发送前请为每次重复选择一个版本。你可以将原始请求导出为恢复包。';
+
+  @override
+  String get journalRecoveryUncertain =>
+      '原始请求可能已到达服务器。服务器确认可以安全替换请求后即可修复。你仍可导出恢复包。';
+
+  @override
+  String get journalCheckRecovery => '修复前检查服务器';
+
+  @override
+  String get journalExportRecovery => '导出恢复包 (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => '将已审核的日志条目加入队列';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      '等待恢复的条目未包含在日历导出中。请在“日志”中打开受影响的条目，以检查或导出其待发送请求。';
+
+  @override
+  String get journalDraftSaved => '草稿已保存在此设备上';
+
+  @override
+  String get journalDraftWriteFailed => '无法在此设备上保存日志草稿。';
+
+  @override
+  String get journalDraftStale => '日志条目在你开始编辑草稿后发生了变化。你可以在丢弃草稿并重新打开条目前复制所做的更改。';
+
+  @override
+  String get journalEditOccurrence => '编辑这次重复';
+
+  @override
+  String get journalEditFuture => '编辑这次及以后的重复';
+
+  @override
+  String get journalDeleteOccurrence => '删除这次重复';
+
+  @override
+  String get journalCancelFuture => '取消这次及以后的重复';
+
+  @override
+  String get journalDeleteFuture => '删除这次及以后的重复';
+
+  @override
+  String get journalMove => '移动日志条目';
+
+  @override
+  String get journalExportCollection => '导出日志集合';
+
+  @override
+  String get journalDeleteCollection => '删除集合';
+
+  @override
+  String get journalDeleteCollectionConfirmation => '要永久删除此集合及其所有内容吗？';
+
+  @override
+  String get journalCollectionHasDrafts => '删除此集合前，请保存或丢弃其中的日志草稿。';
+
+  @override
+  String get journalDetails => '日志详情';
+
+  @override
+  String get journalDetailField => '日志字段';
+
+  @override
+  String get journalAddField => '添加字段';
+
+  @override
+  String get journalAddParameter => '添加参数';
+
+  @override
+  String get journalParameterName => '参数名称';
+
+  @override
+  String get journalParameterValues => '参数值，每行一个';
+
+  @override
+  String get journalPickDate => '选择日期';
+
+  @override
+  String get journalPickTime => '选择时间';
+
+  @override
+  String get journalDated => '有日期的条目';
+
+  @override
+  String get journalDate => '日期';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      '更改序列的时间模式会保留本地日期和时刻。对于全天序列，所选时刻将应用到每个原始日期。';
+
+  @override
+  String get journalEntry => '日志条目';
+
+  @override
+  String get journalStatusDraft => '草稿';
+
+  @override
+  String get journalStatusFinal => '定稿';
+
+  @override
+  String get journalEditingUnavailable => '无法编辑此条目。';
+
+  @override
+  String get journalStatus => '状态';
+
+  @override
+  String get journalAddDescription => '添加描述';
+
+  @override
+  String get journalRemoveDescription => '移除描述';
+
+  @override
+  String get journalDuplicate => '复制条目';
+
+  @override
+  String get journalDeleteSeries => '删除整条日志及其重复项？';
+
+  @override
+  String get journalFloatingTime => '本地时间';
+
+  @override
+  String get journalZonedTime => '带时区的时间';
+
+  @override
+  String get journalRetainedDrafts => '本地日记草稿';
+
+  @override
+  String get journalDiscardConfirmation => '此操作会放弃这条日记中尚未保存的更改。';
+
+  @override
+  String get journalActionUsesSavedEntry => '此操作使用已保存的日记条目。未保存的更改会保留在本地草稿中。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => '已取消';
+
+  @override
+  String get journalDescriptionSettings => '描述设置';
+
+  @override
+  String get journalDescriptionLanguage => '语言';
+
+  @override
+  String get journalAlternateRepresentation => '替代表示';
+
+  @override
+  String get journalRelatedItems => '相关项目';
+
+  @override
+  String get journalInspectOccurrences => '查找一次重复';
+
+  @override
+  String get journalTechnicalDetails => '技术详细信息';
+
+  @override
+  String get journalStoredProperties => '已保存的属性';
+
+  @override
+  String get journalAdditionalProperties => '其他属性';
+
+  @override
+  String get journalAdditionalComponents => '其他结构化组件';
+
+  @override
+  String get journalPropertyType => '属性类型';
+
+  @override
+  String get journalComponentType => '组件类型';
+
+  @override
+  String get journalAddProperty => '添加属性';
+
+  @override
+  String get journalAddComponent => '添加组件';
+
+  @override
+  String get journalPersonSearch => '姓名或电子邮件地址';
+
+  @override
+  String get journalParticipants => '参与者';
+
+  @override
+  String get participantName => '参与者姓名';
+
+  @override
+  String get participantDescription => '参与者说明';
+
+  @override
+  String get participantUrl => '参与者网址';
+
+  @override
+  String get reportAssignmentProgress => '报告进度';
+
+  @override
+  String get assignmentProgressPercent => '进度（0–100%）';
+
+  @override
+  String get participantCalendarAddress => '日历地址';
+
+  @override
+  String get participantType => '参与者类型';
+
+  @override
+  String get invalidCalendarAddress => '请输入日历地址或电子邮件地址。';
+
+  @override
+  String get attendeeRole => '参与角色';
+
+  @override
+  String get attendeeChair => '主持人';
+
+  @override
+  String get attendeeNonParticipant => '不参与者';
+
+  @override
+  String get journalEditParticipant => '编辑参与者';
+
+  @override
+  String get journalAddParticipant => '添加参与者';
+
+  @override
+  String get journalTimeReference => '时间基准';
+
+  @override
+  String get refreshJournal => '刷新日志';
+
+  @override
+  String get journalColor => '日志颜色';
+
+  @override
+  String get journalAddRelatedItem => '添加关联项目';
+
+  @override
+  String get journalChangeRelatedItem => '更改关联项目';
+
+  @override
+  String get journalResumeImport => '继续导入';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -8430,7 +9002,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get scheduleNoSourcesDescription => '請在設定中選擇要顯示的內容，然後重新整理。';
 
   @override
+  String get scheduleNoVisibleSources => '沒有可見的行事曆、待辦清單或日誌';
+
+  @override
   String get scheduleNoSearchResults => '沒有相符的活動或待辦事項';
+
+  @override
+  String get scheduleNoMatchingItems => '沒有相符的活動、待辦事項或日誌項目';
 
   @override
   String get scheduleNoSearchResultsDescription => '請嘗試其他搜尋內容或清除目前的篩選條件。';
@@ -11692,4 +12270,284 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get agendaLoadMoreDays => '載入更多日期';
+
+  @override
+  String get journals => '日誌';
+
+  @override
+  String get newJournalEntry => '新增日誌項目';
+
+  @override
+  String get newJournalSource => '新增日誌';
+
+  @override
+  String get editJournalEntry => '編輯日誌項目';
+
+  @override
+  String get noScheduleItems => '沒有活動、待辦事項或日誌項目';
+
+  @override
+  String get newJournal => '新增項目';
+
+  @override
+  String get newJournalCollection => '新增日誌集合';
+
+  @override
+  String get journalEditorSource => '日誌';
+
+  @override
+  String get journalCollection => '日誌集合';
+
+  @override
+  String get untitledJournal => '未命名項目';
+
+  @override
+  String get journalNoEntries => '找不到日誌項目。';
+
+  @override
+  String get journalOperationFailed => '日誌操作失敗。';
+
+  @override
+  String get journalPendingRecovery =>
+      '這筆待傳送的日誌含有同一次重複的衝突版本。傳送前，請為每次重複選擇一個版本。你可以將原始要求匯出為復原套件。';
+
+  @override
+  String get journalRecoveryUncertain =>
+      '原始要求可能已到達伺服器。伺服器確認可安全取代要求後，即可修復。你仍可匯出復原套件。';
+
+  @override
+  String get journalCheckRecovery => '修復前檢查伺服器';
+
+  @override
+  String get journalExportRecovery => '匯出復原套件 (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => '將已檢閱的日誌項目加入佇列';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      '等待復原的項目未包含在行事曆匯出中。請在「日誌」中開啟受影響的項目，以檢閱或匯出其待處理要求。';
+
+  @override
+  String get journalDraftSaved => '草稿已儲存在這部裝置上';
+
+  @override
+  String get journalDraftWriteFailed => '無法在這部裝置上儲存日誌草稿。';
+
+  @override
+  String get journalDraftStale => '日誌項目在你開始編輯草稿後已變更。你可以在捨棄草稿並重新開啟項目前複製修改內容。';
+
+  @override
+  String get journalEditOccurrence => '編輯這次重複項目';
+
+  @override
+  String get journalEditFuture => '編輯這次及後續的重複項目';
+
+  @override
+  String get journalDeleteOccurrence => '刪除這次重複項目';
+
+  @override
+  String get journalCancelFuture => '取消這次及後續的重複項目';
+
+  @override
+  String get journalDeleteFuture => '刪除這次及後續的重複項目';
+
+  @override
+  String get journalMove => '移動日誌項目';
+
+  @override
+  String get journalExportCollection => '匯出日誌集合';
+
+  @override
+  String get journalDeleteCollection => '刪除集合';
+
+  @override
+  String get journalDeleteCollectionConfirmation => '要永久刪除此集合與其中所有內容嗎？';
+
+  @override
+  String get journalCollectionHasDrafts => '刪除這個集合前，請儲存或捨棄其中的日誌草稿。';
+
+  @override
+  String get journalDetails => '日誌詳細資料';
+
+  @override
+  String get journalDetailField => '日誌欄位';
+
+  @override
+  String get journalAddField => '新增欄位';
+
+  @override
+  String get journalAddParameter => '新增參數';
+
+  @override
+  String get journalParameterName => '參數名稱';
+
+  @override
+  String get journalParameterValues => '參數值，每行一個';
+
+  @override
+  String get journalPickDate => '選擇日期';
+
+  @override
+  String get journalPickTime => '選擇時間';
+
+  @override
+  String get journalDated => '有日期的項目';
+
+  @override
+  String get journalDate => '日期';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      '變更系列的時間模式會保留本地日期和時間。對於全天系列，選取的時間將套用至每個原始日期。';
+
+  @override
+  String get journalEntry => '日誌項目';
+
+  @override
+  String get journalStatusDraft => '草稿';
+
+  @override
+  String get journalStatusFinal => '定稿';
+
+  @override
+  String get journalEditingUnavailable => '無法編輯此項目。';
+
+  @override
+  String get journalStatus => '狀態';
+
+  @override
+  String get journalAddDescription => '新增描述';
+
+  @override
+  String get journalRemoveDescription => '移除描述';
+
+  @override
+  String get journalDuplicate => '複製項目';
+
+  @override
+  String get journalDeleteSeries => '要刪除整個項目及其重複項目嗎？';
+
+  @override
+  String get journalFloatingTime => '本地時間';
+
+  @override
+  String get journalZonedTime => '含時區的時間';
+
+  @override
+  String get journalRetainedDrafts => '本機日誌草稿';
+
+  @override
+  String get journalDiscardConfirmation => '這會捨棄此日誌項目中尚未儲存的變更。';
+
+  @override
+  String get journalActionUsesSavedEntry => '此操作使用已儲存的日誌項目。未儲存的變更會保留在本機草稿中。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => '已取消';
+
+  @override
+  String get journalDescriptionSettings => '描述設定';
+
+  @override
+  String get journalDescriptionLanguage => '語言';
+
+  @override
+  String get journalAlternateRepresentation => '替代表示方式';
+
+  @override
+  String get journalRelatedItems => '相關項目';
+
+  @override
+  String get journalInspectOccurrences => '尋找一次重複';
+
+  @override
+  String get journalTechnicalDetails => '技術詳細資料';
+
+  @override
+  String get journalStoredProperties => '已儲存的屬性';
+
+  @override
+  String get journalAdditionalProperties => '其他屬性';
+
+  @override
+  String get journalAdditionalComponents => '其他結構化元件';
+
+  @override
+  String get journalPropertyType => '屬性類型';
+
+  @override
+  String get journalComponentType => '元件類型';
+
+  @override
+  String get journalAddProperty => '新增屬性';
+
+  @override
+  String get journalAddComponent => '新增元件';
+
+  @override
+  String get journalPersonSearch => '姓名或電子郵件地址';
+
+  @override
+  String get journalParticipants => '參與者';
+
+  @override
+  String get participantName => '參與者姓名';
+
+  @override
+  String get participantDescription => '參與者描述';
+
+  @override
+  String get participantUrl => '參與者網址';
+
+  @override
+  String get reportAssignmentProgress => '回報進度';
+
+  @override
+  String get assignmentProgressPercent => '進度（0–100%）';
+
+  @override
+  String get participantCalendarAddress => '行事曆位址';
+
+  @override
+  String get participantType => '參與者類型';
+
+  @override
+  String get invalidCalendarAddress => '請輸入行事曆位址或電子郵件位址。';
+
+  @override
+  String get attendeeRole => '參與角色';
+
+  @override
+  String get attendeeChair => '主持人';
+
+  @override
+  String get attendeeNonParticipant => '不參與者';
+
+  @override
+  String get journalEditParticipant => '編輯參與者';
+
+  @override
+  String get journalAddParticipant => '新增參與者';
+
+  @override
+  String get journalTimeReference => '時間基準';
+
+  @override
+  String get refreshJournal => '重新整理日誌';
+
+  @override
+  String get journalColor => '日誌顏色';
+
+  @override
+  String get journalAddRelatedItem => '新增相關項目';
+
+  @override
+  String get journalChangeRelatedItem => '更改相關項目';
+
+  @override
+  String get journalResumeImport => '繼續匯入';
 }

@@ -692,7 +692,15 @@ class AppLocalizationsAr extends AppLocalizations {
       'اختر ما تريد إظهاره في الإعدادات، ثم حدّث الجدول.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'لا توجد تقويمات أو قوائم مهام أو يوميات ظاهرة';
+
+  @override
   String get scheduleNoSearchResults => 'لا توجد أحداث أو مهام مطابقة';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'لا توجد أحداث أو مهام أو إدخالات يومية مطابقة';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4135,4 +4143,292 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'تحميل المزيد من الأيام';
+
+  @override
+  String get journals => 'اليوميات';
+
+  @override
+  String get newJournalEntry => 'إدخال يومية جديد';
+
+  @override
+  String get newJournalSource => 'يومية جديدة';
+
+  @override
+  String get editJournalEntry => 'تعديل إدخال اليومية';
+
+  @override
+  String get noScheduleItems => 'لا توجد أحداث أو مهام أو إدخالات يومية';
+
+  @override
+  String get newJournal => 'إدخال جديد';
+
+  @override
+  String get newJournalCollection => 'مجموعة يوميات جديدة';
+
+  @override
+  String get journalEditorSource => 'اليوميات';
+
+  @override
+  String get journalCollection => 'مجموعة اليوميات';
+
+  @override
+  String get untitledJournal => 'إدخال بلا عنوان';
+
+  @override
+  String get journalNoEntries => 'لم يتم العثور على إدخالات يوميات.';
+
+  @override
+  String get journalOperationFailed => 'تعذّر إتمام عملية اليوميات.';
+
+  @override
+  String get journalPendingRecovery =>
+      'تحتوي هذه اليومية المعلّقة على نسخ متعارضة للتكرار نفسه. اختر نسخة لكل تكرار قبل الإرسال. يمكنك تصدير الطلب الأصلي كحزمة استرداد.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'ربما وصل الطلب الأصلي إلى الخادم. يمكنك الإصلاح بعد أن يؤكد الخادم إمكانية استبدال الطلب بأمان. لا يزال بإمكانك تصدير حزمة الاسترداد.';
+
+  @override
+  String get journalCheckRecovery => 'تحقّق من الخادم قبل الإصلاح';
+
+  @override
+  String get journalExportRecovery => 'تصدير حزمة الاسترداد (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate =>
+      'أضف اليومية التي راجعتها إلى قائمة الانتظار';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'استُبعدت من تصدير التقويم الإدخالات التي تنتظر الاسترداد. افتح أحدها في اليوميات لمراجعة طلبه المعلّق أو تصديره.';
+
+  @override
+  String get journalDraftSaved => 'حُفظت المسودة على هذا الجهاز';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'تعذر حفظ مسودة اليومية على هذا الجهاز.';
+
+  @override
+  String get journalDraftStale =>
+      'تغيرت اليومية بعد بدء المسودة. يمكنك نسخ تعديلاتك قبل تجاهل المسودة وإعادة فتح القيد.';
+
+  @override
+  String get journalEditOccurrence => 'تعديل هذا التكرار';
+
+  @override
+  String get journalEditFuture => 'تعديل هذا التكرار والتكرارات اللاحقة';
+
+  @override
+  String get journalDeleteOccurrence => 'حذف هذا التكرار';
+
+  @override
+  String get journalCancelFuture => 'إلغاء هذا التكرار والتكرارات اللاحقة';
+
+  @override
+  String get journalDeleteFuture => 'حذف هذا التكرار والتكرارات اللاحقة';
+
+  @override
+  String get journalMove => 'نقل قيد اليومية';
+
+  @override
+  String get journalExportCollection => 'تصدير مجموعة اليوميات';
+
+  @override
+  String get journalDeleteCollection => 'حذف المجموعة';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'هل تريد حذف هذه المجموعة وكل محتوياتها نهائيًا؟';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'احفظ مسودات اليوميات في هذه المجموعة أو تجاهلها قبل حذفها.';
+
+  @override
+  String get journalDetails => 'تفاصيل اليومية';
+
+  @override
+  String get journalDetailField => 'حقل اليومية';
+
+  @override
+  String get journalAddField => 'إضافة حقل';
+
+  @override
+  String get journalAddParameter => 'إضافة معامل';
+
+  @override
+  String get journalParameterName => 'اسم المعامل';
+
+  @override
+  String get journalParameterValues => 'قيم المعامل، قيمة واحدة في كل سطر';
+
+  @override
+  String get journalPickDate => 'اختيار التاريخ';
+
+  @override
+  String get journalPickTime => 'اختيار الوقت';
+
+  @override
+  String get journalDated => 'إدخالات مؤرخة';
+
+  @override
+  String get journalDate => 'التاريخ';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'يُبقي تغيير نمط وقت السلسلة على التواريخ والأوقات المحلية. في سلسلة الأيام الكاملة، يُطبَّق الوقت المختار على كل تاريخ أصلي.';
+
+  @override
+  String get journalEntry => 'إدخال في اليوميات';
+
+  @override
+  String get journalStatusDraft => 'مسودة';
+
+  @override
+  String get journalStatusFinal => 'نهائي';
+
+  @override
+  String get journalEditingUnavailable => 'لا يمكن تحرير هذا الإدخال.';
+
+  @override
+  String get journalStatus => 'الحالة';
+
+  @override
+  String get journalAddDescription => 'إضافة وصف';
+
+  @override
+  String get journalRemoveDescription => 'إزالة الوصف';
+
+  @override
+  String get journalDuplicate => 'تكرار الإدخال';
+
+  @override
+  String get journalDeleteSeries => 'هل تريد حذف الإدخال بالكامل مع تكراراته؟';
+
+  @override
+  String get journalFloatingTime => 'الوقت المحلي';
+
+  @override
+  String get journalZonedTime => 'وقت بمنطقة زمنية';
+
+  @override
+  String get journalRetainedDrafts => 'مسودات اليوميات المحلية';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'سيؤدي هذا إلى تجاهل التعديلات غير المحفوظة على هذا الإدخال.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'يستخدم هذا الإجراء الإدخال المحفوظ. ستبقى تعديلاتك غير المحفوظة في المسودة المحلية.';
+
+  @override
+  String get journalStatusUnspecified => 'غير محدد';
+
+  @override
+  String get journalStatusCancelled => 'ملغى';
+
+  @override
+  String get journalDescriptionSettings => 'إعدادات الوصف';
+
+  @override
+  String get journalDescriptionLanguage => 'اللغة';
+
+  @override
+  String get journalAlternateRepresentation => 'تمثيل بديل';
+
+  @override
+  String get journalRelatedItems => 'العناصر ذات الصلة';
+
+  @override
+  String get journalInspectOccurrences => 'البحث عن تكرار';
+
+  @override
+  String get journalTechnicalDetails => 'التفاصيل التقنية';
+
+  @override
+  String get journalStoredProperties => 'الخصائص المخزنة';
+
+  @override
+  String get journalAdditionalProperties => 'خصائص إضافية';
+
+  @override
+  String get journalAdditionalComponents => 'مكونات منظّمة إضافية';
+
+  @override
+  String get journalPropertyType => 'نوع الخاصية';
+
+  @override
+  String get journalComponentType => 'نوع المكوّن';
+
+  @override
+  String get journalAddProperty => 'إضافة خاصية';
+
+  @override
+  String get journalAddComponent => 'إضافة مكوّن';
+
+  @override
+  String get journalPersonSearch => 'الاسم أو البريد الإلكتروني';
+
+  @override
+  String get journalParticipants => 'المشاركون';
+
+  @override
+  String get participantName => 'اسم المشارك';
+
+  @override
+  String get participantDescription => 'وصف المشارك';
+
+  @override
+  String get participantUrl => 'رابط المشارك';
+
+  @override
+  String get reportAssignmentProgress => 'الإبلاغ عن التقدم';
+
+  @override
+  String get assignmentProgressPercent => 'التقدم (٠–١٠٠٪)';
+
+  @override
+  String get participantCalendarAddress => 'عنوان التقويم';
+
+  @override
+  String get participantType => 'نوع المشارك';
+
+  @override
+  String get invalidCalendarAddress =>
+      'أدخل عنوان تقويم أو عنوان بريد إلكتروني.';
+
+  @override
+  String get attendeeRole => 'دور المشارك';
+
+  @override
+  String get attendeeChair => 'رئيس الاجتماع';
+
+  @override
+  String get attendeeNonParticipant => 'غير مشارك';
+
+  @override
+  String get journalEditParticipant => 'تعديل المشارك';
+
+  @override
+  String get journalAddParticipant => 'إضافة مشارك';
+
+  @override
+  String get journalTimeReference => 'المرجع الزمني';
+
+  @override
+  String get refreshJournal => 'تحديث اليوميات';
+
+  @override
+  String get journalColor => 'لون اليوميات';
+
+  @override
+  String get journalAddRelatedItem => 'إضافة عنصر مرتبط';
+
+  @override
+  String get journalChangeRelatedItem => 'تغيير العنصر المرتبط';
+
+  @override
+  String get journalResumeImport => 'استئناف الاستيراد';
 }

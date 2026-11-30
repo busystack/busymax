@@ -5,6 +5,7 @@ import 'package:busymax/src/dav/ical/ical_task_alarm.dart';
 import 'package:busymax/src/ui/common/schedule/schedule_interactions.dart';
 
 import '../../support/schedule_parity_fixture.dart';
+import '../../support/local_journal_fixture.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -29,6 +30,9 @@ import 'package:busymax/src/calendar_providers/cloud_calendar_client.dart';
 import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
 import 'package:busymax/src/config/build_config.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
+import 'package:busymax/src/journal/journal_repository.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
@@ -88,6 +92,28 @@ final _longScheduleDetailsNotes = List.generate(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Android foreground refresh can finish after the shell closes', (
+    tester,
+  ) async {
+    final syncStarted = Completer<void>();
+    final syncFinished = Completer<void>();
+    final harness = await _pumpApp(
+      tester,
+      AppSettings.defaults(),
+      onForegroundSync: () {
+        syncStarted.complete();
+        return syncFinished.future;
+      },
+    );
+    addTearDown(harness.dispose);
+    expect(syncStarted.isCompleted, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    syncFinished.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Schedule can hide an account or open its settings without collapsing it',
@@ -228,7 +254,7 @@ void main() {
         taskListId: 'visible-list',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Edit Task'), findsWidgets);
+      expect(find.byTooltip('Edit Task'), findsWidgets);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
@@ -380,6 +406,22 @@ void main() {
         await seedScheduleParityFixture(db);
         await db.delete(db.calendarEvents).go();
         final today = DateTime.now().toIso8601String().substring(0, 10);
+        final journalSource = await seedLocalJournalCollection(db);
+        final journal = IcalDocument.parse(
+          [
+            'BEGIN:VCALENDAR',
+            'BEGIN:VJOURNAL',
+            'DTSTART;VALUE=DATE:${today.replaceAll('-', '')}',
+            'END:VJOURNAL',
+            'END:VCALENDAR',
+            '',
+          ].join('\r\n'),
+        ).calendarComponents.single;
+        await JournalRepository(db).create(
+          journalSource,
+          title: 'Overflow journal',
+          start: journal.firstProperty('DTSTART'),
+        );
         for (var i = 0; i < 12; i++) {
           await db
               .into(db.calendarEvents)
@@ -403,26 +445,45 @@ void main() {
       },
     );
     addTearDown(harness.dispose);
-    final more = find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is TextButton &&
-              widget.child is Text &&
-              RegExp(r'^\+?\d+ more$')
-                  .hasMatch((widget.child as Text).data ?? ''),
-        )
-        .hitTestable();
-    expect(more, findsOneWidget);
-    await tester.tap(more);
+    final more = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextButton &&
+          widget.child is Text &&
+          RegExp(r'^\+?\d+ more$').hasMatch((widget.child as Text).data ?? ''),
+    );
+    await _scrollUntilBuilt(tester, more);
+    expect(more.hitTestable(), findsOneWidget);
+    await tester.tap(more.hitTestable());
     await tester.pumpAndSettle();
-    final row = find.widgetWithText(ListTile, 'Date-only task');
-    await tester.scrollUntilVisible(
-      row,
-      200,
-      scrollable: find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.byType(Scrollable),
+    final list = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(Scrollable),
+    );
+    final event = find.widgetWithText(ListTile, 'Overflow event 0');
+    await tester.scrollUntilVisible(event, 200, scrollable: list);
+    expect(
+      find.descendant(
+        of: event,
+        matching: find.byIcon(Icons.calendar_today_outlined),
       ),
+      findsOneWidget,
+    );
+    final journal = find.widgetWithText(ListTile, 'Overflow journal');
+    await tester.scrollUntilVisible(journal, 200, scrollable: list);
+    expect(
+      find.descendant(of: journal, matching: find.byIcon(Icons.book_outlined)),
+      findsOneWidget,
+    );
+    expect(tester.widget<ListTile>(journal).trailing, isNull);
+    final row = find.widgetWithText(ListTile, 'Date-only task');
+    final position = tester.state<ScrollableState>(list).position;
+    position.jumpTo(position.minScrollExtent);
+    await tester.pump();
+    await tester.scrollUntilVisible(row, 160, scrollable: list);
+    expect(tester.widget<ListTile>(row).trailing, isNull);
+    expect(
+      find.descendant(of: row, matching: find.byType(Checkbox)),
+      findsOneWidget,
     );
     await tester.tap(_completionControl(row));
     await tester.pumpAndSettle();
@@ -1006,13 +1067,16 @@ void main() {
         backend.tap(row);
         await tester.pumpAndSettle();
         expect(details, findsOneWidget);
+        final sheet = find
+            .ancestor(of: details, matching: find.byType(BottomSheet))
+            .first;
         expect(
-          find.descendant(of: details, matching: find.text('Editable task')),
+          find.descendant(of: sheet, matching: find.text('Editable task')),
           findsOneWidget,
         );
         expect(
           find.descendant(
-            of: details,
+            of: sheet,
             matching: find.text('Other task with the same provider ID'),
           ),
           findsNothing,
@@ -1066,6 +1130,7 @@ void main() {
       find.descendant(of: details, matching: find.textContaining('12:00 AM')),
       findsNothing,
     );
+    await tester.tap(find.byTooltip('Edit Task').hitTestable());
     await _pumpUntilFound(tester, find.byType(AndroidTaskEditor));
     expect(
       find.byType(AndroidScheduleScreen, skipOffstage: false),
@@ -1763,7 +1828,7 @@ void main() {
       find.byKey(const ValueKey('android-schedule-details-scroll')),
       findsOneWidget,
     );
-    expect(find.text('Edit Task'), findsOneWidget);
+    expect(find.byTooltip('Edit Task'), findsOneWidget);
 
     await harness.dispose();
   });
@@ -1874,7 +1939,7 @@ void main() {
     );
     addTearDown(harness.dispose);
 
-    expect(find.text('No events or tasks'), findsOneWidget);
+    expect(find.text('No events, tasks, or journal entries'), findsOneWidget);
     waiting = true;
     await tester.tap(find.byKey(const ValueKey('android-workspace-menu')));
     await tester.pumpAndSettle();
@@ -1882,12 +1947,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 220));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('No events or tasks'), findsNothing);
+    expect(find.text('No events, tasks, or journal entries'), findsNothing);
 
     destination.complete();
     await tester.pumpAndSettle();
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('No events or tasks'), findsOneWidget);
+    expect(find.text('No events, tasks, or journal entries'), findsOneWidget);
 
     await harness.dispose();
   });
@@ -1928,7 +1993,7 @@ void main() {
           final details = find.byKey(
             const ValueKey('android-schedule-details-scroll'),
           );
-          final edit = find.text('Edit Task');
+          final edit = find.byTooltip('Edit Task');
           expect(details, findsOneWidget, reason: label);
           expect(find.text(_longScheduleDetailsNotes), findsOneWidget);
           expect(edit, findsOneWidget, reason: label);
@@ -2111,7 +2176,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Invitation event'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Export'));
+      await tester.tap(find.byTooltip('Export'));
       await tester.pumpAndSettle();
       expect(find.text('This event'), findsOneWidget);
       expect(find.text('Entire series'), findsOneWidget);
@@ -2155,7 +2220,7 @@ void main() {
     );
     addTearDown(harness.dispose);
     final today = DateTime.now();
-    final noon = DateTime.utc(today.year, today.month, today.day, 12);
+    final noon = DateTime(today.year, today.month, today.day, 12).toUtc();
     await (harness.database.update(
       harness.database.calendarEvents,
     )..where((row) => row.id.equals('overnight'))).write(
@@ -4150,6 +4215,104 @@ void main() {
     await harness.dispose();
   });
 
+  for (final mode in ['replace and add', 'remove all', 'unfinished only']) {
+    testWidgets(
+      'existing Android CalDAV task restores attachments after reopening ($mode)',
+      (tester) async {
+        final harness = await _pumpApp(tester, AppSettings.defaults());
+        addTearDown(harness.dispose);
+        const oldUrl = 'https://example.test/old';
+        const newUrl = 'https://example.test/new';
+        final task = await _seedAndroidDavTree(
+          harness.database,
+          parentAttachments: ['ATTACH:$oldUrl'],
+        );
+        final key = _scopedTaskRecoveryKey(
+          task.accountId,
+          task.taskListId,
+          task.id,
+        );
+        final raw = await harness.container
+            .read(tasksRepositoryForAccountProvider(task.accountId))
+            .nativeTaskExport(task.taskListId, task.id);
+        final original = editableAttachmentProperties(
+          readIcalItemLinks(
+            raw!,
+            const IcalComponentKey(componentType: 'VTODO', uid: 'parent-uid'),
+          ),
+        );
+        final attachments = switch (mode) {
+          'replace and add' => <DavRawPropertyValue>[
+            const DavRawPropertyValue(value: newUrl),
+            DavRawPropertyValue(
+              value: 'AAE=',
+              parameters: [
+                for (final (name, value) in [
+                  ('VALUE', 'BINARY'),
+                  ('ENCODING', 'BASE64'),
+                  ('X-FILENAME', 'recovered.bin'),
+                ])
+                  IcalParameter(name: name, values: [value], wasQuoted: false),
+              ],
+            ),
+          ],
+          'remove all' => <DavRawPropertyValue>[],
+          _ => null,
+        };
+        secureStorage[key] = jsonEncode({
+          'v': 2,
+          'savedAt': DateTime.now().toIso8601String(),
+          'accountId': task.accountId,
+          'taskListId': task.taskListId,
+          'taskId': task.id,
+          'baseTitle': task.title,
+          'observedTask': task.toDraftBaselineJson(),
+          'notes': 'Recovered notes',
+          if (attachments != null) ...{
+            'icalAttachments': attachments
+                .map((item) => item.toJson())
+                .toList(),
+            'attachmentsBaseline': icalAttachmentInventoryFingerprint(original),
+          },
+          'pendingAttachmentLink': {
+            'index': null,
+            'text': 'https://unfinished',
+          },
+        });
+
+        await _openAndroidTaskEditor(tester, task, BusyProvider.nextcloud);
+        await tester.tap(find.text('Restore'));
+        await tester.pumpAndSettle();
+        await _scrollUntilBuilt(tester, find.text('https://unfinished'));
+        expect(find.text('https://unfinished'), findsOneWidget);
+        if (mode == 'replace and add') {
+          expect(find.text(newUrl), findsOneWidget);
+          expect(find.text('recovered.bin'), findsOneWidget);
+        }
+        expect(
+          find.text(oldUrl),
+          mode == 'unfinished only' ? findsOneWidget : findsNothing,
+        );
+        final persisted = jsonDecode(secureStorage[key]!) as Map;
+        expect(persisted.containsKey('icalAttachments'), attachments != null);
+        expect(
+          persisted['icalAttachments'],
+          attachments?.map((item) => item.toJson()).toList(),
+        );
+        expect(
+          persisted['attachmentsBaseline'],
+          attachments == null
+              ? null
+              : icalAttachmentInventoryFingerprint(original),
+        );
+        expect(
+          await harness.database.select(harness.database.pendingOps).get(),
+          isEmpty,
+        );
+      },
+    );
+  }
+
   testWidgets(
     'Android task recovery retains notes after a remote rename and movement',
     (tester) async {
@@ -5982,7 +6145,9 @@ void main() {
       await tester.tap(task);
       await tester.pumpAndSettle();
       final edit = tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Edit Task'))
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.edit_outlined),
+          )
           .onPressed!;
       edit();
       edit();
@@ -6065,7 +6230,7 @@ void main() {
       final acknowledgedOpen = tester.widget<ListTile>(tile).onTap!;
       oldOpen();
       await tester.pumpAndSettle();
-      final edit = find.widgetWithText(FilledButton, 'Edit Task');
+      final edit = find.byTooltip('Edit Task');
       await tester.ensureVisible(edit);
       await tester.tap(edit);
       await tester.pump();
@@ -9229,8 +9394,7 @@ Future<void> _scrollUntilBuilt(WidgetTester tester, Finder target) async {
 Future<void> _pumpUntilFound(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
   for (var attempt = 0; attempt < 20 && target.evaluate().isEmpty; attempt++) {
-    final edit = find.widgetWithText(
-      FilledButton,
+    final edit = find.byTooltip(
       tester.element(find.byType(Scaffold).last).l10n.editTask,
     );
     if (edit.evaluate().isNotEmpty) {
@@ -9263,6 +9427,7 @@ Future<_AndroidAppHarness> _pumpApp(
   String? localTimeZone,
   Future<void> Function(AppDatabase database)? seedDatabase,
   Future<void> Function(String accountId)? onCalendarSync,
+  Future<void> Function()? onForegroundSync,
   FeedbackSubmissionService? feedbackService,
   CloudCalendarClient? calendarClient,
   GoogleCalendarApiClient? googleSharingClient,
@@ -9360,7 +9525,9 @@ Future<_AndroidAppHarness> _pumpApp(
       localSettingsStoreProvider.overrideWithValue(
         MemorySettingsStore(settings.toJson()),
       ),
-      allAccountsSyncRunnerProvider.overrideWithValue(() async {}),
+      allAccountsSyncRunnerProvider.overrideWithValue(
+        onForegroundSync ?? () async {},
+      ),
       notificationReconcilerProvider.overrideWithValue(
         CallbackNotificationReconciler(() async {}),
       ),
@@ -10029,6 +10196,7 @@ Future<TaskEntity> _seedAndroidDavTree(
   bool recurringChild = false,
   bool readOnly = false,
   String? categories,
+  List<String> parentAttachments = const [],
 }) async {
   final task = await _seedAndroidEditorTask(database);
   await database.delete(database.tasks).go();
@@ -10076,6 +10244,7 @@ Future<TaskEntity> _seedAndroidDavTree(
           'BEGIN:VTODO',
           'UID:${title.toLowerCase()}-uid',
           'SUMMARY:$title',
+          if (title == 'Parent') ...parentAttachments,
           if (categories != null) 'CATEGORIES:$categories',
           if (title != 'Parent' || explicitParentStatus) 'STATUS:NEEDS-ACTION',
           if (title != recurringTitle ||

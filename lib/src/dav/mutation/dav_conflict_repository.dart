@@ -1,3 +1,5 @@
+import 'dav_conflict_analyzer.dart';
+
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -415,7 +417,11 @@ final class DavConflictResolutionService {
         operation.mutationPatchJson == null) {
       throw _resolutionUnavailable();
     }
-    final patch = DavMutationPatch.fromJsonString(operation.mutationPatchJson!);
+    final patch = const DavConflictAnalyzer().reapplyLocal(
+      baselineRawIcs: operation.baselineRawIcs,
+      remoteRawIcs: snapshot.remoteRawIcs,
+      localPatch: DavMutationPatch.fromJsonString(operation.mutationPatchJson!),
+    );
     patch.applyTo(snapshot.remoteRawIcs, nowUtc: _nowUtc());
     final now = _nowUtc().toIso8601String();
     await _database.transaction(() async {
@@ -425,6 +431,7 @@ final class DavConflictResolutionService {
         PendingOpsCompanion(
           baselineEtag: Value(snapshot.remoteEtag),
           baselineRawIcs: Value(snapshot.remoteRawIcs),
+          mutationPatchJson: Value(patch.toJsonString()),
           state: const Value('pending'),
           conflictState: const Value(null),
           conflictSnapshotId: const Value(null),
@@ -873,7 +880,7 @@ bool _hasObjectIdentity(DavPreparedObject canonical, DavObject object) =>
     }
     final componentType = (decoded['componentType']! as String).toUpperCase();
     final uid = decoded['uid']! as String;
-    if ((componentType != 'VEVENT' && componentType != 'VTODO') ||
+    if (!const {'VEVENT', 'VTODO', 'VJOURNAL'}.contains(componentType) ||
         uid.isEmpty) {
       return null;
     }
@@ -1052,7 +1059,8 @@ String _duplicateResource(
   final document = IcalDocument.parse(source);
   final stamp = _utcIcal(nowUtc);
   for (final component in document.calendarComponents.where(
-    (component) => component.name == 'VEVENT' || component.name == 'VTODO',
+    (component) =>
+        const {'VEVENT', 'VTODO', 'VJOURNAL'}.contains(component.name),
   )) {
     final uidProperty = component.firstProperty('UID');
     if (uidProperty == null) throw _resolutionUnavailable();

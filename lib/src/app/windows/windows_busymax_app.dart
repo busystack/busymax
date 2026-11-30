@@ -4,6 +4,7 @@ import '../../features/notifications/daily_summary_policy.dart';
 import '../../ui/windows/windows_diagnostics_dialog.dart';
 
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import '../../platform/windows/windows_clock_preference.dart';
 import '../../platform/windows/windows_first_weekday_source.dart';
 import '../../platform/common/desktop_services.dart';
 import '../../ui/windows/windows_schedule_page.dart';
+import '../../ui/windows/windows_journal_page.dart';
 import '../../ui/windows/windows_settings_page.dart';
 import '../../ui/windows/windows_tasks_page.dart';
 import '../../ui/windows/windows_workspace_shell.dart';
@@ -49,6 +51,7 @@ final windowsAppRouter = GoRouter(
         child: WindowsTasksPage(),
       ),
     ),
+    GoRoute(path: '/journals', redirect: (_, _) => '/schedule'),
     GoRoute(
       path: '/settings',
       builder: (_, state) => WindowsWorkspaceShell(
@@ -82,6 +85,12 @@ class _WindowsBusyMaxAppState extends ConsumerState<WindowsBusyMaxApp>
   late final WindowsClockPreference _clockPreference;
   late final BusyMaxSystemFirstWeekdayController _firstWeekdayController;
   Future<void> _calendarOpenTail = Future<void>.value();
+
+  @override
+  Future<AppExitResponse> didRequestAppExit() async =>
+      await windowsJournalNavigation.requestClose()
+      ? AppExitResponse.exit
+      : AppExitResponse.cancel;
 
   @override
   void initState() {

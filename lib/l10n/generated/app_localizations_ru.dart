@@ -688,7 +688,15 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выберите в настройках, что нужно показывать, а затем обновите расписание.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'Нет видимых календарей, списков задач или журналов';
+
+  @override
   String get scheduleNoSearchResults => 'Подходящих событий или задач нет';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'Подходящих событий, задач или записей в журналах нет';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4131,4 +4139,296 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'Загрузить следующие дни';
+
+  @override
+  String get journals => 'Журналы';
+
+  @override
+  String get newJournalEntry => 'Новая запись в журнале';
+
+  @override
+  String get newJournalSource => 'Новый журнал';
+
+  @override
+  String get editJournalEntry => 'Изменить запись в журнале';
+
+  @override
+  String get noScheduleItems => 'Нет событий, задач или записей в журналах';
+
+  @override
+  String get newJournal => 'Новая запись';
+
+  @override
+  String get newJournalCollection => 'Новая коллекция журналов';
+
+  @override
+  String get journalEditorSource => 'Журнал';
+
+  @override
+  String get journalCollection => 'Коллекция журналов';
+
+  @override
+  String get untitledJournal => 'Запись без названия';
+
+  @override
+  String get journalNoEntries => 'Записи журнала не найдены.';
+
+  @override
+  String get journalOperationFailed =>
+      'Не удалось выполнить действие с журналом.';
+
+  @override
+  String get journalPendingRecovery =>
+      'В ожидающей записи журнала есть конфликтующие версии одного повторения. Перед отправкой выберите по одной версии каждого повторения. Исходный запрос можно экспортировать в пакете восстановления.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'Исходный запрос мог дойти до сервера. Исправление станет доступно, когда сервер подтвердит, что запрос можно безопасно заменить. Пакет восстановления по-прежнему можно экспортировать.';
+
+  @override
+  String get journalCheckRecovery => 'Проверить сервер перед исправлением';
+
+  @override
+  String get journalExportRecovery =>
+      'Экспортировать пакет восстановления (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate =>
+      'Поставить проверенную запись журнала в очередь';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'Записи, ожидающие восстановления, исключены из экспорта календаря. Откройте соответствующую запись в разделе «Журналы», чтобы проверить или экспортировать ожидающий запрос.';
+
+  @override
+  String get journalDraftSaved => 'Черновик сохранён на этом устройстве';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'Не удалось сохранить черновик журнала на этом устройстве.';
+
+  @override
+  String get journalDraftStale =>
+      'Запись журнала изменилась с момента создания черновика. Можно скопировать свои изменения, прежде чем отбросить черновик и снова открыть запись.';
+
+  @override
+  String get journalEditOccurrence => 'Изменить это повторение';
+
+  @override
+  String get journalEditFuture => 'Изменить это и последующие повторения';
+
+  @override
+  String get journalDeleteOccurrence => 'Удалить это повторение';
+
+  @override
+  String get journalCancelFuture => 'Отменить это и последующие повторения';
+
+  @override
+  String get journalDeleteFuture => 'Удалить это и последующие повторения';
+
+  @override
+  String get journalMove => 'Переместить запись журнала';
+
+  @override
+  String get journalExportCollection => 'Экспортировать коллекцию журналов';
+
+  @override
+  String get journalDeleteCollection => 'Удалить коллекцию';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'Удалить коллекцию и всё её содержимое без возможности восстановления?';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'Сохраните или отбросьте черновики в коллекции, прежде чем удалять её.';
+
+  @override
+  String get journalDetails => 'Сведения о журнале';
+
+  @override
+  String get journalDetailField => 'Поле журнала';
+
+  @override
+  String get journalAddField => 'Добавить поле';
+
+  @override
+  String get journalAddParameter => 'Добавить параметр';
+
+  @override
+  String get journalParameterName => 'Имя параметра';
+
+  @override
+  String get journalParameterValues =>
+      'Значения параметра, по одному на строку';
+
+  @override
+  String get journalPickDate => 'Выбрать дату';
+
+  @override
+  String get journalPickTime => 'Выбрать время';
+
+  @override
+  String get journalDated => 'Записи с датой';
+
+  @override
+  String get journalDate => 'Дата';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'При смене режима времени серии сохраняются местные даты и время. Для серии на весь день выбранное время применяется к каждой исходной дате.';
+
+  @override
+  String get journalEntry => 'Запись в журнале';
+
+  @override
+  String get journalStatusDraft => 'Черновик';
+
+  @override
+  String get journalStatusFinal => 'Окончательная';
+
+  @override
+  String get journalEditingUnavailable => 'Эту запись нельзя редактировать.';
+
+  @override
+  String get journalStatus => 'Статус';
+
+  @override
+  String get journalAddDescription => 'Добавить описание';
+
+  @override
+  String get journalRemoveDescription => 'Удалить описание';
+
+  @override
+  String get journalDuplicate => 'Создать копию записи';
+
+  @override
+  String get journalDeleteSeries => 'Удалить всю запись со всеми повторениями?';
+
+  @override
+  String get journalFloatingTime => 'Местное время';
+
+  @override
+  String get journalZonedTime => 'Время с часовым поясом';
+
+  @override
+  String get journalRetainedDrafts => 'Локальные черновики журнала';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Несохранённые изменения этой записи журнала будут удалены.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Для этого действия используется сохранённая запись. Несохранённые изменения останутся в локальном черновике.';
+
+  @override
+  String get journalStatusUnspecified => 'Не указано';
+
+  @override
+  String get journalStatusCancelled => 'Отменено';
+
+  @override
+  String get journalDescriptionSettings => 'Настройки описания';
+
+  @override
+  String get journalDescriptionLanguage => 'Язык';
+
+  @override
+  String get journalAlternateRepresentation => 'Альтернативное представление';
+
+  @override
+  String get journalRelatedItems => 'Связанные элементы';
+
+  @override
+  String get journalInspectOccurrences => 'Найти повторение';
+
+  @override
+  String get journalTechnicalDetails => 'Технические сведения';
+
+  @override
+  String get journalStoredProperties => 'Сохранённые свойства';
+
+  @override
+  String get journalAdditionalProperties => 'Дополнительные свойства';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Дополнительные структурированные компоненты';
+
+  @override
+  String get journalPropertyType => 'Тип свойства';
+
+  @override
+  String get journalComponentType => 'Тип компонента';
+
+  @override
+  String get journalAddProperty => 'Добавить свойство';
+
+  @override
+  String get journalAddComponent => 'Добавить компонент';
+
+  @override
+  String get journalPersonSearch => 'Имя или электронная почта';
+
+  @override
+  String get journalParticipants => 'Участники';
+
+  @override
+  String get participantName => 'Имя участника';
+
+  @override
+  String get participantDescription => 'Описание участника';
+
+  @override
+  String get participantUrl => 'URL участника';
+
+  @override
+  String get reportAssignmentProgress => 'Сообщить о ходе выполнения';
+
+  @override
+  String get assignmentProgressPercent => 'Ход выполнения (0–100 %)';
+
+  @override
+  String get participantCalendarAddress => 'Адрес календаря';
+
+  @override
+  String get participantType => 'Тип участника';
+
+  @override
+  String get invalidCalendarAddress =>
+      'Введите адрес календаря или электронной почты.';
+
+  @override
+  String get attendeeRole => 'Роль участника';
+
+  @override
+  String get attendeeChair => 'Председатель';
+
+  @override
+  String get attendeeNonParticipant => 'Не участвует';
+
+  @override
+  String get journalEditParticipant => 'Изменить участника';
+
+  @override
+  String get journalAddParticipant => 'Добавить участника';
+
+  @override
+  String get journalTimeReference => 'Система отсчёта времени';
+
+  @override
+  String get refreshJournal => 'Обновить журнал';
+
+  @override
+  String get journalColor => 'Цвет журнала';
+
+  @override
+  String get journalAddRelatedItem => 'Добавить связанный элемент';
+
+  @override
+  String get journalChangeRelatedItem => 'Изменить связанный элемент';
+
+  @override
+  String get journalResumeImport => 'Продолжить импорт';
 }

@@ -1,3 +1,7 @@
+import '../../journal/presentation/journal_pane.dart';
+import 'android_journal_dialog.dart';
+import '../../dav/storage/dav_settings_repository.dart';
+import '../../journal/presentation/journal_collection_actions.dart';
 import '../../features/settings/presentation/account_sync_status.dart';
 import '../../features/settings/presentation/account_settings_feedback.dart';
 import '../../features/sync/sync_request.dart';
@@ -14,6 +18,7 @@ import '../../features/schedule/presentation/schedule_event_details_format.dart'
 import '../../calendar_providers/calendar_mutation.dart';
 import '../../schedule/schedule_provider_links.dart';
 import 'android_nextcloud_collection_screen.dart';
+import 'android_dav_collection_export.dart';
 import '../../l10n/time_format_scope.dart';
 export '../android_local_network_access.dart'
     show isAndroidLocalNetworkHost, requiresAndroidLocalNetworkAccess;
@@ -30,14 +35,12 @@ import 'android_registration_setup_dialog.dart';
 import '../../core/auth/oauth_registration.dart';
 
 import 'dart:async';
+import 'dart:convert';
 
 import '../../features/settings/presentation/account_collection_creation_feedback.dart';
 
-import 'dart:convert';
-
 import 'package:busymax_android_platform/busymax_android_platform.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -1071,7 +1074,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
         (ref.watch(davCollectionsStreamProvider).valueOrNull ?? []).where(
           (c) =>
               c.accountId == account.id &&
-              (c.supportsEvents || c.supportsTasks),
+              (c.supportsEvents || c.supportsTasks || c.supportsJournals),
         );
     final pendingInvitations =
         ref
@@ -1090,6 +1093,18 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
               title: Text(account.displayLabel),
               subtitle: Text(_accountSubtitle(account)),
             ),
+            if (account.provider == BusyProvider.caldav ||
+                account.provider == BusyProvider.nextcloud)
+              SwitchListTile(
+                key: ValueKey('dav-account-journals-${account.id}'),
+                title: Text(context.l10n.journals),
+                value: account.journalsEnabled,
+                onChanged: (enabled) => unawaited(
+                  ref
+                      .read(davSettingsRepositoryProvider)
+                      .setJournalsEnabled(account.id, enabled),
+                ),
+              ),
             ListTile(
               key: ValueKey('account-recovery-${account.id}'),
               leading: SyncActivityIcon(
@@ -1305,6 +1320,17 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
                         ref
                             .read(davSettingsRepositoryProvider)
                             .setTasksSelected(collection.id, value),
+                      ),
+                    ),
+                  if (collection.supportsJournals)
+                    SwitchListTile(
+                      key: ValueKey('dav-journals-toggle-${collection.id}'),
+                      title: Text(context.l10n.journals),
+                      value: collection.journalsSelected,
+                      onChanged: (selected) => unawaited(
+                        ref
+                            .read(davSettingsRepositoryProvider)
+                            .setJournalsSelected(collection.id, selected),
                       ),
                     ),
                 ],

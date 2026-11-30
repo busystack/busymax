@@ -1,3 +1,10 @@
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
+import '../../dav/ical/ical_people.dart';
+import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
+import 'android_journal_controls.dart';
 import '../../features/sync/sync_request.dart';
 import '../../features/sync/sync_activity_icon.dart';
 import 'android_sync_feedback.dart';
@@ -21,11 +28,11 @@ import '../../ui/common/schedule/schedule_year_view.dart';
 import '../../ui/common/schedule/schedule_agenda_view.dart';
 import '../../ui/common/schedule/mini_calendar.dart';
 import '../../schedule/schedule_navigation_intent.dart';
+import '../../schedule/schedule_commands.dart';
 import '../../schedule/schedule_creation_destinations.dart';
 import '../../features/calendar/domain/event_move_policy.dart';
 import '../../features/calendar/domain/event_timing_policy.dart';
 import 'android_event_description_editor.dart';
-import '../../calendar_providers/calendar_description.dart';
 import 'android_time_zone_picker.dart';
 import '../../schedule/schedule_sidebar_order.dart';
 import '../../schedule/schedule_sidebar_sources.dart';
@@ -44,6 +51,18 @@ import '../../features/recurrence/presentation/recurrence_summary.dart';
 import 'package:busymax/src/core/auth/authorization_attempt.dart';
 
 import 'dart:async';
+
+import '../../ui/common/schedule/schedule_presentation.dart';
+
+import '../../journal/presentation/journal_pane.dart';
+import '../../journal/presentation/journal_item_details.dart';
+import '../../journal/journal_repository.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../db/app_database.dart' show DavCollection;
+import '../../dav/storage/dav_collection_capabilities.dart';
+import 'android_journal_dialog.dart';
+
 import 'dart:convert';
 
 import 'package:busymax_android_platform/busymax_android_platform.dart';
@@ -77,8 +96,8 @@ import '../../features/recurrence/domain/recurrence_editing.dart';
 import '../../features/recurrence/domain/recurrence_rule.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/localized_formatters.dart';
+import '../../l10n/time_format_scope.dart' show formatClockDateTime;
 import '../../l10n/nextcloud_collection_error_description.dart';
-import '../../l10n/time_format_scope.dart';
 import '../../l10n/week_preferences_scope.dart';
 import '../../microsoft_calendar/microsoft_calendar_models.dart';
 import '../../providers/busy_provider.dart';
@@ -127,6 +146,7 @@ final _androidScheduleItemsProvider = FutureProvider.autoDispose
       final visibility = ScheduleSourceVisibility.fromSources(
         calendarSources: sources,
         taskLists: lists,
+        journals: await ref.watch(scheduleJournalSourcesProvider.future),
         settings: settings,
       );
       final repository = ref.watch(scheduleRepositoryProvider);
@@ -147,6 +167,7 @@ final _androidScheduleItemsProvider = FutureProvider.autoDispose
           range: ScheduleRange.days(DateTime.now(), count: key.agendaDays),
           sourceIds: visibility.visibleCalendarSourceIds,
           taskListKeys: visibility.visibleTaskListKeys,
+          journalSourceIds: visibility.visibleJournalSourceIds,
           overdueLimit: key.overdueLimit,
           noDateLimit: key.noDateLimit,
         );
@@ -164,47 +185,16 @@ final _androidScheduleItemsProvider = FutureProvider.autoDispose
                 query: key.query,
                 sourceIds: visibility.visibleCalendarSourceIds,
                 taskListKeys: visibility.visibleTaskListKeys,
+                journalSourceIds: visibility.visibleJournalSourceIds,
                 sourceFilterActive: true,
                 taskListFilterActive: true,
+                journalSourceFilterActive: true,
+                includeJournals: true,
                 taskCompletion: ScheduleTaskCompletion.all,
                 showNoDateTasks: false,
               ),
         ),
       );
-    });
-
-// A mini-calendar always draws six weeks, independently of full Month's
-// actual week count. Fetch precisely the dates that its markers represent.
-final _androidMiniCalendarItemsProvider = FutureProvider.autoDispose
-    .family<List<ScheduleItem>, ({DateTime month, int firstWeekday})>((
-      ref,
-      key,
-    ) async {
-      ref.watch(scheduleDataRevisionProvider);
-      final sources = await ref.watch(calendarSourcesStreamProvider.future);
-      final lists = await ref.watch(scheduleTaskListsProvider.future);
-      final visibility = ScheduleSourceVisibility.fromSources(
-        calendarSources: sources,
-        taskLists: lists,
-        settings: ref.watch(appSettingsControllerProvider),
-      );
-      final start = ScheduleRange.month(
-        key.month,
-        firstWeekday: key.firstWeekday,
-      ).start;
-      return ref
-          .watch(scheduleRepositoryProvider)
-          .listItems(
-            range: ScheduleRange.days(start, count: 42),
-            filters: ScheduleFilters(
-              sourceIds: visibility.visibleCalendarSourceIds,
-              taskListKeys: visibility.visibleTaskListKeys,
-              sourceFilterActive: true,
-              taskListFilterActive: true,
-              taskCompletion: ScheduleTaskCompletion.all,
-              showNoDateTasks: false,
-            ),
-          );
     });
 
 class AndroidScheduleScreen extends ConsumerStatefulWidget {
@@ -337,6 +327,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     final visibility = ScheduleSourceVisibility.fromSources(
       calendarSources: sourceInventory.valueOrNull ?? const [],
       taskLists: taskInventory.valueOrNull ?? const [],
+      journals:
+          ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const [],
       settings: settings,
     );
     var items = page.whenData((value) => value.items);
@@ -351,6 +343,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         ScheduleProjection.day(DateTime.now()).toIso8601String(),
         sourceKeys,
         listKeys,
+        ...visibility.visibleJournalSourceIds.toList()..sort(),
       ]);
       if (!sourceInventory.isLoading &&
           !taskInventory.isLoading &&
@@ -674,6 +667,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     final visibility = ScheduleSourceVisibility.fromSources(
       calendarSources: sourceState.valueOrNull ?? const [],
       taskLists: listState.valueOrNull ?? const [],
+      journals:
+          ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const [],
       settings: ref.watch(appSettingsControllerProvider),
     );
     if (!items.isLoading &&
@@ -683,7 +678,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         sourceState.hasValue &&
         listState.hasValue &&
         !visibility.hasCalendarSources &&
-        !visibility.hasTaskLists) {
+        !visibility.hasTaskLists &&
+        visibility.visibleJournalSourceIds.isEmpty) {
       return Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -693,7 +689,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
               const Icon(Icons.calendar_today_outlined),
               const SizedBox(height: 12),
               Text(
-                context.l10n.scheduleNoSources,
+                context.l10n.scheduleNoVisibleSources,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
@@ -750,7 +746,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                   .setAndroidScheduleViewMode(value),
             ),
             onOpen: (item) => _showItem(context, item),
-            onToggleTask: _toggleTask,
+            onTaskCompletionChanged: _setTaskCompleted,
             taskMutationIntent: _taskMutationIntent,
             taskMutationsInFlight: _taskMutationsInFlight,
             onTaskMutationConsumed: _consumeTaskMutation,
@@ -774,32 +770,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                 .scheduleDayEndMinute,
             agendaEmptyBuilder: items.isLoading || coverageComplete != true
                 ? (context) => const SizedBox.shrink()
-                : (context) => Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(context.l10n.noEventsOrTasks),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            if (_canCreateEvent)
-                              TextButton.icon(
-                                icon: const Icon(Icons.event_outlined),
-                                label: Text(context.l10n.newEvent),
-                                onPressed: () => _createEvent(context),
-                              ),
-                            if (_canCreateTask)
-                              TextButton.icon(
-                                icon: const Icon(Icons.checklist_outlined),
-                                label: Text(context.l10n.newTask),
-                                onPressed: () =>
-                                    _createItem(context, itemType: 'task'),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                : (context) =>
+                      Center(child: Text(context.l10n.noScheduleItems)),
           ),
         ),
         if (items.isLoading)
@@ -910,7 +882,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
               key: const ValueKey('android-search-results'),
               items: items.valueOrNull ?? const [],
               onOpen: (item) => _showItem(context, item),
-              onToggleTask: _toggleTask,
+              onTaskCompletionChanged: _setTaskCompleted,
               onToggleChecklist: _toggleChecklist,
               searchCriteria: criteria,
               searchQuery: query,
@@ -923,7 +895,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                       icon: Icons.search_off,
                       title: !criteria.hasSources
                           ? context.l10n.searchNoSources
-                          : context.l10n.scheduleNoSearchResults,
+                          : context.l10n.scheduleNoMatchingItems,
                       detail: context.l10n.scheduleNoSearchResultsDescription,
                     ),
             ),
@@ -1110,6 +1082,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     final visibility = ScheduleSourceVisibility.fromSources(
       calendarSources: sources,
       taskLists: lists,
+      journals:
+          ref.read(scheduleJournalSourcesProvider).valueOrNull ?? const [],
       settings: ref.read(appSettingsControllerProvider),
     );
     final now = DateTime.now();
@@ -1122,6 +1096,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         firstWeekday: _firstWeekday(context),
         sourceIds: visibility.visibleCalendarSourceIds,
         taskListKeys: visibility.visibleTaskListKeys,
+        journalSourceIds: visibility.visibleJournalSourceIds,
       ).remapTaskLists(ref.read(taskListIdReplacementsProvider));
       _searchCriteria = _initialSearchCriteria;
       _searching = true;
@@ -1164,6 +1139,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     ),
     sources: ref.watch(calendarSourcesStreamProvider).valueOrNull ?? const [],
     taskLists: ref.watch(scheduleTaskListsProvider).valueOrNull ?? const [],
+    journalSources:
+        ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const [],
     onChanged: (value) => setState(() {
       _notificationDate = null;
       _allTaskLists = false;
@@ -1256,7 +1233,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         IconButton(
           tooltip: context.l10n.create,
           icon: const Icon(Icons.add),
-          onPressed: _canCreateEvent || _canCreateTask
+          onPressed: _canCreateEvent || _canCreateTask || _canCreateJournal
               ? () => _createItem(context)
               : null,
         ),
@@ -1276,6 +1253,43 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
           )
           .toList()
           .isNotEmpty;
+
+  bool get _canCreateJournal =>
+      (ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const []).any(
+        (source) =>
+            collectionCapabilitiesFromStored(source).canAttemptCreateJournal,
+      );
+
+  Future<void> _journalDialog(
+    BuildContext context,
+    JournalPaneAction action, {
+    JournalScheduleItem? item,
+    String? sourceId,
+    String? accountId,
+    DateTime? initialDate,
+    bool? initialOccurrenceScope,
+  }) => showAndroidJournalDialog(
+    context,
+    action,
+    item: item,
+    sourceId: sourceId,
+    accountId: accountId,
+    initialDate: initialDate,
+    initialOccurrenceScope: initialOccurrenceScope,
+    openScheduleItem: _openJournalScheduleReference,
+    openLinkedJournal: _showItem,
+    onRefresh: (scope) async {
+      final account = await ref
+          .read(accountsRepositoryProvider)
+          .accountById(scope.accountId!);
+      if (!context.mounted || account == null) return;
+      if (!await ensureAndroidLocalNetworkAccess(context, account.authority) ||
+          !context.mounted) {
+        return;
+      }
+      await refreshFromAndroid(context, ref, scope);
+    },
+  );
 
   void _movePeriod(ScheduleViewMode mode, int direction) {
     setState(() {
@@ -1314,6 +1328,9 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                   taskLists:
                       ref.read(scheduleTaskListsProvider).valueOrNull ??
                       const [],
+                  journalSources:
+                      ref.read(scheduleJournalSourcesProvider).valueOrNull ??
+                      const [],
                   onChanged: (value) {
                     setState(() {
                       _notificationDate = null;
@@ -1344,6 +1361,31 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
   Widget _sourcesPane({bool dismissOnNavigate = false}) => _AndroidSourcesPane(
     compact: dismissOnNavigate,
     selectedDate: _anchor,
+    onJournalAction: (action, sourceId, accountId) async {
+      if (action == JournalPaneAction.createCollection ||
+          action == JournalPaneAction.renameCollection ||
+          action == JournalPaneAction.removeCollection) {
+        final account = await ref
+            .read(accountsRepositoryProvider)
+            .accountById(accountId);
+        if (!mounted ||
+            account == null ||
+            !await ensureAndroidLocalNetworkAccess(
+              context,
+              account.authority,
+            )) {
+          return;
+        }
+      }
+      if (mounted) {
+        await _journalDialog(
+          context,
+          action,
+          sourceId: sourceId,
+          accountId: accountId,
+        );
+      }
+    },
     onNavigate: (date, mode) {
       if (dismissOnNavigate) {
         Navigator.pop(context);
@@ -1412,11 +1454,27 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                       ? () => Navigator.pop(context, 'task')
                       : null,
                 ),
+                ListTile(
+                  leading: const Icon(Icons.book_outlined),
+                  title: Text(context.l10n.newJournalEntry),
+                  enabled: _canCreateJournal,
+                  onTap: _canCreateJournal
+                      ? () => Navigator.pop(context, 'journal')
+                      : null,
+                ),
               ],
             ),
           ),
         );
     if (!context.mounted || type == null) {
+      return;
+    }
+    if (type == 'journal') {
+      await _journalDialog(
+        context,
+        JournalPaneAction.create,
+        initialDate: start,
+      );
       return;
     }
     if (type == 'event') {
@@ -1486,6 +1544,33 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     }
   }
 
+  Future<void> _openJournalScheduleReference(
+    BuildContext context,
+    ScheduleWorkspaceCommand command,
+  ) async {
+    final repository = ref.read(scheduleRepositoryProvider);
+    final filters = ScheduleFilters(
+      accountIds: {if (command.accountId case final account?) account},
+      taskCompletion: ScheduleTaskCompletion.all,
+      showNoDateTasks: true,
+    );
+    final items = command.kind == ScheduleWorkspaceCommandKind.openTask
+        ? await repository.listAllTasks(filters: filters)
+        : await repository.listItems(
+            range: ScheduleRange.day(command.date ?? DateTime.now()),
+            filters: filters,
+          );
+    if (!context.mounted) return;
+    final item = items.where(command.matchesItem).singleOrNull;
+    if (item != null) {
+      await _showItem(context, item);
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.scheduleUnavailable)));
+    }
+  }
+
   Future<void> _showItem(BuildContext context, ScheduleItem item) async {
     if (item is TaskScheduleItem && androidTaskEditorIsActive(context)) {
       await showAndroidTaskEditor(
@@ -1502,12 +1587,26 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     if (!_openDetails.add(identity)) {
       return;
     }
-    final location = resolveSavedScheduleLocation(
-      item: item,
-      repository: ref.read(locationResolutionRepositoryProvider),
-    );
     var editing = false;
     try {
+      final journal = item is JournalScheduleItem
+          ? await JournalItemDetails.load(
+              JournalRepository(ref.read(databaseProvider)),
+              item,
+              context.l10n.scheduleUnavailable,
+            )
+          : null;
+      if (!context.mounted || !mounted) return;
+      if (item is JournalScheduleItem && journal?.hasConflict == true) {
+        await _journalDialog(context, JournalPaneAction.open, item: item);
+        return;
+      }
+      final attachments = journal?.attachments;
+      final detailsTitle = journal?.title ?? item.title;
+      final location = resolveSavedScheduleLocation(
+        item: item,
+        repository: ref.read(locationResolutionRepositoryProvider),
+      );
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
@@ -1517,490 +1616,726 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(sheetContext).height * .82,
             ),
-            child: SingleChildScrollView(
-              key: const ValueKey('android-schedule-details-scroll'),
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: SelectionArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: LayoutBuilder(
+                  builder: (_, constraints) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(
-                        item is CalendarScheduleItem
-                            ? Icons.calendar_today_outlined
-                            : Icons.checklist_outlined,
-                        color: ScheduleProjection.colorForItem(
-                          item,
-                          Theme.of(context).brightness,
-                        ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            switch (item) {
+                              JournalScheduleItem() => Icons.book_outlined,
+                              CalendarScheduleItem() =>
+                                Icons.calendar_today_outlined,
+                              TaskScheduleItem() => Icons.checklist_outlined,
+                            },
+                            color: ScheduleProjection.colorForItem(
+                              item,
+                              Theme.of(context).brightness,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxHeight: constraints.maxHeight / 3,
+                                  ),
+                                  child: SingleChildScrollView(
+                                    primary: false,
+                                    child: Text(
+                                      item is JournalScheduleItem &&
+                                              detailsTitle.trim().isEmpty
+                                          ? context.l10n.untitledJournal
+                                          : detailsTitle,
+                                      style: Theme.of(sheetContext)
+                                          .textTheme
+                                          .headlineSmall,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  switch (item) {
+                                    JournalScheduleItem() =>
+                                      context.l10n.journalEntry,
+                                    CalendarScheduleItem() =>
+                                      context.l10n.createEventAtTime,
+                                    TaskScheduleItem() =>
+                                      context.l10n.createTaskAtDate,
+                                  },
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.title,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.headlineSmall,
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          IconButton(
+                            tooltip: context.l10n.export,
+                            icon: const Icon(Icons.share_outlined),
+                            onPressed: journal?.canExport == false
+                                ? null
+                                : () {
+                                    if (item is JournalScheduleItem) {
+                                      unawaited(
+                                        _runJournalDetailsAction(
+                                          sheetContext,
+                                          item,
+                                          (actions) => actions.export(),
+                                        ),
+                                      );
+                                    } else {
+                                      unawaited(
+                                        _exportItem(sheetContext, item),
+                                      );
+                                    }
+                                  },
+                          ),
+                          if ((journal?.canEdit ?? item.capabilities.canEdit) ||
+                              item is TaskScheduleItem)
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined),
+                              tooltip: switch (item) {
+                                JournalScheduleItem() =>
+                                  context.l10n.editJournalEntry,
+                                CalendarScheduleItem() =>
+                                  context.l10n.editEvent,
+                                TaskScheduleItem() =>
+                                  item.capabilities.canEdit
+                                      ? context.l10n.editTask
+                                      : context.l10n.taskDetails,
+                              },
+                              onPressed: () async {
+                                if (editing) {
+                                  return;
+                                }
+                                editing = true;
+                                Navigator.pop(sheetContext);
+                                if (item is CalendarScheduleItem) {
+                                  await _editEvent(context, item);
+                                } else if (item is JournalScheduleItem) {
+                                  await _journalDialog(
+                                    context,
+                                    JournalPaneAction.open,
+                                    item: item,
+                                  );
+                                } else if (item is TaskScheduleItem) {
+                                  final result = await showAndroidTaskEditor(
+                                    context,
+                                    ref,
+                                    task: item,
+                                    onMutationStarted: _consumeEditorResult,
+                                    onMutationCommitted: _consumeEditorResult,
+                                    onMutationFailed: _clearEditorMutation,
+                                  );
+                                  if (result == null) {
+                                    return;
+                                  }
+                                }
+                              },
                             ),
-                            Text(
-                              item is CalendarScheduleItem
-                                  ? context.l10n.createEventAtTime
-                                  : context.l10n.createTaskAtDate,
-                              style: Theme.of(context).textTheme.bodySmall,
+                          if (journal?.canDelete ?? item.capabilities.canDelete)
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              tooltip: switch (item) {
+                                CalendarScheduleItem(
+                                  isDavSchedulingAttendee: true,
+                                ) =>
+                                  context.l10n.nextcloudDeclineAndRemove,
+                                CalendarScheduleItem(
+                                  isDavScheduledMeeting: true,
+                                  isOrganizer: true,
+                                ) =>
+                                  context.l10n.nextcloudCancelMeeting,
+                                _ => context.l10n.delete,
+                              },
+                              onPressed: () async {
+                                if (item is JournalScheduleItem &&
+                                    journal != null) {
+                                  Navigator.pop(sheetContext);
+                                  await _deleteJournal(context, item, journal);
+                                  return;
+                                }
+                                if (await _deleteItem(item) &&
+                                    sheetContext.mounted) {
+                                  Navigator.pop(sheetContext);
+                                }
+                              },
                             ),
-                          ],
+                          IconButton(
+                            tooltip: context.l10n.close,
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(sheetContext),
+                          ),
+                        ],
+                      ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          key: const ValueKey(
+                            'android-schedule-details-scroll',
+                          ),
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (item is CalendarScheduleItem &&
+                                  item.canReschedule)
+                                TextButton.icon(
+                                  icon: const Icon(Icons.schedule),
+                                  label: Text(context.l10n.moveEvent),
+                                  onPressed: () {
+                                    Navigator.pop(sheetContext);
+                                    unawaited(
+                                      showAndroidEventTimingActions(
+                                        context,
+                                        item,
+                                        (request) => _rescheduleEvent(
+                                          request,
+                                          () => mounted,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              if (item is CalendarScheduleItem) ...[
+                                if (item.joinMeetingUrl case final meetingLink?)
+                                  FilledButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        _openEventWebLink(
+                                          meetingLink,
+                                          meeting: true,
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.video_call_outlined),
+                                    label: Text(context.l10n.joinMeeting),
+                                  ),
+                                if (item.provider == BusyProvider.microsoft &&
+                                    item.providerEventId != null)
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        showAndroidEventAttachmentsDialog(
+                                          context,
+                                          item,
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.attach_file),
+                                    label: Text(context.l10n.attachments),
+                                  ),
+                              ],
+                              if (item is CalendarScheduleItem &&
+                                  item.canRespondToInvitation) ...[
+                                const SizedBox(height: 16),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor:
+                                            item.currentUserResponse
+                                                    ?.toLowerCase() ==
+                                                'accepted'
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primaryContainer
+                                            : null,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(
+                                          _respondToInvitation(
+                                            item,
+                                            CalendarInvitationResponse.accept,
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        context.l10n.acceptInvitation,
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor:
+                                            const [
+                                              'tentative',
+                                              'tentativelyaccepted',
+                                            ].contains(
+                                              item.currentUserResponse
+                                                  ?.toLowerCase(),
+                                            )
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primaryContainer
+                                            : null,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(
+                                          _respondToInvitation(
+                                            item,
+                                            CalendarInvitationResponse
+                                                .tentative,
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        context.l10n.tentativeInvitation,
+                                      ),
+                                    ),
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        backgroundColor:
+                                            item.currentUserResponse
+                                                    ?.toLowerCase() ==
+                                                'declined'
+                                            ? Theme.of(context)
+                                                  .colorScheme
+                                                  .primaryContainer
+                                            : null,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(
+                                          _respondToInvitation(
+                                            item,
+                                            CalendarInvitationResponse.decline,
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        context.l10n.declineInvitation,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 8),
+                              if (item is CalendarScheduleItem)
+                                Text(scheduleEventIntervalLabel(context, item))
+                              else if (item is JournalScheduleItem)
+                                Text(journalItemDateLabel(context, item))
+                              else if (item.start != null)
+                                Text(
+                                  item.allDay
+                                      ? '${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(item.start!)} · ${context.l10n.allDay}'
+                                      : formatClockDateTime(
+                                          context,
+                                          item.start!,
+                                          DateFormat.yMMMd(
+                                            Localizations.localeOf(context)
+                                                .toLanguageTag(),
+                                          ).format(item.start!),
+                                        ),
+                                ),
+                              Text(
+                                '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? (journal == null ? item.accountId : item.provider.displayName)}',
+                              ),
+                              DavSchedulePeopleDetails(
+                                item: item,
+                                layout: const AndroidJournalControls(),
+                                controls: const AndroidJournalControls(),
+                                journal: journal?.people,
+                              ),
+                              if (journal != null &&
+                                  item is JournalScheduleItem) ...[
+                                if (journal.url case final url?)
+                                  _associatedUrl(url),
+                                if (journal.status(sheetContext)
+                                    case final status?)
+                                  Text(status),
+                                for (final description in journal.descriptions)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text(description),
+                                  ),
+                                for (final message in journal.messages(
+                                  sheetContext,
+                                ))
+                                  Text(message),
+                                if (attachments == null)
+                                  Text(context.l10n.attachmentsNotLoaded)
+                                else if (attachments.isNotEmpty)
+                                  CalDavAttachmentsSection.draft(
+                                    layout: const AndroidJournalControls(),
+                                    attachments: attachments,
+                                    saveInline:
+                                        androidJournalFiles.saveAttachment,
+                                    buttonBuilder: (label, action) =>
+                                        OutlinedButton(
+                                          onPressed: action,
+                                          child: Text(label),
+                                        ),
+                                  ),
+                                if (journal.canReview ||
+                                    (journal.canEdit &&
+                                        item.occurrence != null))
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      if (journal.canReview)
+                                        TextButton(
+                                          onPressed: () {
+                                            Navigator.pop(sheetContext);
+                                            unawaited(
+                                              _journalDialog(
+                                                context,
+                                                JournalPaneAction.open,
+                                                item: item,
+                                              ),
+                                            );
+                                          },
+                                          child: Text(
+                                            context.l10n.journalDetails,
+                                          ),
+                                        ),
+                                      if (journal.canEdit &&
+                                          item.occurrence != null)
+                                        for (final future in [false, true])
+                                          TextButton(
+                                            onPressed: () {
+                                              Navigator.pop(sheetContext);
+                                              unawaited(
+                                                _journalDialog(
+                                                  context,
+                                                  JournalPaneAction.open,
+                                                  item: item,
+                                                  initialOccurrenceScope:
+                                                      future,
+                                                ),
+                                              );
+                                            },
+                                            child: Text(
+                                              future
+                                                  ? context
+                                                        .l10n
+                                                        .journalEditFuture
+                                                  : context
+                                                        .l10n
+                                                        .journalEditOccurrence,
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                              ],
+                              if (item is CalendarScheduleItem) ...[
+                                for (final line in googleStatusDetailLines(
+                                  context.l10n,
+                                  item.eventType,
+                                  item.googleStatusProperties,
+                                ))
+                                  Text(line),
+                                FutureBuilder<ExternalLocationDestination?>(
+                                  future: location,
+                                  initialData:
+                                      projectedScheduleItemLocationDestination(
+                                        item,
+                                      ),
+                                  builder: (context, snapshot) {
+                                    final destination = snapshot.data;
+                                    if (destination == null) {
+                                      final text = scheduleItemLocationText(
+                                        item,
+                                      );
+                                      return text.trim().isEmpty
+                                          ? const SizedBox.shrink()
+                                          : Text(text);
+                                    }
+                                    return ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.place),
+                                      title: Text(
+                                        savedScheduleLocationDisplayText(
+                                          item,
+                                          destination,
+                                        ),
+                                      ),
+                                      trailing: const Icon(Icons.open_in_new),
+                                      onTap: () async {
+                                        try {
+                                          final resolved = await location;
+                                          final result =
+                                              await const ExternalLocationLauncher(
+                                                platform:
+                                                    _androidLocationPlatform,
+                                              ).open(resolved);
+                                          if (result ==
+                                              ExternalLocationLaunchResult
+                                                  .opened) {
+                                            return;
+                                          }
+                                        } on Object {
+                                          /* Report failed external handoff below. */
+                                        }
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(
+                                            this.context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                this
+                                                    .context
+                                                    .l10n
+                                                    .externalLocationOpenFailed,
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    );
+                                  },
+                                ),
+                                if (!item.hasDavResource &&
+                                    item.organizer != null)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.person_outline),
+                                    title: Text(
+                                      '${context.l10n.organizer}: '
+                                      '${scheduleEventPersonName(item.organizer)}',
+                                    ),
+                                  ),
+                                if (item.currentUserResponse
+                                    case final response?)
+                                  Text(
+                                    '${context.l10n.yourResponse}: '
+                                    '${scheduleEventResponseLabel(context, response)}',
+                                  ),
+                                if (item.isDavSchedulingAttendee)
+                                  Text(
+                                    context.l10n.nextcloudAttendeeRestrictions,
+                                  ),
+                                if (item.mayNotifyParticipants)
+                                  Text(context.l10n.caldavSchedulingWarning),
+                                if (!item.hasDavResource)
+                                  for (final attendee in item.attendees)
+                                    ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.person_outline),
+                                      title: Text(
+                                        scheduleEventAttendeeLabel(
+                                          context,
+                                          attendee,
+                                        ),
+                                      ),
+                                      subtitle:
+                                          attendee['scheduleStatus'] == null
+                                          ? null
+                                          : Text(
+                                              '${context.l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
+                                            ),
+                                    ),
+                                for (final minutes
+                                    in item.reminderMinutesBeforeStart)
+                                  Text(
+                                    '${context.l10n.reminder}: ${context.l10n.reminderMinutesBefore(minutes)}',
+                                  ),
+                                if (item.categories.isNotEmpty)
+                                  Text(
+                                    '${context.l10n.categories}: ${item.categories.join(', ')}',
+                                  ),
+                                if (calendarEventDescription(item)
+                                    .trim()
+                                    .isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text.rich(
+                                      scheduleEventDescriptionSpan(item),
+                                    ),
+                                  ),
+                                if (item.eventLinkUrl case final eventLink?)
+                                  if (item.provider.isDav)
+                                    _associatedUrl(eventLink)
+                                  else
+                                    OutlinedButton.icon(
+                                      onPressed: () {
+                                        Navigator.pop(sheetContext);
+                                        unawaited(_openEventWebLink(eventLink));
+                                      },
+                                      icon: const Icon(Icons.open_in_new),
+                                      label: Text(context.l10n.eventLink),
+                                    ),
+                                for (final uri in calendarEventDescriptionLinks(
+                                  item,
+                                ))
+                                  TextButton(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        _openEventWebLink(uri.toString()),
+                                      );
+                                    },
+                                    child: Text(uri.toString()),
+                                  ),
+                                if (item.attachmentsMayExist ||
+                                    item.attachmentLinks.isNotEmpty)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.attach_file),
+                                    title: Text(context.l10n.attachments),
+                                  ),
+                                for (final attachment in item.attachmentLinks)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.open_in_new),
+                                    title: Text(attachment.name),
+                                    subtitle: attachment.mimeType == null
+                                        ? null
+                                        : Text(attachment.mimeType!),
+                                    onTap: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(
+                                        _openEventWebLink(attachment.url),
+                                      );
+                                    },
+                                  ),
+                                if (item.provider.isDav &&
+                                    item.attachmentsLoaded)
+                                  AndroidDavAttachmentsSection.event(
+                                    eventId: item.id,
+                                    showHeading:
+                                        !item.attachmentsMayExist &&
+                                        item.attachmentLinks.isEmpty,
+                                  ),
+                                if (item.attachmentsMayExist &&
+                                    !item.attachmentsLoaded)
+                                  Text(context.l10n.attachmentsNotLoaded),
+                              ],
+                              if (item is TaskScheduleItem) ...[
+                                Text(
+                                  item.cancelled
+                                      ? context.l10n.taskStatusCancelled
+                                      : item.completed
+                                      ? context.l10n.taskStatusCompleted
+                                      : context.l10n.openStatus,
+                                ),
+                                if (item.due != null)
+                                  Text(
+                                    '${context.l10n.dueDate}: ${DateFormat.yMMMd().format(item.due!)}',
+                                  ),
+                                if (item.reminder != null)
+                                  Text(
+                                    '${context.l10n.reminder}: ${formatClockDateTime(context, item.reminder!, DateFormat.yMMMd().format(item.reminder!))}',
+                                  ),
+                                if (item.taskUrl case final url?)
+                                  _associatedUrl(url),
+                                if (item.hasDavResource)
+                                  AndroidDavAttachmentsSection.task(
+                                    target: (
+                                      accountId: item.accountId,
+                                      taskListId: item.sourceId,
+                                      taskId: item.id,
+                                    ),
+                                  ),
+                                if (item.categories.isNotEmpty)
+                                  Text(
+                                    '${context.l10n.categories}: ${item.categories.join(', ')}',
+                                  ),
+                                FutureBuilder<ExternalLocationDestination?>(
+                                  future: location,
+                                  initialData:
+                                      projectedScheduleItemLocationDestination(
+                                        item,
+                                      ),
+                                  builder: (context, snapshot) {
+                                    final destination = snapshot.data;
+                                    if (destination == null) {
+                                      final text = scheduleItemLocationText(
+                                        item,
+                                      );
+                                      return text.trim().isEmpty
+                                          ? const SizedBox.shrink()
+                                          : Text(text);
+                                    }
+                                    return ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.place),
+                                      title: Text(
+                                        savedScheduleLocationDisplayText(
+                                          item,
+                                          destination,
+                                        ),
+                                      ),
+                                      trailing: const Icon(Icons.open_in_new),
+                                      onTap: () async {
+                                        try {
+                                          final resolved = await location;
+                                          final result =
+                                              await const ExternalLocationLauncher(
+                                                platform:
+                                                    _androidLocationPlatform,
+                                              ).open(resolved);
+                                          if (result ==
+                                              ExternalLocationLaunchResult
+                                                  .opened) {
+                                            return;
+                                          }
+                                        } on Object {
+                                          /* Report failed external handoff below. */
+                                        }
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(
+                                            this.context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                this
+                                                    .context
+                                                    .l10n
+                                                    .externalLocationOpenFailed,
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    );
+                                  },
+                                ),
+                                if (item case TaskScheduleItem(:final notes?)
+                                    when notes.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 12),
+                                    child: Text(notes),
+                                  ),
+                                for (final link in item.availableSourceLinks)
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(sheetContext);
+                                      unawaited(_openEventWebLink(link.url));
+                                    },
+                                    icon: const Icon(Icons.open_in_new),
+                                    label: Text(
+                                      link.label?.isNotEmpty == true
+                                          ? link.label!
+                                          : context.l10n.openInProvider,
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (item.capabilities.canEdit || item is TaskScheduleItem)
-                        FilledButton.icon(
-                          onPressed: () async {
-                            if (editing) {
-                              return;
-                            }
-                            editing = true;
-                            Navigator.pop(sheetContext);
-                            if (item is CalendarScheduleItem) {
-                              await _editEvent(context, item);
-                            } else if (item is TaskScheduleItem) {
-                              final result = await showAndroidTaskEditor(
-                                context,
-                                ref,
-                                task: item,
-                                onMutationStarted: _consumeEditorResult,
-                                onMutationCommitted: _consumeEditorResult,
-                                onMutationFailed: _clearEditorMutation,
-                              );
-                              if (result == null) {
-                                return;
-                              }
-                            }
-                          },
-                          icon: const Icon(Icons.edit),
-                          label: Text(
-                            item is CalendarScheduleItem
-                                ? context.l10n.editEvent
-                                : item.capabilities.canEdit
-                                ? context.l10n.editTask
-                                : context.l10n.taskDetails,
-                          ),
-                        ),
-                      if (item.capabilities.canDelete)
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.delete_outline),
-                          label: Text(switch (item) {
-                            CalendarScheduleItem(isNextcloudAttendee: true) =>
-                              context.l10n.nextcloudDeclineAndRemove,
-                            CalendarScheduleItem(
-                              isNextcloudMeeting: true,
-                              isOrganizer: true,
-                            ) =>
-                              context.l10n.nextcloudCancelMeeting,
-                            _ => context.l10n.delete,
-                          }),
-                          onPressed: () async {
-                            if (await _deleteItem(item) &&
-                                sheetContext.mounted) {
-                              Navigator.pop(sheetContext);
-                            }
-                          },
-                        ),
-                      ...[
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: () => _exportItem(sheetContext, item),
-                          icon: const Icon(Icons.file_download_outlined),
-                          label: Text(context.l10n.export),
-                        ),
-                      ],
-                      TextButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        child: Text(context.l10n.close),
-                      ),
-                    ],
-                  ),
-                  if (item is CalendarScheduleItem && item.canReschedule)
-                    TextButton.icon(
-                      icon: const Icon(Icons.schedule),
-                      label: Text(context.l10n.moveEvent),
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        unawaited(
-                          showAndroidEventTimingActions(
-                            context,
-                            item,
-                            (request) =>
-                                _rescheduleEvent(request, () => mounted),
-                          ),
-                        );
-                      },
-                    ),
-                  if (item is CalendarScheduleItem) ...[
-                    if (item.joinMeetingUrl case final meetingLink?)
-                      FilledButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(
-                            _openEventWebLink(meetingLink, meeting: true),
-                          );
-                        },
-                        icon: const Icon(Icons.video_call_outlined),
-                        label: Text(context.l10n.joinMeeting),
-                      ),
-                    if (item.provider == BusyProvider.microsoft &&
-                        item.providerEventId != null)
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(
-                            showAndroidEventAttachmentsDialog(context, item),
-                          );
-                        },
-                        icon: const Icon(Icons.attach_file),
-                        label: Text(context.l10n.attachments),
-                      ),
-                  ],
-                  if (item is CalendarScheduleItem &&
-                      item.canRespondToInvitation) ...[
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                item.currentUserResponse?.toLowerCase() ==
-                                    'accepted'
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                          ),
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            unawaited(
-                              _respondToInvitation(
-                                item,
-                                CalendarInvitationResponse.accept,
-                              ),
-                            );
-                          },
-                          child: Text(context.l10n.acceptInvitation),
-                        ),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                const [
-                                  'tentative',
-                                  'tentativelyaccepted',
-                                ].contains(
-                                  item.currentUserResponse?.toLowerCase(),
-                                )
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                          ),
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            unawaited(
-                              _respondToInvitation(
-                                item,
-                                CalendarInvitationResponse.tentative,
-                              ),
-                            );
-                          },
-                          child: Text(context.l10n.tentativeInvitation),
-                        ),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor:
-                                item.currentUserResponse?.toLowerCase() ==
-                                    'declined'
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                          ),
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            unawaited(
-                              _respondToInvitation(
-                                item,
-                                CalendarInvitationResponse.decline,
-                              ),
-                            );
-                          },
-                          child: Text(context.l10n.declineInvitation),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  if (item is CalendarScheduleItem)
-                    Text(scheduleEventIntervalLabel(context, item))
-                  else if (item.start != null)
-                    Text(
-                      item.allDay
-                          ? '${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(item.start!)} · ${context.l10n.allDay}'
-                          : formatClockDateTime(
-                              context,
-                              item.start!,
-                              DateFormat.yMMMd(
-                                Localizations.localeOf(context).toLanguageTag(),
-                              ).format(item.start!),
-                            ),
-                    ),
-                  Text(
-                    '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? item.accountId}',
-                  ),
-                  if (item is CalendarScheduleItem) ...[
-                    for (final line in googleStatusDetailLines(
-                      context.l10n,
-                      item.eventType,
-                      item.googleStatusProperties,
-                    ))
-                      Text(line),
-                    FutureBuilder<ExternalLocationDestination?>(
-                      future: location,
-                      initialData: projectedScheduleItemLocationDestination(
-                        item,
-                      ),
-                      builder: (context, snapshot) {
-                        final destination = snapshot.data;
-                        if (destination == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.place),
-                          title: Text(
-                            savedScheduleLocationDisplayText(item, destination),
-                          ),
-                          trailing: const Icon(Icons.open_in_new),
-                          onTap: () async {
-                            try {
-                              final resolved = await location;
-                              final result =
-                                  await const ExternalLocationLauncher(
-                                    platform: _androidLocationPlatform,
-                                  ).open(resolved);
-                              if (result ==
-                                  ExternalLocationLaunchResult.opened) {
-                                return;
-                              }
-                            } on Object {
-                              /* Report failed external handoff below. */
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    this
-                                        .context
-                                        .l10n
-                                        .externalLocationOpenFailed,
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                        );
-                      },
-                    ),
-                    if (item.organizer != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.person_outline),
-                        title: Text(
-                          '${context.l10n.organizer}: '
-                          '${scheduleEventPersonName(item.organizer)}',
-                        ),
-                      ),
-                    if (item.currentUserResponse case final response?)
-                      Text(
-                        '${context.l10n.yourResponse}: '
-                        '${scheduleEventResponseLabel(context, response)}',
-                      ),
-                    if (item.isNextcloudAttendee)
-                      Text(context.l10n.nextcloudAttendeeRestrictions),
-                    if (item.mayNotifyParticipants)
-                      Text(context.l10n.caldavSchedulingWarning),
-                    for (final attendee in item.attendees)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.person_outline),
-                        title: Text(
-                          scheduleEventAttendeeLabel(context, attendee),
-                        ),
-                        subtitle: attendee['scheduleStatus'] == null
-                            ? null
-                            : Text(
-                                '${context.l10n.nextcloudSchedulingStatus}: ${attendee['scheduleStatus']}',
-                              ),
-                      ),
-                    for (final minutes in item.reminderMinutesBeforeStart)
-                      Text(
-                        '${context.l10n.reminder}: ${context.l10n.reminderMinutesBefore(minutes)}',
-                      ),
-                    if (item.categories.isNotEmpty)
-                      Text(
-                        '${context.l10n.categories}: ${item.categories.join(', ')}',
-                      ),
-                    if (calendarEventDescription(item).trim().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: _AndroidEventDescription(item: item),
-                      ),
-                    if (item.eventLinkUrl case final eventLink?)
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(eventLink));
-                        },
-                        icon: const Icon(Icons.open_in_new),
-                        label: Text(context.l10n.eventLink),
-                      ),
-                    for (final uri in calendarEventDescriptionLinks(item))
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(uri.toString()));
-                        },
-                        child: Text(uri.toString()),
-                      ),
-                    if (item.attachmentsMayExist ||
-                        item.attachmentLinks.isNotEmpty)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.attach_file),
-                        title: Text(context.l10n.attachments),
-                      ),
-                    for (final attachment in item.attachmentLinks)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.open_in_new),
-                        title: Text(attachment.name),
-                        subtitle: attachment.mimeType == null
-                            ? null
-                            : Text(attachment.mimeType!),
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(attachment.url));
-                        },
-                      ),
-                    if (item.provider.isDav && item.attachmentsLoaded)
-                      AndroidDavAttachmentsSection.event(
-                        eventId: item.id,
-                        showHeading:
-                            !item.attachmentsMayExist &&
-                            item.attachmentLinks.isEmpty,
-                      ),
-                    if (item.attachmentsMayExist && !item.attachmentsLoaded)
-                      Text(context.l10n.attachmentsNotLoaded),
-                  ],
-                  if (item is TaskScheduleItem) ...[
-                    Text(
-                      item.cancelled
-                          ? context.l10n.taskStatusCancelled
-                          : item.completed
-                          ? context.l10n.taskStatusCompleted
-                          : context.l10n.openStatus,
-                    ),
-                    if (item.due != null)
-                      Text(
-                        '${context.l10n.dueDate}: ${DateFormat.yMMMd().format(item.due!)}',
-                      ),
-                    if (item.reminder != null)
-                      Text(
-                        '${context.l10n.reminder}: ${formatClockDateTime(context, item.reminder!, DateFormat.yMMMd().format(item.reminder!))}',
-                      ),
-                    if (item.provider.isDav)
-                      AndroidDavAttachmentsSection.task(
-                        target: (
-                          accountId: item.accountId,
-                          taskListId: item.sourceId,
-                          taskId: item.id,
-                        ),
-                      ),
-                    if (item.categories.isNotEmpty)
-                      Text(
-                        '${context.l10n.categories}: ${item.categories.join(', ')}',
-                      ),
-                    FutureBuilder<ExternalLocationDestination?>(
-                      future: location,
-                      initialData: projectedScheduleItemLocationDestination(
-                        item,
-                      ),
-                      builder: (context, snapshot) {
-                        final destination = snapshot.data;
-                        if (destination == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.place),
-                          title: Text(
-                            savedScheduleLocationDisplayText(item, destination),
-                          ),
-                          trailing: const Icon(Icons.open_in_new),
-                          onTap: () async {
-                            try {
-                              final resolved = await location;
-                              final result =
-                                  await const ExternalLocationLauncher(
-                                    platform: _androidLocationPlatform,
-                                  ).open(resolved);
-                              if (result ==
-                                  ExternalLocationLaunchResult.opened) {
-                                return;
-                              }
-                            } on Object {
-                              /* Report failed external handoff below. */
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    this
-                                        .context
-                                        .l10n
-                                        .externalLocationOpenFailed,
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                        );
-                      },
-                    ),
-                    if (item case TaskScheduleItem(:final notes?)
-                        when notes.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(notes),
-                      ),
-                    for (final link in item.availableSourceLinks)
-                      TextButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          unawaited(_openEventWebLink(link.url));
-                        },
-                        icon: const Icon(Icons.open_in_new),
-                        label: Text(
-                          link.label?.isNotEmpty == true
-                              ? link.label!
-                              : context.l10n.openInProvider,
-                        ),
-                      ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -2009,6 +2344,57 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     } finally {
       _openDetails.remove(identity);
     }
+  }
+
+  Future<void> _runJournalDetailsAction(
+    BuildContext context,
+    JournalScheduleItem item,
+    Future<void> Function(JournalItemDetailsActions) run,
+  ) async {
+    final actions = JournalItemDetailsActions(
+      JournalRepository(ref.read(databaseProvider)),
+      item,
+      androidJournalFiles,
+    );
+    try {
+      await run(actions);
+    } on Object {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.journalOperationFailed)),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteJournal(
+    BuildContext context,
+    JournalScheduleItem item,
+    JournalItemDetails details,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.l10n.delete),
+        content: Text(dialogContext.l10n.journalDeleteSeries),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(dialogContext.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(dialogContext.l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await _runJournalDetailsAction(context, item, (actions) async {
+      if (await actions.delete(details.snapshot!) && context.mounted) {
+        await _journalDialog(context, JournalPaneAction.open, item: item);
+      }
+    });
   }
 
   Future<bool> _deleteItem(ScheduleItem item) async {
@@ -2028,7 +2414,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         scope = await showAndroidRecurringScope(
           context,
           supportsFollowing:
-              !item.isNextcloudAttendee &&
+              !item.isDavSchedulingAttendee &&
               eventSupportsThisAndFollowing(detail),
         );
         if (scope == null || !mounted) {
@@ -2054,7 +2440,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         policy = result;
       } else {
         final attendee =
-            item is CalendarScheduleItem && item.isNextcloudAttendee;
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee;
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -2124,6 +2510,16 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     }
   }
 
+  Widget _associatedUrl(String url) => ScheduleAssociatedUrlRow(
+    url: url,
+    linkButton: (label, open) => IconButton(
+      tooltip: label,
+      icon: const Icon(Icons.link),
+      onPressed: open,
+    ),
+    onOpen: () => unawaited(_openEventWebLink(url)),
+  );
+
   Future<void> _openEventWebLink(String value, {bool meeting = false}) async {
     if (await openScheduleWebLink(value) || !mounted) {
       return;
@@ -2148,16 +2544,13 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         if (!mounted || !context.mounted) {
           return;
         }
-        final recurring =
-            detail != null &&
-            (detail.recurrence != null ||
-                detail.providerRecurringEventId != null);
+        final recurring = detail?.hasRecurrenceForExport == true;
         final series =
             recurring &&
                 canExportAuthoritativeEventSeries(
                   provider: item.provider,
                   providerEventId: item.providerEventId,
-                  davCollectionId: detail.davCollectionId,
+                  davCollectionId: detail?.davCollectionId,
                 )
             ? await showDialog<bool>(
                 context: context,
@@ -2197,8 +2590,11 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             eventId: item.providerEventId!,
             nowUtc: DateTime.now().toUtc(),
           );
-        } else if (series || !recurring) {
-          raw = await repository.nativeEventExport(item.id);
+        } else if (series || !recurring || item.provider.isDav) {
+          raw = await repository.nativeEventExport(
+            item.id,
+            singleOccurrence: recurring && !series,
+          );
         }
         raw ??= scheduleItemToICalendar(item, nowUtc: DateTime.now().toUtc());
       } else if (item is TaskScheduleItem) {
@@ -2321,8 +2717,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     }
     try {
       RecurringEventMutationScope? scope;
-      if (item.provider == BusyProvider.nextcloud &&
-          item.providerRecurringEventId != null) {
+      if (item.usesDavScheduling && item.providerRecurringEventId != null) {
         scope = await showModalBottomSheet<RecurringEventMutationScope>(
           context: context,
           showDragHandle: true,
@@ -2361,7 +2756,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         SnackBar(
           content: Text(
             context.l10n.invitationResponseFailed(
-              item.provider == BusyProvider.nextcloud
+              item.usesDavScheduling
                   ? localizedNextcloudCollectionError(context.l10n, error)
                   : redactForLog(error),
             ),
@@ -2371,9 +2766,11 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     }
   }
 
-  Future<void> _toggleTask(TaskScheduleItem task) async {
+  Future<void> _setTaskCompleted(TaskScheduleItem task, bool completed) async {
     final key = '${task.accountId}\u0000${task.sourceId}\u0000${task.id}';
-    if (!task.capabilities.canEdit || !_taskMutationsInFlight.add(key)) {
+    if (task.completed == completed ||
+        !task.capabilities.canEdit ||
+        !_taskMutationsInFlight.add(key)) {
       return;
     }
     final intent = TaskListMutationIntent(
@@ -2381,7 +2778,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
       accountId: task.accountId,
       taskListId: task.sourceId,
       taskId: task.id,
-      completed: !task.completed,
+      completed: completed,
       occurrenceKey: task.occurrenceKey,
       generation: ++_taskMutationGeneration,
     );
@@ -2393,7 +2790,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             task.sourceId,
             task.id,
             TaskPatchInput.completion(
-              !task.completed,
+              completed,
               includeCompletedTimestamp: false,
               observedOccurrenceKey: task.occurrenceKey,
             ),
@@ -2503,11 +2900,14 @@ class _AndroidSourcesPane extends ConsumerStatefulWidget {
   const _AndroidSourcesPane({
     required this.selectedDate,
     required this.onNavigate,
+    required this.onJournalAction,
     this.compact = false,
   });
   final bool compact;
   final DateTime selectedDate;
   final void Function(DateTime, ScheduleViewMode) onNavigate;
+  final Future<void> Function(JournalPaneAction, String?, String)
+  onJournalAction;
 
   @override
   ConsumerState<_AndroidSourcesPane> createState() =>
@@ -2560,7 +2960,7 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
     final monthItems =
         ref
             .watch(
-              _androidMiniCalendarItemsProvider((
+              scheduleMiniCalendarItemsProvider((
                 month: month,
                 firstWeekday: _firstWeekday(context),
               )),
@@ -2665,6 +3065,14 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
       (l) => l.id,
       accountId: account.id,
     );
+    final journals = settings.sidebarOrder.apply(
+      SidebarOrderSection.journals,
+      (ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const []).where(
+        (source) => source.accountId == account.id,
+      ),
+      (source) => source.id,
+      accountId: account.id,
+    );
     final disclosure = _accountDisclosures.putIfAbsent(
       account.id,
       ExpansibleController.new,
@@ -2697,6 +3105,7 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
           ? sources
           : const <CalendarSourceEntity>[],
       taskLists: lists,
+      journals: journals,
     );
     final visible = visibility != ScheduleAccountVisibility.hidden;
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
@@ -2805,6 +3214,12 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
                   running.remove(account.id);
                   if (mounted) setState(() {});
                 }
+              } else if (action == 'journal') {
+                await widget.onJournalAction(
+                  JournalPaneAction.createCollection,
+                  null,
+                  account.id,
+                );
               } else if (action == 'settings') {
                 await Navigator.of(context).push<void>(
                   MaterialPageRoute(
@@ -2860,8 +3275,16 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
                   const Icon(Icons.playlist_add),
                   enabled: capabilities.taskListActionEnabled,
                 ),
+              if (capabilities.supportsJournalCreation)
+                _androidAccountMenuItem(
+                  'journal',
+                  context.l10n.newJournalSource,
+                  const Icon(Icons.book_outlined),
+                  enabled: capabilities.journalActionEnabled,
+                ),
               if (capabilities.supportsCalendarCreation ||
-                  capabilities.supportsTaskListCreation)
+                  capabilities.supportsTaskListCreation ||
+                  (capabilities.supportsJournalCreation))
                 const PopupMenuDivider(),
               _androidAccountMenuItem(
                 'refresh',
@@ -2944,11 +3367,84 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
               ),
             ),
           ),
+        for (final journal in journals)
+          _journalSource(
+            journal,
+            account,
+            journals.map((row) => row.id).toList(),
+          ),
       ],
     );
     return ListTileTheme.merge(
       horizontalTitleGap: BusyMaxSpacing.small,
       child: tile,
+    );
+  }
+
+  Widget _journalSource(
+    DavCollection journal,
+    AccountEntity account,
+    List<String> siblings,
+  ) {
+    final l10n = context.l10n;
+    final settings = ref.watch(appSettingsControllerProvider);
+    final visible =
+        settings.isAccountVisibleInSchedule(account.id) &&
+        journal.journalsSelected;
+    final accountVisible = settings.isAccountVisibleInSchedule(account.id);
+    final color = ScheduleProjection.sourceColor(
+      journal.id,
+      journal.color,
+      Theme.of(context).brightness,
+    );
+    final scope = davCollectionSyncScope(account.id, journal.id);
+    final collection = ref
+        .watch(davCollectionsStreamProvider)
+        .valueOrNull
+        ?.where((row) => row.id == journal.id)
+        .firstOrNull;
+    return ListTile(
+      key: ValueKey(('schedule-journal', journal.id)),
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        journal.displayName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      leading: ScheduleSidebarVisibilityIcon(
+        key: ValueKey(('journal-visibility', journal.id)),
+        scope: scope,
+        label: journal.displayName,
+        actionLabel: visible ? l10n.hide : l10n.show,
+        visible: visible,
+        color: color,
+        buttonBuilder: _androidSidebarVisibilityButton,
+        warningIcon: Icons.warning_amber_rounded,
+        ringSize: 24,
+        icon: Icon(Icons.book_outlined, color: color, size: 18),
+        onPressed: accountVisible
+            ? () => unawaited(
+                ref
+                    .read(davSettingsRepositoryProvider)
+                    .setJournalsSelected(journal.id, !visible),
+              )
+            : null,
+      ),
+      trailing: collection == null
+          ? null
+          : _orderMenu(
+              SidebarOrderSection.journals,
+              journal.id,
+              siblings,
+              account.id,
+              (extra) => showAndroidJournalCollectionActions(
+                context,
+                ref,
+                account,
+                collection,
+                extraActions: extra,
+              ),
+            ),
     );
   }
 
@@ -3050,6 +3546,9 @@ class _AndroidSourcesPaneState extends ConsumerState<_AndroidSourcesPane> {
     String? accountId,
     void Function(List<Widget> Function(BuildContext)) actions,
   ) => IconButton(
+    key: section == SidebarOrderSection.journals
+        ? ValueKey(('journal-options', id))
+        : null,
     tooltip: context.l10n.options,
     style: _androidSidebarTrailingStyle,
     icon: _androidSidebarActionIcon(const Icon(Icons.more_vert)),
@@ -3155,7 +3654,7 @@ class _ScheduleBody extends StatelessWidget {
     required this.onSelectDate,
     required this.onModeChanged,
     required this.onOpen,
-    required this.onToggleTask,
+    required this.onTaskCompletionChanged,
     required this.onCreate,
     required this.onToggleChecklist,
     required this.dayStartMinute,
@@ -3179,7 +3678,7 @@ class _ScheduleBody extends StatelessWidget {
   final ValueChanged<DateTime> onSelectDate;
   final ValueChanged<ScheduleViewMode> onModeChanged;
   final ValueChanged<ScheduleItem> onOpen;
-  final ValueChanged<TaskScheduleItem> onToggleTask;
+  final void Function(TaskScheduleItem, bool) onTaskCompletionChanged;
   final void Function(DateTime start, DateTime? end) onCreate;
   final void Function(TaskScheduleItem, TaskChecklistItemEntity)
   onToggleChecklist;
@@ -3221,10 +3720,15 @@ class _ScheduleBody extends StatelessWidget {
           onCreateAtDay: (date, {anchorContext}) =>
               onCreate(DateTime(date.year, date.month, date.day, 9), null),
           onItemSelected: (_, item, [position]) => onOpen(item),
-          onTaskCompletionChanged: (task, completed) => onToggleTask(task),
+          onTaskCompletionChanged: onTaskCompletionChanged,
           onReschedule: onReschedule,
-          onShowMore: (context, day, items) =>
-              _showAndroidDayItems(context, day, items, onOpen, onToggleTask),
+          onShowMore: (context, day, items) => _showAndroidDayItems(
+            context,
+            day,
+            items,
+            onOpen,
+            onTaskCompletionChanged,
+          ),
         ),
       ),
       ScheduleViewMode.year => GestureDetector(
@@ -3269,7 +3773,7 @@ class _ScheduleBody extends StatelessWidget {
             ? (interval) => onCreate(interval.start, interval.end)
             : null,
         onItemSelected: (_, item, [position]) => onOpen(item),
-        onTaskCompletionChanged: (task, completed) => onToggleTask(task),
+        onTaskCompletionChanged: onTaskCompletionChanged,
         dayStartMinute: dayStartMinute,
         dayEndMinute: dayEndMinute,
         onReschedule: onReschedule,
@@ -3279,7 +3783,7 @@ class _ScheduleBody extends StatelessWidget {
         range: agendaRange,
         items: items,
         onOpen: onOpen,
-        onToggleTask: onToggleTask,
+        onTaskCompletionChanged: onTaskCompletionChanged,
         onToggleChecklist: onToggleChecklist,
         taskMutationIntent: taskMutationIntent,
         taskMutationsInFlight: taskMutationsInFlight,
@@ -3303,7 +3807,7 @@ class _AgendaList extends StatelessWidget {
     this.range,
     required this.items,
     required this.onOpen,
-    required this.onToggleTask,
+    required this.onTaskCompletionChanged,
     this.taskMutationIntent,
     this.taskMutationsInFlight = const {},
     this.onTaskMutationConsumed,
@@ -3324,7 +3828,7 @@ class _AgendaList extends StatelessWidget {
   final String searchQuery;
   final List<ScheduleItem> items;
   final ValueChanged<ScheduleItem> onOpen;
-  final ValueChanged<TaskScheduleItem> onToggleTask;
+  final void Function(TaskScheduleItem, bool) onTaskCompletionChanged;
   final TaskListMutationIntent? taskMutationIntent;
   final Set<String> taskMutationsInFlight;
   final ValueChanged<TaskListMutationIntent>? onTaskMutationConsumed;
@@ -3344,7 +3848,7 @@ class _AgendaList extends StatelessWidget {
           !taskMutationsInFlight.contains(
             '${task.accountId}\u0000${task.sourceId}\u0000${task.id}',
           )) {
-        onToggleTask(task);
+        onTaskCompletionChanged(task, completed);
       }
     },
     onChecklistItemCompletionChanged: (parent, step, completed) {
@@ -3356,7 +3860,7 @@ class _AgendaList extends StatelessWidget {
     onTaskListMutationConsumed: onTaskMutationConsumed,
     emptyBuilder:
         emptyBuilder ??
-        (context) => Center(child: Text(context.l10n.noEventsOrTasks)),
+        (context) => Center(child: Text(context.l10n.noScheduleItems)),
     hasMoreOverdueTasks: hasMoreOverdue,
     hasMoreNoDateTasks: hasMoreNoDate,
     onLoadMore: onLoadMore,
@@ -3370,7 +3874,7 @@ Future<void> _showAndroidDayItems(
   DateTime day,
   List<ScheduleItem> items,
   ValueChanged<ScheduleItem> onOpen,
-  ValueChanged<TaskScheduleItem> onToggleTask,
+  void Function(TaskScheduleItem, bool) onTaskCompletionChanged,
 ) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
@@ -3417,16 +3921,12 @@ Future<void> _showAndroidDayItems(
                   itemBuilder: (context, index) {
                     final item = current[index];
                     return ListTile(
-                      leading: Icon(
-                        item is TaskScheduleItem
-                            ? Icons.checklist_outlined
-                            : Icons.event_outlined,
-                        color: item is TaskScheduleItem
-                            ? null
-                            : ScheduleProjection.colorForItem(
-                                item,
-                                Theme.of(context).brightness,
-                              ),
+                      leading: ScheduleItemLeading(
+                        item: item,
+                        onCompleted: item is TaskScheduleItem
+                            ? (completed) =>
+                                  onTaskCompletionChanged(item, completed)
+                            : null,
                       ),
                       title: Text(
                         item.title,
@@ -3439,14 +3939,6 @@ Future<void> _showAndroidDayItems(
                       subtitle: Text(
                         item.sourceName ?? item.provider.displayName,
                       ),
-                      trailing: item is TaskScheduleItem
-                          ? Checkbox(
-                              value: item.completed,
-                              onChanged: item.capabilities.canEdit
-                                  ? (_) => onToggleTask(item)
-                                  : null,
-                            )
-                          : null,
                       onTap: () {
                         Navigator.pop(sheetContext);
                         onOpen(item);
@@ -3462,68 +3954,6 @@ Future<void> _showAndroidDayItems(
     ),
   ),
 );
-
-class _AndroidEventDescription extends StatelessWidget {
-  const _AndroidEventDescription({required this.item});
-  final CalendarScheduleItem item;
-  @override
-  Widget build(BuildContext context) {
-    if (item.descriptionHtml == null) {
-      return SelectableText(calendarEventDescription(item));
-    }
-    final document = htmlCalendarDescriptionDocument(item.descriptionHtml!);
-    final boundaries = <int>{
-      0,
-      document.text.length,
-      for (final range in document.ranges) ...[range.start, range.end],
-    }.toList()..sort();
-    return SelectableText.rich(
-      TextSpan(
-        children: [
-          for (var i = 1; i < boundaries.length; i++)
-            TextSpan(
-              text: document.text.substring(boundaries[i - 1], boundaries[i]),
-              style: TextStyle(
-                fontWeight:
-                    document.ranges.any(
-                      (r) =>
-                          r.start <= boundaries[i - 1] &&
-                          r.end >= boundaries[i] &&
-                          r.styles.contains(
-                            CalendarDescriptionInlineStyle.bold,
-                          ),
-                    )
-                    ? FontWeight.bold
-                    : null,
-                fontStyle:
-                    document.ranges.any(
-                      (r) =>
-                          r.start <= boundaries[i - 1] &&
-                          r.end >= boundaries[i] &&
-                          r.styles.contains(
-                            CalendarDescriptionInlineStyle.italic,
-                          ),
-                    )
-                    ? FontStyle.italic
-                    : null,
-                decoration:
-                    document.ranges.any(
-                      (r) =>
-                          r.start <= boundaries[i - 1] &&
-                          r.end >= boundaries[i] &&
-                          r.styles.contains(
-                            CalendarDescriptionInlineStyle.underline,
-                          ),
-                    )
-                    ? TextDecoration.underline
-                    : null,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 class AndroidEventEditor extends ConsumerStatefulWidget {
   const AndroidEventEditor({
@@ -3541,6 +3971,9 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   AuthorizationCancellation? _consentCancellation;
 
   late EventEditorDraft _draft = widget.draft;
+  final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
+  late final _url = TextEditingController(text: _draft.url);
   int _descriptionGeneration = 0;
   late final TextEditingController _title = TextEditingController(
     text: _draft.title,
@@ -3631,6 +4064,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
     }
     _title.dispose();
     _location.dispose();
+    _url.dispose();
     _description.dispose();
     _guests.dispose();
     _guestInput.dispose();
@@ -3819,8 +4253,8 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   bool get _canManageGuests =>
       _draft.canManageAttendees &&
       _provider != BusyProvider.appleICloud &&
-      _provider != BusyProvider.caldav &&
-      (_provider != BusyProvider.nextcloud ||
+      ((_provider != BusyProvider.nextcloud &&
+              _provider != BusyProvider.caldav) ||
           _source?.davEffectivePermissions['canInvite'] == true);
 
   bool get _canDelete =>
@@ -3833,6 +4267,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
 
   bool get _hasPendingEdits =>
       _draft != widget.draft ||
+      (_pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       _guests.text !=
           widget.draft.attendees
               .where((attendee) => !attendee.self && !attendee.organizer)
@@ -4102,66 +4537,41 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
 
     final zone = start ? _draft.startTimeZone : _draft.endTimeZone;
     return [
-      ListTile(
-        title: Text(start ? context.l10n.startDate : context.l10n.endDate),
-        subtitle: Text(
-          DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
-              .format(value),
-        ),
-        leading: const Icon(Icons.event_outlined),
-        enabled: _canChangeTiming,
-        onTap: !_canChangeTiming
-            ? null
-            : () async {
-                final date = await showBusyMaxDatePicker(
-                  context: context,
-                  initialDate: value,
-                  firstDate: DateTime(1970),
-                  lastDate: DateTime(2200),
-                );
-                if (date != null && mounted) {
-                  update(
-                    DateTime(
-                      date.year,
-                      date.month,
-                      date.day,
-                      value.hour,
-                      value.minute,
-                      value.second,
-                      value.millisecond,
-                      value.microsecond,
-                    ),
-                  );
-                }
-              },
+      AndroidEditorDateRow(
+        label: start ? context.l10n.startDate : context.l10n.endDate,
+        value: value,
+        firstDate: DateTime(1970),
+        lastDate: DateTime(2200),
+        onChanged: _canChangeTiming
+            ? (date) => update(
+                DateTime(
+                  date.year,
+                  date.month,
+                  date.day,
+                  value.hour,
+                  value.minute,
+                  value.second,
+                  value.millisecond,
+                  value.microsecond,
+                ),
+              )
+            : null,
       ),
       if (!_draft.allDay) ...[
-        ListTile(
-          title: Text(start ? context.l10n.startTime : context.l10n.endTime),
-          subtitle: Text(
-            formatClockTime(context, TimeOfDay.fromDateTime(value)),
-          ),
-          leading: const Icon(Icons.schedule),
-          enabled: _canChangeTiming,
-          onTap: !_canChangeTiming
-              ? null
-              : () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: TimeOfDay.fromDateTime(value),
-                  );
-                  if (time != null && mounted) {
-                    update(
-                      DateTime(
-                        value.year,
-                        value.month,
-                        value.day,
-                        time.hour,
-                        time.minute,
-                      ),
-                    );
-                  }
-                },
+        AndroidEditorTimeRow(
+          label: start ? context.l10n.startTime : context.l10n.endTime,
+          value: TimeOfDay.fromDateTime(value),
+          onChanged: _canChangeTiming
+              ? (time) => update(
+                  DateTime(
+                    value.year,
+                    value.month,
+                    value.day,
+                    time.hour,
+                    time.minute,
+                  ),
+                )
+              : null,
         ),
         ListTile(
           title: Text(context.l10n.selectTimeZone),
@@ -4346,6 +4756,20 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final native = _provider.isDav && _source?.davCollectionId != null;
+    final storedLinks = native && _draft.eventId != null
+        ? ref.watch(
+            davEventLinksForScope(
+              _draft.eventId!,
+              _draft.recurringMutationScope,
+            ),
+          )
+        : null;
+    final links = storedLinks?.valueOrNull;
+    final canEditLinks =
+        _canEdit &&
+        !_isNextcloudAttendee &&
+        (storedLinks == null || links != null);
     return PopScope<void>(
       canPop: _allowPop || !_hasPendingEdits,
       onPopInvokedWithResult: (didPop, _) async {
@@ -4407,12 +4831,10 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
                   ),
                 AndroidEditorGroup(
                   children: [
-                    TextFormField(
-                      controller: _title,
+                    androidEditorTitleField(
+                      context.l10n.title,
+                      _title,
                       enabled: _canEdit,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.title,
-                      ),
                       autofocus: _draft.eventId == null,
                       onChanged: (v) =>
                           setState(() => _draft = _draft.copyWith(title: v)),
@@ -4427,8 +4849,85 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
                       onChanged: (v) =>
                           setState(() => _draft = _draft.copyWith(location: v)),
                     ),
+                    if (native)
+                      TextFormField(
+                        key: const ValueKey('android-event-url-field'),
+                        controller: _url,
+                        readOnly:
+                            !canEditLinks || links?.url?.isDerived == true,
+                        keyboardType: TextInputType.url,
+                        decoration: InputDecoration(
+                          labelText: context.l10n.taskUrl,
+                          errorText: _draft.hasValidUrl
+                              ? null
+                              : context.l10n.invalidTaskUrl,
+                        ),
+                        onChanged: (value) => setState(
+                          () => _draft = _draft.copyWith(url: value),
+                        ),
+                      ),
                   ],
                 ),
+                if (native && _recoveryLoaded)
+                  DavEventParticipantsEditor(
+                    target:
+                        _draft.eventId == null ||
+                            widget.draft.originalDetail?.davCollectionId == null
+                        ? null
+                        : davEventPeopleTarget(
+                            _draft.eventId!,
+                            _draft.recurringMutationScope,
+                          ),
+                    layout: const AndroidJournalControls(),
+                    controls: const AndroidJournalControls(),
+                    draft: _draft.participants,
+                    onChanged:
+                        _canEdit &&
+                            !_saving &&
+                            (widget.draft.originalDetail == null ||
+                                detailAllowsTimingEdit(
+                                  widget.draft.originalDetail!,
+                                ))
+                        ? (participants) => setState(
+                            () => _draft = _draft.copyWith(
+                              participants: participants,
+                            ),
+                          )
+                        : null,
+                  ),
+                if (native && storedLinks?.hasError == true)
+                  Text(context.l10n.attachmentsNotLoaded)
+                else if (_recoveryLoaded &&
+                    native &&
+                    (storedLinks == null || links != null))
+                  DavItemAttachmentsEditor(
+                    sectionKey: _attachmentsKey,
+                    properties:
+                        _draft.attachments
+                            ?.map((value) => value.toProperty('ATTACH'))
+                            .toList() ??
+                        editableAttachmentProperties(links),
+                    layout: const AndroidJournalControls(),
+                    controls: const AndroidJournalControls(),
+                    files: androidJournalFiles,
+                    pendingLink: _pendingAttachmentLink,
+                    onPendingLinkChanged: (pending) =>
+                        setState(() => _pendingAttachmentLink = pending),
+                    onChanged: canEditLinks
+                        ? (properties) => setState(() {
+                            _draft = _draft.copyWith(
+                              attachments: properties
+                                  .map(DavRawPropertyValue.fromProperty)
+                                  .toList(),
+                              attachmentsBaseline:
+                                  _draft.attachmentsBaseline ??
+                                  icalAttachmentInventoryFingerprint(
+                                    editableAttachmentProperties(links),
+                                  ),
+                            );
+                          })
+                        : null,
+                  ),
                 AndroidEditorGroup(children: [..._eventDestinationRows()]),
                 AndroidEditorGroup(
                   children: [
@@ -5417,7 +5916,11 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   }
 
   Future<void> _save() async {
-    if (!_recoveryLoaded) return;
+    if (!_recoveryLoaded ||
+        !_draft.hasValidUrl ||
+        _attachmentsKey.currentState?.finishLink() == false) {
+      return;
+    }
     final start = _draft.start;
     if (_title.text.trim().isEmpty || start == null) {
       return;
@@ -5490,7 +5993,16 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
         if (scope == null) {
           return;
         }
-        draft = draft.copyWith(recurringMutationScope: scope);
+        draft = draft.copyWith(
+          recurringMutationScope: scope,
+          url: _draft.url,
+          urlBaseline: _draft.urlBaseline,
+          attachments: _draft.attachments,
+          attachmentsBaseline: _draft.attachmentsBaseline,
+          participants: _draft.participants,
+          clearParticipantEdits: _draft.participants == null,
+          clearAttachmentEdits: _draft.attachments == null,
+        );
       }
       if (!mounted) {
         return;
@@ -5839,6 +6351,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   }
 
   Future<RecurringEventMutationScope?> _selectRecurringScope() async {
+    if (_attachmentsKey.currentState?.finishLink() == false) return null;
     final scope = await showModalBottomSheet<RecurringEventMutationScope>(
       context: context,
       showDragHandle: true,
@@ -5875,7 +6388,31 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
       ),
     );
     if (scope != null && mounted) {
-      setState(() => _draft = _draft.copyWith(recurringMutationScope: scope));
+      final before = _draft;
+      try {
+        final updated = await changeEventLinkScope(
+          before,
+          scope,
+          (value) =>
+              ref.read(davEventLinksForScope(before.eventId!, value).future),
+          readPeople: (value) => ref.read(
+            davEventPeopleProvider(davEventPeopleTarget(before.eventId!, value))
+                .future,
+          ),
+        );
+        if (!mounted || !identical(before, _draft)) return null;
+        setState(() {
+          _draft = updated;
+          if (_url.text != updated.url) _url.text = updated.url;
+        });
+      } on Object {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.attachmentsNotLoaded)),
+          );
+        }
+        return null;
+      }
     }
     return scope;
   }
@@ -6018,6 +6555,13 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
         _creationId = creationId;
         _title.text = map['title']?.toString() ?? _title.text;
         _location.text = map['location']?.toString() ?? _location.text;
+        _url.text = map['url']?.toString() ?? _url.text;
+        if (map['pendingAttachmentLink'] case final Map pending) {
+          _pendingAttachmentLink = (
+            index: pending['index'] as int?,
+            text: pending['text'] as String,
+          );
+        }
         _description.text = map['description']?.toString() ?? _description.text;
         _guests.text = map['guests']?.toString() ?? _guests.text;
         _guestOptionalOverrides.clear();
@@ -6078,6 +6622,11 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           providerCalendarId: recoveredSource.providerCalendarId,
           title: _title.text,
           location: _location.text,
+          url: _url.text,
+          urlBaseline: map['urlBaseline'] as String?,
+          attachments: DavRawPropertyValue.listFromJson(map['icalAttachments']),
+          attachmentsBaseline: map['attachmentsBaseline'] as String?,
+          participants: DavParticipantsDraft.fromJson(map['participants']),
           description: _description.text,
           descriptionContentType: map['descriptionContentType']?.toString(),
           descriptionHtml: map['descriptionHtml']?.toString(),
@@ -6091,7 +6640,11 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           start: start,
           end: end,
           recurringMutationScope: recurringScope,
-          clearRecurringMutationScope: recurringScope == null,
+          clearRecurringMutationScope:
+              recurringScope == null ||
+              (_draft.originalDetail?.davCollectionId != null &&
+                  recurringScope == RecurringEventMutationScope.entireSeries &&
+                  map['urlBaseline'] == null),
           showAs: map['showAs']?.toString(),
           clearShowAs: map['showAs'] == null,
           visibilityOrSensitivity: map['visibility']?.toString(),
@@ -6165,6 +6718,17 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
       'visibility': _draft.visibilityOrSensitivity,
       'title': _title.text,
       'location': _location.text,
+      'url': _draft.url,
+      if (_draft.urlBaseline case final urlBaseline?)
+        'urlBaseline': urlBaseline,
+      if (_draft.attachments case final attachments?)
+        'icalAttachments': [for (final item in attachments) item.toJson()],
+      if (_draft.participants case final participants?)
+        'participants': participants.toJson(),
+      if (_draft.attachmentsBaseline case final baseline?)
+        'attachmentsBaseline': baseline,
+      if (_pendingAttachmentLink case final pending?)
+        'pendingAttachmentLink': {'index': pending.index, 'text': pending.text},
       'description': _description.text,
       'descriptionContentType': _draft.descriptionContentType,
       'descriptionHtml': _draft.editableDescriptionHtml,

@@ -1,3 +1,11 @@
+import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/mutation/dav_mutation_patch.dart';
+import '../../../journal/presentation/journal_desktop_files.dart';
+import '../../../journal/presentation/linux_journal_controls.dart';
+import '../../attachments/dav_attachment_providers.dart';
+import '../../people/dav_item_people_providers.dart';
+import '../../people/presentation/dav_item_participants_editor.dart';
+import '../../attachments/presentation/dav_attachments_section.dart';
 import '../application/save_event_draft.dart';
 import '../../recurrence/presentation/recurrence_summary.dart'
     show seriesTimingConfirmationMessage;
@@ -397,6 +405,11 @@ class _EventEditorState extends ConsumerState<EventEditor> {
   AuthorizationCancellation? _consentCancellation;
 
   late EventEditorDraft _draft;
+  late final _urlController = TextEditingController(
+    text: widget.initialDraft.url,
+  );
+  final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavPendingAttachmentLink? _pendingAttachmentLink;
   final _shortcutFocusNode = FocusNode(debugLabel: 'Event editor shortcuts');
   final _guestController = TextEditingController();
   String? _guestError;
@@ -433,6 +446,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     _suggestionSession.invalidate();
     unawaited(_contactsChanges?.cancel());
     _shortcutFocusNode.dispose();
+    _urlController.dispose();
     _guestController.dispose();
     super.dispose();
   }
@@ -484,10 +498,27 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       );
     }
     final provider = currentSource.provider;
+    final native = provider.isDav && currentSource.davCollectionId != null;
+    final hasStoredResource =
+        widget.initialDraft.originalDetail?.davCollectionId != null;
+    final storedLinks = native && _draft.eventId != null && hasStoredResource
+        ? ref.watch(
+            davEventLinksForScope(
+              _draft.eventId!,
+              _draft.recurringMutationScope,
+            ),
+          )
+        : null;
+    final links = storedLinks?.valueOrNull;
+    final canEditLinks =
+        (_draft.eventId == null || links != null) &&
+        (widget.initialDraft.originalDetail == null ||
+            detailAllowsTimingEdit(widget.initialDraft.originalDetail!)) &&
+        !(provider == BusyProvider.nextcloud && _draft.isOrganizer == false);
     final schedulingReadOnly =
         provider == BusyProvider.appleICloud ||
-        provider == BusyProvider.caldav ||
-        (provider == BusyProvider.nextcloud &&
+        ((provider == BusyProvider.caldav ||
+                provider == BusyProvider.nextcloud) &&
             currentSource.davEffectivePermissions['canInvite'] != true);
     final recurringOccurrence = _draft.providerRecurringEventId != null;
     final timeFieldsValid = _draft.allDay || (_startTimeValid && _endTimeValid);
@@ -541,21 +572,15 @@ class _EventEditorState extends ConsumerState<EventEditor> {
             BusyMaxGroupedList(
               filled: true,
               children: [
-                YaruListTile.square(
-                  title: TextFormField(
-                    key: const Key('event-title-field'),
-                    initialValue: _draft.title,
-                    autofocus: true,
-                    decoration: busyMaxGroupedTextFieldDecoration(
-                      context,
-                      labelText: l10n.title,
-                    ),
-                    onChanged: (value) {
-                      setState(() {
-                        _draft = _draft.copyWith(title: value);
-                      });
-                    },
-                  ),
+                busyMaxEditorTitleRow(
+                  context,
+                  label: l10n.title,
+                  fieldKey: const Key('event-title-field'),
+                  initialValue: _draft.title,
+                  autofocus: true,
+                  onChanged: (value) {
+                    setState(() => _draft = _draft.copyWith(title: value));
+                  },
                 ),
                 YaruListTile.square(
                   title: TextFormField(
@@ -578,8 +603,81 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                     },
                   ),
                 ),
+                if (native)
+                  YaruListTile.square(
+                    title: TextFormField(
+                      key: const ValueKey('event-url-field'),
+                      controller: _urlController,
+                      readOnly: !canEditLinks || links?.url?.isDerived == true,
+                      keyboardType: TextInputType.url,
+                      decoration: busyMaxGroupedTextFieldDecoration(
+                        context,
+                        labelText: l10n.taskUrl,
+                        errorText: _draft.hasValidUrl
+                            ? null
+                            : l10n.invalidTaskUrl,
+                      ),
+                      onChanged: (value) =>
+                          setState(() => _draft = _draft.copyWith(url: value)),
+                    ),
+                  ),
               ],
             ),
+            if (native)
+              DavEventParticipantsEditor(
+                target: !hasStoredResource || _draft.eventId == null
+                    ? null
+                    : davEventPeopleTarget(
+                        _draft.eventId!,
+                        _draft.recurringMutationScope,
+                      ),
+                layout: const LinuxJournalControls(),
+                controls: const LinuxJournalControls(),
+                draft: _draft.participants,
+                onChanged:
+                    !_saving &&
+                        (widget.initialDraft.originalDetail == null ||
+                            detailAllowsTimingEdit(
+                              widget.initialDraft.originalDetail!,
+                            ))
+                    ? (participants) => setState(
+                        () => _draft = _draft.copyWith(
+                          participants: participants,
+                        ),
+                      )
+                    : null,
+              ),
+            if (native && storedLinks?.hasError == true)
+              Text(l10n.attachmentsNotLoaded)
+            else if (native && (_draft.eventId == null || links != null))
+              DavItemAttachmentsEditor(
+                sectionKey: _attachmentsKey,
+                properties:
+                    _draft.attachments
+                        ?.map((value) => value.toProperty('ATTACH'))
+                        .toList() ??
+                    editableAttachmentProperties(links),
+                layout: const LinuxJournalControls(),
+                controls: const LinuxJournalControls(),
+                files: journalDesktopFiles,
+                pendingLink: _pendingAttachmentLink,
+                onPendingLinkChanged: (pending) =>
+                    setState(() => _pendingAttachmentLink = pending),
+                onChanged: canEditLinks
+                    ? (properties) => setState(() {
+                        _draft = _draft.copyWith(
+                          attachments: properties
+                              .map(DavRawPropertyValue.fromProperty)
+                              .toList(),
+                          attachmentsBaseline:
+                              _draft.attachmentsBaseline ??
+                              icalAttachmentInventoryFingerprint(
+                                editableAttachmentProperties(links),
+                              ),
+                        );
+                      })
+                    : null,
+              ),
             BusyMaxGroupedList(
               filled: true,
               children: [_accountRow(), _calendarRow()],
@@ -841,7 +939,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
   }
 
   Future<void> _submit() async {
-    if (_saving) return;
+    if (_saving || _attachmentsKey.currentState?.finishLink() == false) return;
     setState(() => _saving = true);
     try {
       await widget.onSave(_draft);
@@ -921,6 +1019,36 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     return _draft.providerRecurringEventId != null;
   }
 
+  Future<void> _changeRecurringScope(RecurringEventMutationScope scope) async {
+    if (_attachmentsKey.currentState?.finishLink() == false) return;
+    final before = _draft;
+    try {
+      final updated = await changeEventLinkScope(
+        before,
+        scope,
+        (value) =>
+            ref.read(davEventLinksForScope(before.eventId!, value).future),
+        readPeople: (value) => ref.read(
+          davEventPeopleProvider(davEventPeopleTarget(before.eventId!, value))
+              .future,
+        ),
+      );
+      if (!mounted || !identical(before, _draft)) return;
+      setState(() {
+        _draft = updated;
+        if (_urlController.text != updated.url) {
+          _urlController.text = updated.url;
+        }
+      });
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.attachmentsNotLoaded)),
+        );
+      }
+    }
+  }
+
   List<Widget> _recurringScopeRows(BusyProvider provider) {
     final l10n = context.l10n;
     final source = _sourceForId(_draft.sourceId);
@@ -947,12 +1075,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
               ? Icons.radio_button_checked
               : Icons.radio_button_unchecked,
         ),
-        onTap: () => setState(() {
-          _draft = _draft.copyWith(
-            recurringMutationScope:
-                RecurringEventMutationScope.singleOccurrence,
-          );
-        }),
+        onTap: () => unawaited(
+          _changeRecurringScope(RecurringEventMutationScope.singleOccurrence),
+        ),
       ),
       BusyMaxActionRow(
         title: l10n.thisAndFollowingEvents,
@@ -971,12 +1096,11 @@ class _EventEditorState extends ConsumerState<EventEditor> {
         ),
         enabled: supportsFollowing,
         onTap: supportsFollowing
-            ? () => setState(() {
-                _draft = _draft.copyWith(
-                  recurringMutationScope:
-                      RecurringEventMutationScope.thisAndFuture,
-                );
-              })
+            ? () => unawaited(
+                _changeRecurringScope(
+                  RecurringEventMutationScope.thisAndFuture,
+                ),
+              )
             : null,
       ),
       BusyMaxActionRow(
@@ -992,12 +1116,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
         ),
         enabled: supportsEntire,
         onTap: supportsEntire
-            ? () => setState(() {
-                _draft = _draft.copyWith(
-                  recurringMutationScope:
-                      RecurringEventMutationScope.entireSeries,
-                );
-              })
+            ? () => unawaited(
+                _changeRecurringScope(RecurringEventMutationScope.entireSeries),
+              )
             : null,
       ),
     ];
@@ -1110,7 +1231,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       labelFor: (value) => sourcesById[value]!.summary,
       selectorLeadingBuilder: (context, value) {
         final source = sourcesById[value]!;
-        return _CalendarSourceDot(color: _calendarSourceColor(context, source));
+        return BusyMaxSourceColorDot(
+          color: _calendarSourceColor(context, source),
+        );
       },
       onSelected: (value) => _selectCalendarSource(sourcesById[value]!),
     );
@@ -2086,7 +2209,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     final initialContent = widget.initialDraft.copyWith(
       clearRecurringMutationScope: true,
     );
-    return contentDraft != initialContent || hasInvalidVisibleTime;
+    return contentDraft != initialContent ||
+        hasInvalidVisibleTime ||
+        (_pendingAttachmentLink?.text.isNotEmpty ?? false);
   }
 
   void _setStart(DateTime start, BusyProvider provider) {
@@ -2254,20 +2379,6 @@ bool _isFloatingDavTime(
   required String? timeZone,
 }) {
   return !allDay && (timeZone?.trim().isEmpty ?? true) && (provider.isDav);
-}
-
-class _CalendarSourceDot extends StatelessWidget {
-  const _CalendarSourceDot({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: const SizedBox.square(dimension: 10),
-    );
-  }
 }
 
 Color _calendarSourceColor(BuildContext context, CalendarSourceEntity source) {

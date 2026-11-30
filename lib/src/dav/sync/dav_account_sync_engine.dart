@@ -426,10 +426,14 @@ final class DavAccountSyncEngine {
           account.tasksEnabled &&
           target?.taskProjectionEnabled == true &&
           target?.tasksSelected == true;
+      final targetJournals =
+          account.journalsEnabled &&
+          target?.journalProjectionEnabled == true &&
+          target?.journalsSelected == true;
       final enabled = switch (projection) {
         SyncScopeKind.calendarSource => targetEvents,
         SyncScopeKind.taskList => targetTasks,
-        _ => targetEvents || targetTasks,
+        _ => targetEvents || targetTasks || targetJournals,
       };
       if (collectionId != null && (target == null || !enabled)) {
         final available = (await _availableCollections()).any(
@@ -496,9 +500,11 @@ final class DavAccountSyncEngine {
             await _reportPendingMutationFailure?.call(_accountId, error);
           },
           serviceFactory: ({required account, required collection}) async {
-            final policy = provider == BusyProvider.nextcloud
-                ? await NextcloudSchedulingPolicy.load(_database, collection)
-                : null;
+            final policy = await NextcloudSchedulingPolicy.loadForProvider(
+              _database,
+              collection,
+              provider,
+            );
             final implicitScheduling =
                 provider == BusyProvider.nextcloud ||
                 (provider == BusyProvider.caldav &&
@@ -822,7 +828,11 @@ final class DavAccountSyncEngine {
               (domain != SyncDomain.calendar &&
                   account.tasksEnabled &&
                   collection.taskProjectionEnabled &&
-                  collection.tasksSelected),
+                  collection.tasksSelected) ||
+              (domain == null &&
+                  account.journalsEnabled &&
+                  collection.journalProjectionEnabled &&
+                  collection.journalsSelected),
         )
         .toList();
   }

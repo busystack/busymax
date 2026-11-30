@@ -51,6 +51,9 @@ import '../../../contacts/busymax_contacts_controller.dart';
 import '../../../dav/presentation/dav_account_dialogs.dart';
 import '../../../dav/auth/caldav_credential_input.dart';
 import '../../../dav/presentation/nextcloud_collection_dialog.dart';
+import '../../../dav/presentation/dav_collection_dialog.dart';
+import '../../../journal/presentation/linux_journal_dialog.dart';
+import '../../../journal/presentation/journal_pane.dart';
 import '../../../dav/dav_errors.dart';
 import '../../../dav/http/dav_http_transport.dart';
 import '../../../dav/mutation/dav_conflict_repository.dart';
@@ -2347,7 +2350,8 @@ class _AccountManagementSection extends ConsumerWidget {
                     for (final collection in davCollections)
                       if (collection.accountId == account.id &&
                           (collection.supportsEvents ||
-                              collection.supportsTasks))
+                              collection.supportsTasks ||
+                              collection.supportsJournals))
                         collection,
                   ],
                   onEventsSelected: onEventsSelected,
@@ -4513,6 +4517,18 @@ class _DavCollectionsCard extends ConsumerWidget {
       titleStyle: _settingsAccountSubsectionStyle(context),
       filled: true,
       children: [
+        if (account.provider == BusyProvider.caldav ||
+            account.provider == BusyProvider.nextcloud)
+          BusyMaxSwitchRow(
+            key: ValueKey('dav-account-journals-${account.id}'),
+            title: context.l10n.journals,
+            value: account.journalsEnabled,
+            onChanged: (enabled) => unawaited(
+              ref
+                  .read(davSettingsRepositoryProvider)
+                  .setJournalsEnabled(account.id, enabled),
+            ),
+          ),
         if (collections.isEmpty)
           BusyMaxActionRow(
             title: feedback != null
@@ -4584,19 +4600,30 @@ class _DavCollectionItemState extends ConsumerState<_DavCollectionItem> {
       ),
       onPressed: () => refreshFromLinux(context, ref, scope),
     );
-    final settings = collection.provider != BusyProvider.nextcloud
+    final settings =
+        collection.provider != BusyProvider.nextcloud &&
+            !(collection.provider == BusyProvider.caldav &&
+                collection.supportsJournals)
         ? null
         : YaruIconButton(
             key: ValueKey('dav-collection-settings-${collection.id}'),
             tooltip: '${l10n.nextcloudCollectionSettings} · ${collection.name}',
             icon: const Icon(YaruIcons.settings),
-            onPressed: () => showLinuxNextcloudCollectionDialog(
-              context,
-              accountId: collection.accountId,
-              collectionId: collection.id,
-            ),
+            onPressed: () => collection.provider == BusyProvider.caldav
+                ? showLinuxCalDavCollectionDialog(context, collection.id)
+                : showLinuxNextcloudCollectionDialog(
+                    context,
+                    accountId: collection.accountId,
+                    collectionId: collection.id,
+                    onImportJournal: (context) => showLinuxJournalDialog(
+                      context,
+                      JournalPaneAction.import,
+                      sourceId: collection.id,
+                    ),
+                  ),
           );
-    if (!(collection.supportsEvents && collection.supportsTasks)) {
+    if (!collection.supportsJournals &&
+        !(collection.supportsEvents && collection.supportsTasks)) {
       return Row(
         children: [
           Expanded(
@@ -4650,22 +4677,35 @@ class _DavCollectionItemState extends ConsumerState<_DavCollectionItem> {
         ),
         child: Column(
           children: [
-            BusyMaxSwitchRow(
-              key: ValueKey('dav-events-toggle-${collection.id}'),
-              title: l10n.calendarContent,
-              value: collection.eventsSelected,
-              onChanged: (selected) =>
-                  widget.onEventsSelected(collection, selected),
-              leading: const Icon(YaruIcons.calendar),
-            ),
-            BusyMaxSwitchRow(
-              key: ValueKey('dav-tasks-toggle-${collection.id}'),
-              title: l10n.taskContent,
-              value: collection.tasksSelected,
-              onChanged: (selected) =>
-                  widget.onTasksSelected(collection, selected),
-              leading: const Icon(YaruIcons.checkmark),
-            ),
+            if (collection.supportsEvents)
+              BusyMaxSwitchRow(
+                key: ValueKey('dav-events-toggle-${collection.id}'),
+                title: l10n.calendarContent,
+                value: collection.eventsSelected,
+                onChanged: (selected) =>
+                    widget.onEventsSelected(collection, selected),
+                leading: const Icon(YaruIcons.calendar),
+              ),
+            if (collection.supportsTasks)
+              BusyMaxSwitchRow(
+                key: ValueKey('dav-tasks-toggle-${collection.id}'),
+                title: l10n.taskContent,
+                value: collection.tasksSelected,
+                onChanged: (selected) =>
+                    widget.onTasksSelected(collection, selected),
+                leading: const Icon(YaruIcons.checkmark),
+              ),
+            if (collection.supportsJournals)
+              BusyMaxSwitchRow(
+                key: ValueKey('dav-journals-toggle-${collection.id}'),
+                title: l10n.journals,
+                value: collection.journalsSelected,
+                onChanged: (selected) => unawaited(
+                  ref
+                      .read(davSettingsRepositoryProvider)
+                      .setJournalsSelected(collection.id, selected),
+                ),
+              ),
           ],
         ),
       ),

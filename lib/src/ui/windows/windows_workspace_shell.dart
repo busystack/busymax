@@ -70,7 +70,9 @@ class WindowsWorkspaceShell extends StatelessWidget {
               PaneItem(
                 icon: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.settings)),
                 title: Text(l10n.settings),
-                body: selected == 2 ? child : const SizedBox.shrink(),
+                body: destination == WindowsWorkspaceDestination.settings
+                    ? child
+                    : const SizedBox.shrink(),
               ),
             ],
           ),

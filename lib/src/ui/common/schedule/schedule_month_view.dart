@@ -132,21 +132,25 @@ class ScheduleMonthView extends StatelessWidget {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final touch = SchedulePresentation.of(context).touch;
+                final renderer = SchedulePresentation.of(context);
+                final touch = renderer.touch;
                 final dateHeight = math.max(
                   24.0,
                   _monthNumberSize(context).height,
                 );
+                final cellWidth = constraints.maxWidth / DateTime.daysPerWeek;
                 final minimumCellHeight =
                     dateHeight +
-                    _monthMoreHeight(context) +
-                    16 +
-                    (constraints.maxWidth / 7 < 68 ? 24 : 0);
-                final cellHeight = touch
-                    ? math.max(constraints.maxHeight / rows, minimumCellHeight)
-                    : constraints.maxHeight / rows;
+                    _monthItemHeight(context, cellWidth) +
+                    (touch ? _monthMoreHeight(context) : 24) +
+                    20 +
+                    (cellWidth < 68 ? 24 : 0);
+                final cellHeight = math.max(
+                  constraints.maxHeight / rows,
+                  minimumCellHeight,
+                );
                 return GridView.builder(
-                  physics: touch && cellHeight * rows > constraints.maxHeight
+                  physics: cellHeight * rows > constraints.maxHeight
                       ? const ClampingScrollPhysics()
                       : const NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -249,30 +253,22 @@ class _MonthDayCell extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final touch = SchedulePresentation.of(context).touch;
-                final headerHeight = touch
-                    ? math.max(24.0, _monthNumberSize(context).height) +
-                          (selected && constraints.maxWidth < 68 ? 24 : 0)
-                    : 24.0;
-                final itemHeight = touch
-                    ? math.max(
-                        22.0,
-                        _monthTextSize(
-                              context,
-                              Theme.of(context).textTheme.labelSmall!,
-                              'Task',
-                            ).height +
-                            4,
-                      )
-                    : 22.0;
+                final headerHeight =
+                    math.max(24.0, _monthNumberSize(context).height) +
+                    (selected && constraints.maxWidth < 68 ? 24 : 0);
+                final itemHeight = _monthItemHeight(
+                  context,
+                  constraints.maxWidth,
+                );
                 final moreHeight = touch ? _monthMoreHeight(context) : 24.0;
-                const itemGap = ScheduleSpacing.xs;
+                final itemGap = SchedulePresentation.of(context).monthEntryGap;
                 final contentHeight = math.max(
                   0.0,
                   constraints.maxHeight - ScheduleSpacing.xs * 2,
                 );
                 final availableRowsHeight = math.max(
                   0.0,
-                  contentHeight - headerHeight - itemGap,
+                  contentHeight - headerHeight - ScheduleSpacing.xs,
                 );
                 final rowSlots = (availableRowsHeight / (itemHeight + itemGap))
                     .floor();
@@ -290,7 +286,7 @@ class _MonthDayCell extends StatelessWidget {
                 final showOverflow =
                     overflow > 0 && availableRowsHeight >= moreHeight;
 
-                if (contentHeight < headerHeight + itemGap) {
+                if (contentHeight < headerHeight + ScheduleSpacing.xs) {
                   return Padding(
                     padding: const EdgeInsets.all(ScheduleSpacing.xs),
                     child: Align(
@@ -347,9 +343,7 @@ class _MonthDayCell extends StatelessWidget {
                       const SizedBox(height: ScheduleSpacing.xs),
                       for (final item in visible)
                         Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: ScheduleSpacing.xs,
-                          ),
+                          padding: EdgeInsets.only(bottom: itemGap),
                           child: ScheduleEventInteraction(
                             key: ValueKey(
                               'month-${item.accountId}-${item.sourceId}-${item.id}-$day',
@@ -492,6 +486,19 @@ List<int> _weekdays(int firstWeekday) {
 DateTime _weekdayDate(int weekday) {
   return DateTime(2024, 1, 1).add(Duration(days: weekday - 1));
 }
+
+double _monthItemHeight(BuildContext context, double cellWidth) =>
+    ScheduleCompactItemContent.heightForWidth(
+      SchedulePresentation.of(context),
+      cellWidth -
+          2 * (ScheduleSpacing.xs + ScheduleSpacing.xxs) -
+          ScheduleSpacing.xs,
+      _monthTextSize(
+        context,
+        Theme.of(context).textTheme.bodySmall!,
+        'Task',
+      ).height,
+    );
 
 Size _monthTextSize(BuildContext context, TextStyle style, String text) {
   final painter = TextPainter(

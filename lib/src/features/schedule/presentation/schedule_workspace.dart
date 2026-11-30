@@ -3,6 +3,14 @@ import '../../sync/linux_sync_feedback.dart';
 import '../../sync/sync_request.dart';
 import '../../sync/domain_sync_schedule.dart';
 import '../../../schedule/schedule_creation_destinations.dart';
+import '../../../dav/storage/dav_collection_capabilities.dart';
+import '../../../db/app_database.dart' show DavCollection;
+import '../../../journal/presentation/journal_pane.dart';
+import '../../../journal/presentation/journal_desktop_files.dart';
+import '../../../journal/presentation/journal_item_details.dart';
+import '../../../journal/presentation/linux_journal_dialog.dart';
+import '../../../journal/journal_repository.dart';
+import '../../../schedule/schedule_sidebar_sources.dart';
 import '../../../schedule/schedule_agenda_query.dart';
 
 import 'package:intl/intl.dart';
@@ -197,6 +205,7 @@ class ScheduleWorkspace extends ConsumerStatefulWidget {
 }
 
 class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
+  List<DavCollection> _journalSources = const [];
   static const _agendaInitialDays = 30;
   static const _agendaPageDays = 30;
   static const _agendaInitialTaskBucketLimit = 8;
@@ -321,6 +330,9 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     // save. Requery when those rows arrive so the month view updates itself.
     ref.watch(scheduleDataRevisionProvider);
     final settings = ref.watch(appSettingsControllerProvider);
+    final journalSourcesState = ref.watch(scheduleJournalSourcesProvider);
+    final journals = journalSourcesState.valueOrNull ?? const [];
+    _journalSources = journals;
     if (widget.notificationDeadline == null) {
       _syncModeFromSettings(settings.scheduleViewMode);
     } else {
@@ -366,12 +378,15 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                   calendarSources: sources,
                   taskLists: taskLists,
                   settings: settings,
+                  journals: journals,
                 );
                 _searchSources = sources;
                 _searchTaskLists = taskLists;
                 _searchVisibility = visibility;
                 _searchInventoryReady =
                     accountsState.hasValue &&
+                    (journalSourcesState.hasValue ||
+                        journalSourcesState.hasError) &&
                     !accountsState.isLoading &&
                     !accountsState.hasError &&
                     sourcesSnapshot.hasData &&
@@ -458,6 +473,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                     accountIds: accountIds.toSet(),
                     sourceIds: visibleSourceIds,
                     taskListKeys: queriedTaskListKeys,
+                    journalSourceIds: visibility.visibleJournalSourceIds,
                   ),
                   builder: (context, snapshot) {
                     final itemsLoading =
@@ -517,6 +533,10 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                                   taskListKeys: visibleTaskListKeys,
                                   sourceFilterActive: true,
                                   taskListFilterActive: true,
+                                  journalSourceFilterActive: true,
+                                  includeJournals: true,
+                                  journalSourceIds:
+                                      visibility.visibleJournalSourceIds,
                                   includeCalendarEvents:
                                       _scope != ScheduleScope.tasks,
                                   includeTasks: _scope != ScheduleScope.events,
@@ -622,6 +642,21 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                                 due: _day(_defaultSelectedDateStart()),
                               ),
                             ),
+                            onCreateJournal:
+                                journals.any(
+                                  (source) =>
+                                      visibility.visibleJournalSourceIds
+                                          .contains(source.id) &&
+                                      collectionCapabilitiesFromStored(source)
+                                          .canAttemptCreateJournal,
+                                )
+                                ? () => unawaited(
+                                    showLinuxJournalDialog(
+                                      context,
+                                      JournalPaneAction.create,
+                                    ),
+                                  )
+                                : null,
                             createMenuController: _createMenuController,
                             onRefresh: () => unawaited(_refreshAll()),
                             canRefresh: accounts.isNotEmpty,
@@ -685,7 +720,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                           dayEndMinute: settings.scheduleDayEndMinute,
                           hasAnySources:
                               visibility.hasCalendarSources ||
-                              visibility.hasTaskLists,
+                              visibility.hasTaskLists ||
+                              journals.isNotEmpty,
                           hasAccounts: accounts.isNotEmpty,
                           items: items,
                           onOpenSettings: () =>
@@ -1079,6 +1115,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       firstWeekday: _firstWeekday(context),
       sourceIds: visibility.visibleCalendarSourceIds,
       taskListKeys: visibility.visibleTaskListKeys,
+      journalSourceIds: visibility.visibleJournalSourceIds,
     ).remapTaskLists(ref.read(taskListIdReplacementsProvider));
     _searchCriteria = _initialSearchCriteria;
   }
@@ -1102,6 +1139,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         ],
         sources: _searchSources,
         taskLists: _searchTaskLists,
+        journalSources: _journalSources,
         sidebar: sidebar,
         showEndBorder: false,
         onChanged: (value) {
@@ -1163,6 +1201,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     required Set<String> accountIds,
     required Set<String> sourceIds,
     required Set<ScheduleTaskListKey> taskListKeys,
+    required Set<String> journalSourceIds,
   }) async {
     if (widget.notificationDeadline != null) {
       return _ScheduleItemsResult(
@@ -1193,6 +1232,9 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         taskListKeys: taskListKeys,
         sourceFilterActive: true,
         taskListFilterActive: true,
+        journalSourceIds: journalSourceIds,
+        journalSourceFilterActive: true,
+        includeJournals: true,
         includeCalendarEvents: _scope != ScheduleScope.tasks,
         includeTasks: _scope != ScheduleScope.events,
         taskCompletion: ScheduleTaskCompletion.all,
@@ -1209,6 +1251,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       accountIds: accountIds,
       sourceIds: sourceIds,
       taskListKeys: taskListKeys,
+      journalSourceIds: journalSourceIds,
       includeEvents: _scope != ScheduleScope.tasks,
       includeTasks: _scope != ScheduleScope.events,
       overdueLimit: _agendaOverdueTaskLimit,
@@ -1602,12 +1645,21 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     final recentAnchorPoint = _takeRecentSchedulePointerPosition();
     final anchorPoint = anchorContext == null ? recentAnchorPoint : null;
     final canCreateEvent = writableSources.isNotEmpty;
-    if (!canCreateEvent && !canCreateTask) {
+    final journalDestination = _journalSources
+        .where(
+          (source) =>
+              _searchVisibility?.visibleJournalSourceIds.contains(source.id) ==
+                  true &&
+              collectionCapabilitiesFromStored(source).canAttemptCreateJournal,
+        )
+        .firstOrNull;
+    if (!canCreateEvent && !canCreateTask && journalDestination == null) {
       return;
     }
     final directChoice = singleAvailableScheduleCreateChoice(
       canCreateEvent: canCreateEvent,
       canCreateTask: canCreateTask,
+      canCreateJournal: journalDestination != null,
     );
     if (directChoice != null) {
       await _openScheduleCreateChoice(
@@ -1630,6 +1682,9 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         anchorPoint: anchorPoint,
         preferAbove: anchorContext != null,
         session: menuSession,
+        canCreateEvent: canCreateEvent,
+        canCreateTask: canCreateTask,
+        canCreateJournal: journalDestination != null,
       );
     } finally {
       if (identical(_createChoiceMenuSession, menuSession)) {
@@ -1658,6 +1713,12 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         await _openNewEvent(writableSources, start);
       case ScheduleCreateChoice.task:
         await _openNewTask(accounts, due: _day(start));
+      case ScheduleCreateChoice.journal:
+        await showLinuxJournalDialog(
+          context,
+          JournalPaneAction.create,
+          initialDate: start,
+        );
     }
   }
 
@@ -1734,6 +1795,18 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     List<CalendarSourceEntity> sources, {
     Offset? globalPosition,
   }) async {
+    final journal = item is JournalScheduleItem
+        ? await JournalItemDetails.load(
+            JournalRepository(ref.read(databaseProvider)),
+            item,
+            context.l10n.scheduleUnavailable,
+          )
+        : null;
+    if (!mounted || !anchorContext.mounted) return;
+    if (item is JournalScheduleItem && journal?.hasConflict == true) {
+      await _openJournalEditor(anchorContext, item);
+      return;
+    }
     final locationDestination = resolveSavedScheduleLocation(
       item: item,
       repository: ref.read(locationResolutionRepositoryProvider),
@@ -1744,13 +1817,29 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       item: item,
       locationDestinationFuture: locationDestination,
       anchorPoint: globalPosition,
+      journal: journal,
+      saveJournalAttachment: journal == null
+          ? null
+          : journalDesktopFiles.saveAttachment,
     );
-    if (!mounted || action == null) {
+    if (!mounted || action == null) return;
+    if (item is JournalScheduleItem && journal != null) {
+      // A Schedule refresh can replace the row while its details are open.
+      await _handleJournalDetailsAction(item, journal, action);
+      return;
+    }
+    final anchorMounted = anchorContext.mounted;
+    // A refresh can replace the row while the details are open. Resolve
+    // CalDAV edit and export actions against the current repository data.
+    if (!anchorMounted &&
+        !(item.provider.isDav &&
+            (action == ScheduleItemDetailsAction.edit ||
+                action == ScheduleItemDetailsAction.export))) {
       return;
     }
     switch (action) {
       case ScheduleItemDetailsAction.export:
-        await _exportItem(item);
+        await _exportItem(item, requireAuthoritative: !anchorMounted);
       case ScheduleItemDetailsAction.edit:
         if (item.capabilities.canEdit) {
           await _editItem(item, sources);
@@ -1784,6 +1873,74 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         }
       case ScheduleItemDetailsAction.openLocation:
         await _openSavedLocation(await locationDestination);
+      case ScheduleItemDetailsAction.journalReview:
+      case ScheduleItemDetailsAction.journalOccurrence:
+      case ScheduleItemDetailsAction.journalFuture:
+        break;
+    }
+  }
+
+  Future<void> _openJournalEditor(
+    BuildContext parent,
+    JournalScheduleItem item, {
+    bool? scope,
+  }) => showLinuxJournalDialog(
+    parent,
+    JournalPaneAction.open,
+    item: item,
+    initialOccurrenceScope: scope,
+    openLinkedJournal: (anchor, linked) => _openItem(anchor, linked, const []),
+  );
+
+  Future<void> _handleJournalDetailsAction(
+    JournalScheduleItem item,
+    JournalItemDetails details,
+    ScheduleItemDetailsAction action,
+  ) async {
+    final parent = context;
+    final actions = JournalItemDetailsActions(
+      JournalRepository(ref.read(databaseProvider)),
+      item,
+      journalDesktopFiles,
+    );
+    try {
+      switch (action) {
+        case ScheduleItemDetailsAction.export:
+          await actions.export();
+        case ScheduleItemDetailsAction.delete:
+          final confirmed = await showBusyMaxConfirm(
+            parent,
+            title: parent.l10n.delete,
+            message: parent.l10n.journalDeleteSeries,
+            confirmLabel: parent.l10n.delete,
+            destructive: true,
+          );
+          if (!confirmed || !mounted) return;
+          if (await actions.delete(details.snapshot!) && parent.mounted) {
+            await _openJournalEditor(parent, item);
+          }
+        case ScheduleItemDetailsAction.edit:
+        case ScheduleItemDetailsAction.journalReview:
+        case ScheduleItemDetailsAction.journalOccurrence:
+        case ScheduleItemDetailsAction.journalFuture:
+          await _openJournalEditor(
+            parent,
+            item,
+            scope: switch (action) {
+              ScheduleItemDetailsAction.journalOccurrence => false,
+              ScheduleItemDetailsAction.journalFuture => true,
+              _ => null,
+            },
+          );
+        default:
+          break;
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.journalOperationFailed)),
+        );
+      }
     }
   }
 
@@ -1830,22 +1987,22 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     }
   }
 
-  Future<void> _exportItem(ScheduleItem item) async {
+  Future<void> _exportItem(
+    ScheduleItem item, {
+    required bool requireAuthoritative,
+  }) async {
     try {
       String? rawICalendar;
       if (item is CalendarScheduleItem) {
         final repository = ref.read(calendarRepositoryProvider);
         final detail = await repository.loadEventDetail(item.id);
-        final recurring =
-            detail != null &&
-            (detail.recurrence != null ||
-                detail.providerRecurringEventId != null);
+        final recurring = detail?.hasRecurrenceForExport == true;
         final series =
             recurring &&
                 canExportAuthoritativeEventSeries(
                   provider: item.provider,
                   providerEventId: item.providerEventId,
-                  davCollectionId: detail.davCollectionId,
+                  davCollectionId: detail?.davCollectionId,
                 )
             ? await _chooseSeriesExport()
             : false;
@@ -1868,14 +2025,20 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
             eventId: item.providerEventId!,
             nowUtc: DateTime.now().toUtc(),
           );
-        } else if (series || !recurring) {
-          rawICalendar = await repository.nativeEventExport(item.id);
+        } else if (series || !recurring || item.provider.isDav) {
+          rawICalendar = await repository.nativeEventExport(
+            item.id,
+            singleOccurrence: recurring && !series,
+          );
         }
       }
       if (item is TaskScheduleItem && (item.provider.isDav)) {
         rawICalendar = await ref
             .read(tasksRepositoryForAccountProvider(item.accountId))
             .nativeTaskExport(item.sourceId, item.id);
+      }
+      if (requireAuthoritative && rawICalendar == null) {
+        throw StateError('The authoritative calendar resource is unavailable.');
       }
       final file = await exportScheduleItemWithSaveDialog(
         item,
@@ -2333,7 +2496,10 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     EventEditorDraft draft,
     List<CalendarSourceEntity> sources,
   ) async {
-    final editableSources = writableCalendarSources(sources);
+    final editableSources = writableCalendarSources(
+      sources,
+      editingSourceId: draft.eventId == null ? null : draft.sourceId,
+    );
     if (editableSources.every((source) => source.id != draft.sourceId)) {
       return;
     }
@@ -2411,7 +2577,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     if (item is CalendarScheduleItem && item.providerRecurringEventId != null) {
       recurringScope = await _chooseRecurringEventMutationScope(
         item.provider,
-        supportsFollowingOverride: item.isNextcloudAttendee ? false : null,
+        supportsFollowingOverride: item.isDavSchedulingAttendee ? false : null,
       );
       if (recurringScope == null || !mounted) return;
     }
@@ -2432,18 +2598,19 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       final confirmed = await showBusyMaxConfirm(
         context,
         title: item is CalendarScheduleItem
-            ? item.isNextcloudAttendee
+            ? item.isDavSchedulingAttendee
                   ? context.l10n.nextcloudDeclineAndRemove
                   : context.l10n.deleteEvent
             : context.l10n.deleteTask,
-        message: item is CalendarScheduleItem && item.isNextcloudAttendee
+        message: item is CalendarScheduleItem && item.isDavSchedulingAttendee
             ? context.l10n.nextcloudDeclineRemovalWarning
             : item is TaskScheduleItem
             ? item.isAssigned
                   ? '${context.l10n.deleteTaskConfirmation(item.title)}\n\n${context.l10n.deleteAssignedTaskWarning}'
                   : context.l10n.deleteTaskConfirmation(item.title)
             : context.l10n.deleteCalendarConfirmation(item.title),
-        confirmLabel: item is CalendarScheduleItem && item.isNextcloudAttendee
+        confirmLabel:
+            item is CalendarScheduleItem && item.isDavSchedulingAttendee
             ? context.l10n.nextcloudDeclineAndRemove
             : context.l10n.delete,
         destructive: true,
@@ -2493,8 +2660,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     if (!item.canRespondToInvitation) return;
     try {
       RecurringEventMutationScope? scope;
-      if (item.provider == BusyProvider.nextcloud &&
-          item.providerRecurringEventId != null) {
+      if (item.usesDavScheduling && item.providerRecurringEventId != null) {
         scope = await _chooseRecurringEventMutationScope(
           item.provider,
           editing: true,
@@ -2513,7 +2679,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         SnackBar(
           content: Text(
             context.l10n.invitationResponseFailed(
-              item.provider == BusyProvider.nextcloud
+              item.usesDavScheduling
                   ? localizedNextcloudCollectionError(context.l10n, error)
                   : redactForLog(error),
             ),
@@ -3170,10 +3336,7 @@ class _ScheduleBody extends StatelessWidget {
               ? (context) => searchCriteria?.hasSources == false
                     ? Center(child: Text(context.l10n.searchNoSources))
                     : const ScheduleSearchEmptyState()
-              : (context) => ScheduleEmptyState(
-                  onNewEvent: canCreateEvent ? onNewEvent : null,
-                  onNewTask: canCreateTask ? onNewTask : null,
-                ),
+              : (context) => const ScheduleEmptyState(),
         ),
       },
     );

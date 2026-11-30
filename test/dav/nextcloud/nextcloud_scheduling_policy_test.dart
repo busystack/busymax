@@ -72,6 +72,47 @@ void main() {
       throwsA(isA<DavException>()),
     );
   });
+  test('VTODO removal and movement require the actual scheduling actor', () {
+    final task = _raw
+        .replaceAll('VEVENT', 'VTODO')
+        .replaceFirst('DTEND:', 'DUE:');
+    final owner = policy('mailto:owner@example.test', invite: true);
+    final assignee = policy('mailto:guest@example.test', reply: true);
+    final outsider = policy('mailto:outsider@example.test', reply: true);
+    expect(() => owner.validateChange(baseline: task), returnsNormally);
+    expect(() => assignee.validateChange(baseline: task), returnsNormally);
+    expect(
+      () => outsider.validateChange(baseline: task),
+      throwsA(isA<DavException>()),
+    );
+    expect(
+      () => assignee.validateMoveTo(assignee, task, task),
+      returnsNormally,
+    );
+    expect(
+      () => assignee.validateMoveTo(owner, task, task),
+      throwsA(isA<DavException>()),
+    );
+    expect(
+      () => assignee.validateMoveTo(
+        assignee,
+        task,
+        task.replaceFirst('SUMMARY:Meeting', 'SUMMARY:Changed'),
+      ),
+      throwsA(isA<DavException>()),
+    );
+    final silent = task.replaceFirst(
+      'ORGANIZER:',
+      'ORGANIZER;SCHEDULE-AGENT=NONE:',
+    );
+    expect(
+      () => outsider.validateChange(
+        baseline: silent,
+        candidate: silent.replaceFirst('SUMMARY:Meeting', 'SUMMARY:Changed'),
+      ),
+      returnsNormally,
+    );
+  });
   test(
     'federated content is not blanket read-only but cannot promise invitations',
     () {

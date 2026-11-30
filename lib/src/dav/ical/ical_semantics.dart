@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../dav_errors.dart';
+import '../discovery/dav_discovery_models.dart';
 import '../../features/maps/domain/geographic_point.dart';
 import 'ical_document.dart';
 
@@ -112,12 +113,12 @@ final class IcalSemanticComponent {
         .propertiesNamed('UID')
         .toList(growable: false);
     final uid = uidProperties.firstOrNull?.rawValue.trim();
-    if ((type == 'VEVENT' || type == 'VTODO') &&
+    if (const {'VEVENT', 'VTODO', 'VJOURNAL'}.contains(type) &&
         (uid == null || uid.isEmpty || uidProperties.length != 1)) {
       throw const DavException(
         kind: DavErrorKind.invalidCalendarData,
         code: 'IcalCalendarObjectInvariantFailed',
-        safeMessage: 'An event or task component must contain exactly one UID.',
+        safeMessage: 'A calendar component must contain exactly one UID.',
       );
     }
     final status = _raw(component, 'STATUS')?.toUpperCase();
@@ -279,7 +280,7 @@ final class IcalSemanticDocument {
     final semanticComponents = <IcalSemanticComponent>[];
     final timeZones = <IcalComponent>[];
     for (final component in document.calendarComponents) {
-      if (component.name == 'VEVENT' || component.name == 'VTODO') {
+      if (const {'VEVENT', 'VTODO', 'VJOURNAL'}.contains(component.name)) {
         semanticComponents.add(
           IcalSemanticComponent.fromDocumentComponent(component),
         );
@@ -320,8 +321,7 @@ final class IcalSemanticDocument {
   final String semanticHash;
 
   /// The primary top-level component type retained by this raw resource.
-  /// BusyMax projects VEVENT and VTODO components, but unsupported component
-  /// types still remain valid raw synchronization content.
+  /// Unsupported component types can still be retained as raw synchronization content.
   String? get dominantComponentType {
     if (components.isNotEmpty) return components.first.componentType;
     for (final component in document.calendarComponents) {
@@ -333,12 +333,15 @@ final class IcalSemanticDocument {
   int get componentMask {
     var mask = 0;
     if (components.any((component) => component.componentType == 'VEVENT')) {
-      mask |= 1 << 0;
+      mask |= davComponentEvent;
     }
     if (components.any((component) => component.componentType == 'VTODO')) {
-      mask |= 1 << 1;
+      mask |= davComponentTodo;
     }
-    if (timeZones.isNotEmpty) mask |= 1 << 2;
+    if (components.any((component) => component.componentType == 'VJOURNAL')) {
+      mask |= davComponentJournal;
+    }
+    if (timeZones.isNotEmpty) mask |= davComponentTimezone;
     return mask;
   }
 
@@ -483,13 +486,14 @@ DateTime _parseDateTime(String source) {
   final match = RegExp(r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$')
       .firstMatch(source);
   if (match == null) throw _invalidTemporal();
+  final second = int.parse(match.group(6)!);
   return _checkedDateTime(
     int.parse(match.group(1)!),
     int.parse(match.group(2)!),
     int.parse(match.group(3)!),
     int.parse(match.group(4)!),
     int.parse(match.group(5)!),
-    int.parse(match.group(6)!),
+    second == 60 ? 59 : second,
   );
 }
 
@@ -546,7 +550,7 @@ List<String> _rawValues(IcalComponent component, String name) => component
 
 List<String> _categories(IcalComponent component) => [
   for (final property in component.propertiesNamed('CATEGORIES'))
-    ..._splitEscaped(property.rawValue, ',').map(decodeIcalText),
+    ...decodeIcalTextList(property.rawValue),
 ];
 
 String? _parentUid(IcalComponent component) {
@@ -583,6 +587,9 @@ Map<String, List<String>> _extensionProperties(IcalComponent component) {
   return result;
 }
 
+List<String> decodeIcalTextList(String value) =>
+    _splitEscaped(value, ',').map(decodeIcalText).toList();
+
 List<String> _splitEscaped(String source, String separator) {
   final result = <String>[];
   var start = 0;
@@ -605,4 +612,81 @@ List<String> _splitEscaped(String source, String separator) {
 String? _utcText(IcalTemporalValue? value) {
   if (value == null || value.kind != IcalTemporalKind.utcDateTime) return null;
   return value.localValue.toUtc().toIso8601String();
+}
+
+/// Selects a stored item or the effective range override for a projected
+/// occurrence. The master remains available for legacy alarm inheritance.
+(IcalComponent, IcalComponent) resolveIcalItemComponent(
+  IcalDocument document,
+  IcalComponentKey target, {
+  String? occurrenceKey,
+}) {
+  final selector = IcalDocumentPatcher(document);
+  var component = selector.requireComponent(target);
+  final master = target.recurrenceIdKey == null
+      ? component
+      : selector.requireComponent(
+          IcalComponentKey(
+            componentType: target.componentType,
+            uid: target.uid,
+          ),
+        );
+  if (target.recurrenceIdKey == null && occurrenceKey != null) {
+    final anchor = parseIcalTemporal(
+      master.firstProperty('DTSTART') ?? master.firstProperty('DUE'),
+    );
+    if (anchor != null) {
+      final position = _occurrencePosition(occurrenceKey, anchor);
+      DateTime? latest;
+      for (final candidate in document.calendarComponents) {
+        if (candidate.name != target.componentType.toUpperCase() ||
+            candidate.firstProperty('UID')?.rawValue != target.uid) {
+          continue;
+        }
+        final property = candidate.firstProperty('RECURRENCE-ID');
+        if (property?.parameterValue('RANGE')?.toUpperCase() !=
+            'THISANDFUTURE') {
+          continue;
+        }
+        final value = parseIcalTemporal(property)!;
+        if (value.kind != anchor.kind ||
+            value.timeZoneId != anchor.timeZoneId) {
+          throw const FormatException('Inconsistent recurrence identity.');
+        }
+        if (!value.localValue.isAfter(position) &&
+            (latest == null || value.localValue.isAfter(latest))) {
+          latest = value.localValue;
+          component = candidate;
+        }
+      }
+    }
+  }
+  return (component, master);
+}
+
+DateTime _occurrencePosition(String key, IcalTemporalValue anchor) {
+  final prefix = switch (anchor.kind) {
+    IcalTemporalKind.date => 'DATE:',
+    IcalTemporalKind.floatingDateTime => 'FLOATING:',
+    IcalTemporalKind.utcDateTime => 'UTC:',
+    IcalTemporalKind.tzidDateTime => 'TZID=${anchor.timeZoneId}:',
+  };
+  final position = key.startsWith(prefix)
+      ? DateTime.tryParse(key.substring(prefix.length))
+      : null;
+  if (position == null) {
+    throw const FormatException('The occurrence identity is unavailable.');
+  }
+  return anchor.kind == IcalTemporalKind.utcDateTime
+      ? position.toUtc()
+      : DateTime.utc(
+          position.year,
+          position.month,
+          position.day,
+          position.hour,
+          position.minute,
+          position.second,
+          position.millisecond,
+          position.microsecond,
+        );
 }

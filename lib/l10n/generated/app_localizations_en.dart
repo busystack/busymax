@@ -693,7 +693,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose what to show in Settings, then refresh.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'No visible calendars, task lists, or journals';
+
+  @override
   String get scheduleNoSearchResults => 'No matching events or tasks';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'No matching events, tasks, or journal entries';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4112,4 +4120,293 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'Load more days';
+
+  @override
+  String get journals => 'Journals';
+
+  @override
+  String get newJournalEntry => 'New journal entry';
+
+  @override
+  String get newJournalSource => 'New journal';
+
+  @override
+  String get editJournalEntry => 'Edit journal entry';
+
+  @override
+  String get noScheduleItems => 'No events, tasks, or journal entries';
+
+  @override
+  String get newJournal => 'New entry';
+
+  @override
+  String get newJournalCollection => 'New journal collection';
+
+  @override
+  String get journalEditorSource => 'Journal';
+
+  @override
+  String get journalCollection => 'Journal collection';
+
+  @override
+  String get untitledJournal => 'Untitled entry';
+
+  @override
+  String get journalNoEntries => 'No journal entries found.';
+
+  @override
+  String get journalOperationFailed => 'The journal operation failed.';
+
+  @override
+  String get journalPendingRecovery =>
+      'This pending journal contains competing versions of the same occurrence. Choose one version for each occurrence before sending. You can export the original request as a recovery bundle.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'The original request may have reached the server. Repair is available once the server confirms that the original request is safe to replace. You can still export the recovery bundle.';
+
+  @override
+  String get journalCheckRecovery => 'Check server before repair';
+
+  @override
+  String get journalExportRecovery => 'Export recovery bundle (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => 'Queue reviewed journal';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'Entries awaiting recovery were left out of the calendar export. Find an affected journal entry in Search to review or export its pending request.';
+
+  @override
+  String get journalDraftSaved => 'Draft saved on this device';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'The journal draft could not be saved on this device.';
+
+  @override
+  String get journalDraftStale =>
+      'The journal changed after you started this draft. You can copy your edits before discarding the draft and reopening the entry.';
+
+  @override
+  String get journalEditOccurrence => 'Edit this occurrence';
+
+  @override
+  String get journalEditFuture => 'Edit this and future occurrences';
+
+  @override
+  String get journalDeleteOccurrence => 'Delete this occurrence';
+
+  @override
+  String get journalCancelFuture => 'Cancel this and future occurrences';
+
+  @override
+  String get journalDeleteFuture => 'Delete this and future occurrences';
+
+  @override
+  String get journalMove => 'Move journal entry';
+
+  @override
+  String get journalExportCollection => 'Export journal collection';
+
+  @override
+  String get journalDeleteCollection => 'Delete collection';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'Permanently delete this collection and all its contents?';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'Save or discard the journal drafts in this collection before deleting it.';
+
+  @override
+  String get journalDetails => 'Journal details';
+
+  @override
+  String get journalDetailField => 'Journal field';
+
+  @override
+  String get journalAddField => 'Add field';
+
+  @override
+  String get journalAddParameter => 'Add parameter';
+
+  @override
+  String get journalParameterName => 'Parameter name';
+
+  @override
+  String get journalParameterValues => 'Parameter values, one per line';
+
+  @override
+  String get journalPickDate => 'Pick date';
+
+  @override
+  String get journalPickTime => 'Pick time';
+
+  @override
+  String get journalDated => 'Dated entries';
+
+  @override
+  String get journalDate => 'Date';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'Changing a series time mode keeps its local dates and clock times. For an all-day series, the chosen time is applied to every original date.';
+
+  @override
+  String get journalEntry => 'Journal entry';
+
+  @override
+  String get journalStatusDraft => 'Draft';
+
+  @override
+  String get journalStatusFinal => 'Final';
+
+  @override
+  String get journalEditingUnavailable =>
+      'Editing is unavailable for this entry.';
+
+  @override
+  String get journalStatus => 'Status';
+
+  @override
+  String get journalAddDescription => 'Add description';
+
+  @override
+  String get journalRemoveDescription => 'Remove description';
+
+  @override
+  String get journalDuplicate => 'Duplicate entry';
+
+  @override
+  String get journalDeleteSeries =>
+      'Delete the entire entry and its recurrence?';
+
+  @override
+  String get journalFloatingTime => 'Local time';
+
+  @override
+  String get journalZonedTime => 'Time with a time zone';
+
+  @override
+  String get journalRetainedDrafts => 'Local journal drafts';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'This discards unsaved edits to this journal entry.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'This action uses the saved entry. Your unsaved edits will be kept in the local draft.';
+
+  @override
+  String get journalStatusUnspecified => 'Not specified';
+
+  @override
+  String get journalStatusCancelled => 'Cancelled';
+
+  @override
+  String get journalDescriptionSettings => 'Description settings';
+
+  @override
+  String get journalDescriptionLanguage => 'Language';
+
+  @override
+  String get journalAlternateRepresentation => 'Alternate representation';
+
+  @override
+  String get journalRelatedItems => 'Related items';
+
+  @override
+  String get journalInspectOccurrences => 'Find an occurrence';
+
+  @override
+  String get journalTechnicalDetails => 'Technical details';
+
+  @override
+  String get journalStoredProperties => 'Stored properties';
+
+  @override
+  String get journalAdditionalProperties => 'Additional properties';
+
+  @override
+  String get journalAdditionalComponents => 'Additional structured components';
+
+  @override
+  String get journalPropertyType => 'Property type';
+
+  @override
+  String get journalComponentType => 'Component type';
+
+  @override
+  String get journalAddProperty => 'Add property';
+
+  @override
+  String get journalAddComponent => 'Add component';
+
+  @override
+  String get journalPersonSearch => 'Name or email';
+
+  @override
+  String get journalParticipants => 'Participants';
+
+  @override
+  String get participantName => 'Participant name';
+
+  @override
+  String get participantDescription => 'Participant description';
+
+  @override
+  String get participantUrl => 'Participant URL';
+
+  @override
+  String get reportAssignmentProgress => 'Report progress';
+
+  @override
+  String get assignmentProgressPercent => 'Progress (0–100%)';
+
+  @override
+  String get participantCalendarAddress => 'Calendar address';
+
+  @override
+  String get participantType => 'Participant type';
+
+  @override
+  String get invalidCalendarAddress =>
+      'Enter a calendar address or an email address.';
+
+  @override
+  String get attendeeRole => 'Participation role';
+
+  @override
+  String get attendeeChair => 'Chair';
+
+  @override
+  String get attendeeNonParticipant => 'Non-participant';
+
+  @override
+  String get journalEditParticipant => 'Edit participant';
+
+  @override
+  String get journalAddParticipant => 'Add participant';
+
+  @override
+  String get journalTimeReference => 'Time reference';
+
+  @override
+  String get refreshJournal => 'Refresh journal';
+
+  @override
+  String get journalColor => 'Journal color';
+
+  @override
+  String get journalAddRelatedItem => 'Add related item';
+
+  @override
+  String get journalChangeRelatedItem => 'Change related item';
+
+  @override
+  String get journalResumeImport => 'Resume import';
 }

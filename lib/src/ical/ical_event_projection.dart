@@ -153,7 +153,6 @@ ProjectedIcalEvent _projectOccurrence(
       ? null
       : _resolvedUtc(occurrence.end!, resolver);
   final attachments = _propertyRawValues(component, 'ATTACH');
-  final masterAttachments = _propertyRawValues(master, 'ATTACH');
   return ProjectedIcalEvent(
     uid: component.uid!,
     occurrenceKey: occurrence.occurrenceKey,
@@ -190,10 +189,8 @@ ProjectedIcalEvent _projectOccurrence(
     status: component.status ?? master.status,
     cancelled: occurrence.isCancelled,
     recurring: recurring,
-    webLink: _propertyRaw(component, 'URL') ?? _propertyRaw(master, 'URL'),
-    attachmentsJson: jsonEncode(
-      attachments.isEmpty ? masterAttachments : attachments,
-    ),
+    webLink: _propertyRaw(component, 'URL'),
+    attachmentsJson: jsonEncode(attachments),
     createdAtServer: _storageTemporalNullable(
       component.created ?? master.created,
     ),

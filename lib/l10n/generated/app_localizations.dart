@@ -1244,11 +1244,23 @@ abstract class AppLocalizations {
   /// **'Choose what to show in Settings, then refresh.'**
   String get scheduleNoSourcesDescription;
 
+  /// No description provided for @scheduleNoVisibleSources.
+  ///
+  /// In en, this message translates to:
+  /// **'No visible calendars, task lists, or journals'**
+  String get scheduleNoVisibleSources;
+
   /// No description provided for @scheduleNoSearchResults.
   ///
   /// In en, this message translates to:
   /// **'No matching events or tasks'**
   String get scheduleNoSearchResults;
+
+  /// No description provided for @scheduleNoMatchingItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching events, tasks, or journal entries'**
+  String get scheduleNoMatchingItems;
 
   /// No description provided for @scheduleNoSearchResultsDescription.
   ///
@@ -6837,6 +6849,558 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load more days'**
   String get agendaLoadMoreDays;
+
+  /// No description provided for @journals.
+  ///
+  /// In en, this message translates to:
+  /// **'Journals'**
+  String get journals;
+
+  /// No description provided for @newJournalEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'New journal entry'**
+  String get newJournalEntry;
+
+  /// No description provided for @newJournalSource.
+  ///
+  /// In en, this message translates to:
+  /// **'New journal'**
+  String get newJournalSource;
+
+  /// No description provided for @editJournalEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit journal entry'**
+  String get editJournalEntry;
+
+  /// No description provided for @noScheduleItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No events, tasks, or journal entries'**
+  String get noScheduleItems;
+
+  /// No description provided for @newJournal.
+  ///
+  /// In en, this message translates to:
+  /// **'New entry'**
+  String get newJournal;
+
+  /// No description provided for @newJournalCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'New journal collection'**
+  String get newJournalCollection;
+
+  /// No description provided for @journalEditorSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal'**
+  String get journalEditorSource;
+
+  /// No description provided for @journalCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal collection'**
+  String get journalCollection;
+
+  /// No description provided for @untitledJournal.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled entry'**
+  String get untitledJournal;
+
+  /// No description provided for @journalNoEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'No journal entries found.'**
+  String get journalNoEntries;
+
+  /// No description provided for @journalOperationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The journal operation failed.'**
+  String get journalOperationFailed;
+
+  /// No description provided for @journalPendingRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'This pending journal contains competing versions of the same occurrence. Choose one version for each occurrence before sending. You can export the original request as a recovery bundle.'**
+  String get journalPendingRecovery;
+
+  /// No description provided for @journalRecoveryUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'The original request may have reached the server. Repair is available once the server confirms that the original request is safe to replace. You can still export the recovery bundle.'**
+  String get journalRecoveryUncertain;
+
+  /// No description provided for @journalCheckRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Check server before repair'**
+  String get journalCheckRecovery;
+
+  /// No description provided for @journalExportRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Export recovery bundle (JSON)'**
+  String get journalExportRecovery;
+
+  /// No description provided for @journalReapplyReviewedUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue reviewed journal'**
+  String get journalReapplyReviewedUpdate;
+
+  /// No description provided for @journalCollectionExportRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries awaiting recovery were left out of the calendar export. Find an affected journal entry in Search to review or export its pending request.'**
+  String get journalCollectionExportRecovery;
+
+  /// No description provided for @journalDraftSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft saved on this device'**
+  String get journalDraftSaved;
+
+  /// No description provided for @journalDraftWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The journal draft could not be saved on this device.'**
+  String get journalDraftWriteFailed;
+
+  /// No description provided for @journalDraftStale.
+  ///
+  /// In en, this message translates to:
+  /// **'The journal changed after you started this draft. You can copy your edits before discarding the draft and reopening the entry.'**
+  String get journalDraftStale;
+
+  /// No description provided for @journalEditOccurrence.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit this occurrence'**
+  String get journalEditOccurrence;
+
+  /// No description provided for @journalEditFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit this and future occurrences'**
+  String get journalEditFuture;
+
+  /// No description provided for @journalDeleteOccurrence.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this occurrence'**
+  String get journalDeleteOccurrence;
+
+  /// No description provided for @journalCancelFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this and future occurrences'**
+  String get journalCancelFuture;
+
+  /// No description provided for @journalDeleteFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this and future occurrences'**
+  String get journalDeleteFuture;
+
+  /// No description provided for @journalMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Move journal entry'**
+  String get journalMove;
+
+  /// No description provided for @journalExportCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Export journal collection'**
+  String get journalExportCollection;
+
+  /// No description provided for @journalDeleteCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete collection'**
+  String get journalDeleteCollection;
+
+  /// No description provided for @journalDeleteCollectionConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently delete this collection and all its contents?'**
+  String get journalDeleteCollectionConfirmation;
+
+  /// No description provided for @journalCollectionHasDrafts.
+  ///
+  /// In en, this message translates to:
+  /// **'Save or discard the journal drafts in this collection before deleting it.'**
+  String get journalCollectionHasDrafts;
+
+  /// No description provided for @journalDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal details'**
+  String get journalDetails;
+
+  /// No description provided for @journalDetailField.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal field'**
+  String get journalDetailField;
+
+  /// No description provided for @journalAddField.
+  ///
+  /// In en, this message translates to:
+  /// **'Add field'**
+  String get journalAddField;
+
+  /// No description provided for @journalAddParameter.
+  ///
+  /// In en, this message translates to:
+  /// **'Add parameter'**
+  String get journalAddParameter;
+
+  /// No description provided for @journalParameterName.
+  ///
+  /// In en, this message translates to:
+  /// **'Parameter name'**
+  String get journalParameterName;
+
+  /// No description provided for @journalParameterValues.
+  ///
+  /// In en, this message translates to:
+  /// **'Parameter values, one per line'**
+  String get journalParameterValues;
+
+  /// No description provided for @journalPickDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick date'**
+  String get journalPickDate;
+
+  /// No description provided for @journalPickTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick time'**
+  String get journalPickTime;
+
+  /// No description provided for @journalDated.
+  ///
+  /// In en, this message translates to:
+  /// **'Dated entries'**
+  String get journalDated;
+
+  /// No description provided for @journalDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get journalDate;
+
+  /// No description provided for @journalSeriesDateModeNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing a series time mode keeps its local dates and clock times. For an all-day series, the chosen time is applied to every original date.'**
+  String get journalSeriesDateModeNotice;
+
+  /// No description provided for @journalEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal entry'**
+  String get journalEntry;
+
+  /// No description provided for @journalStatusDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get journalStatusDraft;
+
+  /// No description provided for @journalStatusFinal.
+  ///
+  /// In en, this message translates to:
+  /// **'Final'**
+  String get journalStatusFinal;
+
+  /// No description provided for @journalEditingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Editing is unavailable for this entry.'**
+  String get journalEditingUnavailable;
+
+  /// No description provided for @journalStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get journalStatus;
+
+  /// No description provided for @journalAddDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add description'**
+  String get journalAddDescription;
+
+  /// No description provided for @journalRemoveDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove description'**
+  String get journalRemoveDescription;
+
+  /// No description provided for @journalDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate entry'**
+  String get journalDuplicate;
+
+  /// No description provided for @journalDeleteSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the entire entry and its recurrence?'**
+  String get journalDeleteSeries;
+
+  /// No description provided for @journalFloatingTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Local time'**
+  String get journalFloatingTime;
+
+  /// No description provided for @journalZonedTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time with a time zone'**
+  String get journalZonedTime;
+
+  /// No description provided for @journalRetainedDrafts.
+  ///
+  /// In en, this message translates to:
+  /// **'Local journal drafts'**
+  String get journalRetainedDrafts;
+
+  /// No description provided for @journalDiscardConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'This discards unsaved edits to this journal entry.'**
+  String get journalDiscardConfirmation;
+
+  /// No description provided for @journalActionUsesSavedEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'This action uses the saved entry. Your unsaved edits will be kept in the local draft.'**
+  String get journalActionUsesSavedEntry;
+
+  /// No description provided for @journalStatusUnspecified.
+  ///
+  /// In en, this message translates to:
+  /// **'Not specified'**
+  String get journalStatusUnspecified;
+
+  /// No description provided for @journalStatusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get journalStatusCancelled;
+
+  /// No description provided for @journalDescriptionSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Description settings'**
+  String get journalDescriptionSettings;
+
+  /// No description provided for @journalDescriptionLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get journalDescriptionLanguage;
+
+  /// No description provided for @journalAlternateRepresentation.
+  ///
+  /// In en, this message translates to:
+  /// **'Alternate representation'**
+  String get journalAlternateRepresentation;
+
+  /// No description provided for @journalRelatedItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Related items'**
+  String get journalRelatedItems;
+
+  /// No description provided for @journalInspectOccurrences.
+  ///
+  /// In en, this message translates to:
+  /// **'Find an occurrence'**
+  String get journalInspectOccurrences;
+
+  /// No description provided for @journalTechnicalDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get journalTechnicalDetails;
+
+  /// No description provided for @journalStoredProperties.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored properties'**
+  String get journalStoredProperties;
+
+  /// No description provided for @journalAdditionalProperties.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional properties'**
+  String get journalAdditionalProperties;
+
+  /// No description provided for @journalAdditionalComponents.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional structured components'**
+  String get journalAdditionalComponents;
+
+  /// No description provided for @journalPropertyType.
+  ///
+  /// In en, this message translates to:
+  /// **'Property type'**
+  String get journalPropertyType;
+
+  /// No description provided for @journalComponentType.
+  ///
+  /// In en, this message translates to:
+  /// **'Component type'**
+  String get journalComponentType;
+
+  /// No description provided for @journalAddProperty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add property'**
+  String get journalAddProperty;
+
+  /// No description provided for @journalAddComponent.
+  ///
+  /// In en, this message translates to:
+  /// **'Add component'**
+  String get journalAddComponent;
+
+  /// No description provided for @journalPersonSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Name or email'**
+  String get journalPersonSearch;
+
+  /// No description provided for @journalParticipants.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants'**
+  String get journalParticipants;
+
+  /// No description provided for @participantName.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant name'**
+  String get participantName;
+
+  /// No description provided for @participantDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant description'**
+  String get participantDescription;
+
+  /// No description provided for @participantUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant URL'**
+  String get participantUrl;
+
+  /// No description provided for @reportAssignmentProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Report progress'**
+  String get reportAssignmentProgress;
+
+  /// No description provided for @assignmentProgressPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress (0–100%)'**
+  String get assignmentProgressPercent;
+
+  /// No description provided for @participantCalendarAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar address'**
+  String get participantCalendarAddress;
+
+  /// No description provided for @participantType.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant type'**
+  String get participantType;
+
+  /// No description provided for @invalidCalendarAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a calendar address or an email address.'**
+  String get invalidCalendarAddress;
+
+  /// No description provided for @attendeeRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Participation role'**
+  String get attendeeRole;
+
+  /// No description provided for @attendeeChair.
+  ///
+  /// In en, this message translates to:
+  /// **'Chair'**
+  String get attendeeChair;
+
+  /// No description provided for @attendeeNonParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-participant'**
+  String get attendeeNonParticipant;
+
+  /// No description provided for @journalEditParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit participant'**
+  String get journalEditParticipant;
+
+  /// No description provided for @journalAddParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Add participant'**
+  String get journalAddParticipant;
+
+  /// No description provided for @journalTimeReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Time reference'**
+  String get journalTimeReference;
+
+  /// No description provided for @refreshJournal.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh journal'**
+  String get refreshJournal;
+
+  /// No description provided for @journalColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal color'**
+  String get journalColor;
+
+  /// No description provided for @journalAddRelatedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Add related item'**
+  String get journalAddRelatedItem;
+
+  /// No description provided for @journalChangeRelatedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Change related item'**
+  String get journalChangeRelatedItem;
+
+  /// No description provided for @journalResumeImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume import'**
+  String get journalResumeImport;
 }
 
 class _AppLocalizationsDelegate

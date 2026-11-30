@@ -12,9 +12,14 @@ import '../calendar_providers/calendar_colors.dart';
 import '../calendar_providers/calendar_description.dart';
 import '../microsoft_calendar/microsoft_shared_calendar_address.dart';
 import '../core/time/stored_temporal_projection.dart';
+import '../dav/dav_errors.dart';
+import '../dav/ical/ical_recurrence.dart';
+import '../dav/ical/ical_semantics.dart';
+import '../dav/ical/ical_timezone.dart';
 import '../dav/storage/dav_collection_capabilities.dart';
 import '../db/app_database.dart';
 import '../features/accounts/data/accounts_repository.dart';
+import '../features/accounts/domain/account_connection_state.dart';
 import '../features/calendar/data/calendar_event_detail.dart';
 import '../features/calendar/domain/event_timing_policy.dart';
 import '../features/calendar/domain/google_status_event.dart';
@@ -22,6 +27,9 @@ import '../features/tasks/domain/task_checklist_item.dart';
 import '../features/tasks/domain/google_task_assignment_policy.dart';
 import '../features/tasks/domain/task_source_links.dart';
 import '../features/tasks/domain/task_occurrence.dart';
+import '../journal/journal_component.dart';
+import '../journal/journal_repository.dart';
+import '../journal/journal_subscription_repository.dart';
 import 'schedule_filters.dart';
 import 'schedule_item.dart';
 import 'event_attachment_link.dart';
@@ -94,17 +102,25 @@ class ScheduleRepository {
             _database.calendarColors,
             _database.davCollections,
             _database.davAccountServices,
+            _database.davJournalEntries,
+            _database.pendingOps,
+            _database.webCalSubscriptions,
             _database.scheduleItemOverrides,
           ]),
         )
         .map((_) {});
     return Stream<void>.multi((controller) {
       final databaseSubscription = databaseChanges.listen(controller.add);
+      final draftSubscription = JournalRepository(_database)
+          .watchEntryDraftIds()
+          .skip(1)
+          .listen((_) => controller.add(null), onError: controller.addError);
       final coverageSubscription = _coverageChanges.stream.listen(
         controller.add,
       );
       controller.onCancel = () async {
         await databaseSubscription.cancel();
+        await draftSubscription.cancel();
         await coverageSubscription.cancel();
       };
     });
@@ -304,13 +320,10 @@ class ScheduleRepository {
       await _ensureProjectionCoverage?.call(range, filters);
     }
     final context = await _accountContext(filters);
-    if (context == null) {
-      return const [];
-    }
     final ignoreDateRange = filters.ignoreDateRange;
 
     final items = <ScheduleItem>[
-      if (filters.includeCalendarEvents)
+      if (filters.includeCalendarEvents && context != null)
         ...await _calendarItems(
           range,
           filters,
@@ -320,7 +333,7 @@ class ScheduleRepository {
           context.accountDisplayNames,
           context.accountEmails,
         ),
-      if (filters.includeTasks)
+      if (filters.includeTasks && context != null)
         ...await _taskItems(
           range,
           filters,
@@ -330,12 +343,212 @@ class ScheduleRepository {
           context.accountDisplayNames,
           context.accountEmails,
         ),
+      if (filters.includeJournals)
+        ...await _journalItems(range, filters, context),
     ];
     final filtered = items
         .where((item) => matchesScheduleFilters(item, filters, range: range))
         .toList();
     filtered.sort(compareScheduleItems);
     return filtered;
+  }
+
+  Future<List<JournalScheduleItem>> _journalItems(
+    ScheduleRange range,
+    ScheduleFilters filters,
+    _ScheduleAccountContext? context,
+  ) async {
+    if (filters.journalSourceFilterActive && filters.journalSourceIds.isEmpty) {
+      return const [];
+    }
+    bool visibleSource(String source) =>
+        !filters.journalSourceFilterActive ||
+        filters.journalSourceIds.contains(source);
+
+    final journals = JournalRepository(_database);
+    final retainedLocalOwners = filters.ignoreDateRange
+        ? await _signedOutJournalOwners(filters.accountIds)
+        : const <String, Account>{};
+    final retainedAccountIds = retainedLocalOwners.values
+        .map((owner) => owner.id)
+        .toSet();
+    final sources = {
+      for (final source in await journals.listSources())
+        if (visibleSource(source.id) &&
+            (context?.providers.containsKey(source.accountId) == true ||
+                retainedAccountIds.contains(source.accountId)))
+          source.id: source,
+    };
+    final byObject = <String, List<DavJournalEntry>>{};
+    for (final entry in await journals.listEntries(
+      collectionIds: sources.keys.toSet(),
+    )) {
+      if (context?.providers.containsKey(entry.accountId) == true ||
+          retainedLocalOwners.containsKey(entry.davObjectId)) {
+        byObject.putIfAbsent(entry.davObjectId, () => []).add(entry);
+      }
+    }
+    final draftIds = await journals.listEntryDraftIds();
+    final items = <JournalScheduleItem>[];
+    for (final entries in byObject.values) {
+      final seed = entries.firstWhere(
+        (entry) => entry.recurrenceIdKey == null,
+        orElse: () => entries.first,
+      );
+      final source = sources[seed.collectionId]!;
+      final localOwner = retainedLocalOwners[seed.davObjectId];
+      final capabilities = collectionCapabilitiesFromStored(source);
+      List<_JournalOccurrence> occurrences;
+      try {
+        final snapshot = await journals.read(seed);
+        occurrences = _journalOccurrences(
+          snapshot.effectiveRawIcs,
+          range,
+          filters.ignoreDateRange,
+        );
+      } on DavException {
+        // Keep the projected entry accessible for Diagnostics and recovery.
+        occurrences = [
+          for (final entry in entries) _JournalOccurrence.fromEntry(entry),
+        ];
+      }
+      for (final occurrence in occurrences) {
+        final entry = entries.firstWhere(
+          (entry) => entry.recurrenceIdKey == occurrence.componentKey,
+          orElse: () => seed,
+        );
+        items.add(
+          JournalScheduleItem(
+            id: '${entry.componentId}:${occurrence.identity ?? ''}',
+            entry: entry,
+            occurrence: occurrence.occurrence,
+            accountId: source.accountId,
+            provider:
+                context?.providers[source.accountId] ??
+                BusyProviderCodec.requireStorageValue(localOwner!.provider),
+            sourceId: source.id,
+            sourceName: source.displayName,
+            accountDisplayName:
+                context?.accountDisplayNames[source.accountId] ??
+                localOwner?.displayName,
+            accountEmail:
+                context?.accountEmails[source.accountId] ?? localOwner?.email,
+            title: occurrence.title,
+            searchText: occurrence.searchText,
+            start: occurrence.start,
+            allDay: occurrence.allDay,
+            colorHex: source.color,
+            recurring: occurrence.recurring,
+            hasEditorDraft:
+                draftIds.contains(
+                  JournalRepository.entryDraftId(entry.componentId),
+                ) ||
+                draftIds.contains(
+                  JournalRepository.entryDraftId(seed.componentId),
+                ) ||
+                (occurrence.identity != null &&
+                    [false, true].any(
+                      (scope) => draftIds.contains(
+                        JournalRepository.occurrenceDraftId(
+                          seed.componentId,
+                          occurrence.identity,
+                          scope,
+                        ),
+                      ),
+                    )),
+            capabilities: ScheduleItemCapabilities(
+              canEdit: capabilities.canAttemptUpdateJournal,
+              canDelete: capabilities.canAttemptDeleteJournal,
+            ),
+          ),
+        );
+      }
+    }
+
+    final subscriptionEntries =
+        context?.providers.containsValue(BusyProvider.webCal) == true
+        ? await listJournalSubscriptions(
+            _database,
+            sourceIds: filters.journalSourceFilterActive
+                ? filters.journalSourceIds
+                : null,
+          )
+        : const <JournalSubscriptionEntry>[];
+    final subscriptions = <(String, String), JournalSubscriptionEntry>{};
+    for (final entry in subscriptionEntries) {
+      if (!visibleSource(entry.source.id) ||
+          context?.providers.containsKey(entry.source.accountId) != true) {
+        continue;
+      }
+      final uid = entry.journal.component.firstProperty('UID')?.rawValue;
+      if (uid != null) {
+        subscriptions.putIfAbsent((entry.source.id, uid), () => entry);
+      }
+    }
+    for (final MapEntry(key: (sourceId, uid), value: entry)
+        in subscriptions.entries) {
+      try {
+        for (final occurrence in _journalOccurrences(
+          entry.resource(),
+          range,
+          filters.ignoreDateRange,
+        )) {
+          items.add(
+            JournalScheduleItem(
+              id: '$sourceId:$uid:${occurrence.identity ?? ''}',
+              subscription: occurrence.component == null
+                  ? entry
+                  : JournalSubscriptionEntry(
+                      entry.source,
+                      entry.subscription,
+                      occurrence.component!,
+                    ),
+              accountId: entry.source.accountId,
+              provider: BusyProvider.webCal,
+              sourceId: sourceId,
+              sourceName: entry.source.summary,
+              accountDisplayName:
+                  context?.accountDisplayNames[entry.source.accountId],
+              accountEmail: context?.accountEmails[entry.source.accountId],
+              title: occurrence.title,
+              searchText: occurrence.searchText,
+              start: occurrence.start,
+              allDay: occurrence.allDay,
+              colorHex: entry.source.backgroundColor,
+              recurring: occurrence.recurring,
+            ),
+          );
+        }
+      } on DavException {
+        // Invalid data from one feed must leave other sources visible.
+      }
+    }
+    return items;
+  }
+
+  // A signed-out account's local intent still needs a route to recovery.
+  // Search can expose those specific pending journal objects.
+  Future<Map<String, Account>> _signedOutJournalOwners(
+    Set<String> accountIds,
+  ) async {
+    final accounts = _database.accounts;
+    final pending = _database.pendingOps;
+    final query =
+        _database.select(pending).join([
+            innerJoin(accounts, accounts.id.equalsExp(pending.accountId)),
+          ])
+          ..where(pending.entityType.equals('journal'))
+          ..where(pending.davObjectId.isNotNull())
+          ..where(
+            accounts.authState.equals(
+              AccountConnectionState.signedOut.storageValue,
+            ),
+          );
+    if (accountIds.isNotEmpty) query.where(accounts.id.isIn(accountIds));
+    return {
+      for (final row in await query.get())
+        row.read(pending.davObjectId)!: row.readTable(accounts),
+    };
   }
 
   /// Lists every visible task without applying a calendar date window.
@@ -637,6 +850,12 @@ class ScheduleRepository {
       final sourceWritable =
           source != null && !source.readOnly && !source.isDeleted;
       final collection = row.readTableOrNull(_database.davCollections);
+      final implicitScheduling = davUsesImplicitScheduling(
+        row.readTableOrNull(_database.davAccountServices),
+      );
+      final usesDavScheduling =
+          provider == BusyProvider.nextcloud ||
+          (provider == BusyProvider.caldav && implicitScheduling);
       final scheduling =
           _jsonMapFromString(collection?.safeDisplayMetadataJson) ??
           const <String, Object?>{};
@@ -678,24 +897,28 @@ class ScheduleRepository {
               : descriptionBody.contentType,
           descriptionHtml: restrictedPrivate ? null : descriptionBody.html,
           attendees: restrictedPrivate ? const [] : attendees,
-          implicitScheduling: davUsesImplicitScheduling(
-            row.readTableOrNull(_database.davAccountServices),
-          ),
+          implicitScheduling: implicitScheduling,
           organizer: restrictedPrivate ? null : organizer,
           joinMeetingUrl: restrictedPrivate
               ? null
               : _eventJoinMeetingUrl(provider, conference, raw),
           eventLinkUrl: restrictedPrivate
               ? null
-              : (_isWebUrl(event.webLink) ? event.webLink : null),
-          attachmentLinks: restrictedPrivate
+              : (event.davCollectionId != null || _isWebUrl(event.webLink)
+                    ? event.webLink
+                    : null),
+          attachmentLinks: restrictedPrivate || event.davCollectionId != null
               ? const []
               : eventAttachmentLinks(detail.attachments),
-          attachmentsLoaded: !restrictedPrivate && detail.attachments is List,
+          attachmentsLoaded:
+              !restrictedPrivate &&
+              (event.davCollectionId != null || detail.attachments is List),
           attachmentsMayExist:
               !restrictedPrivate &&
+              event.davCollectionId == null &&
               (raw['hasAttachments'] == true ||
                   eventAttachmentLinks(detail.attachments).isNotEmpty),
+          hasDavResource: event.davCollectionId != null && !restrictedPrivate,
           startTimeZone: event.startTimeZone,
           endTimeZone: event.endTimeZone,
           isOrganizer: isOrganizer,
@@ -703,11 +926,14 @@ class ScheduleRepository {
               provider == BusyProvider.nextcloud &&
               scheduling['federated'] == true,
           canSendReply:
-              provider == BusyProvider.nextcloud &&
+              usesDavScheduling &&
+              !restrictedPrivate &&
               scheduling['canReply'] == true &&
-              collectionCapabilitiesFromStored(collection!).canUpdateEvent,
+              raw['canRespond'] != false &&
+              davCapabilities?.canUpdateEvent == true,
           timingEditable:
-              provider != BusyProvider.nextcloud ||
+              !usesDavScheduling ||
+              (provider == BusyProvider.caldav && isOrganizer == null) ||
               attendees.isEmpty ||
               (isOrganizer == true && scheduling['canInvite'] == true) ||
               scheduling['federated'] == true,
@@ -1048,6 +1274,8 @@ class ScheduleRepository {
           provider == BusyProvider.google &&
           GoogleTaskAssignmentPolicy.fromJson(task.assignmentInfoJson)
               .isAssigned,
+      taskUrl: task.taskUrl,
+      hasDavResource: task.davCollectionId != null,
       originalTaskUrl: provider == BusyProvider.google
           ? GoogleTaskAssignmentPolicy.fromJson(task.assignmentInfoJson)
                 .originalTaskUrl
@@ -1565,10 +1793,9 @@ bool? _eventIsOrganizer(
   return switch (provider) {
     BusyProvider.google => organizer?['self'] as bool?,
     BusyProvider.microsoft ||
-    BusyProvider.nextcloud => raw['isOrganizer'] as bool?,
-    BusyProvider.appleICloud ||
     BusyProvider.caldav ||
-    BusyProvider.webCal => null,
+    BusyProvider.nextcloud => raw['isOrganizer'] as bool?,
+    BusyProvider.appleICloud || BusyProvider.webCal => null,
   };
 }
 
@@ -1579,7 +1806,7 @@ bool _eventAllowsFullEditing(
   bool hasAttendees,
 ) {
   if (provider == BusyProvider.webCal) return false;
-  if (provider == BusyProvider.nextcloud &&
+  if ((provider == BusyProvider.nextcloud || provider == BusyProvider.caldav) &&
       hasAttendees &&
       isOrganizer == false &&
       raw['federated'] != true) {
@@ -1595,7 +1822,9 @@ String? _eventCurrentUserResponse(
   List<Map<String, Object?>> attendees,
   Map<String, Object?> raw,
 ) {
-  if (provider == BusyProvider.google || provider == BusyProvider.nextcloud) {
+  if (provider == BusyProvider.google ||
+      provider == BusyProvider.nextcloud ||
+      provider == BusyProvider.caldav) {
     for (final attendee in attendees) {
       if (attendee['self'] == true) {
         return attendee['responseStatus']?.toString();
@@ -1735,4 +1964,115 @@ List<Object?> _googleDefaultReminderMinutes(CalendarSource? source) {
   } on FormatException {
     return const [];
   }
+}
+
+List<_JournalOccurrence> _journalOccurrences(
+  String raw,
+  ScheduleRange range,
+  bool ignoreDateRange,
+) {
+  final document = IcalSemanticDocument.parse(raw);
+  final resolver = IcalTimeZoneResolver.fromDocument(document);
+  final recurring =
+      document.components.length > 1 ||
+      document.components.any(
+        (component) =>
+            component.recurrenceId != null ||
+            component.recurrenceRules.isNotEmpty ||
+            component.recurrenceDates.isNotEmpty,
+      );
+  _JournalOccurrence project(
+    IcalSemanticComponent component, {
+    IcalOccurrence? occurrence,
+  }) {
+    final journal = JournalComponent(component.documentComponent);
+    final temporal = occurrence?.start ?? component.start;
+    return _JournalOccurrence(
+      component: journal,
+      componentKey:
+          occurrence?.identityComponent.recurrenceIdKey ??
+          component.recurrenceIdKey,
+      identity: occurrence?.occurrenceKey ?? component.recurrenceIdKey,
+      occurrence: occurrence,
+      start: temporal == null ? null : _journalDisplayTime(temporal, resolver),
+      allDay: temporal?.isDate ?? false,
+      title: occurrence?.summary ?? journal.title ?? '',
+      searchText: journal.searchText,
+      recurring: recurring,
+    );
+  }
+
+  if (ignoreDateRange || !recurring) {
+    return [for (final component in document.components) project(component)];
+  }
+  // The recurrence expander uses UTC wall fields for floating values and DATE.
+  // Include both boundary days, then apply the visible range in display time.
+  final instances = IcalRecurrenceExpander().expand(
+    document,
+    rangeStartUtc: range.start.toUtc().subtract(const Duration(days: 1)),
+    rangeEndUtc: range.end.toUtc().add(const Duration(days: 1)),
+  );
+  return [
+    for (final component in document.components)
+      if (component.start == null) project(component),
+    for (final instance in instances)
+      if (!instance.isCancelled)
+        project(instance.effectiveComponent, occurrence: instance),
+  ];
+}
+
+DateTime _journalDisplayTime(
+  IcalTemporalValue value,
+  IcalTimeZoneResolver resolver,
+) {
+  if (value.kind == IcalTemporalKind.utcDateTime ||
+      value.kind == IcalTemporalKind.tzidDateTime) {
+    return resolver.toUtc(value).toLocal();
+  }
+  final wall = value.localValue;
+  return DateTime(
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+}
+
+class _JournalOccurrence {
+  const _JournalOccurrence({
+    this.component,
+    this.componentKey,
+    this.identity,
+    this.occurrence,
+    required this.start,
+    required this.allDay,
+    required this.title,
+    required this.searchText,
+    this.recurring = false,
+  });
+
+  factory _JournalOccurrence.fromEntry(DavJournalEntry entry) {
+    final value = entry.startValue;
+    final date = value == null ? null : DateTime.tryParse(value);
+    return _JournalOccurrence(
+      componentKey: entry.recurrenceIdKey,
+      identity: entry.recurrenceIdKey,
+      start: date?.toLocal(),
+      allDay: entry.startKind == IcalTemporalKind.date.name,
+      title: entry.title ?? '',
+      searchText: entry.searchText,
+    );
+  }
+
+  final JournalComponent? component;
+  final String? componentKey;
+  final String? identity;
+  final IcalOccurrence? occurrence;
+  final DateTime? start;
+  final bool allDay;
+  final String title;
+  final String searchText;
+  final bool recurring;
 }

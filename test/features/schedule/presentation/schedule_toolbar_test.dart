@@ -580,6 +580,13 @@ void main() {
         'selected': false,
         'shortcut': 'T',
       },
+      {
+        'label': 'New journal entry',
+        'icon': 'accessories-text-editor-symbolic',
+        'enabled': false,
+        'role': 'command',
+        'selected': false,
+      },
     ]);
     expect(
       find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
@@ -738,7 +745,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(find.byType(YaruRadio<int>), findsNothing);
     expect(find.text('Event'), findsOneWidget);
@@ -781,6 +788,7 @@ void main() {
     );
     expect(find.byType(YaruRadio<int>), findsNothing);
     expect(find.text('Report an issue'), findsOneWidget);
+    expect(find.text('Journals'), findsNothing);
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(selectedMenuAction, ScheduleToolbarMenuAction.settings);
@@ -835,6 +843,7 @@ void main() {
       find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
       findsNWidgets(5),
     );
+    expect(find.text('Journals'), findsNothing);
     await tester.tap(find.text('Refresh all'));
     await tester.pumpAndSettle();
 
@@ -880,7 +889,7 @@ void main() {
 
     expect(
       find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(find.byType(YaruRadio<int>), findsNothing);
     final eventItem = tester.widget<PopupMenuItem<int>>(
@@ -947,7 +956,7 @@ void main() {
 
       expect(
         find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
-        findsNWidgets(2),
+        findsNWidgets(3),
       );
       expect(find.text('Event'), findsOneWidget);
       expect(find.text('Task'), findsOneWidget);
@@ -1103,7 +1112,7 @@ void main() {
 
     expect(
       find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(find.text('Event'), findsOneWidget);
     expect(find.text('Task'), findsOneWidget);

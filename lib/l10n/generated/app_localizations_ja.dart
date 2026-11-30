@@ -663,7 +663,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scheduleNoSourcesDescription => '設定で表示する項目を選択してから、更新してください。';
 
   @override
+  String get scheduleNoVisibleSources => '表示できるカレンダー、タスクリスト、日誌がありません';
+
+  @override
   String get scheduleNoSearchResults => '一致する予定またはタスクはありません';
+
+  @override
+  String get scheduleNoMatchingItems => '一致する予定、タスク、日誌の項目はありません';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -3980,4 +3986,288 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'さらに日付を読み込む';
+
+  @override
+  String get journals => 'ジャーナル';
+
+  @override
+  String get newJournalEntry => '新しい日誌の項目';
+
+  @override
+  String get newJournalSource => '新しい日誌';
+
+  @override
+  String get editJournalEntry => '日誌の項目を編集';
+
+  @override
+  String get noScheduleItems => '予定、タスク、日誌の項目はありません';
+
+  @override
+  String get newJournal => '新規エントリ';
+
+  @override
+  String get newJournalCollection => 'ジャーナルコレクションを作成';
+
+  @override
+  String get journalEditorSource => 'ジャーナル';
+
+  @override
+  String get journalCollection => 'ジャーナルコレクション';
+
+  @override
+  String get untitledJournal => '無題のエントリ';
+
+  @override
+  String get journalNoEntries => 'ジャーナルのエントリが見つかりません。';
+
+  @override
+  String get journalOperationFailed => 'ジャーナルの操作に失敗しました。';
+
+  @override
+  String get journalPendingRecovery =>
+      'この保留中のジャーナル項目には、同じ繰り返し回に対する競合した版があります。送信前に、各回について残す版を 1 つ選んでください。元のリクエストは復旧用ファイルとして書き出せます。';
+
+  @override
+  String get journalRecoveryUncertain =>
+      '元のリクエストがサーバーに届いた可能性があります。サーバーが安全に置き換えられると確認した後に修復できます。復旧用ファイルは引き続き書き出せます。';
+
+  @override
+  String get journalCheckRecovery => '修復の前にサーバーを確認';
+
+  @override
+  String get journalExportRecovery => '復旧用ファイルを書き出す (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => '確認したジャーナル項目を送信待ちにする';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      '復旧待ちの項目はカレンダーの書き出しから除外されました。ジャーナルで該当する項目を開き、保留中のリクエストを確認するか書き出してください。';
+
+  @override
+  String get journalDraftSaved => '下書きをこの端末に保存しました';
+
+  @override
+  String get journalDraftWriteFailed => '日誌の下書きをこの端末に保存できませんでした。';
+
+  @override
+  String get journalDraftStale =>
+      '下書きの開始後に日誌の項目が変更されました。下書きを破棄して項目を開き直す前に、変更内容をコピーできます。';
+
+  @override
+  String get journalEditOccurrence => 'この回を編集';
+
+  @override
+  String get journalEditFuture => 'この回以降を編集';
+
+  @override
+  String get journalDeleteOccurrence => 'この回を削除';
+
+  @override
+  String get journalCancelFuture => 'この回以降を取り消す';
+
+  @override
+  String get journalDeleteFuture => 'この回以降を削除';
+
+  @override
+  String get journalMove => '日誌の項目を移動';
+
+  @override
+  String get journalExportCollection => '日誌コレクションをエクスポート';
+
+  @override
+  String get journalDeleteCollection => 'コレクションを削除';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'このコレクションとすべての内容を完全に削除しますか？';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'コレクションを削除する前に、日誌の下書きを保存するか破棄してください。';
+
+  @override
+  String get journalDetails => '日誌の詳細';
+
+  @override
+  String get journalDetailField => '日誌のフィールド';
+
+  @override
+  String get journalAddField => 'フィールドを追加';
+
+  @override
+  String get journalAddParameter => 'パラメーターを追加';
+
+  @override
+  String get journalParameterName => 'パラメーター名';
+
+  @override
+  String get journalParameterValues => 'パラメーター値（1 行に 1 つ）';
+
+  @override
+  String get journalPickDate => '日付を選択';
+
+  @override
+  String get journalPickTime => '時刻を選択';
+
+  @override
+  String get journalDated => '日付あり';
+
+  @override
+  String get journalDate => '日付';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'シリーズの時刻形式を変更しても、現地の日付と時刻は保持されます。終日のシリーズでは、選んだ時刻が元の各日付に適用されます。';
+
+  @override
+  String get journalEntry => 'ジャーナルエントリ';
+
+  @override
+  String get journalStatusDraft => '下書き';
+
+  @override
+  String get journalStatusFinal => '確定';
+
+  @override
+  String get journalEditingUnavailable => 'このエントリは編集できません。';
+
+  @override
+  String get journalStatus => '状態';
+
+  @override
+  String get journalAddDescription => '説明を追加';
+
+  @override
+  String get journalRemoveDescription => '説明を削除';
+
+  @override
+  String get journalDuplicate => 'エントリを複製';
+
+  @override
+  String get journalDeleteSeries => 'エントリとすべての繰り返しを削除しますか？';
+
+  @override
+  String get journalFloatingTime => '現地時刻';
+
+  @override
+  String get journalZonedTime => 'タイムゾーン付き時刻';
+
+  @override
+  String get journalRetainedDrafts => 'ローカルのジャーナル下書き';
+
+  @override
+  String get journalDiscardConfirmation => 'このジャーナル項目の未保存の変更を破棄します。';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'この操作では保存済みの項目を使用します。未保存の変更はローカルの下書きに残ります。';
+
+  @override
+  String get journalStatusUnspecified => '未指定';
+
+  @override
+  String get journalStatusCancelled => 'キャンセル済み';
+
+  @override
+  String get journalDescriptionSettings => '説明の設定';
+
+  @override
+  String get journalDescriptionLanguage => '言語';
+
+  @override
+  String get journalAlternateRepresentation => '代替表現';
+
+  @override
+  String get journalRelatedItems => '関連項目';
+
+  @override
+  String get journalInspectOccurrences => '繰り返しの項目を探す';
+
+  @override
+  String get journalTechnicalDetails => '技術情報';
+
+  @override
+  String get journalStoredProperties => '保存済みプロパティ';
+
+  @override
+  String get journalAdditionalProperties => '追加のプロパティ';
+
+  @override
+  String get journalAdditionalComponents => '追加の構造化コンポーネント';
+
+  @override
+  String get journalPropertyType => 'プロパティの種類';
+
+  @override
+  String get journalComponentType => 'コンポーネントの種類';
+
+  @override
+  String get journalAddProperty => 'プロパティを追加';
+
+  @override
+  String get journalAddComponent => 'コンポーネントを追加';
+
+  @override
+  String get journalPersonSearch => '名前またはメールアドレス';
+
+  @override
+  String get journalParticipants => '参加者';
+
+  @override
+  String get participantName => '参加者名';
+
+  @override
+  String get participantDescription => '参加者の説明';
+
+  @override
+  String get participantUrl => '参加者の URL';
+
+  @override
+  String get reportAssignmentProgress => '進捗を報告';
+
+  @override
+  String get assignmentProgressPercent => '進捗（0～100%）';
+
+  @override
+  String get participantCalendarAddress => 'カレンダーアドレス';
+
+  @override
+  String get participantType => '参加者の種類';
+
+  @override
+  String get invalidCalendarAddress => 'カレンダーアドレスまたはメールアドレスを入力してください。';
+
+  @override
+  String get attendeeRole => '参加者の役割';
+
+  @override
+  String get attendeeChair => '議長';
+
+  @override
+  String get attendeeNonParticipant => '不参加者';
+
+  @override
+  String get journalEditParticipant => '参加者を編集';
+
+  @override
+  String get journalAddParticipant => '参加者を追加';
+
+  @override
+  String get journalTimeReference => '時刻の基準';
+
+  @override
+  String get refreshJournal => 'ジャーナルを更新';
+
+  @override
+  String get journalColor => 'ジャーナルの色';
+
+  @override
+  String get journalAddRelatedItem => '関連項目を追加';
+
+  @override
+  String get journalChangeRelatedItem => '関連項目を変更';
+
+  @override
+  String get journalResumeImport => 'インポートを再開';
 }

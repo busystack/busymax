@@ -73,6 +73,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
+      GoRoute(path: '/journals', redirect: (_, _) => '/schedule'),
       GoRoute(
         path: '/settings',
         pageBuilder: (context, state) => NoTransitionPage<void>(

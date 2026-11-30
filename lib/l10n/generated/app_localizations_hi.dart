@@ -690,7 +690,15 @@ class AppLocalizationsHi extends AppLocalizations {
       'सेटिंग्स में चुनें कि क्या दिखाना है, फिर रीफ़्रेश करें।';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'कोई दिखाई देने वाला कैलेंडर, कार्य सूची या दैनिकी नहीं';
+
+  @override
   String get scheduleNoSearchResults => 'कोई मिलता-जुलता इवेंट या कार्य नहीं';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'कोई मिलता-जुलता इवेंट, कार्य या दैनिकी प्रविष्टि नहीं';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4083,4 +4091,292 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'और दिन लोड करें';
+
+  @override
+  String get journals => 'दैनिकी';
+
+  @override
+  String get newJournalEntry => 'नई दैनिकी प्रविष्टि';
+
+  @override
+  String get newJournalSource => 'नई दैनिकी';
+
+  @override
+  String get editJournalEntry => 'दैनिकी प्रविष्टि संपादित करें';
+
+  @override
+  String get noScheduleItems => 'कोई इवेंट, कार्य या दैनिकी प्रविष्टि नहीं';
+
+  @override
+  String get newJournal => 'नई प्रविष्टि';
+
+  @override
+  String get newJournalCollection => 'नया दैनिकी संग्रह';
+
+  @override
+  String get journalEditorSource => 'दैनिकी';
+
+  @override
+  String get journalCollection => 'दैनिकी संग्रह';
+
+  @override
+  String get untitledJournal => 'बिना शीर्षक की प्रविष्टि';
+
+  @override
+  String get journalNoEntries => 'दैनिकी की कोई प्रविष्टि नहीं मिली।';
+
+  @override
+  String get journalOperationFailed => 'दैनिकी की कार्रवाई विफल रही।';
+
+  @override
+  String get journalPendingRecovery =>
+      'इस लंबित जर्नल प्रविष्टि में एक ही आवृत्ति के परस्पर विरोधी संस्करण हैं। भेजने से पहले हर आवृत्ति का एक संस्करण चुनें। आप मूल अनुरोध को पुनर्प्राप्ति बंडल के रूप में निर्यात कर सकते हैं।';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'मूल अनुरोध शायद सर्वर तक पहुँच गया हो। सर्वर से पुष्टि मिलने पर ही सुधार किया जा सकता है कि मूल अनुरोध को सुरक्षित रूप से बदलना संभव है। आप अब भी पुनर्प्राप्ति बंडल निर्यात कर सकते हैं।';
+
+  @override
+  String get journalCheckRecovery => 'सुधार से पहले सर्वर जाँचें';
+
+  @override
+  String get journalExportRecovery => 'पुनर्प्राप्ति बंडल निर्यात करें (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate =>
+      'समीक्षित जर्नल प्रविष्टि को कतार में डालें';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'पुनर्प्राप्ति की प्रतीक्षा कर रही प्रविष्टियाँ कैलेंडर निर्यात में शामिल नहीं हैं। किसी प्रभावित प्रविष्टि का लंबित अनुरोध देखने या निर्यात करने के लिए उसे जर्नल में खोलें।';
+
+  @override
+  String get journalDraftSaved => 'मसौदा इस डिवाइस पर सहेजा गया';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'जर्नल का मसौदा इस डिवाइस पर सहेजा नहीं जा सका।';
+
+  @override
+  String get journalDraftStale =>
+      'मसौदा शुरू करने के बाद जर्नल प्रविष्टि बदल गई। मसौदा छोड़ने और प्रविष्टि फिर से खोलने से पहले आप अपने बदलाव कॉपी कर सकते हैं।';
+
+  @override
+  String get journalEditOccurrence => 'इस आवृत्ति को संपादित करें';
+
+  @override
+  String get journalEditFuture => 'इस और आने वाली आवृत्तियों को संपादित करें';
+
+  @override
+  String get journalDeleteOccurrence => 'इस आवृत्ति को हटाएँ';
+
+  @override
+  String get journalCancelFuture => 'इस और आने वाली आवृत्तियों को रद्द करें';
+
+  @override
+  String get journalDeleteFuture => 'इस और आने वाली आवृत्तियों को हटाएँ';
+
+  @override
+  String get journalMove => 'जर्नल प्रविष्टि स्थानांतरित करें';
+
+  @override
+  String get journalExportCollection => 'जर्नल संग्रह निर्यात करें';
+
+  @override
+  String get journalDeleteCollection => 'संग्रह हटाएँ';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'क्या इस संग्रह और इसकी सारी सामग्री को हमेशा के लिए हटाएँ?';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'इस संग्रह को हटाने से पहले इसके जर्नल मसौदे सहेजें या छोड़ें।';
+
+  @override
+  String get journalDetails => 'जर्नल का विवरण';
+
+  @override
+  String get journalDetailField => 'जर्नल फ़ील्ड';
+
+  @override
+  String get journalAddField => 'फ़ील्ड जोड़ें';
+
+  @override
+  String get journalAddParameter => 'पैरामीटर जोड़ें';
+
+  @override
+  String get journalParameterName => 'पैरामीटर का नाम';
+
+  @override
+  String get journalParameterValues => 'पैरामीटर के मान, हर पंक्ति में एक';
+
+  @override
+  String get journalPickDate => 'तारीख चुनें';
+
+  @override
+  String get journalPickTime => 'समय चुनें';
+
+  @override
+  String get journalDated => 'तारीख वाली प्रविष्टियाँ';
+
+  @override
+  String get journalDate => 'तारीख';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'शृंखला का समय मोड बदलने पर स्थानीय तारीखें और समय बने रहते हैं। पूरे दिन की शृंखला में चुना गया समय हर मूल तारीख पर लागू होता है।';
+
+  @override
+  String get journalEntry => 'जर्नल प्रविष्टि';
+
+  @override
+  String get journalStatusDraft => 'मसौदा';
+
+  @override
+  String get journalStatusFinal => 'अंतिम';
+
+  @override
+  String get journalEditingUnavailable =>
+      'इस प्रविष्टि में बदलाव नहीं किया जा सकता।';
+
+  @override
+  String get journalStatus => 'स्थिति';
+
+  @override
+  String get journalAddDescription => 'विवरण जोड़ें';
+
+  @override
+  String get journalRemoveDescription => 'विवरण हटाएँ';
+
+  @override
+  String get journalDuplicate => 'प्रविष्टि की प्रति बनाएँ';
+
+  @override
+  String get journalDeleteSeries => 'पूरी प्रविष्टि और उसके दोहराव मिटाएँ?';
+
+  @override
+  String get journalFloatingTime => 'स्थानीय समय';
+
+  @override
+  String get journalZonedTime => 'समय क्षेत्र के साथ समय';
+
+  @override
+  String get journalRetainedDrafts => 'जर्नल के स्थानीय मसौदे';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'इससे इस जर्नल प्रविष्टि के सहेजे नहीं गए बदलाव हट जाएँगे।';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'यह कार्रवाई सहेजी गई प्रविष्टि का उपयोग करती है। आपके सहेजे नहीं गए बदलाव स्थानीय मसौदे में बने रहेंगे।';
+
+  @override
+  String get journalStatusUnspecified => 'निर्दिष्ट नहीं';
+
+  @override
+  String get journalStatusCancelled => 'रद्द';
+
+  @override
+  String get journalDescriptionSettings => 'विवरण की सेटिंग';
+
+  @override
+  String get journalDescriptionLanguage => 'भाषा';
+
+  @override
+  String get journalAlternateRepresentation => 'वैकल्पिक प्रस्तुति';
+
+  @override
+  String get journalRelatedItems => 'संबंधित आइटम';
+
+  @override
+  String get journalInspectOccurrences => 'दोहराव की कोई तारीख खोजें';
+
+  @override
+  String get journalTechnicalDetails => 'तकनीकी विवरण';
+
+  @override
+  String get journalStoredProperties => 'सहेजी गई प्रॉपर्टी';
+
+  @override
+  String get journalAdditionalProperties => 'अतिरिक्त प्रॉपर्टी';
+
+  @override
+  String get journalAdditionalComponents => 'अतिरिक्त संरचित घटक';
+
+  @override
+  String get journalPropertyType => 'प्रॉपर्टी का प्रकार';
+
+  @override
+  String get journalComponentType => 'घटक का प्रकार';
+
+  @override
+  String get journalAddProperty => 'प्रॉपर्टी जोड़ें';
+
+  @override
+  String get journalAddComponent => 'घटक जोड़ें';
+
+  @override
+  String get journalPersonSearch => 'नाम या ईमेल';
+
+  @override
+  String get journalParticipants => 'प्रतिभागी';
+
+  @override
+  String get participantName => 'प्रतिभागी का नाम';
+
+  @override
+  String get participantDescription => 'प्रतिभागी का विवरण';
+
+  @override
+  String get participantUrl => 'प्रतिभागी का यूआरएल';
+
+  @override
+  String get reportAssignmentProgress => 'प्रगति दर्ज करें';
+
+  @override
+  String get assignmentProgressPercent => 'प्रगति (0–100%)';
+
+  @override
+  String get participantCalendarAddress => 'कैलेंडर का पता';
+
+  @override
+  String get participantType => 'प्रतिभागी का प्रकार';
+
+  @override
+  String get invalidCalendarAddress => 'कैलेंडर का पता या ईमेल पता दर्ज करें।';
+
+  @override
+  String get attendeeRole => 'भागीदारी की भूमिका';
+
+  @override
+  String get attendeeChair => 'अध्यक्ष';
+
+  @override
+  String get attendeeNonParticipant => 'गैर-प्रतिभागी';
+
+  @override
+  String get journalEditParticipant => 'प्रतिभागी संपादित करें';
+
+  @override
+  String get journalAddParticipant => 'प्रतिभागी जोड़ें';
+
+  @override
+  String get journalTimeReference => 'समय संदर्भ';
+
+  @override
+  String get refreshJournal => 'जर्नल रीफ़्रेश करें';
+
+  @override
+  String get journalColor => 'जर्नल का रंग';
+
+  @override
+  String get journalAddRelatedItem => 'संबंधित आइटम जोड़ें';
+
+  @override
+  String get journalChangeRelatedItem => 'संबंधित आइटम बदलें';
+
+  @override
+  String get journalResumeImport => 'आयात जारी रखें';
 }

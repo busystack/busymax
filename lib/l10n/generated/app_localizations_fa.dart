@@ -687,7 +687,15 @@ class AppLocalizationsFa extends AppLocalizations {
       'در تنظیمات انتخاب کنید چه چیزهایی نمایش داده شوند، سپس برنامه را تازه‌سازی کنید.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'هیچ تقویم، فهرست کار یا دفتر روزنوشت قابل نمایشی وجود ندارد';
+
+  @override
   String get scheduleNoSearchResults => 'هیچ رویداد یا کار منطبقی وجود ندارد';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'هیچ رویداد، کار یا روزنوشت منطبقی وجود ندارد';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4124,4 +4132,290 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'بارگذاری روزهای بیشتر';
+
+  @override
+  String get journals => 'یادداشت‌های روزانه';
+
+  @override
+  String get newJournalEntry => 'روزنوشت جدید';
+
+  @override
+  String get newJournalSource => 'دفتر روزنوشت جدید';
+
+  @override
+  String get editJournalEntry => 'ویرایش روزنوشت';
+
+  @override
+  String get noScheduleItems => 'هیچ رویداد، کار یا روزنوشتی وجود ندارد';
+
+  @override
+  String get newJournal => 'مدخل جدید';
+
+  @override
+  String get newJournalCollection => 'مجموعهٔ جدید یادداشت روزانه';
+
+  @override
+  String get journalEditorSource => 'یادداشت روزانه';
+
+  @override
+  String get journalCollection => 'مجموعهٔ یادداشت روزانه';
+
+  @override
+  String get untitledJournal => 'مدخل بدون عنوان';
+
+  @override
+  String get journalNoEntries => 'هیچ مدخلی یافت نشد.';
+
+  @override
+  String get journalOperationFailed => 'عملیات یادداشت روزانه ناموفق بود.';
+
+  @override
+  String get journalPendingRecovery =>
+      'این یادداشتِ در انتظار، نسخه‌های متعارضی از یک رخداد دارد. پیش از ارسال، برای هر رخداد یک نسخه انتخاب کنید. می‌توانید درخواست اصلی را به‌صورت بستهٔ بازیابی صادر کنید.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'ممکن است درخواست اصلی به سرور رسیده باشد. پس از آنکه سرور تأیید کند می‌توان درخواست را با اطمینان جایگزین کرد، اصلاح امکان‌پذیر است. همچنان می‌توانید بستهٔ بازیابی را صادر کنید.';
+
+  @override
+  String get journalCheckRecovery => 'بررسی سرور پیش از اصلاح';
+
+  @override
+  String get journalExportRecovery => 'صدور بستهٔ بازیابی (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate => 'افزودن یادداشت بازبینی‌شده به صف';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'یادداشت‌های در انتظار بازیابی در خروجی تقویم نیامده‌اند. یادداشت مربوط را در بخش یادداشت‌های روزانه باز کنید تا درخواست در انتظار آن را بررسی یا صادر کنید.';
+
+  @override
+  String get journalDraftSaved => 'پیش‌نویس در این دستگاه ذخیره شد';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'ذخیرهٔ پیش‌نویس روزنوشت در این دستگاه ممکن نبود.';
+
+  @override
+  String get journalDraftStale =>
+      'روزنوشت پس از آغاز پیش‌نویس تغییر کرد. پیش از کنار گذاشتن پیش‌نویس و باز کردن دوبارهٔ یادداشت، می‌توانید تغییرات خود را کپی کنید.';
+
+  @override
+  String get journalEditOccurrence => 'ویرایش این تکرار';
+
+  @override
+  String get journalEditFuture => 'ویرایش این تکرار و تکرارهای بعدی';
+
+  @override
+  String get journalDeleteOccurrence => 'حذف این تکرار';
+
+  @override
+  String get journalCancelFuture => 'لغو این تکرار و تکرارهای بعدی';
+
+  @override
+  String get journalDeleteFuture => 'حذف این تکرار و تکرارهای بعدی';
+
+  @override
+  String get journalMove => 'جابه‌جایی یادداشت روزنوشت';
+
+  @override
+  String get journalExportCollection => 'برون‌بری مجموعهٔ روزنوشت';
+
+  @override
+  String get journalDeleteCollection => 'حذف مجموعه';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'این مجموعه و تمام محتویات آن برای همیشه حذف شود؟';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'پیش از حذف این مجموعه، پیش‌نویس‌های روزنوشت آن را ذخیره کنید یا کنار بگذارید.';
+
+  @override
+  String get journalDetails => 'جزئیات روزنوشت';
+
+  @override
+  String get journalDetailField => 'فیلد روزنوشت';
+
+  @override
+  String get journalAddField => 'افزودن فیلد';
+
+  @override
+  String get journalAddParameter => 'افزودن پارامتر';
+
+  @override
+  String get journalParameterName => 'نام پارامتر';
+
+  @override
+  String get journalParameterValues => 'مقادیر پارامتر، هر مقدار در یک سطر';
+
+  @override
+  String get journalPickDate => 'انتخاب تاریخ';
+
+  @override
+  String get journalPickTime => 'انتخاب زمان';
+
+  @override
+  String get journalDated => 'مدخل‌های تاریخ‌دار';
+
+  @override
+  String get journalDate => 'تاریخ';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'با تغییر حالت زمانی مجموعه، تاریخ‌ها و ساعت‌های محلی حفظ می‌شوند. در مجموعهٔ تمام‌روز، ساعت انتخابی برای هر تاریخ اصلی به‌کار می‌رود.';
+
+  @override
+  String get journalEntry => 'یادداشت روزانه';
+
+  @override
+  String get journalStatusDraft => 'پیش‌نویس';
+
+  @override
+  String get journalStatusFinal => 'نهایی';
+
+  @override
+  String get journalEditingUnavailable => 'ویرایش این یادداشت ممکن نیست.';
+
+  @override
+  String get journalStatus => 'وضعیت';
+
+  @override
+  String get journalAddDescription => 'افزودن توضیحات';
+
+  @override
+  String get journalRemoveDescription => 'حذف توضیحات';
+
+  @override
+  String get journalDuplicate => 'تکثیر مدخل';
+
+  @override
+  String get journalDeleteSeries => 'مدخل و همهٔ تکرارهای آن حذف شوند؟';
+
+  @override
+  String get journalFloatingTime => 'زمان محلی';
+
+  @override
+  String get journalZonedTime => 'زمان با منطقهٔ زمانی';
+
+  @override
+  String get journalRetainedDrafts => 'پیش‌نویس‌های محلی دفتر یادداشت';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'با این کار تغییرات ذخیره‌نشدهٔ این یادداشت کنار گذاشته می‌شوند.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'این عمل از یادداشت ذخیره‌شده استفاده می‌کند. تغییرات ذخیره‌نشده در پیش‌نویس محلی باقی می‌مانند.';
+
+  @override
+  String get journalStatusUnspecified => 'مشخص نشده';
+
+  @override
+  String get journalStatusCancelled => 'لغوشده';
+
+  @override
+  String get journalDescriptionSettings => 'تنظیمات توضیح';
+
+  @override
+  String get journalDescriptionLanguage => 'زبان';
+
+  @override
+  String get journalAlternateRepresentation => 'نمایش جایگزین';
+
+  @override
+  String get journalRelatedItems => 'موارد مرتبط';
+
+  @override
+  String get journalInspectOccurrences => 'یافتن یک نوبت تکرار';
+
+  @override
+  String get journalTechnicalDetails => 'جزئیات فنی';
+
+  @override
+  String get journalStoredProperties => 'ویژگی‌های ذخیره‌شده';
+
+  @override
+  String get journalAdditionalProperties => 'ویژگی‌های اضافی';
+
+  @override
+  String get journalAdditionalComponents => 'اجزای ساختاریافتهٔ اضافی';
+
+  @override
+  String get journalPropertyType => 'نوع ویژگی';
+
+  @override
+  String get journalComponentType => 'نوع جزء';
+
+  @override
+  String get journalAddProperty => 'افزودن ویژگی';
+
+  @override
+  String get journalAddComponent => 'افزودن جزء';
+
+  @override
+  String get journalPersonSearch => 'نام یا ایمیل';
+
+  @override
+  String get journalParticipants => 'شرکت‌کنندگان';
+
+  @override
+  String get participantName => 'نام شرکت‌کننده';
+
+  @override
+  String get participantDescription => 'توضیح شرکت‌کننده';
+
+  @override
+  String get participantUrl => 'نشانی شرکت‌کننده';
+
+  @override
+  String get reportAssignmentProgress => 'گزارش پیشرفت';
+
+  @override
+  String get assignmentProgressPercent => 'پیشرفت (۰ تا ۱۰۰٪)';
+
+  @override
+  String get participantCalendarAddress => 'نشانی تقویم';
+
+  @override
+  String get participantType => 'نوع شرکت‌کننده';
+
+  @override
+  String get invalidCalendarAddress => 'یک نشانی تقویم یا ایمیل وارد کنید.';
+
+  @override
+  String get attendeeRole => 'نقش شرکت‌کننده';
+
+  @override
+  String get attendeeChair => 'رئیس جلسه';
+
+  @override
+  String get attendeeNonParticipant => 'غیرشرکت‌کننده';
+
+  @override
+  String get journalEditParticipant => 'ویرایش شرکت‌کننده';
+
+  @override
+  String get journalAddParticipant => 'افزودن شرکت‌کننده';
+
+  @override
+  String get journalTimeReference => 'مرجع زمانی';
+
+  @override
+  String get refreshJournal => 'تازه‌سازی دفتر روزانه';
+
+  @override
+  String get journalColor => 'رنگ دفتر روزانه';
+
+  @override
+  String get journalAddRelatedItem => 'افزودن مورد مرتبط';
+
+  @override
+  String get journalChangeRelatedItem => 'تغییر مورد مرتبط';
+
+  @override
+  String get journalResumeImport => 'ادامهٔ وارد کردن';
 }

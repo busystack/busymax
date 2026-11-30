@@ -683,8 +683,16 @@ class AppLocalizationsEt extends AppLocalizations {
       'Valige seadetes, mida kuvada, ja seejärel värskendage.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'Nähtavaid kalendreid, ülesandeloendeid ega päevikuid pole';
+
+  @override
   String get scheduleNoSearchResults =>
       'Sobivaid sündmusi ega ülesandeid ei leitud';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'Sobivaid sündmusi, ülesandeid ega päevikukandeid ei leitud';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4071,4 +4079,292 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'Laadi rohkem päevi';
+
+  @override
+  String get journals => 'Päevikud';
+
+  @override
+  String get newJournalEntry => 'Uus päevikukanne';
+
+  @override
+  String get newJournalSource => 'Uus päevik';
+
+  @override
+  String get editJournalEntry => 'Muuda päevikukannet';
+
+  @override
+  String get noScheduleItems => 'Sündmusi, ülesandeid ega päevikukandeid pole';
+
+  @override
+  String get newJournal => 'Uus sissekanne';
+
+  @override
+  String get newJournalCollection => 'Uus päevikukogu';
+
+  @override
+  String get journalEditorSource => 'Päevik';
+
+  @override
+  String get journalCollection => 'Päevikukogu';
+
+  @override
+  String get untitledJournal => 'Pealkirjata sissekanne';
+
+  @override
+  String get journalNoEntries => 'Päevikukirjeid ei leitud.';
+
+  @override
+  String get journalOperationFailed => 'Päevikutoiming nurjus.';
+
+  @override
+  String get journalPendingRecovery =>
+      'See ootel päevikukanne sisaldab sama korduse vastuolulisi versioone. Vali enne saatmist iga korduse jaoks üks versioon. Algse päringu saad eksportida taastepaketina.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'Algne päring võis jõuda serverisse. Parandada saab siis, kui server kinnitab, et päringu asendamine on ohutu. Taastepaketi saad endiselt eksportida.';
+
+  @override
+  String get journalCheckRecovery => 'Kontrolli enne parandamist serverit';
+
+  @override
+  String get journalExportRecovery => 'Ekspordi taastepakett (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate =>
+      'Lisa ülevaadatud päevikukanne järjekorda';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'Taastamist ootavad kanded jäid kalendri ekspordist välja. Ootel päringu ülevaatamiseks või eksportimiseks ava asjaomane kanne päevikutes.';
+
+  @override
+  String get journalDraftSaved => 'Mustand salvestati sellesse seadmesse';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'Päeviku mustandit ei õnnestunud sellesse seadmesse salvestada.';
+
+  @override
+  String get journalDraftStale =>
+      'Päevikukanne muutus pärast mustandi alustamist. Enne mustandi hülgamist ja kande uuesti avamist saad muudatused kopeerida.';
+
+  @override
+  String get journalEditOccurrence => 'Muuda seda kordust';
+
+  @override
+  String get journalEditFuture => 'Muuda seda ja järgmisi kordusi';
+
+  @override
+  String get journalDeleteOccurrence => 'Kustuta see kordus';
+
+  @override
+  String get journalCancelFuture => 'Tühista see ja järgmised kordused';
+
+  @override
+  String get journalDeleteFuture => 'Kustuta see ja järgmised kordused';
+
+  @override
+  String get journalMove => 'Teisalda päevikukanne';
+
+  @override
+  String get journalExportCollection => 'Ekspordi päevikukogu';
+
+  @override
+  String get journalDeleteCollection => 'Kustuta kogu';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'Kas kustutada see kogu ja kogu selle sisu jäädavalt?';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'Salvesta või hülga selle kogu päevikumustandid enne kogu kustutamist.';
+
+  @override
+  String get journalDetails => 'Päeviku üksikasjad';
+
+  @override
+  String get journalDetailField => 'Päevikuväli';
+
+  @override
+  String get journalAddField => 'Lisa väli';
+
+  @override
+  String get journalAddParameter => 'Lisa parameeter';
+
+  @override
+  String get journalParameterName => 'Parameetri nimi';
+
+  @override
+  String get journalParameterValues => 'Parameetri väärtused, üks väärtus real';
+
+  @override
+  String get journalPickDate => 'Vali kuupäev';
+
+  @override
+  String get journalPickTime => 'Vali kellaaeg';
+
+  @override
+  String get journalDated => 'Kuupäevaga kirjed';
+
+  @override
+  String get journalDate => 'Kuupäev';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'Seeria ajarežiimi muutmisel säilivad kohalikud kuupäevad ja kellaajad. Kogu päeva seerias rakendatakse valitud kellaaega igale algsele kuupäevale.';
+
+  @override
+  String get journalEntry => 'Päevikusissekanne';
+
+  @override
+  String get journalStatusDraft => 'Mustand';
+
+  @override
+  String get journalStatusFinal => 'Lõplik';
+
+  @override
+  String get journalEditingUnavailable => 'Seda sissekannet ei saa muuta.';
+
+  @override
+  String get journalStatus => 'Olek';
+
+  @override
+  String get journalAddDescription => 'Lisa kirjeldus';
+
+  @override
+  String get journalRemoveDescription => 'Eemalda kirjeldus';
+
+  @override
+  String get journalDuplicate => 'Tee kirjest koopia';
+
+  @override
+  String get journalDeleteSeries => 'Kas kustutada kogu kirje koos kordustega?';
+
+  @override
+  String get journalFloatingTime => 'Kohalik kellaaeg';
+
+  @override
+  String get journalZonedTime => 'Kellaaeg koos ajavööndiga';
+
+  @override
+  String get journalRetainedDrafts => 'Kohalikud päevikumustandid';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'See hülgab selle päevikukirje salvestamata muudatused.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Toiming kasutab salvestatud kirjet. Salvestamata muudatused jäävad kohalikku mustandisse alles.';
+
+  @override
+  String get journalStatusUnspecified => 'Määramata';
+
+  @override
+  String get journalStatusCancelled => 'Tühistatud';
+
+  @override
+  String get journalDescriptionSettings => 'Kirjelduse seaded';
+
+  @override
+  String get journalDescriptionLanguage => 'Keel';
+
+  @override
+  String get journalAlternateRepresentation => 'Alternatiivne esitus';
+
+  @override
+  String get journalRelatedItems => 'Seotud üksused';
+
+  @override
+  String get journalInspectOccurrences => 'Leia kordus';
+
+  @override
+  String get journalTechnicalDetails => 'Tehnilised üksikasjad';
+
+  @override
+  String get journalStoredProperties => 'Salvestatud omadused';
+
+  @override
+  String get journalAdditionalProperties => 'Lisaomadused';
+
+  @override
+  String get journalAdditionalComponents =>
+      'Täiendavad struktureeritud komponendid';
+
+  @override
+  String get journalPropertyType => 'Omaduse tüüp';
+
+  @override
+  String get journalComponentType => 'Komponendi tüüp';
+
+  @override
+  String get journalAddProperty => 'Lisa omadus';
+
+  @override
+  String get journalAddComponent => 'Lisa komponent';
+
+  @override
+  String get journalPersonSearch => 'Nimi või e-posti aadress';
+
+  @override
+  String get journalParticipants => 'Osalejad';
+
+  @override
+  String get participantName => 'Osaleja nimi';
+
+  @override
+  String get participantDescription => 'Osaleja kirjeldus';
+
+  @override
+  String get participantUrl => 'Osaleja URL';
+
+  @override
+  String get reportAssignmentProgress => 'Teata edenemisest';
+
+  @override
+  String get assignmentProgressPercent => 'Edenemine (0–100%)';
+
+  @override
+  String get participantCalendarAddress => 'Kalendriaadress';
+
+  @override
+  String get participantType => 'Osaleja tüüp';
+
+  @override
+  String get invalidCalendarAddress => 'Sisesta kalendri- või meiliaadress.';
+
+  @override
+  String get attendeeRole => 'Osalemisroll';
+
+  @override
+  String get attendeeChair => 'Juhataja';
+
+  @override
+  String get attendeeNonParticipant => 'Mitteosaleja';
+
+  @override
+  String get journalEditParticipant => 'Muuda osalejat';
+
+  @override
+  String get journalAddParticipant => 'Lisa osaleja';
+
+  @override
+  String get journalTimeReference => 'Ajaviide';
+
+  @override
+  String get refreshJournal => 'Värskenda päevikut';
+
+  @override
+  String get journalColor => 'Päeviku värv';
+
+  @override
+  String get journalAddRelatedItem => 'Lisa seotud kirje';
+
+  @override
+  String get journalChangeRelatedItem => 'Muuda seotud kirjet';
+
+  @override
+  String get journalResumeImport => 'Jätka importimist';
 }

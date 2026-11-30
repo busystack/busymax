@@ -181,6 +181,10 @@ final nextcloudHttpClientFactoryProvider = Provider<NextcloudHttpClientFactory>(
   },
 );
 
+final davServerAccessCheckProvider = Provider<Future<void> Function(Uri)?>(
+  (ref) => null,
+);
+
 final davAccountHttpClientProvider = Provider.family<http.Client, String>((
   ref,
   id,
@@ -188,6 +192,7 @@ final davAccountHttpClientProvider = Provider.family<http.Client, String>((
   final client = DavAccountHttpClient(
     accountId: id,
     persistence: ref.watch(authorizationPersistenceProvider),
+    requireServerAccess: ref.watch(davServerAccessCheckProvider),
     createClient: (credential) => switch (credential) {
       NextcloudSecretRecord() =>
         ref
@@ -529,9 +534,6 @@ final busyMaxContactsStoreProvider = Provider<BusyMaxContactsStore>((ref) {
   return BusyMaxContactsStore(ref.watch(databaseProvider));
 });
 
-final contactsDavServerAccessCheckProvider =
-    Provider<Future<void> Function(Uri)?>((ref) => null);
-
 final busyMaxContactsControllerProvider = Provider<BusyMaxContactsController>((
   ref,
 ) {
@@ -551,7 +553,7 @@ final busyMaxContactsControllerProvider = Provider<BusyMaxContactsController>((
     ),
     httpClient: ref.watch(baseHttpClientProvider),
     nextcloudClients: ref.watch(nextcloudHttpClientFactoryProvider),
-    requireDavServerAccess: ref.watch(contactsDavServerAccessCheckProvider),
+    requireDavServerAccess: ref.watch(davServerAccessCheckProvider),
     accountGate: ref.watch(crossEngineAccountGateProvider),
     linkedNextcloudClient: (id) => ref.read(davAccountHttpClientProvider(id)),
     readDavSecret: (accountId) => storage.read(key: key(accountId)),
@@ -1691,23 +1693,29 @@ authSessionControllerProvider =
       );
     });
 
+final davCollectionAdministrationProvider =
+    Provider.family<DavCollectionAdministration, String>(
+      (ref, accountId) => DavCollectionAdministration(
+        creationGate: ref.read(crossEngineAccountGateProvider),
+        database: ref.read(databaseProvider),
+        secrets: ref.read(secretStoreProvider),
+        client: ref.read(davAccountHttpClientProvider(accountId)),
+        accountId: accountId,
+        refresh: () => ref.read(signedInSyncRunnerProvider)(accountId, true),
+        requireNetwork: ref
+            .read(networkConnectivityMonitorProvider)
+            .requireNetwork,
+      ),
+    );
+
 final calendarRepositoryProvider = Provider<CalendarRepository>((ref) {
   return CalendarRepository(
     database: ref.watch(databaseProvider),
     localTimeZone: ref.watch(localTimeZoneProvider),
     nextcloudCollections: (accountId) =>
         ref.read(nextcloudCollectionServiceProvider(accountId)),
-    genericCollections: (accountId) => DavCollectionAdministration(
-      creationGate: ref.read(crossEngineAccountGateProvider),
-      database: ref.read(databaseProvider),
-      secrets: ref.read(secretStoreProvider),
-      client: ref.read(davAccountHttpClientProvider(accountId)),
-      accountId: accountId,
-      refresh: () => ref.read(signedInSyncRunnerProvider)(accountId, true),
-      requireNetwork: ref
-          .read(networkConnectivityMonitorProvider)
-          .requireNetwork,
-    ),
+    genericCollections: (accountId) =>
+        ref.read(davCollectionAdministrationProvider(accountId)),
     onNotificationScheduleChanged: () =>
         ref.read(notificationReconcilerProvider).reconcile(),
   );
@@ -1942,8 +1950,8 @@ final nextcloudSchedulingServiceProvider =
       ),
     );
 
-final davCalendarCollectionMutationClientForAccountProvider =
-    Provider.family<DavCalendarCollectionMutationClient, String>((
+final davCalendarCollectionMutationServiceForAccountProvider =
+    Provider.family<DavCalendarCollectionMutationService, String>((
       ref,
       accountId,
     ) {
@@ -1960,6 +1968,13 @@ final davCalendarCollectionMutationClientForAccountProvider =
             .requireNetwork,
       );
     });
+
+final davCalendarCollectionMutationClientForAccountProvider =
+    Provider.family<DavCalendarCollectionMutationClient, String>(
+      (ref, accountId) => ref.watch(
+        davCalendarCollectionMutationServiceForAccountProvider(accountId),
+      ),
+    );
 
 final calendarCollectionCreationServiceProvider =
     Provider<CalendarCollectionCreator>((ref) {
@@ -2128,6 +2143,7 @@ final pendingOpResolutionServiceForAccountProvider =
           accountId,
           (operations) => operations.syncCalendar(accountId, full: false),
         ),
+        syncJournal: (scope) => ref.read(manualSyncRunnerProvider)(scope),
         onNotificationScheduleChanged: () =>
             ref.read(notificationReconcilerProvider).reconcile(),
       );

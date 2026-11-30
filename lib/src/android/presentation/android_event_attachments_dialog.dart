@@ -230,29 +230,7 @@ class _AndroidEventAttachmentsDialogState
     if (!widget.item.capabilities.canEdit) return;
     if (widget.item.provider == BusyProvider.google ||
         widget.item.provider == BusyProvider.nextcloud) {
-      var enteredUrl = '';
-      final url = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(context.l10n.attachments),
-          content: TextField(
-            onChanged: (value) => enteredUrl = value,
-            autofocus: true,
-            keyboardType: TextInputType.url,
-            decoration: InputDecoration(labelText: context.l10n.webLink),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(context.l10n.cancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, enteredUrl),
-              child: Text(context.l10n.save),
-            ),
-          ],
-        ),
-      );
+      final url = await showAndroidAttachmentLinkPrompt(context);
       if (url == null || !mounted) return;
       await _changeReference(addFileUrl: url);
       return;
@@ -503,4 +481,30 @@ class _AndroidEventAttachmentsDialogState
       SnackBar(content: Text(context.l10n.exportFailed('$error'))),
     );
   }
+}
+
+Future<String?> showAndroidAttachmentLinkPrompt(BuildContext context) {
+  var enteredUrl = '';
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(context.l10n.attachments),
+      content: TextField(
+        onChanged: (value) => enteredUrl = value,
+        autofocus: true,
+        keyboardType: TextInputType.url,
+        decoration: InputDecoration(labelText: context.l10n.webLink),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: Text(context.l10n.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, enteredUrl),
+          child: Text(context.l10n.save),
+        ),
+      ],
+    ),
+  );
 }

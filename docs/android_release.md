@@ -10,6 +10,9 @@ Before choosing a subsequent code, check the distribution ledger and ensure it
 exceeds every previously distributed code, including ABI offsets from split
 APKs. Keep the public version in `pubspec.yaml` consistent with the release.
 
+The 0.5.0 candidate uses base code `12`. Verify it against the owner's APK
+and Play Console ledger before building the production update.
+
 With real public provider configuration and owner signing present, build both
 formats with:
 

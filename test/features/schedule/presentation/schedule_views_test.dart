@@ -1,3 +1,7 @@
+import 'package:busymax/src/ui/common/schedule/schedule_presentation.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/journal/journal_component.dart';
+import 'package:busymax/src/journal/presentation/journal_item_details.dart';
 import 'package:busymax/src/ui/common/schedule/mini_calendar.dart'
     as shared_calendar;
 import 'package:busymax/src/ui/common/schedule/schedule_event_block.dart'
@@ -916,7 +920,7 @@ void main() {
           return false;
         }
         final border = (widget.decoration! as BoxDecoration).border;
-        return border is Border && border.top.width == 2;
+        return border is BorderDirectional && border.top.width == 2;
       }),
     );
     expect(focusedSurface, findsOneWidget);
@@ -950,16 +954,15 @@ void main() {
       ),
     );
 
-    final taskInkWell = find.descendant(
-      of: find.byType(ScheduleItemChip),
-      matching: find.byType(InkWell),
+    final cursor = tester.widget<FocusableActionDetector>(
+      find
+          .descendant(
+            of: find.byType(ScheduleItemChip),
+            matching: find.byType(FocusableActionDetector),
+          )
+          .first,
     );
-    expect(
-      tester
-          .widgetList<InkWell>(taskInkWell)
-          .where((inkWell) => inkWell.mouseCursor == SystemMouseCursors.click),
-      hasLength(1),
-    );
+    expect(cursor.mouseCursor, SystemMouseCursors.click);
   });
 
   testWidgets('same-slot day items render in a horizontal strip', (
@@ -1105,13 +1108,17 @@ void main() {
     tester,
   ) async {
     final selectedDate = DateTime(2026, 1, 15);
+    final completed = <bool>[];
+    var opened = 0;
+    await tester.binding.setSurfaceSize(const Size(1000, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
       localizedTestApp(
         child: Scaffold(
           body: SizedBox(
             width: 1000,
-            height: 720,
+            height: 960,
             child: ScheduleMonthView(
               range: ScheduleRange.month(
                 selectedDate,
@@ -1119,11 +1126,23 @@ void main() {
               ),
               selectedDate: selectedDate,
               firstWeekday: DateTime.monday,
-              items: _itemsFor(selectedDate),
+              items: [
+                ..._itemsFor(selectedDate),
+                JournalScheduleItem(
+                  id: 'journal:1',
+                  accountId: 'caldav:user',
+                  provider: BusyProvider.caldav,
+                  sourceId: 'journal',
+                  title: 'Daily notes',
+                  start: selectedDate,
+                  allDay: true,
+                  searchText: '',
+                ),
+              ],
               onDaySelected: (_) {},
               onCreateAtDay: (_, {anchorContext}) {},
-              onItemSelected: (_, _, [_]) {},
-              onTaskCompletionChanged: (_, _) {},
+              onItemSelected: (_, _, [_]) => opened++,
+              onTaskCompletionChanged: (_, value) => completed.add(value),
             ),
           ),
         ),
@@ -1133,6 +1152,198 @@ void main() {
     expect(find.byType(icv.EventsMonths), findsNothing);
     expect(find.text('Design review'), findsOneWidget);
     expect(find.text('Submit report'), findsOneWidget);
+    Finder row(String title) => find.ancestor(
+      of: find.text(title),
+      matching: find.byType(shared_event.ScheduleEventBlock),
+    );
+    final event = row('Design review');
+    final task = row('Submit report');
+    final journal = row('Daily notes');
+    for (final sibling in [task, journal]) {
+      expect(tester.getRect(sibling).left, tester.getRect(event).left);
+      expect(tester.getSize(sibling), tester.getSize(event));
+    }
+    double textStart(String title) => tester.getTopLeft(find.text(title)).dx;
+    expect(textStart('Design review'), textStart('Submit report'));
+    expect(textStart('Submit report'), textStart('Daily notes'));
+    for (final chip in [task, event, journal]) {
+      final leading = find.descendant(
+        of: chip,
+        matching: find.byType(ScheduleItemLeading),
+      );
+      expect(tester.getSize(leading), const Size.square(24));
+    }
+    expect(
+      find.descendant(of: event, matching: find.byIcon(YaruIcons.calendar)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: journal, matching: find.byIcon(YaruIcons.book)),
+      findsOneWidget,
+    );
+    final checkbox = find.descendant(
+      of: task,
+      matching: find.byType(YaruCheckbox),
+    );
+    final nativeCheckbox = tester.widget<YaruCheckbox>(checkbox);
+    expect(nativeCheckbox.onChanged, isNotNull);
+    final painted = find
+        .descendant(of: checkbox, matching: find.byType(CustomPaint))
+        .last;
+    expect(tester.getRect(painted).size, const Size.square(16));
+    expect(tester.getSize(task).height, 28);
+    final entries = [
+      tester.getRect(event),
+      tester.getRect(task),
+      tester.getRect(journal),
+    ]..sort((a, b) => a.top.compareTo(b.top));
+    for (var index = 1; index < entries.length; index++) {
+      expect(entries[index].top - entries[index - 1].bottom, 2);
+    }
+    final journalIcon = find.descendant(
+      of: journal,
+      matching: find.byIcon(YaruIcons.book),
+    );
+    expect(tester.getSize(journalIcon), const Size.square(20));
+    nativeCheckbox.focusNode!.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(completed, [true]);
+    completed.clear();
+    await tester.tap(checkbox, kind: PointerDeviceKind.mouse);
+    await tester.pump(kDoubleTapTimeout);
+    expect(completed, [true]);
+    expect(opened, 0);
+  });
+
+  testWidgets(
+    'narrow timed and compact Linux entries share the leading and title insets',
+    (tester) async {
+      final day = DateTime(2026, 11, 28);
+      final journal = JournalScheduleItem(
+        id: 'journal-with-draft',
+        accountId: 'caldav:user',
+        provider: BusyProvider.caldav,
+        sourceId: 'journal',
+        title: 'Daily notes',
+        start: day,
+        allDay: false,
+        searchText: '',
+        hasEditorDraft: true,
+      );
+      final items = [..._itemsFor(day), journal];
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: Row(
+              children: [
+                for (final item in items)
+                  ScheduleItemChip(
+                    item: item,
+                    height: item is CalendarScheduleItem ? 54 : 28,
+                    width: 60,
+                    compact: item is! CalendarScheduleItem,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final insets = <double>[];
+      for (final item in items) {
+        final label = find.text(item.title);
+        final block = find.ancestor(
+          of: label,
+          matching: find.byType(shared_event.ScheduleEventBlock),
+        );
+        insets.add(tester.getTopLeft(label).dx - tester.getTopLeft(block).dx);
+      }
+      expect(insets.toSet(), hasLength(1));
+      expect(find.byTooltip('Draft saved on this device'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('compact Month preserves the checkbox target in narrow cells', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(336, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final day = DateTime(2026, 1, 1);
+    final changes = <bool>[];
+    var opened = 0;
+    var rescheduled = 0;
+    var completed = false;
+    var writable = true;
+    late StateSetter update;
+    await tester.pumpWidget(
+      localizedTestApp(
+        child: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return ScheduleMonthView(
+                range: ScheduleRange.month(day, firstWeekday: DateTime.monday),
+                selectedDate: day,
+                firstWeekday: DateTime.monday,
+                items: [
+                  TaskScheduleItem(
+                    id: 'narrow',
+                    title: 'Narrow task',
+                    accountId: 'test',
+                    sourceId: 'tasks',
+                    provider: BusyProvider.caldav,
+                    start: day,
+                    allDay: true,
+                    completed: completed,
+                    capabilities: writable
+                        ? ScheduleItemCapabilities.editable
+                        : ScheduleItemCapabilities.readOnly,
+                  ),
+                ],
+                onDaySelected: (_) {},
+                onCreateAtDay: (_, {anchorContext}) {},
+                onItemSelected: (_, _, [_]) => opened++,
+                onReschedule: (_, _) async {
+                  rescheduled++;
+                },
+                onTaskCompletionChanged: (_, value) => setState(() {
+                  changes.add(value);
+                  completed = value;
+                }),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    final leading = find.byType(ScheduleTaskLeading).hitTestable();
+    expect(leading, findsOneWidget);
+    expect(tester.getSize(leading), const Size.square(24));
+    expect(
+      tester.getTopLeft(find.text('Narrow task')).dy,
+      greaterThanOrEqualTo(tester.getRect(leading).bottom),
+    );
+    expect(tester.widget<ScheduleTaskLeading>(leading).onCompleted, isNotNull);
+    final target = tester.getRect(leading).centerLeft + const Offset(1, 0);
+    await tester.tapAt(target);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(changes, [true]);
+    await tester.tap(leading);
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(changes, [true, false]);
+    update(() => writable = false);
+    await tester.pumpAndSettle();
+    await tester.tapAt(target);
+    await tester.longPress(leading);
+    await tester.pumpAndSettle();
+    expect(changes, [true, false]);
+    expect(opened, 0);
+    expect(rescheduled, 0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('month create button reports its own popover anchor', (
@@ -1443,7 +1654,9 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
-    await tester.tap(selectedChip);
+    await Scrollable.ensureVisible(tester.element(selectedChip), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(selectedChip.hitTestable());
     await tester.pumpAndSettle();
 
     expect(selectedItem?.id, 'all-day-task:1');
@@ -1545,7 +1758,7 @@ void main() {
 
     expect(find.text('Design review'), findsOneWidget);
     expect(find.byIcon(YaruIcons.share), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(find.byIcon(YaruIcons.pen), findsOneWidget);
     expect(find.byIcon(YaruIcons.trash), findsOneWidget);
     expect(find.byIcon(YaruIcons.window_close), findsOneWidget);
     expect(find.text('Export'), findsNothing);
@@ -1553,127 +1766,448 @@ void main() {
     expect(find.text('Delete'), findsNothing);
     expect(find.byType(BusyMaxPopoverIconButton), findsNWidgets(4));
 
-    final actionButtons = tester
-        .widgetList<YaruIconButton>(
-          find.descendant(
-            of: find.byType(BusyMaxPopoverIconButton),
-            matching: find.byType(YaruIconButton),
-          ),
-        )
-        .toList();
-    final actionContext = tester.element(
-      find.byType(BusyMaxPopoverIconButton).first,
+    final detailButtons = find.descendant(
+      of: find.byType(BusyMaxPopoverIconButton),
+      matching: find.byType(BusyMaxHeaderIconButton),
     );
-    final actionColors = BusyMaxSurfaceColors.of(actionContext);
-    expect(BusyMaxSizes.popoverActionButton, kYaruTitleBarItemHeight);
-    expect(BusyMaxSizes.popoverActionIcon, BusyMaxSizes.iconSm);
-    expect(actionButtons, hasLength(4));
-    for (final button in actionButtons) {
-      expect(button.iconSize, BusyMaxSizes.popoverActionButton);
-      expect(button.style?.backgroundColor, isNull);
-      expect(button.style?.overlayColor, isNull);
-      expect(button.style?.tapTargetSize, MaterialTapTargetSize.shrinkWrap);
-      expect(
-        button.style?.minimumSize?.resolve({}),
-        const Size.square(BusyMaxSizes.popoverActionButton),
-      );
-      expect(
-        button.style?.maximumSize?.resolve({}),
-        const Size.square(BusyMaxSizes.popoverActionButton),
-      );
-      final style = button.defaultStyleOf(
-        tester.element(find.byWidget(button)),
-      );
-      expect(
-        style.fixedSize?.resolve({}),
-        const Size.square(BusyMaxSizes.popoverActionButton),
-      );
-      expect(style.overlayColor?.resolve({WidgetState.hovered}), isNotNull);
-      expect(style.overlayColor?.resolve({WidgetState.pressed}), isNotNull);
-    }
-    final restingSurfaces = tester
-        .widgetList<Material>(
-          find.descendant(
-            of: find.byType(BusyMaxPopoverIconButton),
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is Material &&
-                  widget.color == actionColors.control &&
-                  widget.shape == const CircleBorder(),
-            ),
-          ),
-        )
-        .toList();
-    expect(restingSurfaces, hasLength(3));
-    final destructiveSurfaces = tester
-        .widgetList<Material>(
-          find.descendant(
-            of: find.byType(BusyMaxPopoverIconButton),
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is Material &&
-                  widget.color == Theme.of(actionContext).colorScheme.error &&
-                  widget.shape == const CircleBorder(),
-            ),
-          ),
-        )
-        .toList();
-    expect(destructiveSurfaces, hasLength(1));
-    for (final button in find.byType(BusyMaxPopoverIconButton).evaluate()) {
-      expect(
-        tester.getSize(find.byWidget(button.widget)),
-        const Size.square(BusyMaxSizes.popoverActionButton),
-      );
-    }
-    for (final icon in tester.widgetList<Icon>(
-      find.descendant(
-        of: find.byType(BusyMaxPopoverIconButton),
-        matching: find.byType(Icon),
-      ),
+    expect(detailButtons, findsNWidgets(4));
+    for (final button in tester.widgetList<BusyMaxHeaderIconButton>(
+      detailButtons,
     )) {
-      expect(icon.size, BusyMaxSizes.popoverActionIcon);
+      expect(button.iconSize, BusyMaxSizes.popoverActionIcon);
+      expect(
+        button.fixedSize,
+        const Size.square(BusyMaxSizes.popoverActionButton),
+      );
+      expect(button.shape, isNot(isA<CircleBorder>()));
     }
-    expect(
-      tester.widget<Icon>(find.byIcon(YaruIcons.trash)).color,
-      Theme.of(actionContext).colorScheme.onError,
-    );
-    expect(tester.widget<Icon>(find.byIcon(YaruIcons.share)).color, isNull);
-
-    final popoverSurfaceFinder = _popoverDecorationFinder(
-      find.byType(BusyMaxContentPopoverSurface),
-    );
-    expect(popoverSurfaceFinder, findsOneWidget);
-    final popoverContext = tester.element(popoverSurfaceFinder);
-    final popoverRoute = ModalRoute.of(popoverContext)!;
-    expect(
-      popoverRoute.traversalEdgeBehavior,
-      TraversalEdgeBehavior.closedLoop,
-    );
-    expect(
-      popoverRoute.directionalTraversalEdgeBehavior,
-      TraversalEdgeBehavior.stop,
-    );
-    final contentSurface = tester.widget<BusyMaxPopoverSurface>(
-      find.descendant(
-        of: find.byType(BusyMaxContentPopoverSurface),
-        matching: find.byType(BusyMaxPopoverSurface),
-      ),
-    );
-    final contentColors = BusyMaxSurfaceColors.of(popoverContext);
-    expect(contentSurface.color, contentColors.popover);
-    expect(contentSurface.outlineColor, contentColors.floatingBorder);
-    expect(contentSurface.shadowRole, BusyMaxPopoverShadowRole.details);
-
-    final editCenter = tester.getCenter(find.byIcon(Icons.edit_outlined));
-    final deleteCenter = tester.getCenter(find.byIcon(YaruIcons.trash));
-    final closeCenter = tester.getCenter(find.byIcon(YaruIcons.window_close));
-    expect(editCenter.dx, lessThan(deleteCenter.dx));
-    expect(deleteCenter.dx, lessThan(closeCenter.dx));
 
     await tester.tap(find.byIcon(YaruIcons.share));
     await tester.pumpAndSettle();
 
     expect(await action, ScheduleItemDetailsAction.export);
+  });
+
+  testWidgets('event, task and journal details share compact aligned rows', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final start = DateTime(2026, 1, 15, 10, 30);
+    final entries = <(ScheduleItem, IconData, String)>[
+      (
+        CalendarScheduleItem(
+          id: 'event',
+          accountId: 'account',
+          sourceId: 'calendar',
+          providerCalendarId: 'calendar',
+          provider: BusyProvider.caldav,
+          title: 'Event fixture',
+          allDay: false,
+          start: start,
+          sourceName: 'Source fixture',
+          accountDisplayName: 'Account fixture',
+        ),
+        YaruIcons.calendar,
+        'Event',
+      ),
+      (
+        TaskScheduleItem(
+          id: 'task',
+          accountId: 'account',
+          sourceId: 'tasks',
+          provider: BusyProvider.caldav,
+          completed: false,
+          title: 'Task fixture',
+          allDay: false,
+          start: start,
+          sourceName: 'Source fixture',
+          accountDisplayName: 'Account fixture',
+        ),
+        YaruIcons.task_list,
+        'Task',
+      ),
+      (
+        JournalScheduleItem(
+          id: 'journal',
+          accountId: 'account',
+          sourceId: 'journal',
+          provider: BusyProvider.caldav,
+          title: 'Journal fixture',
+          allDay: false,
+          start: start,
+          sourceName: 'Source fixture',
+          accountDisplayName: 'Account fixture',
+          searchText: '',
+        ),
+        YaruIcons.book,
+        'Journal entry',
+      ),
+    ];
+    final component = JournalComponent(
+      IcalDocument.parse(
+        'BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\n'
+        'STATUS:FINAL\r\nDESCRIPTION:First notes\r\nDESCRIPTION:More notes\r\n'
+        'END:VJOURNAL\r\nEND:VCALENDAR\r\n',
+      ).calendarComponents.single,
+    );
+    for (final (item, sourceIcon, kind) in entries) {
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: Center(
+              child: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showScheduleItemDetailsPopover(
+                    context: context,
+                    anchorContext: context,
+                    item: item,
+                    journal: item is JournalScheduleItem
+                        ? JournalItemDetails(
+                            component: component,
+                            canEdit: true,
+                            canDelete: true,
+                          )
+                        : null,
+                  ),
+                  child: const Text('Open details'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+
+      final scroll = find.byKey(const ValueKey('schedule-item-details-scroll'));
+      expect(
+        tester.widget<SingleChildScrollView>(scroll).padding,
+        const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      );
+      expect(
+        tester
+            .state<ScrollableState>(
+              find
+                  .descendant(of: scroll, matching: find.byType(Scrollable))
+                  .first,
+            )
+            .position
+            .maxScrollExtent,
+        0,
+      );
+      final heading = tester.getRect(find.text(item.title));
+      final type = tester.getRect(find.text(kind));
+      final clock = tester.getRect(find.byIcon(YaruIcons.clock));
+      final source = tester.getRect(find.byIcon(sourceIcon));
+      final account = tester.getRect(find.byIcon(YaruIcons.user));
+      final close = tester.getRect(find.byIcon(YaruIcons.window_close));
+      final actions = find.byType(BusyMaxPopoverIconButton);
+      expect(actions, findsNWidgets(4));
+      expect(
+        tester.getRect(actions.at(1)).left -
+            tester.getRect(actions.first).right,
+        4,
+      );
+      expect(type.top - heading.bottom, 2);
+      final actionsBottom = tester.getRect(actions.first).bottom;
+      expect(
+        clock.top - (type.bottom > actionsBottom ? type.bottom : actionsBottom),
+        8,
+      );
+      Rect row(IconData icon) => tester.getRect(
+        find.ancestor(of: find.byIcon(icon), matching: find.byType(Row)).first,
+      );
+      expect(source.top - row(YaruIcons.clock).bottom, 4);
+      expect(account.top - row(sourceIcon).bottom, 4);
+      expect(clock.left, source.left);
+      expect(source.left, account.left);
+      expect(heading.left, source.right + 8);
+      expect(close.left, greaterThan(heading.right));
+      if (item is JournalScheduleItem) {
+        expect(find.text('Status: Final'), findsOneWidget);
+        expect(find.text('FINAL'), findsNothing);
+        expect(find.text('First notes'), findsOneWidget);
+        expect(find.text('More notes'), findsOneWidget);
+        expect(find.byTooltip('Edit journal entry'), findsOneWidget);
+      }
+      await tester.tap(find.byIcon(YaruIcons.window_close));
+      await tester.pumpAndSettle();
+      expect(scroll, findsNothing);
+    }
+  });
+
+  testWidgets(
+    'narrow scaled journal details keep title and permission message readable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(285, 645));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const title = 'A long title wrapping over more than one line';
+      const message =
+          'The source changed. Refresh the account to reload the current permissions.';
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(285, 645),
+                textScaler: TextScaler.linear(1.8),
+              ),
+              child: Center(
+                child: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showScheduleItemDetailsPopover(
+                      context: context,
+                      anchorContext: context,
+                      item: const JournalScheduleItem(
+                        id: 'journal',
+                        accountId: 'account',
+                        sourceId: 'journal',
+                        provider: BusyProvider.caldav,
+                        title: title,
+                        allDay: false,
+                        start: null,
+                        sourceName: 'Source fixture',
+                        searchText: '',
+                      ),
+                      journal: const JournalItemDetails(loadError: message),
+                    ),
+                    child: const Text('Open details'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+      final heading = tester.getRect(find.text(title));
+      final close = tester.getRect(find.byType(BusyMaxPopoverIconButton).last);
+      expect(close.bottom, lessThanOrEqualTo(heading.top));
+      expect(close.size, const Size.square(BusyMaxSizes.popoverActionButton));
+      expect(find.text('No date'), findsOneWidget);
+      expect(find.byTooltip('Edit journal entry'), findsNothing);
+      expect(find.byIcon(YaruIcons.trash), findsNothing);
+      expect(tester.widget<Text>(find.text(message)).maxLines, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('rich details preserve explicit breaks and neighboring formatting', () {
+    const event = CalendarScheduleItem(
+      id: 'event',
+      accountId: 'account',
+      sourceId: 'calendar',
+      providerCalendarId: 'calendar',
+      provider: BusyProvider.microsoft,
+      title: 'Formatted event',
+      allDay: false,
+      descriptionContentType: 'html',
+      descriptionHtml: '<div><br><b>First</b><br><br><br><i>Last</i><br></div>',
+    );
+    final description = scheduleEventDescriptionSpan(event);
+    expect(description.toPlainText(), '\nFirst\n\n\nLast\n');
+    final spans = description.children!.whereType<TextSpan>();
+    expect(
+      spans.singleWhere((span) => span.text == 'First').style?.fontWeight,
+      FontWeight.bold,
+    );
+    expect(
+      spans.singleWhere((span) => span.text == 'Last').style?.fontStyle,
+      FontStyle.italic,
+    );
+  });
+
+  testWidgets('read-only details wrap, scroll and copy their full contents', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final url = 'https://example.invalid/${'longPath' * 25}';
+    final location = 'North entrance\nBuilding ${'B' * 90}';
+    final notes =
+        'First paragraph\n\n$url\n${'Another line.\n' * 8}Last paragraph';
+    final title = 'Read-only entry\n${'LongTitle' * 22}';
+    final permission =
+        '${'The current permissions allow reading only. ' * 8}Refresh the source.';
+    const readOnly = ScheduleItemCapabilities.readOnly;
+    final component = JournalComponent(
+      IcalDocument.parse(
+        'BEGIN:VCALENDAR\r\nBEGIN:VJOURNAL\r\n'
+        'DESCRIPTION:${notes.replaceAll('\n', r'\n')}\r\n'
+        'DESCRIPTION:An additional description\\nLast journal line\r\n'
+        'END:VJOURNAL\r\nEND:VCALENDAR\r\n',
+      ).calendarComponents.single,
+    );
+    final items = [
+      CalendarScheduleItem(
+        id: 'event',
+        accountId: 'account',
+        sourceId: 'calendar',
+        providerCalendarId: 'calendar',
+        provider: BusyProvider.caldav,
+        title: title,
+        allDay: false,
+        start: null,
+        location: location,
+        descriptionContentType: 'html',
+        descriptionHtml:
+            '<b>First paragraph</b><br><br>${notes.split('\n').skip(2).join('<br>')}',
+        capabilities: readOnly,
+      ),
+      TaskScheduleItem(
+        id: 'task',
+        accountId: 'account',
+        sourceId: 'tasks',
+        provider: BusyProvider.caldav,
+        completed: false,
+        title: title,
+        allDay: false,
+        start: null,
+        location: location,
+        notes: notes,
+        capabilities: readOnly,
+      ),
+      JournalScheduleItem(
+        id: 'journal',
+        accountId: 'account',
+        sourceId: 'journal',
+        provider: BusyProvider.caldav,
+        title: title,
+        allDay: false,
+        start: null,
+        searchText: '',
+        capabilities: readOnly,
+      ),
+    ];
+
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    for (final item in items) {
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: Center(
+              child: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showScheduleItemDetailsPopover(
+                    context: context,
+                    anchorContext: context,
+                    item: item,
+                    journal: item is JournalScheduleItem
+                        ? JournalItemDetails(
+                            component: component,
+                            loadError: permission,
+                          )
+                        : null,
+                  ),
+                  child: const Text('Open details'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+
+      final body = find.byKey(const ValueKey('schedule-item-details-scroll'));
+      final close = find.byTooltip('Close');
+      final closePosition = tester.getRect(close);
+      final surface = tester.getRect(find.byType(BusyMaxContentPopoverSurface));
+      expect(surface.left, greaterThanOrEqualTo(0));
+      expect(surface.right, lessThanOrEqualTo(320));
+      expect(surface.top, greaterThanOrEqualTo(0));
+      expect(surface.bottom, lessThanOrEqualTo(640));
+      expect(find.byIcon(YaruIcons.trash), findsNothing);
+      expect(find.byIcon(YaruIcons.pen), findsNothing);
+      for (final text in [
+        title,
+        notes,
+        if (item is JournalScheduleItem) ...[
+          permission,
+          'An additional description\nLast journal line',
+        ] else
+          location,
+      ]) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find
+              .descendant(of: find.text(text), matching: find.byType(RichText))
+              .first,
+        );
+        final boxes = RegExp(r'\S+')
+            .allMatches(text)
+            .expand(
+              (part) => paragraph.getBoxesForSelection(
+                TextSelection(baseOffset: part.start, extentOffset: part.end),
+              ),
+            )
+            .toList();
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(boxes.last.bottom, greaterThan(boxes.first.bottom));
+        expect(
+          boxes.every((box) => box.right <= paragraph.size.width + 1),
+          isTrue,
+          reason: 'Visible characters fit the details column (${item.kind}).',
+        );
+      }
+      if (item is CalendarScheduleItem) {
+        final span =
+            tester.widget<Text>(find.text(notes)).textSpan! as TextSpan;
+        expect(
+          (span.children!.first as TextSpan).style?.fontWeight,
+          FontWeight.bold,
+        );
+      }
+
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(of: body, matching: find.byType(Scrollable)).first,
+      );
+      expect(scroll.position.axis, Axis.vertical);
+      expect(scroll.position.maxScrollExtent, greaterThan(0));
+      await tester.drag(body, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, greaterThan(0));
+      expect(tester.getRect(close), closePosition);
+
+      final selectionContext = tester.element(find.text(title));
+      Actions.invoke(
+        selectionContext,
+        const SelectAllTextIntent(SelectionChangedCause.keyboard),
+      );
+      Actions.invoke(selectionContext, CopySelectionTextIntent.copy);
+      await tester.pumpAndSettle();
+      expect(copied, contains(title));
+      expect(copied, contains(notes));
+      if (item is JournalScheduleItem) {
+        expect(
+          copied,
+          contains('An additional description\nLast journal line'),
+        );
+        expect(copied, contains(permission));
+      }
+      copied = null;
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(body, findsNothing);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('invitation details show people, RSVP, and Join meeting', (
@@ -1859,7 +2393,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Mar 8, 2026 – Mar 9, 2026'), findsOneWidget);
     expect(find.textContaining('Mar 10, 2026'), findsNothing);
-    expect(find.text('Event link'), findsOneWidget);
+    expect(find.text('URL'), findsOneWidget);
     expect(find.text('Notes attachment'), findsOneWidget);
     expect(find.text('https://example.com/agenda'), findsOneWidget);
     expect(find.text('Join meeting'), findsNothing);
@@ -1999,108 +2533,153 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets(
-      'popover action paints a contained circle and strengthens it on hover '
-      'in $brightness mode',
-      (tester) async {
-        final theme = BusyMaxYaruTheme.build(
-          brightness: brightness,
-          accentColor: const Color(0xFF3584E4),
-        );
-        final colors = theme.extension<BusyMaxSurfaceColors>()!;
-        final boundaryKey = GlobalKey();
+    testWidgets('popover action uses the standard button hover treatment '
+        'in $brightness mode', (tester) async {
+      final theme = BusyMaxYaruTheme.build(
+        brightness: brightness,
+        accentColor: const Color(0xFF3584E4),
+      );
+      final colors = theme.extension<BusyMaxSurfaceColors>()!;
+      final boundaryKey = GlobalKey();
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Center(
-              child: RepaintBoundary(
-                key: boundaryKey,
-                child: ColoredBox(
-                  color: colors.card,
-                  child: SizedBox.square(
-                    dimension: 50,
-                    child: Center(
-                      child: BusyMaxPopoverIconButton(
-                        icon: YaruIcons.share,
-                        tooltip: 'Export',
-                        onPressed: () {},
-                      ),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Center(
+            child: RepaintBoundary(
+              key: boundaryKey,
+              child: ColoredBox(
+                color: colors.card,
+                child: SizedBox.square(
+                  dimension: 50,
+                  child: Center(
+                    child: BusyMaxPopoverIconButton(
+                      icon: YaruIcons.share,
+                      tooltip: 'Export',
+                      onPressed: () {},
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        );
-        await tester.pumpAndSettle();
-
-        final restingPixels = await _capturePixels(tester, boundaryKey);
-        final background = _pixelAt(restingPixels, x: 2, y: 2);
-        final restingFace = _pixelAt(restingPixels, x: 25, y: 10);
-        expect(restingFace, isNot(background));
-
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        addTearDown(mouse.removePointer);
-        await mouse.addPointer(location: Offset.zero);
-        await mouse.moveTo(
-          tester.getCenter(find.byType(BusyMaxPopoverIconButton)),
-        );
-        await tester.pumpAndSettle();
-
-        final hoveredPixels = await _capturePixels(tester, boundaryKey);
-        final hoveredBackground = _pixelAt(hoveredPixels, x: 2, y: 2);
-        final hoveredFace = _pixelAt(hoveredPixels, x: 25, y: 10);
-        expect(hoveredBackground, background);
-        expect(hoveredFace, isNot(restingFace));
-        expect(
-          _luminanceDistance(hoveredFace, background),
-          greaterThan(_luminanceDistance(restingFace, background)),
-        );
-      },
-    );
-
-    testWidgets('destructive popover action uses a visible semantic fill in '
-        '$brightness mode', (tester) async {
-      final theme = BusyMaxYaruTheme.build(
-        brightness: brightness,
-        accentColor: const Color(0xFF3584E4),
-      );
-      final colors = theme.extension<BusyMaxSurfaceColors>()!;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
-          home: Center(
-            child: BusyMaxPopoverIconButton(
-              icon: YaruIcons.trash,
-              tooltip: 'Delete',
-              destructive: true,
-              onPressed: () {},
-            ),
-          ),
         ),
       );
       await tester.pumpAndSettle();
 
-      final action = find.byType(BusyMaxPopoverIconButton);
-      final destructiveSurface = tester.widget<Material>(
-        find.descendant(
-          of: action,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is Material &&
-                widget.color == theme.colorScheme.error &&
-                widget.shape == const CircleBorder(),
-          ),
-        ),
-      );
-      final icon = tester.widget<Icon>(find.byIcon(YaruIcons.trash));
+      final restingPixels = await _capturePixels(tester, boundaryKey);
+      final background = _pixelAt(restingPixels, x: 2, y: 2);
+      final restingFace = _pixelAt(restingPixels, x: 25, y: 10);
 
-      expect(destructiveSurface.color, theme.colorScheme.error);
-      expect(destructiveSurface.color, isNot(colors.control));
-      expect(icon.color, theme.colorScheme.onError);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(
+        tester.getCenter(find.byType(BusyMaxPopoverIconButton)),
+      );
+      await tester.pumpAndSettle();
+
+      final hoveredPixels = await _capturePixels(tester, boundaryKey);
+      final hoveredBackground = _pixelAt(hoveredPixels, x: 2, y: 2);
+      final hoveredFace = _pixelAt(hoveredPixels, x: 25, y: 10);
+      expect(hoveredBackground, background);
+      expect(hoveredFace, isNot(restingFace));
+      expect(
+        _luminanceDistance(hoveredFace, background),
+        greaterThan(_luminanceDistance(restingFace, background)),
+      );
     });
+
+    testWidgets(
+      'Delete matches the other popover glyphs and meets contrast in $brightness',
+      (tester) async {
+        final theme = BusyMaxYaruTheme.build(
+          brightness: brightness,
+          accentColor: const Color(0xFF3584E4),
+        );
+        final boundary = GlobalKey();
+        final background = theme.extension<BusyMaxSurfaceColors>()!.popover;
+        var presses = 0;
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RepaintBoundary(
+                    key: boundary,
+                    child: ColoredBox(
+                      color: background,
+                      child: SizedBox.square(
+                        dimension: 50,
+                        child: Center(
+                          child: BusyMaxPopoverIconButton(
+                            icon: YaruIcons.trash,
+                            tooltip: 'Delete',
+                            onPressed: () => presses++,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  BusyMaxPopoverIconButton(
+                    icon: YaruIcons.share,
+                    tooltip: 'Export',
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final delete = find.byTooltip('Delete');
+        expect(delete, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(delete)
+              .getSemanticsData()
+              .hasAction(ui.SemanticsAction.tap),
+          isTrue,
+        );
+        Color glyphColor(IconData icon) {
+          final theme = IconTheme.of(tester.element(find.byIcon(icon)));
+          final color = theme.color!;
+          return color.withValues(alpha: color.a * (theme.opacity ?? 1));
+        }
+
+        Future<void> verifyContrast() async {
+          final pixels = await _capturePixels(tester, boundary);
+          final face = _pixelAt(pixels, x: 25, y: 10);
+          final glyph = glyphColor(YaruIcons.trash);
+          expect(glyph, glyphColor(YaruIcons.share));
+          final luminances = [
+            Color.alphaBlend(glyph, face).computeLuminance(),
+            face.computeLuminance(),
+          ]..sort();
+          expect(
+            (luminances.last + 0.05) / (luminances.first + 0.05),
+            greaterThanOrEqualTo(3),
+          );
+        }
+
+        await verifyContrast();
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: tester.getCenter(delete));
+        await tester.pumpAndSettle();
+        await verifyContrast();
+        await mouse.moveTo(Offset.zero);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await verifyContrast();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        expect(presses, 1);
+        semantics.dispose();
+      },
+    );
   }
 
   testWidgets('popover action retains Yaru keyboard-focus treatment', (
@@ -2252,7 +2831,7 @@ void main() {
 
     expect(find.byIcon(YaruIcons.share), findsOneWidget);
     expect(find.byIcon(YaruIcons.window_close), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    expect(find.byIcon(YaruIcons.pen), findsNothing);
     expect(find.byIcon(YaruIcons.trash), findsNothing);
   });
 
@@ -2293,7 +2872,7 @@ void main() {
     await tester.tap(find.text('Open details'));
     await tester.pumpAndSettle();
     expect(find.text('Show on map'), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    expect(find.byIcon(YaruIcons.pen), findsNothing);
     await tester.tap(find.text('Show on map'));
     await tester.pumpAndSettle();
     expect(await action, ScheduleItemDetailsAction.openLocation);
@@ -2464,7 +3043,10 @@ void main() {
         .first;
     expect(popover, findsOneWidget);
     expect(tester.getSize(popover).height, lessThanOrEqualTo(276));
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('schedule-item-details-scroll')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -3638,7 +4220,7 @@ void main() {
       ),
     );
 
-    expect(find.text('No events or tasks'), findsNothing);
+    expect(find.text('No events, tasks, or journal entries'), findsNothing);
     expect(find.text('New event'), findsNothing);
     expect(find.text('New task'), findsNothing);
   });
@@ -3954,33 +4536,39 @@ void main() {
     expect(more, isNot(contains('BoxShadow(')));
   });
 
-  test('schedule item details actions use the shared contained Yaru role', () {
-    final design = File('lib/src/app/busymax_design.dart').readAsStringSync();
-    final adapter = design.substring(
-      design.indexOf('class BusyMaxPopoverIconButton'),
-      design.indexOf('Color busyMaxSelectedBackground'),
-    );
-    final popover = File(
-      'lib/src/features/schedule/presentation/schedule_item_details_popover.dart',
-    ).readAsStringSync();
+  test(
+    'schedule item details actions use the standard Yaru header control',
+    () {
+      final design = File('lib/src/app/busymax_design.dart').readAsStringSync();
+      final adapter = design.substring(
+        design.indexOf('class BusyMaxPopoverIconButton'),
+        design.indexOf('Color busyMaxSelectedBackground'),
+      );
+      final popover = File(
+        'lib/src/features/schedule/presentation/schedule_item_details_popover.dart',
+      ).readAsStringSync();
 
-    expect(adapter, contains('class BusyMaxPopoverIconButton'));
-    expect(adapter, contains('child: YaruIconButton('));
-    expect(adapter, contains('shape: const CircleBorder()'));
-    expect(design, contains('class BusyMaxHeaderIconButton'));
-    expect(adapter, contains('iconSize: BusyMaxSizes.popoverActionButton'));
-    expect(adapter, isNot(contains('final button = IconButton(')));
-    expect(adapter, isNot(contains('busyMaxHeaderButtonBackground(context)')));
-    expect(popover, contains('BusyMaxPopoverIconButton('));
-    expect(popover, contains('BusyMaxContentPopoverSurface('));
-    expect(popover, isNot(contains('surfaceColors.popover')));
-    expect(popover, contains('destructive: true'));
-    expect(popover, isNot(contains('backgroundColor:')));
-    expect(popover, isNot(contains('foregroundColor:')));
-    expect(popover, isNot(contains('hoverColor:')));
-    expect(popover, isNot(contains('elevation:')));
-    expect(popover, isNot(contains('BoxShadow(')));
-  });
+      expect(adapter, contains('class BusyMaxPopoverIconButton'));
+      expect(adapter, contains('BusyMaxHeaderIconButton('));
+      expect(adapter, isNot(contains('CircleBorder')));
+      expect(design, contains('class BusyMaxHeaderIconButton'));
+      expect(adapter, contains('iconSize: BusyMaxSizes.popoverActionIcon'));
+      expect(adapter, isNot(contains('final button = IconButton(')));
+      expect(
+        adapter,
+        isNot(contains('busyMaxHeaderButtonBackground(context)')),
+      );
+      expect(popover, contains('BusyMaxPopoverIconButton('));
+      expect(popover, contains('BusyMaxContentPopoverSurface('));
+      expect(popover, isNot(contains('surfaceColors.popover')));
+      expect(adapter, isNot(contains('colorScheme.error')));
+      expect(popover, isNot(contains('backgroundColor:')));
+      expect(popover, isNot(contains('foregroundColor:')));
+      expect(popover, isNot(contains('hoverColor:')));
+      expect(popover, isNot(contains('elevation:')));
+      expect(popover, isNot(contains('BoxShadow(')));
+    },
+  );
 
   test('agenda list groups use the shared grouped row surface', () {
     final agenda = File('lib/src/ui/common/schedule/schedule_agenda_view.dart')
@@ -3989,11 +4577,11 @@ void main() {
 
     expect(agenda, contains('ScheduleGroupedList('));
     expect(agenda, isNot(contains('surfaceColor:')));
-    expect(agenda, contains('ScheduleProjection.colorForItem'));
-    expect(
-      agenda,
-      contains('BusyMaxSurfaceColors.of(context).mutedForeground'),
-    );
+    expect(agenda, contains('ScheduleItemLeading('));
+    final controls = File(
+      'lib/src/ui/common/schedule/schedule_presentation.dart',
+    ).readAsStringSync();
+    expect(controls, contains('ScheduleProjection.colorForItem'));
     expect(design, isNot(contains('final Color? surfaceColor;')));
     expect(design, isNot(contains('color: color ?? surfaceColors.control')));
     expect(design, contains('CardTheme.of(context)'));
@@ -4900,18 +5488,24 @@ void main() {
     final projection = File('lib/src/schedule/schedule_projection.dart')
         .readAsStringSync();
 
-    expect(eventBlock, contains('color: surfaceColors.control'));
+    expect(eventBlock, contains('surfaceColors.control,'));
     expect(eventBlock, contains('sourceAccent'));
     expect(taskChip, contains('color: surfaceColors.control'));
     expect(taskChip, contains('color: surfaceColors.divider'));
-    expect(taskChip, contains('ScheduleCheckbox('));
+    expect(taskChip, contains('ScheduleCompactItemContent('));
     expect(taskChip, isNot(contains('selectedColor:')));
     expect(taskChip, isNot(contains('checkmarkColor:')));
     expect(taskChip, isNot(contains('YaruCheckboxTheme')));
     expect(eventBlock, isNot(contains('Color.alphaBlend(')));
     expect(taskChip, isNot(contains('Color.alphaBlend(')));
-    expect(projection, contains('_colorFromHex(item.colorHex)'));
-    expect(projection, contains('deterministicSourceColor(item.sourceId'));
+    expect(
+      projection,
+      contains('sourceColor(item.sourceId, item.colorHex, brightness)'),
+    );
+    expect(
+      projection,
+      contains('_colorFromHex(colorHex) ?? deterministicSourceColor(id'),
+    );
     expect(projection, isNot(contains('0xff4d7fa8')));
     expect(projection, isNot(contains('0xff8db3d9')));
     expect(projection, isNot(contains('0xff326b88')));
@@ -5056,19 +5650,23 @@ void main() {
     expect(nativeRunner, isNot(contains('set_header_navigation_visible')));
   });
 
-  test('agenda task markers distinguish hierarchy without checkbox icons', () {
-    final agenda = File('lib/src/ui/common/schedule/schedule_agenda_view.dart')
-        .readAsStringSync();
+  test(
+    'agenda uses native leading checkboxes and retains hierarchy markers',
+    () {
+      final agenda = File(
+        'lib/src/ui/common/schedule/schedule_agenda_view.dart',
+      ).readAsStringSync();
 
-    expect(agenda, contains('SchedulePresentation.of(context).taskIcon'));
-    expect(agenda, contains('.subdirectoryIcon('));
-    expect(agenda, contains('Icons.account_tree_outlined'));
-    expect(agenda, contains('ScheduleCheckbox('));
-    expect(agenda, isNot(contains('selectedColor:')));
-    expect(agenda, isNot(contains('checkmarkColor:')));
-    expect(agenda, isNot(contains('YaruCheckboxTheme')));
-    expect(agenda, isNot(contains('YaruIcons.checkbox')));
-  });
+      expect(agenda, contains('leading: ScheduleItemLeading('));
+      expect(agenda, contains('.subdirectoryIcon('));
+      expect(agenda, contains('Icons.account_tree_outlined'));
+      expect(agenda, contains('leading: ScheduleTaskLeading('));
+      expect(agenda, isNot(contains('selectedColor:')));
+      expect(agenda, isNot(contains('checkmarkColor:')));
+      expect(agenda, isNot(contains('YaruCheckboxTheme')));
+      expect(agenda, isNot(contains('YaruIcons.checkbox')));
+    },
+  );
 
   test('event editor loads the authoritative calendar event detail', () {
     final workspace = File(

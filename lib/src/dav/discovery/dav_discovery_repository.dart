@@ -153,6 +153,24 @@ final class DavDiscoveryRepository {
         final id = existing?.id ?? _idFactory();
         returnedIds.add(id);
         final now = service.discoveredAtUtc.toIso8601String();
+        final privileges = jsonEncode(
+          discovered.currentUserPrivileges.toList()..sort(),
+        );
+        final oldMetadata = existing?.journalInventoryComplete == true
+            ? jsonDecode(existing?.safeDisplayMetadataJson ?? '{}')
+            : null;
+        final sameJournalView =
+            oldMetadata is Map &&
+            oldMetadata['accountPrincipalHref'] ==
+                service.principalHref.toString() &&
+            oldMetadata['principalHref'] ==
+                discovered.principalHref?.toString() &&
+            oldMetadata['delegated'] == discovered.delegated &&
+            oldMetadata['privilegesKnown'] ==
+                discovered.safeDisplayMetadata['privilegesKnown'] &&
+            existing?.currentUserPrivilegesJson == privileges &&
+            existing?.readOnly == discovered.capabilities.isReadOnly &&
+            existing?.ownerHref == discovered.ownerHref;
         await _database
             .into(_database.davCollections)
             .insertOnConflictUpdate(
@@ -175,9 +193,7 @@ final class DavDiscoveryRepository {
                 supportedReportsJson: Value(
                   jsonEncode(discovered.supportedReports.toList()..sort()),
                 ),
-                currentUserPrivilegesJson: Value(
-                  jsonEncode(discovered.currentUserPrivileges.toList()..sort()),
-                ),
+                currentUserPrivilegesJson: Value(privileges),
                 ownerHref: Value(discovered.ownerHref),
                 safeDisplayMetadataJson: Value(
                   jsonEncode({
@@ -186,6 +202,9 @@ final class DavDiscoveryRepository {
                     'accountPrincipalHref': service.principalHref.toString(),
                     'calendarHomeHref': discovered.calendarHomeHref?.toString(),
                     'delegated': discovered.delegated,
+                    'providerAllowsCollectionMutation': discovered
+                        .capabilities
+                        .providerAllowsCollectionMutation,
                     'parentPrivileges': discovered.parentPrivileges.toList()
                       ..sort(),
                   }),
@@ -204,6 +223,16 @@ final class DavDiscoveryRepository {
                   discovered.eventProjectionEnabled,
                 ),
                 taskProjectionEnabled: Value(discovered.taskProjectionEnabled),
+                journalProjectionEnabled: Value(
+                  discovered.journalProjectionEnabled,
+                ),
+                journalsSelected: Value(existing?.journalsSelected ?? true),
+                journalInventoryComplete: Value(
+                  discovered.journalProjectionEnabled &&
+                      existing?.journalProjectionEnabled == true &&
+                      existing?.journalInventoryComplete == true &&
+                      sameJournalView,
+                ),
                 eventsSelected: Value(existing?.eventsSelected ?? true),
                 tasksSelected: Value(existing?.tasksSelected ?? true),
                 serverMissing: const Value(false),
@@ -216,28 +245,32 @@ final class DavDiscoveryRepository {
                 updatedAtUtc: now,
               ),
             );
-        if (result.provider == BusyProvider.nextcloud) {
+        if (result.provider == BusyProvider.nextcloud ||
+            result.provider == BusyProvider.caldav) {
           final stored = await (_database.select(
             _database.davCollections,
           )..where((r) => r.id.equals(id))).getSingle();
-          final policy = await NextcloudSchedulingPolicy.load(
+          final policy = await NextcloudSchedulingPolicy.loadForProvider(
             _database,
             stored,
+            result.provider,
           );
-          await (_database.update(
-            _database.davCollections,
-          )..where((r) => r.id.equals(id))).write(
-            DavCollectionsCompanion(
-              safeDisplayMetadataJson: Value(
-                jsonEncode({
-                  ...Map<String, Object?>.from(
-                    jsonDecode(stored.safeDisplayMetadataJson ?? '{}') as Map,
-                  ),
-                  ...policy.projection,
-                }),
+          if (policy != null) {
+            await (_database.update(
+              _database.davCollections,
+            )..where((r) => r.id.equals(id))).write(
+              DavCollectionsCompanion(
+                safeDisplayMetadataJson: Value(
+                  jsonEncode({
+                    ...Map<String, Object?>.from(
+                      jsonDecode(stored.safeDisplayMetadataJson ?? '{}') as Map,
+                    ),
+                    ...policy.projection,
+                  }),
+                ),
               ),
-            ),
-          );
+            );
+          }
         }
         await _upsertProjections(
           result: result,

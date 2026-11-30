@@ -55,14 +55,9 @@ class ScheduleTaskChip extends StatelessWidget {
         : '${context.l10n.parent}: ${item.parentTitle}';
     final blockWidth = scheduleSafeBlockWidth(width);
     final blockHeight = scheduleSafeBlockHeight(height);
-    final horizontalPadding = compact ? 5.0 : 8.0;
-    final checkboxSize = compact ? 14.0 : 16.0;
-    final contentWidth = blockWidth == null
-        ? double.infinity
-        : blockWidth - horizontalPadding * 2;
-    final showContent = contentWidth >= 28;
-    final showCheckbox = contentWidth >= checkboxSize + ScheduleSpacing.xs + 24;
-
+    final horizontalPadding = compact
+        ? ScheduleSpacing.xxs
+        : ScheduleSpacing.sm;
     Offset? pointerDownPosition;
     return Tooltip(
       message: [
@@ -105,50 +100,22 @@ class ScheduleTaskChip extends StatelessWidget {
                   left: BorderSide(color: surfaceColors.divider, width: 3),
                 ),
               ),
-              child: showContent
-                  ? Row(
-                      children: [
-                        if ((item.parentId != null || item.hasSubtasks) &&
-                            contentWidth >= 20) ...[
-                          Icon(
-                            item.parentId != null
-                                ? SchedulePresentation.of(
-                                    context,
-                                  ).subdirectoryIcon(Directionality.of(context))
-                                : Icons.account_tree_outlined,
-                            size: compact ? 12 : ScheduleSizes.iconSm,
-                            color: surfaceColors.mutedForeground,
-                          ),
-                          const SizedBox(width: ScheduleSpacing.xs),
-                        ],
-                        if (showCheckbox) ...[
-                          SizedBox.square(
-                            dimension: checkboxSize,
-                            child: ScheduleCheckbox(
-                              value: item.completed,
-
-                              onChanged: onCompletionChanged == null
-                                  ? null
-                                  : (value) =>
-                                        onCompletionChanged!(value ?? false),
-                            ),
-                          ),
-                          const SizedBox(width: ScheduleSpacing.xs),
-                        ],
-                        Expanded(
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Text(
-                              item.title,
-                              maxLines: compact ? 1 : 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: titleStyle,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : const SizedBox.shrink(),
+              child: ScheduleCompactItemContent(
+                item: item,
+                titleStyle: titleStyle,
+                onCompleted: onCompletionChanged,
+                maxLines: compact ? 1 : 2,
+                indicator: item.parentId != null || item.hasSubtasks
+                    ? Icon(
+                        item.parentId != null
+                            ? SchedulePresentation.of(context)
+                                  .subdirectoryIcon(Directionality.of(context))
+                            : Icons.account_tree_outlined,
+                        size: ScheduleSizes.iconSm,
+                        color: surfaceColors.mutedForeground,
+                      )
+                    : null,
+              ),
             ),
           ),
         ),

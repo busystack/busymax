@@ -102,6 +102,73 @@ final class IcalRecurrenceExpander {
 
   final IcalRecurrenceLimits limits;
 
+  /// The first original journal position that can carry a continuing range.
+  /// Exact overrides take precedence and exclusions do not create positions.
+  IcalTemporalValue? nextJournalPosition(
+    IcalSemanticDocument document, {
+    required IcalTemporalValue after,
+    IcalTemporalValue? before,
+  }) {
+    final master = document.components
+        .where((component) => component.recurrenceId == null)
+        .firstOrNull;
+    final anchor = master?.start;
+    if (master == null || anchor == null) return null;
+    if (master.recurrenceRules.length > 1) throw _invalidRule();
+    final resolver = IcalTimeZoneResolver.fromDocument(document);
+    final occupied = {
+      for (final component in document.components)
+        if (component.recurrenceId case final id?) _temporalIdentity(id),
+      for (final property in master.documentComponent.propertiesNamed('EXDATE'))
+        for (final id in _parseDateList(property, anchor))
+          _temporalIdentity(id),
+    };
+    bool available(IcalTemporalValue value) =>
+        value.localValue.isAfter(after.localValue) &&
+        !occupied.contains(_temporalIdentity(value));
+
+    var upper = before;
+    IcalTemporalValue? successor;
+    for (final value in [
+      anchor,
+      for (final property in master.documentComponent.propertiesNamed('RDATE'))
+        for (final date in _parseRecurrenceDates(property, anchor, resolver))
+          date.start,
+    ]) {
+      if (available(value) &&
+          (upper == null || value.localValue.isBefore(upper.localValue))) {
+        upper = successor = value;
+      }
+    }
+    final ruleText = master.recurrenceRules.firstOrNull;
+    if (ruleText == null) return successor;
+    final rule = _RecurrenceRule.parse(
+      ruleText,
+      anchor: anchor,
+      maximumValues: limits.maximumRuleValues,
+    );
+    for (final value in _ruleStarts(
+      rule,
+      anchor,
+      rule.firstPeriodAtWall(anchor, after.localValue),
+      resolver,
+      // The true cutoff is civil. Pad the iterator's early UTC cutoff so
+      // a transition can never stop it before the matching civil period.
+      endUtc: upper == null
+          ? null
+          : resolver.toUtc(upper).add(const Duration(days: 2)),
+    )) {
+      if (upper != null && !value.localValue.isBefore(upper.localValue)) break;
+      if (available(value)) return value;
+    }
+    return successor;
+  }
+
+  IcalTemporalValue? journalRangeStart(
+    IcalTemporalValue position,
+    IcalSemanticComponent range,
+  ) => _rangeAdjustedStart(position, range);
+
   /// Candidates in one rule period, before DTSTART/COUNT/UNTIL truncation.
   /// Series edits use this to map an existing recurrence position without
   /// confusing a detached occurrence's effective date with its identity.
@@ -190,6 +257,54 @@ final class IcalRecurrenceExpander {
     final masters = document.components
         .where((component) => component.recurrenceId == null)
         .toList(growable: false);
+    final journal = document.dominantComponentType == 'VJOURNAL';
+    if (journal && masters.isEmpty) {
+      final occurrences = <IcalOccurrence>[];
+      final identities = <String>{};
+      for (final exception in document.components) {
+        final id = exception.recurrenceId!;
+        final start = exception.start;
+        final key = _temporalIdentity(id);
+        if (!identities.add(key)) {
+          throw const DavException(
+            kind: DavErrorKind.invalidCalendarData,
+            code: 'IcalDuplicateRecurrenceId',
+            safeMessage:
+                'A recurrence set contains duplicate recurrence exceptions.',
+          );
+        }
+        if (start == null ||
+            !_overlaps(
+              start,
+              _journalQueryEnd(start),
+              rangeStart,
+              rangeEnd,
+              timeZoneResolver,
+            )) {
+          continue;
+        }
+        if (occurrences.length >= limits.maximumOccurrences) {
+          throw _occurrenceLimitError();
+        }
+        occurrences.add(
+          IcalOccurrence(
+            master: exception,
+            override: exception,
+            inheritedOverride: null,
+            recurrenceId: id,
+            start: start,
+            end: null,
+            occurrenceKey: key,
+          ),
+        );
+      }
+      occurrences.sort(
+        (left, right) => timeZoneResolver
+            .toUtc(left.start)
+            .compareTo(timeZoneResolver.toUtc(right.start)),
+      );
+      return List.unmodifiable(occurrences);
+    }
     if (masters.length != 1) {
       throw const DavException(
         kind: DavErrorKind.invalidCalendarData,
@@ -198,7 +313,14 @@ final class IcalRecurrenceExpander {
       );
     }
     final master = masters.single;
-    final anchor = master.start ?? master.due;
+    if (journal && master.recurrenceRules.length > 1) {
+      throw const DavException(
+        kind: DavErrorKind.invalidCalendarData,
+        code: 'IcalMultipleJournalRecurrenceRules',
+        safeMessage: 'The journal has multiple recurrence rules with undefined behavior.',
+      );
+    }
+    final anchor = journal ? master.start : master.start ?? master.due;
     if (anchor == null) return const [];
 
     final overrides = <String, IcalSemanticComponent>{};
@@ -223,7 +345,12 @@ final class IcalRecurrenceExpander {
             .toList(growable: false)
           ..sort((left, right) => _compareRecurrenceIds(left, right));
 
-    final masterDuration = _componentDuration(master, timeZoneResolver);
+    final masterDuration = journal
+        ? _OccurrenceDuration._(
+            calendarDays: anchor.isDate ? 1 : 0,
+            exact: Duration.zero,
+          )
+        : _componentDuration(master, timeZoneResolver);
     final recurrenceDates = [
       for (final property in master.documentComponent.propertiesNamed('RDATE'))
         ..._parseRecurrenceDates(property, anchor, timeZoneResolver),
@@ -231,7 +358,7 @@ final class IcalRecurrenceExpander {
     final periodDurations = <String, _OccurrenceDuration>{};
     for (final date in recurrenceDates) {
       final duration = date.duration;
-      if (duration == null) continue;
+      if (duration == null || journal) continue;
       final key = _temporalIdentity(date.start);
       final previous = periodDurations[key];
       if (previous != null &&
@@ -259,6 +386,7 @@ final class IcalRecurrenceExpander {
       if (excludedStartKeys.contains(key)) return;
       final duration = periodDurations[key] ?? masterDuration;
       final exception = overrides[key];
+      if (journal && exception != null && exception.start == null) return;
       final inheritedOverride = exception == null
           ? _rangeOverrideFor(value, rangeOverrides)
           : null;
@@ -267,7 +395,9 @@ final class IcalRecurrenceExpander {
           exception?.due ??
           _rangeAdjustedStart(value, inheritedOverride) ??
           value;
-      final effectiveEnd = exception != null
+      final effectiveEnd = journal
+          ? _journalQueryEnd(effectiveStart)
+          : exception != null
           ? _occurrenceEnd(
               exception,
               effectiveStart,
@@ -301,29 +431,36 @@ final class IcalRecurrenceExpander {
         anchor: anchor,
         maximumValues: limits.maximumRuleValues,
       );
-      _addRuleStarts(
-        starts,
+      for (final value in _ruleStarts(
         rule,
         anchor,
-        candidateBounds.start,
-        candidateBounds.end,
+        rule.firstProjectionPeriod(
+          candidateBounds.start,
+          anchor,
+          timeZoneResolver,
+        ),
         timeZoneResolver,
-        retainIfRelevant,
-      );
+        endUtc: candidateBounds.end,
+      )) {
+        retainIfRelevant(value);
+      }
     }
     for (final date in recurrenceDates) {
       retainIfRelevant(date.start);
     }
     for (final entry in overrides.entries) {
       final exception = entry.value;
+      if (journal && exception.start == null) continue;
       final effectiveStart =
           exception.start ?? exception.due ?? exception.recurrenceId!;
-      final effectiveEnd = _occurrenceEnd(
-        exception,
-        effectiveStart,
-        periodDurations[entry.key] ?? masterDuration,
-        timeZoneResolver,
-      );
+      final effectiveEnd = journal
+          ? _journalQueryEnd(effectiveStart)
+          : _occurrenceEnd(
+              exception,
+              effectiveStart,
+              periodDurations[entry.key] ?? masterDuration,
+              timeZoneResolver,
+            );
       if (!excludedStartKeys.contains(entry.key) &&
           _overlaps(
             effectiveStart,
@@ -354,7 +491,9 @@ final class IcalRecurrenceExpander {
           exception?.due ??
           _rangeAdjustedStart(originalStart, inheritedOverride) ??
           originalStart;
-      final effectiveEnd = exception != null
+      final effectiveEnd = journal
+          ? _journalQueryEnd(effectiveStart)
+          : exception != null
           ? _occurrenceEnd(
               exception,
               effectiveStart,
@@ -383,7 +522,7 @@ final class IcalRecurrenceExpander {
           inheritedOverride: inheritedOverride,
           recurrenceId: originalStart,
           start: effectiveStart,
-          end: effectiveEnd,
+          end: journal ? null : effectiveEnd,
           occurrenceKey: entry.key,
         ),
       );
@@ -400,73 +539,59 @@ final class IcalRecurrenceExpander {
     return List.unmodifiable(result);
   }
 
-  void _addRuleStarts(
-    Map<String, IcalTemporalValue> starts,
+  Iterable<IcalTemporalValue> _ruleStarts(
     _RecurrenceRule rule,
     IcalTemporalValue anchor,
-    DateTime candidateRangeStartUtc,
-    DateTime candidateRangeEndUtc,
-    IcalTimeZoneResolver timeZoneResolver,
-    void Function(IcalTemporalValue value) retainIfRelevant,
-  ) {
+    int firstPeriod,
+    IcalTimeZoneResolver timeZoneResolver, {
+    DateTime? endUtc,
+  }) sync* {
     var generatedForCount = 0;
-    var reachedEnd = false;
-    for (
-      var period = rule.firstProjectionPeriod(
-        candidateRangeStartUtc,
-        anchor,
-        timeZoneResolver,
-      );
-      period < limits.maximumPeriods;
-      period += 1
-    ) {
+    final until = rule.until;
+    final untilUtc = until == null
+        ? null
+        : timeZoneResolver.toUtc(until).add(const Duration(days: 2));
+    final limit =
+        endUtc == null || untilUtc != null && untilUtc.isBefore(endUtc)
+        ? untilUtc
+        : endUtc;
+    for (var visited = 0; visited < limits.maximumPeriods; visited += 1) {
+      final period = firstPeriod + visited;
       final candidates = rule.candidatesForPeriod(
         anchor.localValue,
         period,
         maximumCandidates: limits.maximumCandidatesPerPeriod,
       );
-      if (candidates.isEmpty &&
-          rule.periodStartsAfter(
-            period,
-            candidateRangeEndUtc,
-            anchor,
-            timeZoneResolver,
-          )) {
-        reachedEnd = true;
-        break;
+      if (limit != null &&
+          rule.periodStartsAfter(period, limit, anchor, timeZoneResolver)) {
+        return;
       }
       for (final wallValue in candidates) {
         if (wallValue.isBefore(anchor.localValue)) continue;
         final value = _withWallValue(anchor, wallValue);
-        if (rule.until != null &&
-            _afterUntil(value, rule.until!, timeZoneResolver)) {
-          reachedEnd = true;
-          break;
+        if (until != null && _afterUntil(value, until, timeZoneResolver)) {
+          return;
         }
         generatedForCount += 1;
-        if (rule.count != null && generatedForCount > rule.count!) {
-          reachedEnd = true;
-          break;
+        yield value;
+        if (rule.count case final count? when generatedForCount == count) {
+          return;
         }
-        retainIfRelevant(value);
-      }
-      if (reachedEnd) break;
-      if (rule.periodStartsAfter(
-        period + 1,
-        candidateRangeEndUtc,
-        anchor,
-        timeZoneResolver,
-      )) {
-        reachedEnd = true;
-        break;
       }
     }
-    if (!reachedEnd) {
-      throw _limitError(
-        'IcalRecurrenceIterationLimitExceeded',
-        'A recurrence rule exceeded the safe expansion limit.',
-      );
+    if (limit != null &&
+        rule.periodStartsAfter(
+          firstPeriod + limits.maximumPeriods,
+          limit,
+          anchor,
+          timeZoneResolver,
+        )) {
+      return;
     }
+    throw _limitError(
+      'IcalRecurrenceIterationLimitExceeded',
+      'A recurrence rule exceeded the safe expansion limit.',
+    );
   }
 }
 
@@ -719,7 +844,6 @@ final class _RecurrenceRule {
     IcalTemporalValue anchor,
     IcalTimeZoneResolver timeZoneResolver,
   ) {
-    if (count != null) return 0;
     final localRangeStart = switch (anchor.kind) {
       IcalTemporalKind.tzidDateTime => timeZoneResolver.fromUtc(
         rangeStartUtc,
@@ -727,6 +851,11 @@ final class _RecurrenceRule {
       ),
       _ => rangeStartUtc,
     };
+    return firstPeriodAtWall(anchor, localRangeStart);
+  }
+
+  int firstPeriodAtWall(IcalTemporalValue anchor, DateTime localRangeStart) {
+    if (count != null) return 0;
     final wallStart = _wallDateTime(anchor.localValue);
     final wallEnd = _wallDateTime(localRangeStart);
     final difference = wallEnd.difference(wallStart);
@@ -1297,6 +1426,14 @@ DateTime _wallDateTime(DateTime value) => DateTime.utc(
   value.millisecond,
   value.microsecond,
 );
+
+// Calendar-day extent is used for range matching only.
+IcalTemporalValue? _journalQueryEnd(IcalTemporalValue value) => value.isDate
+    ? _withWallValue(
+        value,
+        _wallDateTime(value.localValue).add(const Duration(days: 1)),
+      )
+    : null;
 
 bool _overlaps(
   IcalTemporalValue start,

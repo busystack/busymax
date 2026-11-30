@@ -698,7 +698,15 @@ class AppLocalizationsFi extends AppLocalizations {
       'Valitse asetuksissa, mitä näytetään, ja päivitä sitten näkymä.';
 
   @override
+  String get scheduleNoVisibleSources =>
+      'Ei näkyviä kalentereita, tehtäväluetteloita tai päiväkirjoja';
+
+  @override
   String get scheduleNoSearchResults => 'Ei vastaavia tapahtumia tai tehtäviä';
+
+  @override
+  String get scheduleNoMatchingItems =>
+      'Ei vastaavia tapahtumia, tehtäviä tai päiväkirjamerkintöjä';
 
   @override
   String get scheduleNoSearchResultsDescription =>
@@ -4124,4 +4132,293 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get agendaLoadMoreDays => 'Lataa lisää päiviä';
+
+  @override
+  String get journals => 'Päiväkirjat';
+
+  @override
+  String get newJournalEntry => 'Uusi päiväkirjamerkintä';
+
+  @override
+  String get newJournalSource => 'Uusi päiväkirja';
+
+  @override
+  String get editJournalEntry => 'Muokkaa päiväkirjamerkintää';
+
+  @override
+  String get noScheduleItems =>
+      'Ei tapahtumia, tehtäviä tai päiväkirjamerkintöjä';
+
+  @override
+  String get newJournal => 'Uusi merkintä';
+
+  @override
+  String get newJournalCollection => 'Uusi päiväkirjakokoelma';
+
+  @override
+  String get journalEditorSource => 'Päiväkirja';
+
+  @override
+  String get journalCollection => 'Päiväkirjakokoelma';
+
+  @override
+  String get untitledJournal => 'Nimetön merkintä';
+
+  @override
+  String get journalNoEntries => 'Päiväkirjamerkintöjä ei löytynyt.';
+
+  @override
+  String get journalOperationFailed => 'Päiväkirjatoiminto epäonnistui.';
+
+  @override
+  String get journalPendingRecovery =>
+      'Tässä odottavassa päiväkirjamerkinnässä on samasta esiintymästä ristiriitaisia versioita. Valitse ennen lähettämistä yksi versio kustakin esiintymästä. Voit viedä alkuperäisen pyynnön palautuspakettina.';
+
+  @override
+  String get journalRecoveryUncertain =>
+      'Alkuperäinen pyyntö on saattanut saapua palvelimelle. Korjaaminen onnistuu, kun palvelin vahvistaa, että pyynnön voi korvata turvallisesti. Voit edelleen viedä palautuspaketin.';
+
+  @override
+  String get journalCheckRecovery => 'Tarkista palvelin ennen korjaamista';
+
+  @override
+  String get journalExportRecovery => 'Vie palautuspaketti (JSON)';
+
+  @override
+  String get journalReapplyReviewedUpdate =>
+      'Lisää tarkistettu päiväkirjamerkintä jonoon';
+
+  @override
+  String get journalCollectionExportRecovery =>
+      'Palautusta odottavat merkinnät jätettiin kalenteriviennin ulkopuolelle. Avaa kyseinen päiväkirjamerkintä ja tarkista tai vie sen odottava pyyntö.';
+
+  @override
+  String get journalDraftSaved => 'Luonnos tallennettiin tähän laitteeseen';
+
+  @override
+  String get journalDraftWriteFailed =>
+      'Päiväkirjaluonnosta ei voitu tallentaa tähän laitteeseen.';
+
+  @override
+  String get journalDraftStale =>
+      'Päiväkirjamerkintä muuttui luonnoksen aloittamisen jälkeen. Voit kopioida muutoksesi ennen luonnoksen hylkäämistä ja merkinnän avaamista uudelleen.';
+
+  @override
+  String get journalEditOccurrence => 'Muokkaa tätä esiintymää';
+
+  @override
+  String get journalEditFuture => 'Muokkaa tätä ja tulevia esiintymiä';
+
+  @override
+  String get journalDeleteOccurrence => 'Poista tämä esiintymä';
+
+  @override
+  String get journalCancelFuture => 'Peruuta tämä ja tulevat esiintymät';
+
+  @override
+  String get journalDeleteFuture => 'Poista tämä ja tulevat esiintymät';
+
+  @override
+  String get journalMove => 'Siirrä päiväkirjamerkintä';
+
+  @override
+  String get journalExportCollection => 'Vie päiväkirjakokoelma';
+
+  @override
+  String get journalDeleteCollection => 'Poista kokoelma';
+
+  @override
+  String get journalDeleteCollectionConfirmation =>
+      'Poistetaanko kokoelma sisältöineen pysyvästi?';
+
+  @override
+  String get journalCollectionHasDrafts =>
+      'Tallenna tai hylkää tämän kokoelman päiväkirjaluonnokset ennen kokoelman poistamista.';
+
+  @override
+  String get journalDetails => 'Päiväkirjan tiedot';
+
+  @override
+  String get journalDetailField => 'Päiväkirjakenttä';
+
+  @override
+  String get journalAddField => 'Lisää kenttä';
+
+  @override
+  String get journalAddParameter => 'Lisää parametri';
+
+  @override
+  String get journalParameterName => 'Parametrin nimi';
+
+  @override
+  String get journalParameterValues =>
+      'Parametrin arvot, yksi kullakin rivillä';
+
+  @override
+  String get journalPickDate => 'Valitse päivämäärä';
+
+  @override
+  String get journalPickTime => 'Valitse kellonaika';
+
+  @override
+  String get journalDated => 'Päivätyt merkinnät';
+
+  @override
+  String get journalDate => 'Päivämäärä';
+
+  @override
+  String get journalSeriesDateModeNotice =>
+      'Sarjan aikatilan vaihtaminen säilyttää paikalliset päivämäärät ja kellonajat. Koko päivän sarjassa valittua kellonaikaa käytetään jokaiselle alkuperäiselle päivälle.';
+
+  @override
+  String get journalEntry => 'Päiväkirjamerkintä';
+
+  @override
+  String get journalStatusDraft => 'Luonnos';
+
+  @override
+  String get journalStatusFinal => 'Lopullinen';
+
+  @override
+  String get journalEditingUnavailable => 'Tätä merkintää ei voi muokata.';
+
+  @override
+  String get journalStatus => 'Tila';
+
+  @override
+  String get journalAddDescription => 'Lisää kuvaus';
+
+  @override
+  String get journalRemoveDescription => 'Poista kuvaus';
+
+  @override
+  String get journalDuplicate => 'Monista merkintä';
+
+  @override
+  String get journalDeleteSeries => 'Poistetaanko koko merkintä toistoineen?';
+
+  @override
+  String get journalFloatingTime => 'Paikallinen aika';
+
+  @override
+  String get journalZonedTime => 'Aika ja aikavyöhyke';
+
+  @override
+  String get journalRetainedDrafts => 'Paikalliset päiväkirjaluonnokset';
+
+  @override
+  String get journalDiscardConfirmation =>
+      'Tämä hylkää päiväkirjamerkinnän tallentamattomat muutokset.';
+
+  @override
+  String get journalActionUsesSavedEntry =>
+      'Toiminto käyttää tallennettua merkintää. Tallentamattomat muutokset säilyvät paikallisessa luonnoksessa.';
+
+  @override
+  String get journalStatusUnspecified => 'Ei määritetty';
+
+  @override
+  String get journalStatusCancelled => 'Peruttu';
+
+  @override
+  String get journalDescriptionSettings => 'Kuvauksen asetukset';
+
+  @override
+  String get journalDescriptionLanguage => 'Kieli';
+
+  @override
+  String get journalAlternateRepresentation => 'Vaihtoehtoinen esitysmuoto';
+
+  @override
+  String get journalRelatedItems => 'Liittyvät kohteet';
+
+  @override
+  String get journalInspectOccurrences => 'Etsi toistokerta';
+
+  @override
+  String get journalTechnicalDetails => 'Tekniset tiedot';
+
+  @override
+  String get journalStoredProperties => 'Tallennetut ominaisuudet';
+
+  @override
+  String get journalAdditionalProperties => 'Lisäominaisuudet';
+
+  @override
+  String get journalAdditionalComponents => 'Muut rakenteiset osat';
+
+  @override
+  String get journalPropertyType => 'Ominaisuuden tyyppi';
+
+  @override
+  String get journalComponentType => 'Osan tyyppi';
+
+  @override
+  String get journalAddProperty => 'Lisää ominaisuus';
+
+  @override
+  String get journalAddComponent => 'Lisää osa';
+
+  @override
+  String get journalPersonSearch => 'Nimi tai sähköposti';
+
+  @override
+  String get journalParticipants => 'Osallistujat';
+
+  @override
+  String get participantName => 'Osallistujan nimi';
+
+  @override
+  String get participantDescription => 'Osallistujan kuvaus';
+
+  @override
+  String get participantUrl => 'Osallistujan URL-osoite';
+
+  @override
+  String get reportAssignmentProgress => 'Ilmoita edistymisestä';
+
+  @override
+  String get assignmentProgressPercent => 'Edistyminen (0–100 %)';
+
+  @override
+  String get participantCalendarAddress => 'Kalenteriosoite';
+
+  @override
+  String get participantType => 'Osallistujan tyyppi';
+
+  @override
+  String get invalidCalendarAddress => 'Anna kalenteri- tai sähköpostiosoite.';
+
+  @override
+  String get attendeeRole => 'Osallistumisrooli';
+
+  @override
+  String get attendeeChair => 'Puheenjohtaja';
+
+  @override
+  String get attendeeNonParticipant => 'Ei osallistu';
+
+  @override
+  String get journalEditParticipant => 'Muokkaa osallistujaa';
+
+  @override
+  String get journalAddParticipant => 'Lisää osallistuja';
+
+  @override
+  String get journalTimeReference => 'Aikaviite';
+
+  @override
+  String get refreshJournal => 'Päivitä päiväkirja';
+
+  @override
+  String get journalColor => 'Päiväkirjan väri';
+
+  @override
+  String get journalAddRelatedItem => 'Lisää liittyvä kohde';
+
+  @override
+  String get journalChangeRelatedItem => 'Vaihda liittyvä kohde';
+
+  @override
+  String get journalResumeImport => 'Jatka tuontia';
 }

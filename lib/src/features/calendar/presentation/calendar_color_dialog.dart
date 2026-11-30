@@ -11,6 +11,7 @@ Future<CalendarColorChoice?> showCalendarColorDialog(
   required BusyProvider provider,
   required String? currentBackgroundColor,
   required String? currentColorId,
+  String? title,
 }) {
   return showBusyMaxModalDialog<CalendarColorChoice>(
     context,
@@ -19,6 +20,7 @@ Future<CalendarColorChoice?> showCalendarColorDialog(
       provider: provider,
       currentBackgroundColor: currentBackgroundColor,
       currentColorId: currentColorId,
+      title: title,
     ),
   );
 }
@@ -28,11 +30,13 @@ class _CalendarColorDialog extends StatefulWidget {
     required this.provider,
     required this.currentBackgroundColor,
     required this.currentColorId,
+    this.title,
   });
 
   final BusyProvider provider;
   final String? currentBackgroundColor;
   final String? currentColorId;
+  final String? title;
 
   @override
   State<_CalendarColorDialog> createState() => _CalendarColorDialogState();
@@ -46,11 +50,14 @@ class _CalendarColorDialogState extends State<_CalendarColorDialog> {
   void initState() {
     super.initState();
     _choices = calendarColorChoices(widget.provider);
+    final current = _findChoice(
+      (choice) =>
+          _sameHex(choice.backgroundColor, widget.currentBackgroundColor),
+    );
     _selected = switch (widget.provider) {
-      BusyProvider.google => _findChoice(
-        (choice) =>
-            _sameHex(choice.backgroundColor, widget.currentBackgroundColor),
-      ),
+      BusyProvider.google => current,
+      BusyProvider.nextcloud ||
+      BusyProvider.caldav when widget.title != null => current,
       BusyProvider.microsoft => _findChoice(
         (choice) => choice.providerValue == widget.currentColorId,
       ),
@@ -73,7 +80,7 @@ class _CalendarColorDialogState extends State<_CalendarColorDialog> {
   @override
   Widget build(BuildContext context) {
     return BusyMaxDialogShell(
-      title: context.l10n.calendarColor,
+      title: widget.title ?? context.l10n.calendarColor,
       maxWidth: 360,
       actions: [
         BusyMaxPushButton.standard(

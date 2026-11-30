@@ -1,10 +1,12 @@
 import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_item_details_popover.dart';
 import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
 import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
 import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
+import 'package:busymax/src/features/tasks/presentation/task_details_draft.dart';
 import 'package:busymax/src/features/tasks/presentation/task_details_editor.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/schedule/schedule_item.dart';
@@ -57,11 +59,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
-    expect(find.text('Save inline.bin'), findsOneWidget);
+    expect(find.text('inline.bin'), findsOneWidget);
     expect(find.text('application/octet-stream'), findsOneWidget);
   });
 
-  testWidgets('CalDAV task editor exposes both HTTP and HTTPS attachments', (
+  testWidgets('CalDAV task edits preserve the current URL and attachments', (
     tester,
   ) async {
     final db = await tester.runAsync(() => attachmentDatabase('VTODO'));
@@ -72,6 +74,7 @@ void main() {
     tester.view.physicalSize = const Size(1100, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    TaskDetailsDraft? latest;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
@@ -94,6 +97,7 @@ void main() {
               localTimeZone: 'UTC',
               accountLabel: 'Account',
               onRefresh: () {},
+              onDraftChanged: (draft) => latest = draft,
               onSave: (_, _) async {},
               onCreateSubtask: (_) async {},
               onMoveToTop: () {},
@@ -107,9 +111,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
-    expect(find.text('http.bin'), findsOneWidget);
-    expect(find.text('https.bin'), findsOneWidget);
-    expect(find.text('Save inline.bin'), findsOneWidget);
+    expect(find.text('http://files.example.test/http.bin'), findsOneWidget);
+    expect(find.text('https://files.example.test/https.bin'), findsOneWidget);
+    expect(find.text('inline.bin'), findsOneWidget);
+
+    final url = find.byKey(const Key('ical-task-url'));
+    await tester.ensureVisible(url);
+    await tester.enterText(url, 'https://example.test/draft');
+    await tester.pumpAndSettle();
+    final remove = find.descendant(
+      of: find.widgetWithText(
+        BusyMaxActionRow,
+        'http://files.example.test/http.bin',
+      ),
+      matching: find.byTooltip('Remove'),
+    );
+    await tester.ensureVisible(remove);
+    await tester.enterText(url, '');
+    await tester.tap(remove);
+    expect(latest!.taskUrl, isEmpty);
+    expect(latest!.attachments!.map((value) => value.value), [
+      'AAECAw==',
+      'https://files.example.test/https.bin',
+    ]);
   });
 }
 

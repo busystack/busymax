@@ -1,3 +1,7 @@
+import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/ical/ical_people.dart';
+import '../../../dav/mutation/dav_mutation_patch.dart';
+
 import 'dart:convert';
 
 import '../../../providers/busy_provider.dart';
@@ -13,6 +17,7 @@ import '../../../google_tasks/api/google_tasks_json.dart';
 import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
 
 import '../data/tasks_repository.dart';
+import '../domain/dav_task_assignment_draft.dart';
 
 enum TaskScheduleIssue { none, dueBeforeStart, mixedTimeModes }
 
@@ -121,6 +126,10 @@ class TaskDetailsDraft {
     this.locationPoint,
     this.locationChange = const LocationChange.unchanged(),
     required this.taskUrl,
+    this.attachments,
+    this.attachmentsBaseline,
+    this.assignment,
+    this.participants,
     required this.classification,
     required this.pinned,
     required this.hideSubtasks,
@@ -206,6 +215,9 @@ class TaskDetailsDraft {
       categories.isNotEmpty ||
       location.isNotEmpty ||
       taskUrl.isNotEmpty ||
+      (attachments?.isNotEmpty ?? false) ||
+      assignment != null ||
+      participants != null ||
       classification != 'PUBLIC' ||
       pinned ||
       hideSubtasks ||
@@ -299,19 +311,20 @@ class TaskDetailsDraft {
   GeographicPoint? get effectiveLocationPoint =>
       locationChange.changed ? locationChange.selection?.point : locationPoint;
   final String taskUrl;
+  final List<DavRawPropertyValue>? attachments;
+  final String? attachmentsBaseline;
+  final DavTaskAssignmentDraft? assignment;
+  final DavParticipantsDraft? participants;
   final String classification;
   final bool pinned;
   final bool hideSubtasks;
   final bool hideCompletedSubtasks;
   final List<IcalTaskAlarm> alarms;
 
-  bool get hasValidTaskUrl {
-    final value = taskUrl.trim();
-    if (value.isEmpty) return true;
-    if (value.contains('\r') || value.contains('\n')) return false;
-    final parsed = Uri.tryParse(value);
-    return parsed != null && parsed.hasScheme;
-  }
+  bool get hasValidTaskUrl =>
+      taskUrl.trim().isEmpty ||
+      safeIcalWebUri(taskUrl) != null ||
+      (taskUrl == observedTask?.taskUrl && isIcalAbsoluteUri(taskUrl));
 
   bool hasValidTaskUrlFor(TaskCollectionCapabilities capabilities) =>
       !capabilities.supportsUrl || hasValidTaskUrl;
@@ -424,6 +437,10 @@ class TaskDetailsDraft {
         locationPoint == other.locationPoint &&
         locationChange == other.locationChange &&
         taskUrl == other.taskUrl &&
+        attachments == other.attachments &&
+        attachmentsBaseline == other.attachmentsBaseline &&
+        assignment == other.assignment &&
+        participants == other.participants &&
         classification == other.classification &&
         pinned == other.pinned &&
         hideSubtasks == other.hideSubtasks &&
@@ -573,8 +590,21 @@ class TaskDetailsDraft {
     if (capabilities.supportsLocation && locationChange.changed) {
       fields['locationPoint'] = locationChange.selection?.point.toJson();
     }
+    if (assignment != null) fields['taskAssignment'] = assignment!.toJson();
+    if (participants != null) {
+      fields['taskParticipants'] = participants!.toJson();
+    }
+    if (capabilities.supportsUrl && attachments != null) {
+      fields['icalAttachments'] = [
+        for (final attachment in attachments!) attachment.toJson(),
+      ];
+      if (attachmentsBaseline != null) {
+        fields['attachmentsBaseline'] = attachmentsBaseline;
+      }
+    }
     if (capabilities.supportsUrl && taskUrl != (original.taskUrl ?? '')) {
       fields['taskUrl'] = taskUrl;
+      fields['observedTaskUrl'] = original.taskUrl ?? '';
     }
     if (capabilities.supportsClassification &&
         capabilities.canUpdateClassification &&
@@ -607,7 +637,8 @@ class TaskDetailsDraft {
     required String localTimeZone,
     String? creationId,
   }) {
-    if (!hasValidTaskUrlFor(capabilities) ||
+    if ((assignment != null && !capabilities.supportsAssignedTasks) ||
+        !hasValidTaskUrlFor(capabilities) ||
         scheduleIssueFor(capabilities) != TaskScheduleIssue.none ||
         recurrenceIssueFor(capabilities) != TaskRecurrenceIssue.none) {
       throw StateError('The task draft is not valid for this destination.');
@@ -690,6 +721,10 @@ class TaskDetailsDraft {
     Object? completedTime = _unchanged,
     String? location,
     String? taskUrl,
+    List<DavRawPropertyValue>? attachments,
+    String? attachmentsBaseline,
+    DavTaskAssignmentDraft? assignment,
+    DavParticipantsDraft? participants,
     String? classification,
     bool? pinned,
     bool? hideSubtasks,
@@ -753,6 +788,10 @@ class TaskDetailsDraft {
               ? const LocationChange.clear()
               : const LocationChange.unchanged()),
       taskUrl: taskUrl ?? this.taskUrl,
+      attachments: attachments ?? this.attachments,
+      attachmentsBaseline: attachmentsBaseline ?? this.attachmentsBaseline,
+      assignment: assignment ?? this.assignment,
+      participants: participants ?? this.participants,
       classification: classification ?? this.classification,
       pinned: pinned ?? this.pinned,
       hideSubtasks: hideSubtasks ?? this.hideSubtasks,

@@ -3,11 +3,111 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../db/app_database.dart';
-import '../ical/ical_semantics.dart';
+import '../../journal/journal_component.dart';
+import '../dav_errors.dart';
 import '../mutation/dav_pending_operation_selection.dart';
 import '../mutation/dav_pending_operations.dart';
 import '../storage/dav_collection_capabilities.dart';
 import 'dav_native_import.dart';
+import 'ical_document.dart';
+import 'ical_recurrence.dart';
+import 'ical_semantics.dart';
+import 'ical_timezone.dart';
+
+String exportDavEventOccurrence(
+  String raw, {
+  required String occurrenceKey,
+  required IcalTemporalValue projectedStart,
+  required String standaloneUid,
+}) {
+  final calendar = IcalSemanticDocument.parse(raw);
+  final start = IcalTimeZoneResolver.fromDocument(calendar)
+      .toUtc(projectedStart);
+  final occurrence = IcalRecurrenceExpander()
+      .expand(
+        calendar,
+        rangeStartUtc: start,
+        rangeEndUtc: start.add(const Duration(seconds: 1)),
+      )
+      .where((value) => value.occurrenceKey == occurrenceKey)
+      .singleOrNull;
+  if (occurrence == null) {
+    throw StateError('The calendar occurrence is no longer available.');
+  }
+
+  final document = calendar.document;
+  final component = occurrence.effectiveComponent.documentComponent;
+  final master = occurrence.master.documentComponent;
+  final inherited = [
+    for (final property in master.properties)
+      if (const {
+            'SUMMARY',
+            'DESCRIPTION',
+            'LOCATION',
+          }.contains(property.name) &&
+          component.firstProperty(property.name) == null)
+        property.deepCopy(),
+  ];
+  final nested = component.children.indexWhere((node) => node is IcalComponent);
+  component.children.insertAll(
+    nested < 0 ? component.children.length : nested,
+    inherited,
+  );
+  document.root.children.removeWhere(
+    (node) =>
+        node is IcalComponent && node.name == 'VEVENT' && node != component,
+  );
+  document.root.structurallyDirty = true;
+  final patcher = IcalDocumentPatcher(document);
+  for (final name in [
+    'RECURRENCE-ID',
+    'RRULE',
+    'RDATE',
+    'EXDATE',
+    'DURATION',
+  ]) {
+    patcher.replaceComponentSingletonRaw(component, name, null);
+  }
+  patcher.replaceComponentSingletonRaw(
+    component,
+    'UID',
+    encodeIcalText(standaloneUid),
+  );
+  void setTime(String name, IcalTemporalValue? value) {
+    final zone = value?.timeZoneId;
+    patcher.replaceComponentSingletonRaw(
+      component,
+      name,
+      value?.rawValue,
+      parameters: [
+        if (value?.isDate == true)
+          const IcalParameter(
+            name: 'VALUE',
+            values: ['DATE'],
+            wasQuoted: false,
+          ),
+        if (zone != null)
+          IcalParameter(name: 'TZID', values: [zone], wasQuoted: false),
+      ],
+    );
+  }
+
+  setTime('DTSTART', occurrence.start);
+  setTime('DTEND', occurrence.end);
+  return document.serialize();
+}
+
+final class DavCollectionExport {
+  const DavCollectionExport(
+    this.resources,
+    this.pendingJournalRecoveries,
+    this.excludedJournalCount,
+  );
+
+  final List<NativeImportResource> resources;
+  final List<DavJournalPendingRecovery> pendingJournalRecoveries;
+  final int excludedJournalCount;
+}
 
 /// A consistent, account-scoped snapshot of effective local resources. Each
 /// resource is exported separately, so different embedded definitions using the
@@ -17,6 +117,17 @@ final class DavNativeExportService {
   final AppDatabase database;
 
   Future<List<NativeImportResource>> collection(
+    String accountId,
+    String collectionId,
+  ) async {
+    final snapshot = await collectionForReview(accountId, collectionId);
+    if (snapshot.excludedJournalCount > 0) {
+      throw StateError('Review excluded pending journals before exporting.');
+    }
+    return snapshot.resources;
+  }
+
+  Future<DavCollectionExport> collectionForReview(
     String accountId,
     String collectionId,
   ) => database.transaction(() async {
@@ -71,6 +182,8 @@ final class DavNativeExportService {
             .get();
     final queue = DavPendingOperationQueue(database: database);
     final resources = <NativeImportResource>[];
+    final recoveries = <DavJournalPendingRecovery>[];
+    var excludedJournalCount = 0;
     for (final object in objects) {
       final operation = effectiveByObject[object.id];
       if (operation?.operationType == 'dav.delete' ||
@@ -78,11 +191,24 @@ final class DavNativeExportService {
               operation?.destinationCollectionId != collectionId)) {
         continue;
       }
-      final raw = await queue.exportRawIcsForObject(
-        accountId: accountId,
-        collectionId: object.collectionId,
-        objectId: object.id,
-      );
+      final String raw;
+      try {
+        raw = await queue.exportRawIcsForObject(
+          accountId: accountId,
+          collectionId: object.collectionId,
+          objectId: object.id,
+        );
+      } on DavException catch (error) {
+        if (error.code != duplicateJournalPositionCode) rethrow;
+        excludedJournalCount += 1;
+        final recovery = await queue.journalRecoveryForObject(
+          accountId: accountId,
+          collectionId: object.collectionId,
+          objectId: object.id,
+        );
+        if (recovery != null) recoveries.add(recovery);
+        continue;
+      }
       resources.add(
         NativeImportResource(
           object.primaryUid ?? object.id,
@@ -94,9 +220,27 @@ final class DavNativeExportService {
     // Normal editor-created resources can have a projection but no raw-object
     // anchor until their first server PUT. They belong in the same export.
     for (final op in unanchoredCreations) {
-      resources.add(_pendingCreationResource(op));
+      final resource = _pendingCreationResource(op);
+      if (resource.componentType == 'VJOURNAL') {
+        try {
+          JournalComponent.validateAuthored(
+            IcalSemanticDocument.parse(resource.rawIcs),
+          );
+        } on DavException catch (error) {
+          if (error.code != duplicateJournalPositionCode) rethrow;
+          excludedJournalCount += 1;
+          final recovery = await queue.journalRecoveryForUnanchoredCreate(op);
+          if (recovery != null) recoveries.add(recovery);
+          continue;
+        }
+      }
+      resources.add(resource);
     }
-    return List.unmodifiable(resources);
+    return DavCollectionExport(
+      List.unmodifiable(resources),
+      List.unmodifiable(recoveries),
+      excludedJournalCount,
+    );
   });
 }
 

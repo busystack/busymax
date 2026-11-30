@@ -3,6 +3,8 @@ import 'dart:convert';
 import '../dav_errors.dart';
 
 const icalDocumentParserVersion = 1;
+const maximumIcalResourceBytes = 16 * 1024 * 1024;
+const _defaultUnfoldedLineBytes = 1024 * 1024;
 
 final class IcalParameter {
   const IcalParameter({
@@ -61,6 +63,14 @@ final class IcalProperty extends IcalNode {
     final upper = name.toUpperCase();
     return parameters.where((parameter) => parameter.name == upper);
   }
+
+  bool get isDerived => parametersNamed('DERIVED').any(
+    (parameter) =>
+        parameter.values.any((value) => value.toUpperCase() == 'TRUE'),
+  );
+
+  bool get isManagedAttachment =>
+      name == 'ATTACH' && parametersNamed('MANAGED-ID').isNotEmpty;
 
   String get decodedTextValue => decodeIcalText(rawValue);
 
@@ -188,7 +198,7 @@ final class IcalDocument {
 
   factory IcalDocument.parse(
     String source, {
-    int maximumUnfoldedLineBytes = 1024 * 1024,
+    int? maximumUnfoldedLineBytes,
     int maximumComponents = 10000,
     int maximumProperties = 200000,
   }) {
@@ -299,14 +309,28 @@ final class IcalDocument {
       return originalSource;
     }
     final output = StringBuffer();
-    void writeComponent(IcalComponent component) {
+    void writeComponent(IcalComponent component, {bool withinJournal = false}) {
+      final preserveJournalLines =
+          !canonicalizeUntouched &&
+          (withinJournal || component.name == 'VJOURNAL');
       output
         ..write(_foldContentLine('BEGIN:${component.name}'))
         ..write('\r\n');
       for (final child in component.children) {
         switch (child) {
           case final IcalProperty property:
-            if (!property.isDirty && !canonicalizeUntouched) {
+            if (preserveJournalLines &&
+                !property.isDirty &&
+                property.originalPhysicalLines.isNotEmpty &&
+                property.originalPhysicalLines.every(
+                  (line) => utf8.encode(line).length <= 75,
+                )) {
+              for (final line in property.originalPhysicalLines) {
+                output
+                  ..write(line)
+                  ..write('\r\n');
+              }
+            } else if (!property.isDirty && !canonicalizeUntouched) {
               final logical = property.originalPhysicalLines.isEmpty
                   ? property.serializeLogicalLine()
                   : _unfoldPhysicalLines(property.originalPhysicalLines);
@@ -319,7 +343,7 @@ final class IcalDocument {
                 ..write('\r\n');
             }
           case final IcalComponent nested:
-            writeComponent(nested);
+            writeComponent(nested, withinJournal: preserveJournalLines);
         }
       }
       output
@@ -395,39 +419,104 @@ final class IcalDocumentPatcher {
     String propertyName,
     String? rawValue, {
     List<IcalParameter> parameters = const [],
+    bool preserveParameters = false,
   }) {
-    final component = requireComponent(key);
+    replaceComponentSingletonRaw(
+      requireComponent(key),
+      propertyName,
+      rawValue,
+      parameters: parameters,
+      preserveParameters: preserveParameters,
+    );
+  }
+
+  void replaceComponentSingletonRaw(
+    IcalComponent component,
+    String propertyName,
+    String? rawValue, {
+    List<IcalParameter> parameters = const [],
+    bool preserveParameters = false,
+  }) {
     _replaceSingleton(
       component,
       propertyName,
       rawValue,
-      parameters: parameters,
+      parameters: preserveParameters ? null : parameters,
     );
   }
 
   void replaceSingletonText(
     IcalComponentKey key,
     String propertyName,
-    String? value,
-  ) {
+    String? value, {
+    bool preserveParameters = false,
+  }) {
     replaceSingletonRaw(
       key,
       propertyName,
       value == null ? null : encodeIcalText(value),
+      preserveParameters: preserveParameters,
     );
   }
 
   void replaceRepeatedRaw(
     IcalComponentKey key,
     String propertyName,
-    List<({String value, List<IcalParameter> parameters})> values,
-  ) {
+    List<({String value, List<IcalParameter> parameters})> values, {
+    List<String?>? groups,
+  }) {
     final component = requireComponent(key);
     final upper = _validatePropertyName(propertyName);
     final indexes = <int>[];
     for (var index = 0; index < component.children.length; index += 1) {
       final node = component.children[index];
       if (node is IcalProperty && node.name == upper) indexes.add(index);
+    }
+    if (component.name == 'VJOURNAL' ||
+        upper == 'ATTACH' ||
+        (upper == 'ATTENDEE' && groups != null)) {
+      final existing = <String, List<IcalProperty>>{};
+      for (final index in indexes.reversed) {
+        final property = component.children[index] as IcalProperty;
+        existing
+            .putIfAbsent(property.serializeLogicalLine(), () => [])
+            .add(property);
+      }
+      final replacements =
+          [
+            for (final (index, entry) in values.indexed)
+              IcalProperty(
+                group: groups?[index],
+                name: upper,
+                parameters: List.of(entry.parameters),
+                rawValue: entry.value,
+                originalPhysicalLines: const [],
+                isDirty: true,
+              ),
+          ].map((property) {
+            final candidates = existing[property.serializeLogicalLine()];
+            return candidates == null || candidates.isEmpty
+                ? property
+                : candidates.removeLast();
+          }).toList();
+      for (var index = indexes.length - 1; index >= 0; index--) {
+        if (index < replacements.length) {
+          component.children[indexes[index]] = replacements[index];
+        } else {
+          component.children.removeAt(indexes[index]);
+        }
+      }
+      if (replacements.length > indexes.length) {
+        final after = indexes.isEmpty
+            ? component.children.indexWhere((node) => node is IcalComponent)
+            : indexes.last + 1;
+        component.children.insertAll(
+          after < 0 ? component.children.length : after,
+          replacements.skip(indexes.length),
+        );
+      }
+      component.structurallyDirty = true;
+      return;
     }
     final insertionIndex = indexes.firstOrNull ?? component.children.length;
     component.children.removeWhere(
@@ -464,7 +553,7 @@ final class IcalDocumentPatcher {
     IcalComponent component,
     String propertyName,
     String? rawValue, {
-    required List<IcalParameter> parameters,
+    required List<IcalParameter>? parameters,
   }) {
     final upper = _validatePropertyName(propertyName);
     final indexes = <int>[];
@@ -481,10 +570,21 @@ final class IcalDocumentPatcher {
       }
       return;
     }
+    final original = indexes.isEmpty
+        ? null
+        : component.children[indexes.first] as IcalProperty;
+    if (original != null && parameters == null && indexes.length == 1) {
+      if (original.rawValue != rawValue) {
+        original
+          ..rawValue = rawValue
+          ..isDirty = true;
+      }
+      return;
+    }
     final replacement = IcalProperty(
-      group: null,
+      group: component.name == 'VJOURNAL' ? original?.group : null,
       name: upper,
-      parameters: List.of(parameters),
+      parameters: List.of(parameters ?? original?.parameters ?? const []),
       rawValue: rawValue,
       originalPhysicalLines: const [],
       isDirty: true,
@@ -559,42 +659,60 @@ final class _UnfoldedLine {
   final List<String> physical;
 }
 
-List<_UnfoldedLine> _unfoldLines(
+Iterable<_UnfoldedLine> _unfoldLines(
   String source, {
-  required int maximumUnfoldedLineBytes,
-}) {
-  final physicalLines = source.split(RegExp(r'\r\n|\n|\r'));
-  if (physicalLines.isNotEmpty && physicalLines.last.isEmpty) {
-    physicalLines.removeLast();
-  }
-  final result = <_UnfoldedLine>[];
-  for (final physical in physicalLines) {
-    if ((physical.startsWith(' ') || physical.startsWith('\t')) &&
-        result.isNotEmpty) {
-      final previous = result.removeLast();
-      final logical = '${previous.logical}${physical.substring(1)}';
-      _checkLineLength(logical, maximumUnfoldedLineBytes);
-      result.add(
-        _UnfoldedLine(
-          logical: logical,
-          physical: [...previous.physical, physical],
-        ),
-      );
-    } else {
-      _checkLineLength(physical, maximumUnfoldedLineBytes);
-      result.add(_UnfoldedLine(logical: physical, physical: [physical]));
+  required int? maximumUnfoldedLineBytes,
+}) sync* {
+  final ordinaryLimit = maximumUnfoldedLineBytes ?? _defaultUnfoldedLineBytes;
+  final absoluteLimit = maximumUnfoldedLineBytes ?? maximumIcalResourceBytes;
+  var limit = ordinaryLimit;
+  var bytes = 0;
+  var logical = StringBuffer();
+  var physical = <String>[];
+  for (final line in LineSplitter.split(source)) {
+    final continues =
+        physical.isNotEmpty && (line.startsWith(' ') || line.startsWith('\t'));
+    if (!continues && physical.isNotEmpty) {
+      yield _UnfoldedLine(logical: logical.toString(), physical: physical);
+      logical = StringBuffer();
+      physical = [];
+      limit = ordinaryLimit;
+      bytes = 0;
     }
+    final fragment = continues ? line.substring(1) : line;
+    if (fragment.length > absoluteLimit - bytes) throw _contentLineLimit();
+    bytes += utf8.encode(fragment).length;
+    if (bytes > absoluteLimit) throw _contentLineLimit();
+    logical.write(fragment);
+    if (bytes > limit) {
+      // Keep the regular line cap for property names, parameters, and all
+      // other value types. A binary payload may occupy the resource budget.
+      if (!_hasInlineBinaryHeader(logical.toString(), ordinaryLimit)) {
+        throw _contentLineLimit();
+      }
+      limit = absoluteLimit;
+    }
+    physical.add(line);
   }
-  return result;
+  if (physical.isNotEmpty) {
+    yield _UnfoldedLine(logical: logical.toString(), physical: physical);
+  }
 }
 
-void _checkLineLength(String value, int maximumBytes) {
-  if (utf8.encode(value).length > maximumBytes) {
-    throw _icalError(
-      'IcalContentLineLimitExceeded',
-      'An iCalendar content line exceeded the configured size limit.',
-    );
-  }
+DavException _contentLineLimit() => _icalError(
+  'IcalContentLineLimitExceeded',
+  'An iCalendar content line exceeded the configured size limit.',
+);
+
+bool _hasInlineBinaryHeader(String logical, int ordinaryLimit) {
+  final colon = _findUnquoted(logical, ':');
+  if (colon < 1 || colon >= ordinaryLimit) return false;
+  final header = logical.substring(0, colon + 1);
+  if (utf8.encode(header).length > ordinaryLimit) return false;
+  final property = _parseProperty(_UnfoldedLine(logical: header, physical: []));
+  return property.name == 'ATTACH' &&
+      property.parameterValue('VALUE')?.toUpperCase() == 'BINARY' &&
+      property.parameterValue('ENCODING')?.toUpperCase() == 'BASE64';
 }
 
 IcalProperty _parseProperty(_UnfoldedLine source) {
@@ -719,21 +837,24 @@ List<String> _splitUnquoted(String source, String separator) {
 }
 
 String _foldContentLine(String logical) {
-  final runes = logical.runes.toList(growable: false);
   final lines = <String>[];
   var current = StringBuffer();
   var currentBytes = 0;
   var limit = 75;
-  for (final rune in runes) {
-    final value = String.fromCharCode(rune);
-    final bytes = utf8.encode(value).length;
+  for (final rune in logical.runes) {
+    final bytes = switch (rune) {
+      <= 0x7f => 1,
+      <= 0x7ff => 2,
+      <= 0xffff => 3,
+      _ => 4,
+    };
     if (currentBytes + bytes > limit && currentBytes > 0) {
       lines.add(current.toString());
       current = StringBuffer();
       currentBytes = 0;
       limit = 74;
     }
-    current.write(value);
+    current.writeCharCode(rune);
     currentBytes += bytes;
   }
   lines.add(current.toString());
@@ -781,8 +902,12 @@ DavException _icalError(String code, String safeMessage) => DavException(
   safeMessage: safeMessage,
 );
 
-/// Participant data is preserved; creating a new scheduling object requires
-/// explicit consent on generic CalDAV servers that may schedule implicitly.
-bool icalHasAttendees(String rawIcs) =>
-    IcalDocument.parse(rawIcs).calendarComponents
-        .any((component) => component.propertiesNamed('ATTENDEE').isNotEmpty);
+/// Indicates whether stored attendee data can trigger implicit meeting
+/// scheduling. Ordinary journal participants are journal metadata.
+bool icalHasAttendees(String rawIcs) => IcalDocument.parse(rawIcs)
+    .calendarComponents
+    .any(
+      (component) =>
+          component.name != 'VJOURNAL' &&
+          component.propertiesNamed('ATTENDEE').isNotEmpty,
+    );

@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:busymax/src/app/app_settings.dart';
 import 'package:busymax/src/dav/dav_errors.dart';
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
 import 'package:busymax/src/dav/ical/ical_task_alarm.dart';
@@ -478,6 +479,101 @@ void main() {
       );
       expect(notificationObjects, {stored.id});
       expect(followUpCollections, {'collection'});
+    },
+  );
+
+  test(
+    'reapply keeps the adjacent remote deletion after queue restart',
+    () async {
+      const a = 'https://example.test/a';
+      const b = 'https://example.test/b';
+      const c = 'https://example.test/c';
+      const edited = 'https://example.test/edited-a';
+      String withAttachments(List<String> urls) => _event('Baseline')
+          .replaceFirst(
+            'END:VEVENT',
+            '${urls.map((url) => 'ATTACH:$url\r\n').join()}END:VEVENT',
+          );
+      await database.close();
+      recoveryDirectory = await createPersistenceTestDirectory(
+        'busymax-attachment-conflict-',
+      );
+      final file = File('${recoveryDirectory!.path}/state.sqlite');
+      database = AppDatabase(NativeDatabase(file));
+      objectRepository = DavObjectRepository(database: database);
+      await _seed(
+        database,
+        objectRepository,
+        event: withAttachments([a, b, c]),
+      );
+      queue = DavPendingOperationQueue(database: database, nowUtc: () => _now);
+      final object = await database.select(database.davObjects).getSingle();
+      const target = IcalComponentKey(
+        componentType: 'VEVENT',
+        uid: 'event@example.test',
+      );
+      await queue.enqueueUpdate(
+        accountId: 'account',
+        collectionId: 'collection',
+        objectId: object.id,
+        patch: DavMutationPatch(
+          target: target,
+          scope: DavMutationScope.object,
+          operations: [
+            DavPatchOperation.replaceRepeatedRaw('ATTACH', const [
+              DavRawPropertyValue(value: edited),
+              DavRawPropertyValue(value: b),
+              DavRawPropertyValue(value: c),
+            ]),
+          ],
+        ),
+      );
+      var body = withAttachments([c]);
+      var etag = '"peer"';
+      final remote = _FakeMutationRemote(
+        put: ({required rawIcs, required ifMatch, required ifNoneMatch}) async {
+          if (ifMatch != etag) return _precondition;
+          body = rawIcs;
+          etag = '"resolved"';
+          return _success;
+        },
+        fetcher: (href) async => _live(href, etag, body),
+      );
+      expect(
+        (await _replayer(
+          database,
+          objectRepository,
+          remote,
+        ).replayDueOperations()).conflictCount,
+        1,
+      );
+      final conflict = (await DavConflictRepository(
+        database: database,
+      ).watchUnresolved().first).single;
+      await DavConflictResolutionService(
+        database: database,
+        nowUtc: () => _now,
+      ).resolve(conflict.id, DavConflictResolution.reapplyLocal);
+      await database.close();
+      database = AppDatabase(NativeDatabase(file));
+      objectRepository = DavObjectRepository(database: database);
+      final queued = await database.select(database.pendingOps).getSingle();
+      final requested = DavMutationPatch.fromJsonString(
+        queued.mutationPatchJson!,
+      ).applyTo(queued.baselineRawIcs!, nowUtc: _now);
+      Iterable<String?> urls(String raw) =>
+          readIcalAttachments(raw, target).map((item) => item.uri);
+      expect(urls(requested), [edited, c]);
+      expect(
+        (await _replayer(
+          database,
+          objectRepository,
+          remote,
+        ).replayDueOperations()).appliedCount,
+        1,
+      );
+      expect(urls(body), [edited, c]);
+      expect(await database.select(database.pendingOps).get(), isEmpty);
     },
   );
 
@@ -3602,7 +3698,11 @@ const _collectionHref = '/remote.php/dav/calendars/alex/work/';
 const _eventHref = '${_collectionHref}event.ics';
 final _now = DateTime.utc(2026, 8, 8, 12);
 
-Future<void> _seed(AppDatabase database, DavObjectRepository repository) async {
+Future<void> _seed(
+  AppDatabase database,
+  DavObjectRepository repository, {
+  String? event,
+}) async {
   const now = '2026-08-08T12:00:00.000Z';
   await database
       .into(database.accounts)
@@ -3676,7 +3776,7 @@ Future<void> _seed(AppDatabase database, DavObjectRepository repository) async {
           requestUri: Uri.parse('https://cloud.example.test$_eventHref'),
           etag: 'W/"baseline"',
           contentType: 'text/calendar',
-          rawIcsBody: _event('Baseline'),
+          rawIcsBody: event ?? _event('Baseline'),
         ),
       ],
       deletedHrefKeys: const {},
