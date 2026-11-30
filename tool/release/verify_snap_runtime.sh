@@ -101,7 +101,7 @@ run_x11() {
   check="X11 startup and visible window (launch $1)"
   local status=0
   rm -f /tmp/busymax-x11-ready
-  timeout --kill-after=2s 30s xvfb-run -a env GDK_BACKEND=x11 bash -c '
+  timeout --kill-after=2s 30s xvfb-run -a bash -c '
     snap run busymax > /tmp/busymax-x11.log 2>&1 &
     app_pid=$!
     for attempt in $(seq 1 25); do
@@ -133,7 +133,10 @@ done
 test -S "$XDG_RUNTIME_DIR/wayland-0"
 check='Wayland application lifetime'
 status=0
-timeout --kill-after=2s 30s env WAYLAND_DISPLAY=wayland-0 WAYLAND_DEBUG=1 GDK_BACKEND=wayland snap run busymax > /tmp/busymax-wayland.log 2>&1 || status=$?
+# Set the override after the GNOME command chain and bypass the default launcher.
+timeout --kill-after=2s 30s env WAYLAND_DISPLAY=wayland-0 WAYLAND_DEBUG=1 \
+  snap run --shell busymax -c 'GDK_BACKEND=wayland exec "$SNAP/busymax"' \
+  > /tmp/busymax-wayland.log 2>&1 || status=$?
 printf "Wayland: timeout status=%s (expected 124)\n" "$status"
 test "$status" = 124
 # Confirm GTK created a native Wayland toplevel and submitted a surface.

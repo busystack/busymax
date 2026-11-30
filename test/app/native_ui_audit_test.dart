@@ -338,7 +338,6 @@ void main() {
 
       expect(snapcraft, contains('- desktop'));
       expect(snapcraft, contains('- x11'));
-      expect(snapcraft, contains('GDK_BACKEND: wayland,x11'));
       expect(snapcraft, contains('SECRET_BACKEND: file'));
       expect(snapcraft, isNot(contains('password-manager-service')));
       expect(linuxMain, contains('PortalEncryptedSecretStore'));
@@ -348,10 +347,29 @@ void main() {
       expect(portalStore, contains('Hkdf(hmac: Hmac.sha256()'));
     });
 
+    test('Linux startup prefers X11 and preserves GTK overrides', () {
+      final runner = File('linux/runner/main.cc').readAsStringSync();
+      final snapcraft = File('snap/snapcraft.yaml').readAsStringSync();
+      final wrapper = File('snap/local/busymax-launch').readAsStringSync();
+
+      expect(runner, contains('g_setenv("GDK_BACKEND", "x11,wayland", FALSE)'));
+      expect(runner, contains('g_getenv("GDK_RENDERING") != nullptr'));
+      expect(runner, contains('xcb_connect(display, nullptr)'));
+      expect(runner, contains('g_setenv("GDK_RENDERING", "image", FALSE)'));
+      final configure = runner.indexOf('ConfigureGtkStartup(argv);');
+      expect(configure, isNonNegative);
+      expect(runner.indexOf('my_application_new()'), greaterThan(configure));
+
+      expect(snapcraft, contains('command: bin/busymax-launch'));
+      expect(snapcraft, contains('GDK_BACKEND: x11,wayland'));
+      expect(snapcraft, isNot(contains('GDK_RENDERING:')));
+      expect(wrapper, contains('unset GDK_BACKEND'));
+      expect(wrapper, contains(r'exec "$SNAP/busymax" "$@"'));
+    });
+
     test('tray Agenda action reuses the main application window', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final runner = File('linux/runner/my_application.cc').readAsStringSync();
-      final linuxMain = File('linux/runner/main.cc').readAsStringSync();
       final app = File('lib/src/app/busymax_app.dart').readAsStringSync();
       final commands = File('lib/src/schedule/schedule_commands.dart')
           .readAsStringSync();
@@ -359,7 +377,6 @@ void main() {
         'lib/src/features/schedule/presentation/schedule_workspace.dart',
       ).readAsStringSync();
 
-      expect(linuxMain, contains('gdk_set_allowed_backends("wayland,x11")'));
       expect(pubspec, isNot(contains('desktop_multi_window:')));
       expect(pubspec, isNot(contains('screen_retriever:')));
       expect(pubspec, isNot(contains('window_manager:')));

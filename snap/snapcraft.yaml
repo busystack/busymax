@@ -30,7 +30,7 @@ platforms:
 
 apps:
   busymax:
-    command: busymax
+    command: bin/busymax-launch
     autostart: io.busystack.busymax-autostart.desktop
     desktop: share/applications/io.busystack.busymax.desktop
     common-id: io.busystack.busymax
@@ -48,7 +48,7 @@ apps:
       - wayland
       - x11
     environment:
-      GDK_BACKEND: wayland,x11
+      GDK_BACKEND: x11,wayland
       LIBGWEATHER_LOCATIONS_PATH: $SNAP/usr/lib/x86_64-linux-gnu/libgweather-4/Locations.bin
       SECRET_BACKEND: file
       XDG_CACHE_HOME: $SNAP_USER_DATA/.cache
@@ -78,6 +78,8 @@ parts:
       # not register or load it. Do not ship an unused library whose JVM
       # dependency is intentionally absent from the desktop snap.
       rm -f "$CRAFT_PRIME/lib/libdartjni.so"
+      install -Dm755 "$CRAFT_PROJECT_DIR/snap/local/busymax-launch" \
+        "$CRAFT_PRIME/bin/busymax-launch"
       install -Dm644 "$CRAFT_PROJECT_DIR/linux/io.busystack.busymax.desktop" \
         "$CRAFT_PRIME/share/applications/io.busystack.busymax.desktop"
       install -Dm644 "$CRAFT_PROJECT_DIR/linux/io.busystack.busymax.metainfo.xml" \

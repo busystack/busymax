@@ -38,7 +38,8 @@ class LocalReleaseTest(unittest.TestCase):
         return release.google_configuration(self.credentials, self.source)
 
     def source_files(self):
-        for name in ['pubspec.yaml', 'snap/snapcraft.yaml', 'linux/io.busystack.busymax.metainfo.xml',
+        for name in ['pubspec.yaml', 'snap/snapcraft.yaml', 'snap/local/busymax-launch',
+                     'linux/io.busystack.busymax.metainfo.xml',
                      'windows/runner/Runner.rc', 'android/app/build.gradle.kts',
                      'tool/check_release_pull_request.py', 'tool/shared_dependencies.json']:
             target = self.source / name
@@ -169,6 +170,9 @@ class LocalReleaseTest(unittest.TestCase):
 
     def package_tree(self, tree):
         self.bundle(tree)
+        wrapper = tree / 'bin/busymax-launch'
+        wrapper.parent.mkdir()
+        shutil.copy2(self.source / 'snap/local/busymax-launch', wrapper)
         for name in ['share/applications/io.busystack.busymax.desktop',
                      'share/applications/io.busystack.busymax-autostart.desktop',
                      'share/icons/hicolor/scalable/apps/io.busystack.busymax.svg']:
@@ -177,9 +181,12 @@ class LocalReleaseTest(unittest.TestCase):
         p.write_text('<component><releases><release version="0.4.0"/></releases></component>')
         p = tree / 'meta/snap.yaml'; p.parent.mkdir()
         (tree / 'meta/gui').mkdir(); (tree / 'meta/gui/busymax.desktop').write_text('fixture')
-        p.write_text('name: busymax\nversion: 0.4.0\nbase: core24\ngrade: devel\nconfinement: strict\napps:\n  busymax:\n    command: busymax\n    autostart: io.busystack.busymax-autostart.desktop\n')
+        p.write_text('name: busymax\nversion: 0.4.0\nbase: core24\ngrade: devel\nconfinement: strict\n'
+                     'apps:\n  busymax:\n    command: bin/busymax-launch\n'
+                     '    autostart: io.busystack.busymax-autostart.desktop\n')
 
     def test_packaged_metadata_verified(self):
+        self.source_files()
         snap = self.root / 'busymax.snap'; snap.touch()
         self.package_tree(self.root / 'inspection')
         with patch.object(release, 'run'):
@@ -188,6 +195,25 @@ class LocalReleaseTest(unittest.TestCase):
         (self.root / 'inspection/meta/snap.yaml').write_text('confinement: classic')
         with patch.object(release, 'run'):
             with self.assertRaises(release.ReleaseError): release.package_gate(snap, self.root, '0.4.0', self.config(), self.source)
+
+    def test_packaged_wrapper_must_be_executable_and_match_source(self):
+        self.source_files()
+        snap = self.root / 'busymax.snap'
+        snap.touch()
+        tree = self.root / 'inspection'
+        self.package_tree(tree)
+        wrapper = tree / 'bin/busymax-launch'
+        with patch.object(release, 'run'):
+            wrapper.chmod(0o644)
+            with self.assertRaisesRegex(release.ReleaseError, 'not executable'):
+                release.package_gate(snap, self.root, '0.4.0', self.config(), self.source)
+            wrapper.chmod(0o755)
+            wrapper.write_text('#!/bin/sh\nexit 0\n')
+            with self.assertRaisesRegex(release.ReleaseError, 'differs from source'):
+                release.package_gate(snap, self.root, '0.4.0', self.config(), self.source)
+            wrapper.unlink()
+            with self.assertRaisesRegex(release.ReleaseError, 'launcher is missing'):
+                release.package_gate(snap, self.root, '0.4.0', self.config(), self.source)
 
     def test_unexpected_output_artifacts_rejected(self):
         snap = self.root / 'busymax.snap'; snap.touch(); (self.root / 'other.snap').touch()

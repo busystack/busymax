@@ -1,0 +1,4 @@
+#!/bin/sh
+# Apply the application's backend default after the GNOME command chain.
+unset GDK_BACKEND
+exec "$SNAP/busymax" "$@"
