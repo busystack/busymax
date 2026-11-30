@@ -16,7 +16,7 @@ bool canEditEventTiming({
     canEdit &&
     provider != BusyProvider.webCal &&
     (provider != BusyProvider.microsoft || isOrganizer != false) &&
-    (provider != BusyProvider.nextcloud ||
+    ((provider != BusyProvider.nextcloud && provider != BusyProvider.caldav) ||
         isFederated ||
         isOrganizer != false) &&
     (provider != BusyProvider.google ||
@@ -25,7 +25,10 @@ bool canEditEventTiming({
 bool detailAllowsTimingEdit(CalendarEventDetail detail) {
   final organizer = detail.organizer;
   final raw = detail.raw;
-  if (detail.provider == BusyProvider.nextcloud &&
+  if ((detail.provider == BusyProvider.nextcloud ||
+          (detail.provider == BusyProvider.caldav &&
+              raw is Map &&
+              raw.containsKey('canManageAttendees'))) &&
       detail.attendees is List &&
       (detail.attendees as List).isNotEmpty &&
       raw is Map &&
@@ -40,11 +43,13 @@ bool detailAllowsTimingEdit(CalendarEventDetail detail) {
         canEdit: true,
         isOrganizer: switch (detail.provider) {
           BusyProvider.google => organizer is Map && organizer['self'] == true,
-          BusyProvider.nextcloud
+          BusyProvider.nextcloud || BusyProvider.caldav
               when detail.attendees is! List ||
                   (detail.attendees as List).isEmpty =>
             null,
-          BusyProvider.microsoft || BusyProvider.nextcloud =>
+          BusyProvider.microsoft ||
+          BusyProvider.nextcloud ||
+          BusyProvider.caldav =>
             raw is Map ? raw['isOrganizer'] as bool? : null,
           _ => null,
         },

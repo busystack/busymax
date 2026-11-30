@@ -4375,6 +4375,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get journalParticipants => 'المشاركون';
 
   @override
+  String get journalEditParticipant => 'تعديل المشارك';
+
+  @override
   String get journalAddParticipant => 'إضافة مشارك';
 
   @override

@@ -4363,6 +4363,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get journalParticipants => 'شرکت‌کنندگان';
 
   @override
+  String get journalEditParticipant => 'ویرایش شرکت‌کننده';
+
+  @override
   String get journalAddParticipant => 'افزودن شرکت‌کننده';
 
   @override

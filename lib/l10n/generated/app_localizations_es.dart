@@ -4353,6 +4353,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get journalParticipants => 'Participantes';
 
   @override
+  String get journalEditParticipant => 'Editar participante';
+
+  @override
   String get journalAddParticipant => 'Añadir participante';
 
   @override

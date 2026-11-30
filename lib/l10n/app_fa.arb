@@ -1593,6 +1593,7 @@
   "journalAddComponent": "افزودن جزء",
   "journalPersonSearch": "نام یا ایمیل",
   "journalParticipants": "شرکت‌کنندگان",
+  "journalEditParticipant": "ویرایش شرکت‌کننده",
   "journalAddParticipant": "افزودن شرکت‌کننده",
   "journalTimeReference": "مرجع زمانی",
   "refreshJournal": "تازه‌سازی دفتر روزانه",

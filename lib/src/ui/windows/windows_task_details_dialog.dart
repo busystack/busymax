@@ -30,6 +30,8 @@ import '../../features/tasks/domain/task_capabilities.dart';
 import '../../features/tasks/domain/task_mutation_result.dart';
 import '../../features/tasks/data/tasks_repository.dart';
 import '../../features/tasks/domain/task_source_links.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
 import '../../core/time/provider_date_time.dart';
 import '../../features/schedule/presentation/schedule_item_exporter.dart';
@@ -143,6 +145,7 @@ Future<bool> showWindowsTaskDetailsDialog(
   );
   final location = TextEditingController(text: originalDraft.location);
   final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavTaskAssignmentDraft? assignment;
   List<DavRawPropertyValue>? attachments;
   String? attachmentsBaseline;
   DavPendingAttachmentLink? pendingAttachmentLink;
@@ -228,6 +231,7 @@ Future<bool> showWindowsTaskDetailsDialog(
     location: location.text,
     locationChange: locationChange,
     taskUrl: taskUrl.text,
+    assignment: assignment,
     attachments: attachments,
     attachmentsBaseline: attachmentsBaseline,
     classification: classification,
@@ -244,6 +248,7 @@ Future<bool> showWindowsTaskDetailsDialog(
     categories.text = originalDraft.categories.join(', ');
     location.text = originalDraft.location;
     taskUrl.text = originalDraft.taskUrl;
+    assignment = null;
     attachments = null;
     attachmentsBaseline = null;
     pendingAttachmentLink = null;
@@ -494,6 +499,22 @@ Future<bool> showWindowsTaskDetailsDialog(
                         severity: InfoBarSeverity.warning,
                       ),
                   ],
+                  if (native)
+                    DavTaskAssignmentEditor(
+                      key: ValueKey((
+                        original.accountId,
+                        original.taskListId,
+                        original.id,
+                      )),
+                      accountId: original.accountId,
+                      listId: original.taskListId,
+                      taskId: original.id,
+                      layout: const WindowsJournalControls(),
+                      draft: assignment,
+                      onChanged: enabled
+                          ? (value) => setState(() => assignment = value)
+                          : null,
+                    ),
                   if (native && storedLinks?.hasError == true)
                     Text(l10n.attachmentsNotLoaded)
                   else if (native && links != null)

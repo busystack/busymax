@@ -4134,6 +4134,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get journalParticipants => '参与者';
 
   @override
+  String get journalEditParticipant => '编辑参与者';
+
+  @override
   String get journalAddParticipant => '添加参与者';
 
   @override
@@ -8276,6 +8279,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get journalParticipants => '参与者';
+
+  @override
+  String get journalEditParticipant => '编辑参与者';
 
   @override
   String get journalAddParticipant => '添加参与者';
@@ -12421,6 +12427,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get journalParticipants => '參與者';
+
+  @override
+  String get journalEditParticipant => '編輯參與者';
 
   @override
   String get journalAddParticipant => '新增參與者';

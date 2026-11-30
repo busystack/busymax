@@ -17,6 +17,17 @@ final class AndroidJournalControls extends MaterialJournalControls
   const AndroidJournalControls();
 
   @override
+  Widget optionsMenu(String label, List<JournalSecondaryAction> actions) =>
+      PopupMenuButton<int>(
+        tooltip: label,
+        itemBuilder: (_) => [
+          for (final (index, action) in actions.indexed)
+            PopupMenuItem(value: index, child: Text(action.label)),
+        ],
+        onSelected: (index) => actions[index].run(),
+      );
+
+  @override
   Widget input(
     String label, {
     TextEditingController? controller,

@@ -1,4 +1,6 @@
 import '../../../dav/ical/ical_attachments.dart';
+import '../../../dav/ical/ical_document.dart';
+import '../../../dav/dav_errors.dart';
 import '../../../dav/mutation/dav_mutation_patch.dart';
 import '../../../core/time/provider_date_time.dart';
 import '../../../calendar_providers/calendar_description.dart';
@@ -194,6 +196,7 @@ class EventEditorDraft {
     this.url = '',
     this.attachments,
     this.attachmentsBaseline,
+    this.urlBaseline,
     this.descriptionContentType,
     this.descriptionHtml,
     this.descriptionEditUnsafe = false,
@@ -252,10 +255,9 @@ class EventEditorDraft {
     final isOrganizer = switch (detail.provider) {
       BusyProvider.google => _jsonBool(organizer?['self']),
       BusyProvider.microsoft => _jsonBool(raw['isOrganizer']),
-      BusyProvider.nextcloud => _jsonBool(raw['isOrganizer']),
-      BusyProvider.appleICloud ||
-      BusyProvider.caldav ||
-      BusyProvider.webCal => null,
+      BusyProvider.nextcloud ||
+      BusyProvider.caldav => _jsonBool(raw['isOrganizer']),
+      BusyProvider.appleICloud || BusyProvider.webCal => null,
     };
     final hideAttendees = switch (detail.provider) {
       BusyProvider.google =>
@@ -321,9 +323,9 @@ class EventEditorDraft {
       hideAttendees: hideAttendees,
       allowNewTimeProposals: _jsonBool(raw['allowNewTimeProposals']),
       isOrganizer: isOrganizer,
-      canManageAttendees: detail.provider == BusyProvider.caldav
-          ? false
-          : detail.provider == BusyProvider.nextcloud
+      canManageAttendees:
+          detail.provider == BusyProvider.caldav ||
+              detail.provider == BusyProvider.nextcloud
           ? raw['canManageAttendees'] == true
           : detail.provider != BusyProvider.google ||
                 isOrganizer == true ||
@@ -461,12 +463,93 @@ class EventEditorDraft {
   final String url;
   final List<DavRawPropertyValue>? attachments;
   final String? attachmentsBaseline;
-  String get observedUrl => originalDetail?.davCollectionId == null
-      ? ''
-      : originalDetail?.webLink ?? '';
+  final String? urlBaseline;
+  String get observedUrl =>
+      urlBaseline ??
+      (originalDetail?.davCollectionId == null
+          ? ''
+          : originalDetail?.webLink ?? '');
   bool get urlChanged => url != observedUrl;
   bool get hasValidUrl =>
       !urlChanged || url.trim().isEmpty || safeIcalWebUri(url) != null;
+
+  EventEditorDraft retargetDavLinks(
+    RecurringEventMutationScope scope, {
+    required IcalItemLinks from,
+    required IcalItemLinks to,
+  }) {
+    final original = editableAttachmentProperties(from);
+    final destination = editableAttachmentProperties(to);
+    final edited = attachments;
+    final targetUrl = to.url?.rawValue ?? '';
+    if ((urlChanged &&
+            (observedUrl != (from.url?.rawValue ?? '') ||
+                (to.url?.isDerived == true && url != targetUrl))) ||
+        (attachmentsBaseline != null &&
+            attachmentsBaseline !=
+                icalAttachmentInventoryFingerprint(original))) {
+      throw const DavException(
+        kind: DavErrorKind.conflict,
+        code: 'DavItemLinksChanged',
+        safeMessage: 'The calendar links changed. Reopen the editor to apply these changes.',
+      );
+    }
+
+    // Compare the authored inventory with the displayed component. Rows
+    // unique to the other scope have no corresponding deletion or replacement.
+    List<DavRawPropertyValue>? transferred;
+    if (edited != null) {
+      final authored = edited
+          .map((value) => value.toProperty('ATTACH'))
+          .toList();
+      Map<String, int> counts(Iterable<IcalProperty> rows) {
+        final result = <String, int>{};
+        for (final row in rows) {
+          result.update(
+            icalAttachmentPropertyFingerprint(row),
+            (n) => n + 1,
+            ifAbsent: () => 1,
+          );
+        }
+        return result;
+      }
+
+      bool take(Map<String, int> rows, IcalProperty row) {
+        final key = icalAttachmentPropertyFingerprint(row);
+        final remaining = rows[key] ?? 0;
+        if (remaining == 0) return false;
+        rows[key] = remaining - 1;
+        return true;
+      }
+
+      final authoredCounts = counts(authored);
+      final removed = counts(
+        original.where((row) => !take(authoredCounts, row)),
+      );
+      final originalCounts = counts(original);
+      final rebased = [
+        ...destination.where((row) => !take(removed, row)),
+        ...authored.where((row) => !take(originalCounts, row)),
+      ];
+      if (icalAttachmentInventoryFingerprint(destination) !=
+          icalAttachmentInventoryFingerprint(rebased)) {
+        transferred = rebased
+            .map(DavRawPropertyValue.fromProperty)
+            .toList(growable: false);
+      }
+    }
+    return copyWith(
+      recurringMutationScope: scope,
+      url: urlChanged ? url : targetUrl,
+      urlBaseline: targetUrl,
+      attachments: transferred,
+      attachmentsBaseline: transferred == null
+          ? null
+          : icalAttachmentInventoryFingerprint(destination),
+      clearAttachmentEdits: transferred == null,
+    );
+  }
+
   final String? descriptionContentType;
   final String? descriptionHtml;
 
@@ -615,6 +698,8 @@ class EventEditorDraft {
     String? url,
     List<DavRawPropertyValue>? attachments,
     String? attachmentsBaseline,
+    String? urlBaseline,
+    bool clearAttachmentEdits = false,
     String? descriptionContentType,
     String? descriptionHtml,
     Object? recurrence,
@@ -757,8 +842,13 @@ class EventEditorDraft {
               ? const LocationChange.clear()
               : const LocationChange.unchanged()),
       url: url ?? this.url,
-      attachments: attachments ?? this.attachments,
-      attachmentsBaseline: attachmentsBaseline ?? this.attachmentsBaseline,
+      urlBaseline: urlBaseline ?? this.urlBaseline,
+      attachments: clearAttachmentEdits
+          ? null
+          : attachments ?? this.attachments,
+      attachmentsBaseline: clearAttachmentEdits
+          ? null
+          : attachmentsBaseline ?? this.attachmentsBaseline,
       description: clearDescription ? null : description ?? this.description,
       descriptionContentType: nextDescriptionContentType,
       descriptionHtml: nextDescriptionHtml,
@@ -824,6 +914,7 @@ class EventEditorDraft {
         other.url == url &&
         other.attachments == attachments &&
         other.attachmentsBaseline == attachmentsBaseline &&
+        other.urlBaseline == urlBaseline &&
         other.originalLocation == originalLocation &&
         other.locationPoint == locationPoint &&
         other.locationChange == locationChange &&
@@ -877,6 +968,7 @@ class EventEditorDraft {
     url,
     attachments,
     attachmentsBaseline,
+    urlBaseline,
     originalLocation,
     locationPoint,
     locationChange,

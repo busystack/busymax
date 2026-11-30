@@ -4366,6 +4366,9 @@ class AppLocalizationsFi extends AppLocalizations {
   String get journalParticipants => 'Osallistujat';
 
   @override
+  String get journalEditParticipant => 'Muokkaa osallistujaa';
+
+  @override
   String get journalAddParticipant => 'Lisää osallistuja';
 
   @override

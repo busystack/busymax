@@ -16,6 +16,7 @@ import '../../../google_tasks/api/google_tasks_json.dart';
 import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
 
 import '../data/tasks_repository.dart';
+import '../domain/dav_task_assignment_draft.dart';
 
 enum TaskScheduleIssue { none, dueBeforeStart, mixedTimeModes }
 
@@ -126,6 +127,7 @@ class TaskDetailsDraft {
     required this.taskUrl,
     this.attachments,
     this.attachmentsBaseline,
+    this.assignment,
     required this.classification,
     required this.pinned,
     required this.hideSubtasks,
@@ -212,6 +214,7 @@ class TaskDetailsDraft {
       location.isNotEmpty ||
       taskUrl.isNotEmpty ||
       (attachments?.isNotEmpty ?? false) ||
+      assignment != null ||
       classification != 'PUBLIC' ||
       pinned ||
       hideSubtasks ||
@@ -307,6 +310,7 @@ class TaskDetailsDraft {
   final String taskUrl;
   final List<DavRawPropertyValue>? attachments;
   final String? attachmentsBaseline;
+  final DavTaskAssignmentDraft? assignment;
   final String classification;
   final bool pinned;
   final bool hideSubtasks;
@@ -431,6 +435,7 @@ class TaskDetailsDraft {
         taskUrl == other.taskUrl &&
         attachments == other.attachments &&
         attachmentsBaseline == other.attachmentsBaseline &&
+        assignment == other.assignment &&
         classification == other.classification &&
         pinned == other.pinned &&
         hideSubtasks == other.hideSubtasks &&
@@ -580,6 +585,7 @@ class TaskDetailsDraft {
     if (capabilities.supportsLocation && locationChange.changed) {
       fields['locationPoint'] = locationChange.selection?.point.toJson();
     }
+    if (assignment != null) fields['taskAssignment'] = assignment!.toJson();
     if (capabilities.supportsUrl && attachments != null) {
       fields['icalAttachments'] = [
         for (final attachment in attachments!) attachment.toJson(),
@@ -623,7 +629,8 @@ class TaskDetailsDraft {
     required String localTimeZone,
     String? creationId,
   }) {
-    if (!hasValidTaskUrlFor(capabilities) ||
+    if ((assignment != null && !capabilities.supportsAssignedTasks) ||
+        !hasValidTaskUrlFor(capabilities) ||
         scheduleIssueFor(capabilities) != TaskScheduleIssue.none ||
         recurrenceIssueFor(capabilities) != TaskRecurrenceIssue.none) {
       throw StateError('The task draft is not valid for this destination.');
@@ -708,6 +715,7 @@ class TaskDetailsDraft {
     String? taskUrl,
     List<DavRawPropertyValue>? attachments,
     String? attachmentsBaseline,
+    DavTaskAssignmentDraft? assignment,
     String? classification,
     bool? pinned,
     bool? hideSubtasks,
@@ -773,6 +781,7 @@ class TaskDetailsDraft {
       taskUrl: taskUrl ?? this.taskUrl,
       attachments: attachments ?? this.attachments,
       attachmentsBaseline: attachmentsBaseline ?? this.attachmentsBaseline,
+      assignment: assignment ?? this.assignment,
       classification: classification ?? this.classification,
       pinned: pinned ?? this.pinned,
       hideSubtasks: hideSubtasks ?? this.hideSubtasks,

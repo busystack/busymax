@@ -4219,6 +4219,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get journalParticipants => '참가자';
 
   @override
+  String get journalEditParticipant => '참가자 편집';
+
+  @override
   String get journalAddParticipant => '참가자 추가';
 
   @override

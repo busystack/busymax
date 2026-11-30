@@ -1503,6 +1503,7 @@
   "journalAddComponent": "Thêm thành phần",
   "journalPersonSearch": "Tên hoặc email",
   "journalParticipants": "Người tham gia",
+  "journalEditParticipant": "Chỉnh sửa người tham gia",
   "journalAddParticipant": "Thêm người tham gia",
   "journalTimeReference": "Mốc tham chiếu thời gian",
   "refreshJournal": "Làm mới nhật ký",

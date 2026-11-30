@@ -500,9 +500,11 @@ final class DavAccountSyncEngine {
             await _reportPendingMutationFailure?.call(_accountId, error);
           },
           serviceFactory: ({required account, required collection}) async {
-            final policy = provider == BusyProvider.nextcloud
-                ? await NextcloudSchedulingPolicy.load(_database, collection)
-                : null;
+            final policy = await NextcloudSchedulingPolicy.loadForProvider(
+              _database,
+              collection,
+              provider,
+            );
             final implicitScheduling =
                 provider == BusyProvider.nextcloud ||
                 (provider == BusyProvider.caldav &&

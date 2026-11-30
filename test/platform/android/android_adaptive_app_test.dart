@@ -31,6 +31,7 @@ import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
 import 'package:busymax/src/config/build_config.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/journal/journal_repository.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
@@ -4213,6 +4214,104 @@ void main() {
     expect(row.microsoftDueDateTime, endsWith('T09:00:00'));
     await harness.dispose();
   });
+
+  for (final mode in ['replace and add', 'remove all', 'unfinished only']) {
+    testWidgets(
+      'existing Android CalDAV task restores attachments after reopening ($mode)',
+      (tester) async {
+        final harness = await _pumpApp(tester, AppSettings.defaults());
+        addTearDown(harness.dispose);
+        const oldUrl = 'https://example.test/old';
+        const newUrl = 'https://example.test/new';
+        final task = await _seedAndroidDavTree(
+          harness.database,
+          parentAttachments: ['ATTACH:$oldUrl'],
+        );
+        final key = _scopedTaskRecoveryKey(
+          task.accountId,
+          task.taskListId,
+          task.id,
+        );
+        final raw = await harness.container
+            .read(tasksRepositoryForAccountProvider(task.accountId))
+            .nativeTaskExport(task.taskListId, task.id);
+        final original = editableAttachmentProperties(
+          readIcalItemLinks(
+            raw!,
+            const IcalComponentKey(componentType: 'VTODO', uid: 'parent-uid'),
+          ),
+        );
+        final attachments = switch (mode) {
+          'replace and add' => <DavRawPropertyValue>[
+            const DavRawPropertyValue(value: newUrl),
+            DavRawPropertyValue(
+              value: 'AAE=',
+              parameters: [
+                for (final (name, value) in [
+                  ('VALUE', 'BINARY'),
+                  ('ENCODING', 'BASE64'),
+                  ('X-FILENAME', 'recovered.bin'),
+                ])
+                  IcalParameter(name: name, values: [value], wasQuoted: false),
+              ],
+            ),
+          ],
+          'remove all' => <DavRawPropertyValue>[],
+          _ => null,
+        };
+        secureStorage[key] = jsonEncode({
+          'v': 2,
+          'savedAt': DateTime.now().toIso8601String(),
+          'accountId': task.accountId,
+          'taskListId': task.taskListId,
+          'taskId': task.id,
+          'baseTitle': task.title,
+          'observedTask': task.toDraftBaselineJson(),
+          'notes': 'Recovered notes',
+          if (attachments != null) ...{
+            'icalAttachments': attachments
+                .map((item) => item.toJson())
+                .toList(),
+            'attachmentsBaseline': icalAttachmentInventoryFingerprint(original),
+          },
+          'pendingAttachmentLink': {
+            'index': null,
+            'text': 'https://unfinished',
+          },
+        });
+
+        await _openAndroidTaskEditor(tester, task, BusyProvider.nextcloud);
+        await tester.tap(find.text('Restore'));
+        await tester.pumpAndSettle();
+        await _scrollUntilBuilt(tester, find.text('https://unfinished'));
+        expect(find.text('https://unfinished'), findsOneWidget);
+        if (mode == 'replace and add') {
+          expect(find.text(newUrl), findsOneWidget);
+          expect(find.text('recovered.bin'), findsOneWidget);
+        }
+        expect(
+          find.text(oldUrl),
+          mode == 'unfinished only' ? findsOneWidget : findsNothing,
+        );
+        final persisted = jsonDecode(secureStorage[key]!) as Map;
+        expect(persisted.containsKey('icalAttachments'), attachments != null);
+        expect(
+          persisted['icalAttachments'],
+          attachments?.map((item) => item.toJson()).toList(),
+        );
+        expect(
+          persisted['attachmentsBaseline'],
+          attachments == null
+              ? null
+              : icalAttachmentInventoryFingerprint(original),
+        );
+        expect(
+          await harness.database.select(harness.database.pendingOps).get(),
+          isEmpty,
+        );
+      },
+    );
+  }
 
   testWidgets(
     'Android task recovery retains notes after a remote rename and movement',
@@ -10097,6 +10196,7 @@ Future<TaskEntity> _seedAndroidDavTree(
   bool recurringChild = false,
   bool readOnly = false,
   String? categories,
+  List<String> parentAttachments = const [],
 }) async {
   final task = await _seedAndroidEditorTask(database);
   await database.delete(database.tasks).go();
@@ -10144,6 +10244,7 @@ Future<TaskEntity> _seedAndroidDavTree(
           'BEGIN:VTODO',
           'UID:${title.toLowerCase()}-uid',
           'SUMMARY:$title',
+          if (title == 'Parent') ...parentAttachments,
           if (categories != null) 'CATEGORIES:$categories',
           if (title != 'Parent' || explicitParentStatus) 'STATUS:NEEDS-ACTION',
           if (title != recurringTitle ||

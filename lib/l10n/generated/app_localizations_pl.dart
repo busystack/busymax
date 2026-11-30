@@ -4513,6 +4513,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get journalParticipants => 'Uczestnicy';
 
   @override
+  String get journalEditParticipant => 'Edytuj uczestnika';
+
+  @override
   String get journalAddParticipant => 'Dodaj uczestnika';
 
   @override

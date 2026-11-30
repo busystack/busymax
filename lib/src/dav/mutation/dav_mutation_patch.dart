@@ -977,7 +977,8 @@ IcalComponent _componentFromJson(Map<String, Object?> json) {
           'VRESOURCE',
           'VSTATUS',
         }.contains(nested.name),
-        'VEVENT' || 'VTODO' => nested.name == 'VALARM',
+        'VEVENT' ||
+        'VTODO' => const {'VALARM', 'PARTICIPANT'}.contains(nested.name),
         _ => false,
       };
       if (!permitted) throw _invalidPatch();

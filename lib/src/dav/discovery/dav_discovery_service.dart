@@ -831,7 +831,9 @@ final class DavDiscoveryService {
     }
 
     var outboxPrivileges = privileges(outbox, inventory, responseUri);
-    if (_profile.provider == BusyProvider.nextcloud &&
+    if ((_profile.provider == BusyProvider.nextcloud ||
+            (_profile.provider == BusyProvider.caldav &&
+                _transport.supportsImplicitScheduling)) &&
         outbox != null &&
         outboxPrivileges == null) {
       // Outboxes are not necessarily children of this home inventory. Inspect

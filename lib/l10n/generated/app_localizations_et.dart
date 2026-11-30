@@ -4312,6 +4312,9 @@ class AppLocalizationsEt extends AppLocalizations {
   String get journalParticipants => 'Osalejad';
 
   @override
+  String get journalEditParticipant => 'Muuda osalejat';
+
+  @override
   String get journalAddParticipant => 'Lisa osaleja';
 
   @override

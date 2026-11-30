@@ -667,6 +667,7 @@ final class DavPendingOperationQueue {
     required String collectionId,
     required String localProjectionId,
     required DavMutationPatch patch,
+    bool allowScheduling = false,
   }) async {
     await _context(accountId, collectionId);
     final operation = await _editableCreate(
@@ -675,14 +676,15 @@ final class DavPendingOperationQueue {
       localProjectionId: localProjectionId,
     );
     if (operation == null) return false;
-    await _writeCreatePatch(operation, patch);
+    await _writeCreatePatch(operation, patch, allowScheduling: allowScheduling);
     return true;
   }
 
   Future<void> _writeCreatePatch(
     PendingOp operation,
-    DavMutationPatch patch,
-  ) async {
+    DavMutationPatch patch, {
+    bool allowScheduling = false,
+  }) async {
     final object = _decodeCreate(operation.requestJson);
     if (patch.target.componentType.toUpperCase() !=
             object.componentType.toUpperCase() ||
@@ -694,6 +696,7 @@ final class DavPendingOperationQueue {
     final updatedRaw = materialized.applyTo(object.rawIcs, nowUtc: nowUtc);
     _validateTaskTemporalRange(IcalSemanticDocument.parse(updatedRaw));
     final consent =
+        allowScheduling ||
         (jsonDecode(operation.requestJson) as Map)['schedulingConsent'] == true;
     final context = await _context(
       operation.accountId,
@@ -1418,11 +1421,12 @@ final class DavPendingOperationQueue {
     String? candidate, {
     bool silent = false,
   }) async {
-    if (context.provider != BusyProvider.nextcloud) return;
-    (await NextcloudSchedulingPolicy.load(
+    final policy = await NextcloudSchedulingPolicy.loadForProvider(
       _database,
       context.collection,
-    )).validateChange(
+      context.provider,
+    );
+    policy?.validateChange(
       baseline: baseline,
       candidate: candidate,
       silentImport: silent,
@@ -1981,11 +1985,15 @@ final class DavPendingOperationsReplayer {
         allowServerDeleted: allowDeletedMoveSource,
       );
     }
-    if (account.provider == 'nextcloud') {
-      final policy = await NextcloudSchedulingPolicy.load(
-        _database,
-        collection,
-      );
+    final schedulingProvider = BusyProviderCodec.requireStorageValue(
+      account.provider,
+    );
+    final policy = await NextcloudSchedulingPolicy.loadForProvider(
+      _database,
+      collection,
+      schedulingProvider,
+    );
+    if (policy != null) {
       switch (op.operationType) {
         case 'dav.create':
           final created = _decodeCreate(op.requestJson);
@@ -2001,7 +2009,7 @@ final class DavPendingOperationsReplayer {
           );
         case 'dav.delete':
           policy.validateChange(baseline: _required(op.baselineRawIcs));
-        case 'dav.move':
+        case 'dav.move' when schedulingProvider == BusyProvider.nextcloud:
           final destination = await _requiredDestinationCollection(op);
           final baseline = _required(op.baselineRawIcs);
           policy.validateMoveTo(

@@ -1503,6 +1503,7 @@
   "journalAddComponent": "구성 요소 추가",
   "journalPersonSearch": "이름 또는 이메일",
   "journalParticipants": "참가자",
+  "journalEditParticipant": "참가자 편집",
   "journalAddParticipant": "참가자 추가",
   "journalTimeReference": "시간 기준",
   "refreshJournal": "저널 새로 고침",

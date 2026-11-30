@@ -4799,7 +4799,7 @@ class CalendarRepository {
           .projectLocalMutationCandidate(
             accountId: existing.accountId,
             collectionId: source.davCollectionId!,
-            provider: BusyProvider.nextcloud,
+            provider: BusyProviderCodec.requireStorageValue(source.provider),
             objectId: objectId,
             candidateRawIcs: patch.applyTo(baseline, nowUtc: _now().toUtc()),
             projectedAtUtc: _now().toUtc(),
@@ -4943,6 +4943,8 @@ class CalendarRepository {
             accountId: draft.accountId,
             collectionId: collectionId,
             object: object,
+            allowScheduling:
+                scheduling?.canInvite == true && draft.attendees.isNotEmpty,
             localProjectionId: projectionId,
           );
     });
@@ -5126,6 +5128,10 @@ class CalendarRepository {
           collectionId: collectionId,
           localProjectionId: existing.id,
           patch: patch!,
+          allowScheduling:
+              scheduling?.canInvite == true &&
+              draft.attendeesChanged &&
+              draft.attendees.isNotEmpty,
         );
         if (!updated) {
           throw StateError(
@@ -5480,7 +5486,10 @@ class CalendarRepository {
   Future<NextcloudSchedulingPolicy?> _davSchedulingPolicy(
     CalendarSource source,
   ) async {
-    if (source.provider != 'nextcloud' || source.davCollectionId == null) {
+    final provider = BusyProviderCodec.requireStorageValue(source.provider);
+    if ((provider != BusyProvider.nextcloud &&
+            provider != BusyProvider.caldav) ||
+        source.davCollectionId == null) {
       return null;
     }
     final collection =
@@ -5490,7 +5499,11 @@ class CalendarRepository {
                   r.accountId.equals(source.accountId),
             ))
             .getSingle();
-    return NextcloudSchedulingPolicy.load(_database, collection);
+    return NextcloudSchedulingPolicy.loadForProvider(
+      _database,
+      collection,
+      provider,
+    );
   }
 
   Future<PendingOp?> _pendingDavCreateForProjection(String projectionId) {
@@ -6082,7 +6095,9 @@ void _requireDavSchedulingUnchanged(
       ? draft.attendees.isNotEmpty
       : draft.attendeesChanged;
   if ((changesAttendees &&
-          (scheduling?.canInvite != true || draft.isOrganizer == false)) ||
+          (scheduling?.canInvite != true ||
+              scheduling?.organizerAddress == null ||
+              draft.isOrganizer == false)) ||
       draft.createConference ||
       (creating && draft.conference != null)) {
     throw UnsupportedError(

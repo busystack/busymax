@@ -83,7 +83,7 @@ final class DavCollectionSettingsEntity {
       supportsClearCompleted:
           base.supportsClearCompleted && capabilities.canAttemptDeleteTask,
       supportsHiddenTasks: false,
-      supportsAssignedTasks: false,
+      supportsAssignedTasks: capabilities.canSendInvitations,
       supportsListRename:
           base.supportsListRename &&
           (capabilities.canWriteProperties ||

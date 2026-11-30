@@ -1503,6 +1503,7 @@
   "journalAddComponent": "Добавить компонент",
   "journalPersonSearch": "Имя или электронная почта",
   "journalParticipants": "Участники",
+  "journalEditParticipant": "Изменить участника",
   "journalAddParticipant": "Добавить участника",
   "journalTimeReference": "Система отсчёта времени",
   "refreshJournal": "Обновить журнал",

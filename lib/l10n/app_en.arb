@@ -2282,6 +2282,7 @@
   "journalAddComponent": "Add component",
   "journalPersonSearch": "Name or email",
   "journalParticipants": "Participants",
+  "journalEditParticipant": "Edit participant",
   "journalAddParticipant": "Add participant",
   "journalTimeReference": "Time reference",
   "refreshJournal": "Refresh journal",

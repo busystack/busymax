@@ -7288,6 +7288,12 @@ abstract class AppLocalizations {
   /// **'Participants'**
   String get journalParticipants;
 
+  /// No description provided for @journalEditParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit participant'**
+  String get journalEditParticipant;
+
   /// No description provided for @journalAddParticipant.
   ///
   /// In en, this message translates to:

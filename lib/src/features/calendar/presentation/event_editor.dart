@@ -403,6 +403,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
   AuthorizationCancellation? _consentCancellation;
 
   late EventEditorDraft _draft;
+  late final _urlController = TextEditingController(
+    text: widget.initialDraft.url,
+  );
   final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
   DavPendingAttachmentLink? _pendingAttachmentLink;
   final _shortcutFocusNode = FocusNode(debugLabel: 'Event editor shortcuts');
@@ -441,6 +444,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     _suggestionSession.invalidate();
     unawaited(_contactsChanges?.cancel());
     _shortcutFocusNode.dispose();
+    _urlController.dispose();
     _guestController.dispose();
     super.dispose();
   }
@@ -496,7 +500,12 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     final hasStoredResource =
         widget.initialDraft.originalDetail?.davCollectionId != null;
     final storedLinks = native && _draft.eventId != null && hasStoredResource
-        ? ref.watch(davEventItemLinksProvider(_draft.eventId!))
+        ? ref.watch(
+            davEventLinksForScope(
+              _draft.eventId!,
+              _draft.recurringMutationScope,
+            ),
+          )
         : null;
     final links = storedLinks?.valueOrNull;
     final canEditLinks =
@@ -506,8 +515,8 @@ class _EventEditorState extends ConsumerState<EventEditor> {
         !(provider == BusyProvider.nextcloud && _draft.isOrganizer == false);
     final schedulingReadOnly =
         provider == BusyProvider.appleICloud ||
-        provider == BusyProvider.caldav ||
-        (provider == BusyProvider.nextcloud &&
+        ((provider == BusyProvider.caldav ||
+                provider == BusyProvider.nextcloud) &&
             currentSource.davEffectivePermissions['canInvite'] != true);
     final recurringOccurrence = _draft.providerRecurringEventId != null;
     final timeFieldsValid = _draft.allDay || (_startTimeValid && _endTimeValid);
@@ -596,7 +605,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                   YaruListTile.square(
                     title: TextFormField(
                       key: const ValueKey('event-url-field'),
-                      initialValue: _draft.url,
+                      controller: _urlController,
                       readOnly: !canEditLinks || links?.url?.isDerived == true,
                       keyboardType: TextInputType.url,
                       decoration: busyMaxGroupedTextFieldDecoration(
@@ -984,6 +993,32 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     return _draft.providerRecurringEventId != null;
   }
 
+  Future<void> _changeRecurringScope(RecurringEventMutationScope scope) async {
+    if (_attachmentsKey.currentState?.finishLink() == false) return;
+    final before = _draft;
+    try {
+      final updated = await changeEventLinkScope(
+        before,
+        scope,
+        (value) =>
+            ref.read(davEventLinksForScope(before.eventId!, value).future),
+      );
+      if (!mounted || !identical(before, _draft)) return;
+      setState(() {
+        _draft = updated;
+        if (_urlController.text != updated.url) {
+          _urlController.text = updated.url;
+        }
+      });
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.attachmentsNotLoaded)),
+        );
+      }
+    }
+  }
+
   List<Widget> _recurringScopeRows(BusyProvider provider) {
     final l10n = context.l10n;
     final source = _sourceForId(_draft.sourceId);
@@ -1010,12 +1045,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
               ? Icons.radio_button_checked
               : Icons.radio_button_unchecked,
         ),
-        onTap: () => setState(() {
-          _draft = _draft.copyWith(
-            recurringMutationScope:
-                RecurringEventMutationScope.singleOccurrence,
-          );
-        }),
+        onTap: () => unawaited(
+          _changeRecurringScope(RecurringEventMutationScope.singleOccurrence),
+        ),
       ),
       BusyMaxActionRow(
         title: l10n.thisAndFollowingEvents,
@@ -1034,12 +1066,11 @@ class _EventEditorState extends ConsumerState<EventEditor> {
         ),
         enabled: supportsFollowing,
         onTap: supportsFollowing
-            ? () => setState(() {
-                _draft = _draft.copyWith(
-                  recurringMutationScope:
-                      RecurringEventMutationScope.thisAndFuture,
-                );
-              })
+            ? () => unawaited(
+                _changeRecurringScope(
+                  RecurringEventMutationScope.thisAndFuture,
+                ),
+              )
             : null,
       ),
       BusyMaxActionRow(
@@ -1055,12 +1086,9 @@ class _EventEditorState extends ConsumerState<EventEditor> {
         ),
         enabled: supportsEntire,
         onTap: supportsEntire
-            ? () => setState(() {
-                _draft = _draft.copyWith(
-                  recurringMutationScope:
-                      RecurringEventMutationScope.entireSeries,
-                );
-              })
+            ? () => unawaited(
+                _changeRecurringScope(RecurringEventMutationScope.entireSeries),
+              )
             : null,
       ),
     ];

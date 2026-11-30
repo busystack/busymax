@@ -4320,6 +4320,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get journalParticipants => 'Người tham gia';
 
   @override
+  String get journalEditParticipant => 'Chỉnh sửa người tham gia';
+
+  @override
   String get journalAddParticipant => 'Thêm người tham gia';
 
   @override

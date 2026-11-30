@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_bootstrap.dart';
 import '../../dav/ical/ical_attachments.dart';
 import '../../dav/ical/ical_document.dart';
+import '../calendar/domain/event_editor_draft.dart';
 
 typedef DavTaskAttachmentTarget = ({
   String accountId,
@@ -14,7 +15,40 @@ typedef DavTaskAttachmentTarget = ({
 final davEventItemLinksProvider = StreamProvider.autoDispose
     .family<IcalItemLinks, String>(_watchEventLinks);
 
-Stream<IcalItemLinks> _watchEventLinks(Ref ref, String id) {
+final davEventSeriesItemLinksProvider = StreamProvider.autoDispose
+    .family<IcalItemLinks, String>(
+      (ref, id) => _watchEventLinks(ref, id, master: true),
+    );
+
+AutoDisposeStreamProvider<IcalItemLinks> davEventLinksForScope(
+  String id,
+  RecurringEventMutationScope? scope,
+) => (scope == RecurringEventMutationScope.entireSeries
+    ? davEventSeriesItemLinksProvider
+    : davEventItemLinksProvider)(id);
+
+Future<EventEditorDraft> changeEventLinkScope(
+  EventEditorDraft draft,
+  RecurringEventMutationScope scope,
+  Future<IcalItemLinks> Function(RecurringEventMutationScope?) read,
+) async {
+  const series = RecurringEventMutationScope.entireSeries;
+  if (draft.originalDetail?.davCollectionId == null ||
+      (draft.recurringMutationScope == series) == (scope == series)) {
+    return draft.copyWith(recurringMutationScope: scope);
+  }
+  return draft.retargetDavLinks(
+    scope,
+    from: await read(draft.recurringMutationScope),
+    to: await read(scope),
+  );
+}
+
+Stream<IcalItemLinks> _watchEventLinks(
+  Ref ref,
+  String id, {
+  bool master = false,
+}) {
   final db = ref.watch(databaseProvider);
   final repository = ref.watch(calendarRepositoryProvider);
   return (db.select(
@@ -33,9 +67,9 @@ Stream<IcalItemLinks> _watchEventLinks(Ref ref, String id) {
             IcalComponentKey(
               componentType: 'VEVENT',
               uid: event.icalUid!,
-              recurrenceIdKey: event.recurrenceIdKey,
+              recurrenceIdKey: master ? null : event.recurrenceIdKey,
             ),
-            occurrenceKey: event.occurrenceKey,
+            occurrenceKey: master ? null : event.occurrenceKey,
           );
   });
 }

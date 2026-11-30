@@ -1503,6 +1503,7 @@
   "journalAddComponent": "إضافة مكوّن",
   "journalPersonSearch": "الاسم أو البريد الإلكتروني",
   "journalParticipants": "المشاركون",
+  "journalEditParticipant": "تعديل المشارك",
   "journalAddParticipant": "إضافة مشارك",
   "journalTimeReference": "المرجع الزمني",
   "refreshJournal": "تحديث اليوميات",

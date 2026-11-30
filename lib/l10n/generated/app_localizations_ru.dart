@@ -4375,6 +4375,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get journalParticipants => 'Участники';
 
   @override
+  String get journalEditParticipant => 'Изменить участника';
+
+  @override
   String get journalAddParticipant => 'Добавить участника';
 
   @override

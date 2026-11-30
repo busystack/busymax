@@ -17,10 +17,12 @@ class JournalPersonPicker extends ConsumerStatefulWidget {
     required this.layout,
     required this.group,
     required this.onSelected,
+    this.initialEmail,
   });
 
   final String accountId;
   final List<String> existingEmails;
+  final String? initialEmail;
   final VoidCallback onCancel;
   final JournalEditorLayout layout;
   final Widget Function(List<Widget>) group;
@@ -32,7 +34,7 @@ class JournalPersonPicker extends ConsumerStatefulWidget {
 }
 
 class _JournalPersonPickerState extends ConsumerState<JournalPersonPicker> {
-  final _query = TextEditingController();
+  late final _query = TextEditingController(text: widget.initialEmail);
   final _lookup = AttendeeSuggestionSession();
   List<BusyMaxContactSuggestion> _suggestions = const [];
   bool _invalid = false;

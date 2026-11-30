@@ -1425,9 +1425,11 @@ final class DavObjectRepository {
     required IcalSemanticDocument semantic,
     required Map<String, String> componentIds,
   }) async {
-    final scheduling = commit.provider == BusyProvider.nextcloud
-        ? await NextcloudSchedulingPolicy.load(_database, collection)
-        : null;
+    final scheduling = await NextcloudSchedulingPolicy.loadForProvider(
+      _database,
+      collection,
+      commit.provider,
+    );
     final sourceId = 'dav-calendar-${commit.collectionId}';
     final source = await (_database.select(
       _database.calendarSources,

@@ -120,6 +120,7 @@ abstract interface class JournalEditorLayout {
   });
   Widget timeMode(bool? allDay, ValueChanged<bool?> change);
   Widget actionGroup(List<Widget> children, {String? title});
+  Widget optionsMenu(String label, List<JournalSecondaryAction> actions);
   Widget actionRow(
     String label,
     VoidCallback? action, {

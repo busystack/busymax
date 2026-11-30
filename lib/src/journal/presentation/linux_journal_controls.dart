@@ -21,6 +21,17 @@ final class LinuxJournalControls
   const LinuxJournalControls();
 
   @override
+  Widget optionsMenu(String label, List<JournalSecondaryAction> actions) =>
+      BusyMaxMenuButton<int>(
+        tooltip: label,
+        entries: [
+          for (final (index, action) in actions.indexed)
+            BusyMaxMenuEntry(value: index, label: action.label),
+        ],
+        onSelected: (index) => actions[index].run(),
+      );
+
+  @override
   Widget titleField(
     String label,
     TextEditingController controller, {

@@ -1503,6 +1503,7 @@
   "journalAddComponent": "コンポーネントを追加",
   "journalPersonSearch": "名前またはメールアドレス",
   "journalParticipants": "参加者",
+  "journalEditParticipant": "参加者を編集",
   "journalAddParticipant": "参加者を追加",
   "journalTimeReference": "時刻の基準",
   "refreshJournal": "ジャーナルを更新",

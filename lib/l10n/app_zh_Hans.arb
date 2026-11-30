@@ -1503,6 +1503,7 @@
   "journalAddComponent": "添加组件",
   "journalPersonSearch": "姓名或电子邮件地址",
   "journalParticipants": "参与者",
+  "journalEditParticipant": "编辑参与者",
   "journalAddParticipant": "添加参与者",
   "journalTimeReference": "时间基准",
   "refreshJournal": "刷新日志",

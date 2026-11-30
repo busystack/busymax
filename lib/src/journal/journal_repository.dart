@@ -794,7 +794,7 @@ final class JournalRepository {
     List<IcalProperty> details = const [],
     List<IcalComponent> children = const [],
     JournalFrequency? frequency,
-  }) {
+  }) async {
     if (frequency != null && parseIcalTemporal(start) == null) {
       throw const DavException(
         kind: DavErrorKind.invalidCalendarData,
@@ -835,6 +835,11 @@ final class JournalRepository {
           ),
         ...children.map((child) => child.deepCopy()),
       ],
+    );
+    await _requireAuthorizedOrganizer(
+      source.accountId,
+      null,
+      component.firstProperty('ORGANIZER'),
     );
     return _createRaw(
       source,
@@ -1485,6 +1490,12 @@ final class JournalRepository {
             component.recurrenceId != null) {
           continue;
         }
+        await _requireAuthorizedOrganizer(
+          entry.accountId,
+          before.firstProperty('ORGANIZER'),
+          after.firstProperty('ORGANIZER'),
+          addresses: addresses,
+        );
         final sequence = await _nextJournalSequence(
           entry.accountId,
           before,
@@ -1545,6 +1556,11 @@ final class JournalRepository {
     bool recurrenceChanged = false,
     IcalComponent? master,
   }) async {
+    await _requireAuthorizedOrganizer(
+      accountId,
+      previous.firstProperty('ORGANIZER'),
+      updated.firstProperty('ORGANIZER'),
+    );
     final sequence = await _nextJournalSequence(
       accountId,
       previous,
@@ -1563,11 +1579,45 @@ final class JournalRepository {
     ];
   }
 
-  Future<List<Object?>> _journalOrganizerAddresses(String accountId) async {
-    final service = await (database.select(
-      database.davAccountServices,
-    )..where((row) => row.accountId.equals(accountId))).getSingleOrNull();
-    return jsonDecode(service?.calendarUserAddressesJson ?? '[]') as List;
+  Stream<List<String>> watchOrganizerAddresses(String accountId) =>
+      (database.select(database.davAccountServices)
+            ..where((row) => row.accountId.equals(accountId)))
+          .watchSingleOrNull()
+          .map(_organizerAddressesFromService);
+
+  Future<List<String>> _journalOrganizerAddresses(String accountId) async =>
+      _organizerAddressesFromService(
+        await (database.select(
+          database.davAccountServices,
+        )..where((row) => row.accountId.equals(accountId))).getSingleOrNull(),
+      );
+
+  Future<void> _requireAuthorizedOrganizer(
+    String accountId,
+    IcalProperty? previous,
+    IcalProperty? updated, {
+    List<String>? addresses,
+  }) async {
+    if (previous?.serializeLogicalLine() == updated?.serializeLogicalLine()) {
+      return;
+    }
+    final authorized = addresses ?? await _journalOrganizerAddresses(accountId);
+    bool owns(String address) => authorized.any(
+      (identity) => sameJournalOrganizerAddress(identity, address),
+    );
+    if ((previous != null && !owns(previous.rawValue)) ||
+        (updated != null &&
+            (!owns(updated.rawValue) ||
+                updated.parameters
+                    .where((parameter) => parameter.name == 'SENT-BY')
+                    .expand((parameter) => parameter.values)
+                    .any((sender) => !owns(sender))))) {
+      throw const DavException(
+        kind: DavErrorKind.authorization,
+        code: 'DavJournalOrganizerIdentityUnavailable',
+        safeMessage: 'The account does not authorize this journal organizer.',
+      );
+    }
   }
 
   Future<String?> _nextJournalSequence(
@@ -1576,7 +1626,7 @@ final class JournalRepository {
     IcalComponent updated, {
     bool recurrenceChanged = false,
     IcalComponent? master,
-    List<Object?>? addresses,
+    List<String>? addresses,
   }) async {
     final organizer =
         previous.firstProperty('ORGANIZER')?.rawValue ??
@@ -1600,8 +1650,8 @@ final class JournalRepository {
     if (!significant ||
         organizer == null ||
         isDerivedJournalProperty(sequence) ||
-        !(addresses ?? await _journalOrganizerAddresses(accountId)).contains(
-          organizer,
+        !(addresses ?? await _journalOrganizerAddresses(accountId)).any(
+          (address) => sameJournalOrganizerAddress(address, organizer),
         )) {
       return null;
     }
@@ -1764,3 +1814,35 @@ IcalProperty _occurrenceDate(
   originalPhysicalLines: const [],
   isDirty: true,
 );
+
+List<String> _organizerAddressesFromService(DavAccountService? service) {
+  try {
+    final addresses = jsonDecode(service?.calendarUserAddressesJson ?? '[]');
+    if (addresses is List) {
+      return addresses
+          .whereType<String>()
+          .where((value) {
+            final uri = Uri.tryParse(value);
+            return uri != null &&
+                uri.hasScheme &&
+                !value.codeUnits.any((unit) => unit <= 32 || unit == 127);
+          })
+          .toSet()
+          .toList();
+    }
+  } on FormatException {
+    // Missing or invalid discovery data does not authorize an identity.
+  }
+  return const [];
+}
+
+bool sameJournalOrganizerAddress(String a, String b) {
+  final first = Uri.tryParse(a);
+  final second = Uri.tryParse(b);
+  if (first?.scheme == 'mailto' && second?.scheme == 'mailto') {
+    return first!.path.toLowerCase() == second!.path.toLowerCase() &&
+        first.query == second.query &&
+        first.fragment == second.fragment;
+  }
+  return first == second && first != null;
+}

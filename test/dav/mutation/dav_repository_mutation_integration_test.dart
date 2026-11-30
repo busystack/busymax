@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/calendar_providers/calendar_mutation.dart';
 
 import 'package:busymax/src/dav/dav_errors.dart';
@@ -17,6 +18,7 @@ import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/dav/sync/dav_collection_remote_client.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/features/attachments/dav_attachment_providers.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/calendar/domain/event_editor_draft.dart';
 import 'package:busymax/src/features/calendar/domain/event_timing_policy.dart';
@@ -32,6 +34,7 @@ import 'package:busymax/src/schedule/schedule_filters.dart';
 import 'package:busymax/src/schedule/schedule_range.dart';
 import 'package:busymax/src/schedule/schedule_repository.dart';
 import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
+import 'package:busymax/src/features/tasks/domain/dav_task_assignment_draft.dart';
 import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
 import 'package:busymax/src/features/tasks/presentation/task_details_draft.dart';
 import 'package:busymax/src/features/tasks/presentation/task_recurrence.dart';
@@ -39,6 +42,7 @@ import 'package:busymax/src/features/notifications/notification_schedule_service
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1884,6 +1888,279 @@ void main() {
       hasLength(1),
     );
   });
+
+  for (final when in [
+    'before editing',
+    'after editing',
+    'before a peer edit',
+  ]) {
+    test('series editor retargets occurrence links $when', () async {
+      const masterUrl = 'https://example.test/master';
+      const masterFile = 'https://example.test/master-file';
+      const detachedUrl = 'https://example.test/detached';
+      const detachedFile = 'https://example.test/detached-file';
+      const newUrl = 'https://example.test/project';
+      const newFile = 'https://example.test/new-file';
+      const href = '${_collectionHref}series-links.ics';
+      final baseline = _recurringEventResource()
+          .replaceFirst(
+            'SUMMARY:Server series',
+            'SUMMARY:Server series\r\nURL:$masterUrl\r\nATTACH:$masterFile',
+          )
+          .replaceFirst(
+            'SUMMARY:Existing exception',
+            'SUMMARY:Existing exception\r\nURL:$detachedUrl\r\nATTACH:$detachedFile',
+          );
+      await _commitObjects(objectRepository, [
+        _prepared(href: href, etag: '"one"', body: baseline),
+      ]);
+      final occurrence = (await database.select(database.calendarEvents).get())
+          .singleWhere((row) => row.recurrenceIdKey != null);
+      final detail = (await calendarRepository.loadEventDetail(occurrence.id))!;
+      final providers = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(database),
+          calendarRepositoryProvider.overrideWithValue(calendarRepository),
+        ],
+      );
+      addTearDown(providers.dispose);
+      final subscriptions = [
+        for (final scope in [
+          RecurringEventMutationScope.singleOccurrence,
+          RecurringEventMutationScope.entireSeries,
+        ])
+          providers.listen(
+            davEventLinksForScope(occurrence.id, scope),
+            (_, _) {},
+          ),
+      ];
+      addTearDown(() {
+        for (final subscription in subscriptions) {
+          subscription.close();
+        }
+      });
+      Future<IcalItemLinks> read(RecurringEventMutationScope? scope) =>
+          providers.read(davEventLinksForScope(occurrence.id, scope).future);
+
+      final detached = await read(null);
+      expect(detached.url?.rawValue, detachedUrl);
+      final draft = EventEditorDraft.fromEventDetail(detail);
+      EventEditorDraft edit(EventEditorDraft input, IcalItemLinks links) =>
+          input.copyWith(
+            url: newUrl,
+            attachments: const [DavRawPropertyValue(value: newFile)],
+            attachmentsBaseline: icalAttachmentInventoryFingerprint(
+              editableAttachmentProperties(links),
+            ),
+          );
+
+      const series = RecurringEventMutationScope.entireSeries;
+      EventEditorDraft updated;
+      if (when == 'after editing') {
+        updated = await changeEventLinkScope(
+          edit(draft, detached),
+          series,
+          read,
+        );
+        expect(updated.attachments!.map((value) => value.value), [
+          masterFile,
+          newFile,
+        ]);
+      } else {
+        final retargeted = await changeEventLinkScope(draft, series, read);
+        expect(retargeted.url, masterUrl);
+        expect(retargeted.attachments, isNull);
+        updated = edit(retargeted, await read(series));
+      }
+      expect(updated.observedUrl, masterUrl);
+      if (when == 'before a peer edit') {
+        await _commitObjects(objectRepository, [
+          _prepared(
+            href: href,
+            etag: '"changed"',
+            body: baseline.replaceFirst(masterUrl, 'https://example.test/peer'),
+          ),
+        ]);
+        await expectLater(
+          calendarRepository.updateLocalEvent(updated),
+          throwsA(
+            isA<DavException>().having(
+              (error) => error.code,
+              'code',
+              'DavItemLinksChanged',
+            ),
+          ),
+        );
+        expect(await database.select(database.pendingOps).get(), isEmpty);
+        return;
+      }
+      await calendarRepository.updateLocalEvent(updated);
+      final operation = await database.select(database.pendingOps).getSingle();
+      final candidate = DavMutationPatch.fromJsonString(
+        operation.mutationPatchJson!,
+      ).applyTo(baseline, nowUtc: _now);
+      final contents = IcalDocument.parse(candidate).calendarComponents
+          .where((component) => component.name == 'VEVENT')
+          .toList();
+      expect(contents, hasLength(2));
+      expect(contents.first.firstProperty('URL')?.rawValue, newUrl);
+      expect(
+        contents.first.propertiesNamed('ATTACH').map((item) => item.rawValue),
+        [if (when == 'after editing') masterFile, newFile],
+      );
+      expect(contents.last.firstProperty('URL')?.rawValue, detachedUrl);
+      expect(
+        contents.last.propertiesNamed('ATTACH').map((item) => item.rawValue),
+        [detachedFile],
+      );
+    });
+  }
+
+  test(
+    'generic CalDAV guests require the discovered scheduling identity',
+    () async {
+      await database
+          .update(database.accounts)
+          .write(
+            const AccountsCompanion(
+              provider: Value('caldav'),
+              credentialKind: Value('caldav_password'),
+            ),
+          );
+      await database
+          .update(database.calendarSources)
+          .write(const CalendarSourcesCompanion(provider: Value('caldav')));
+      final draft = _newEventDraft().copyWith(
+        title: 'Generic DAV meeting',
+        attendees: const [EventAttendeeDraft(email: 'guest@example.test')],
+        attendeesChanged: true,
+      );
+      await expectLater(
+        calendarRepository.createLocalEvent(draft),
+        throwsA(isA<UnsupportedError>()),
+      );
+      expect(await database.select(database.pendingOps).get(), isEmpty);
+
+      await _seedScheduling(database, 'alex@example.test');
+      await calendarRepository.createLocalEvent(draft);
+      final operation = await database.select(database.pendingOps).getSingle();
+      final component = IcalDocument.parse(_createRaw(operation))
+          .calendarComponents
+          .single;
+      expect(
+        component.firstProperty('ORGANIZER')?.rawValue,
+        'mailto:alex@example.test',
+      );
+      expect(
+        component.propertiesNamed('ATTENDEE').map((value) => value.rawValue),
+        ['mailto:guest@example.test'],
+      );
+      final projected = await database
+          .select(database.calendarEvents)
+          .getSingle();
+      final detail = (await calendarRepository.loadEventDetail(projected.id))!;
+      expect(
+        EventEditorDraft.fromEventDetail(detail).canManageAttendees,
+        isTrue,
+      );
+    },
+  );
+
+  for (final provider in [BusyProvider.caldav, BusyProvider.nextcloud]) {
+    test(
+      '${provider.name} assignment requires authority and updates the pending VTODO',
+      () async {
+        await database
+            .update(database.accounts)
+            .write(
+              AccountsCompanion(
+                provider: Value(provider.storageValue),
+                credentialKind: Value(
+                  provider == BusyProvider.caldav
+                      ? 'caldav_password'
+                      : 'nextcloud_app_password',
+                ),
+              ),
+            );
+        const field = 'taskAssignment';
+        const first = 'mailto:first@example.test';
+        const second = 'mailto:second@example.test';
+        const owner = 'mailto:owner@example.test';
+        final draft =
+            TaskDetailsDraft.forCreation(
+              taskListId: _taskListId,
+              provider: provider,
+              timeZone: 'UTC',
+              title: 'Task assignment',
+            ).copyWith(
+              assignment: const DavTaskAssignmentDraft(
+                attendees: [
+                  DavRawPropertyValue(value: first),
+                  DavRawPropertyValue(value: second),
+                ],
+              ),
+            );
+        final create = draft.toCreateInput(
+          provider == BusyProvider.caldav
+              ? caldavTaskCollectionCapabilities
+              : nextcloudTaskCollectionCapabilities,
+          localTimeZone: 'UTC',
+        );
+        await expectLater(
+          tasksRepository.createTask(_taskListId, create),
+          throwsA(
+            isA<DavException>().having(
+              (error) => error.code,
+              'code',
+              'DavTaskAssignmentDenied',
+            ),
+          ),
+        );
+        expect(await database.select(database.pendingOps).get(), isEmpty);
+        await _seedScheduling(database, 'owner@example.test');
+        final id = await tasksRepository.createTask(_taskListId, create);
+        IcalComponent read(String raw) =>
+            IcalDocument.parse(raw).calendarComponents.single;
+        Iterable<String> attendees(IcalComponent component) =>
+            component.propertiesNamed('ATTENDEE').map((p) => p.rawValue);
+        final raw = (await tasksRepository.nativeTaskExport(_taskListId, id))!;
+        final component = read(raw);
+        expect(component.firstProperty('ORGANIZER')?.rawValue, owner);
+        expect(attendees(component), [first, second]);
+        await tasksRepository.patchTask(
+          _taskListId,
+          id,
+          TaskPatchInput({
+            field: DavTaskAssignmentDraft(
+              baseline: DavTaskAssignmentDraft.fingerprint(component),
+              attendees: const [DavRawPropertyValue(value: second)],
+            ).toJson(),
+          }),
+        );
+        final updated = await database.select(database.pendingOps).getSingle();
+        expect(attendees(read(_createRaw(updated))), [second]);
+        await expectLater(
+          tasksRepository.patchTask(
+            _taskListId,
+            id,
+            TaskPatchInput({
+              field: DavTaskAssignmentDraft(
+                baseline: DavTaskAssignmentDraft.fingerprint(component),
+                attendees: const [],
+              ).toJson(),
+            }),
+          ),
+          throwsA(
+            isA<DavException>().having(
+              (error) => error.code,
+              'code',
+              'DavTaskAssignmentsChanged',
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   test('existing detached exception is patched in place', () async {
     const href = '${_collectionHref}recurring-exception.ics';

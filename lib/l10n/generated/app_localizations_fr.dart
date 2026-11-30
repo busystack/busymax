@@ -4364,6 +4364,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get journalParticipants => 'Personnes participantes';
 
   @override
+  String get journalEditParticipant => 'Modifier le participant';
+
+  @override
   String get journalAddParticipant => 'Ajouter un participant';
 
   @override

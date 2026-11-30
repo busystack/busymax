@@ -4215,6 +4215,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get journalParticipants => '参加者';
 
   @override
+  String get journalEditParticipant => '参加者を編集';
+
+  @override
   String get journalAddParticipant => '参加者を追加';
 
   @override

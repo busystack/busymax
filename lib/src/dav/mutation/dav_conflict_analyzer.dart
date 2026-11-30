@@ -157,10 +157,8 @@ final class DavConflictAnalyzer {
     required String remoteRawIcs,
     required DavMutationPatch localPatch,
   }) {
-    if (baselineRawIcs == null ||
-        !localPatch.changedProperties.contains('ATTACH')) {
-      return localPatch;
-    }
+    if (!localPatch.changedProperties.contains('ATTACH')) return localPatch;
+    if (baselineRawIcs == null) throw _attachmentReapplyUnavailable;
     final baseline = _findTarget(
       IcalSemanticDocument.parse(baselineRawIcs),
       localPatch.target,
@@ -169,14 +167,23 @@ final class DavConflictAnalyzer {
       IcalSemanticDocument.parse(remoteRawIcs),
       localPatch.target,
     );
-    if (baseline == null || current == null) return localPatch;
+    if (baseline == null || current == null) {
+      throw _attachmentReapplyUnavailable;
+    }
+    if (_samePropertyOrder(
+      baseline.documentComponent,
+      current.documentComponent,
+      'ATTACH',
+    )) {
+      return localPatch;
+    }
     return _rebaseAttachments(
           baseline.documentComponent,
           current.documentComponent,
           localPatch,
           preferLocal: true,
         ) ??
-        localPatch;
+        (throw _attachmentReapplyUnavailable);
   }
 
   DavConflictAnalysis analyzeDelete({
@@ -203,6 +210,12 @@ final class DavConflictAnalyzer {
     );
   }
 }
+
+const _attachmentReapplyUnavailable = DavException(
+  kind: DavErrorKind.conflict,
+  code: 'DavConflictAmbiguousAttachmentEdit',
+  safeMessage: 'The attachment changes overlap and could not be separated.',
+);
 
 typedef _AttachmentEdit = ({
   int start,
@@ -240,27 +253,48 @@ DavMutationPatch? _rebaseAttachments(
 
   // Identical baseline rows cannot be distinguished on a different server
   // representation. Keep those conflicts explicit.
-  if (!preferLocal &&
-      original.map(icalAttachmentPropertyFingerprint).toSet().length !=
-          original.length) {
+  if ([original, remote, local].any(
+    (values) =>
+        values.map(icalAttachmentPropertyFingerprint).toSet().length !=
+        values.length,
+  )) {
     return null;
   }
   final localEdits = _attachmentEdits(original, local);
   final remoteEdits = _attachmentEdits(original, remote);
   bool overlaps(_AttachmentEdit left, _AttachmentEdit right) =>
-      left.start == right.start ||
+      (left.start == left.end &&
+          right.start == right.end &&
+          left.start == right.start) ||
       (left.start < right.end && right.start < left.end);
   final retainedRemote = <_AttachmentEdit>[];
   for (final edit in remoteEdits) {
     if (localEdits.any((other) => overlaps(edit, other))) {
       if (!preferLocal) return null;
+      // A mixed replacement can only be discarded if the local edit covers
+      // its entire original range. Otherwise the unmatched replacements
+      // cannot be attributed to individual rows safely.
+      if (edit.start == edit.end ||
+          Iterable<int>.generate(
+            edit.end - edit.start,
+            (i) => edit.start + i,
+          ).any(
+            (position) => !localEdits.any(
+              (local) => local.start <= position && position < local.end,
+            ),
+          )) {
+        return null;
+      }
     } else {
       retainedRemote.add(edit);
     }
   }
 
   final edits = [...localEdits, ...retainedRemote]
-    ..sort((a, b) => a.start.compareTo(b.start));
+    ..sort((a, b) {
+      final start = a.start.compareTo(b.start);
+      return start == 0 ? a.end.compareTo(b.end) : start;
+    });
   final merged = <DavRawPropertyValue>[];
   var position = 0;
   for (final edit in edits) {
@@ -326,12 +360,12 @@ List<_AttachmentEdit> _attachmentEdits(
   for (final (originalIndex, updatedIndex) in matches) {
     final removed = originalIndex - start;
     final added = updatedIndex - previous;
-    if (removed == added && removed > 1) {
+    if (removed > 1 && (added == 0 || removed == added)) {
       for (var offset = 0; offset < removed; offset++) {
         edits.add((
           start: start + offset,
           end: start + offset + 1,
-          replacements: [updated[previous + offset]],
+          replacements: added == 0 ? const [] : [updated[previous + offset]],
         ));
       }
     } else if (removed > 0 || added > 0) {

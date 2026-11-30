@@ -26,6 +26,8 @@ import '../common/editor_state_builder.dart';
 import 'windows_busymax_glyphs.dart';
 import 'windows_editor_fields.dart';
 import 'windows_recurrence_dialog.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
 import 'windows_time_zone_dialog.dart';
 
@@ -98,6 +100,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
   final notes = TextEditingController();
   final location = TextEditingController();
   final attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
+  DavTaskAssignmentDraft? assignment;
   List<DavRawPropertyValue>? attachments;
   DavPendingAttachmentLink? pendingAttachmentLink;
   final taskUrl = TextEditingController();
@@ -165,7 +168,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
     hideSubtasks: hideSubtasks,
     hideCompletedSubtasks: hideCompletedSubtasks,
     categories: _categories(categories.text),
-  ).copyWith(attachments: attachments);
+  ).copyWith(attachments: attachments, assignment: assignment);
   bool hasPendingEdits() =>
       selectedList.id != initialListId ||
       selectedList.accountId != originalAccountId ||
@@ -571,6 +574,18 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                         severity: InfoBarSeverity.warning,
                       ),
                   ],
+                  if (selectedList.davCollectionId != null)
+                    DavTaskAssignmentEditor(
+                      key: ValueKey((selectedList.accountId, selectedList.id)),
+                      accountId: selectedList.accountId,
+                      listId: selectedList.id,
+                      taskId: null,
+                      layout: const WindowsJournalControls(),
+                      draft: assignment,
+                      onChanged: !saving && capability.canCreateTasks
+                          ? (value) => setState(() => assignment = value)
+                          : null,
+                    ),
                   if (capability.supportsUrl)
                     DavItemAttachmentsEditor(
                       sectionKey: attachmentsKey,

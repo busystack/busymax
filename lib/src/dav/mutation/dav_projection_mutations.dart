@@ -1,4 +1,5 @@
 import '../dav_errors.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
 import '../../features/maps/domain/geographic_point.dart';
 import '../ical/ical_attachments.dart';
 import '../ical/ical_document.dart';
@@ -10,6 +11,8 @@ import 'dav_conditional_mutation_service.dart';
 import 'dav_mutation_patch.dart';
 import '../../features/calendar/domain/event_editor_draft.dart';
 import '../nextcloud/nextcloud_scheduling_mutations.dart';
+import '../nextcloud/nextcloud_scheduling_policy.dart'
+    show normalizeCalendarAddress, schedulingDenied;
 import '../../core/time/provider_date_time.dart';
 import '../../features/recurrence/domain/series_timing_change.dart';
 
@@ -899,6 +902,7 @@ DavMutationPatch buildDavComponentRemovalPatch({
 DavNewObject buildDavTaskObject(
   Map<String, Object?> fields, {
   String? parentUid,
+  String? assignmentOrganizer,
   String Function()? idFactory,
   DateTime Function()? nowUtc,
 }) {
@@ -915,6 +919,11 @@ DavNewObject buildDavTaskObject(
       .components
       .single;
   final operations = <DavPatchOperation>[
+    ..._taskAssignmentOperations(
+      fields,
+      initialComponent.documentComponent,
+      assignmentOrganizer,
+    ),
     if (_taskTemporal(fields, prefix: 'Start') case final start?)
       DavPatchOperation.setRaw(
         'DTSTART',
@@ -987,11 +996,86 @@ DavNewObject buildDavTaskObject(
   );
 }
 
+List<DavPatchOperation> _taskAssignmentOperations(
+  Map<String, Object?> fields,
+  IcalComponent component,
+  String? organizerAddress,
+) {
+  final edit = DavTaskAssignmentDraft.fromJson(fields['taskAssignment']);
+  if (edit == null) return const [];
+  if (organizerAddress == null) {
+    throw schedulingDenied('DavTaskAssignmentDenied');
+  }
+  if (edit.baseline != null &&
+      edit.baseline != DavTaskAssignmentDraft.fingerprint(component)) {
+    throw const DavException(
+      kind: DavErrorKind.conflict,
+      code: 'DavTaskAssignmentsChanged',
+      safeMessage:
+          'The task assignments changed. Reopen the task to edit them.',
+    );
+  }
+  final current = component.propertiesNamed('ATTENDEE').toList();
+  final desired = edit.attendees
+      .map((row) => row.toProperty('ATTENDEE'))
+      .toList();
+  final retained = desired.map((row) => row.serializeLogicalLine()).toList();
+  for (final row in current.where((row) => row.isDerived)) {
+    if (!retained.remove(row.serializeLogicalLine())) {
+      throw schedulingDenied('DavDerivedTaskAssignment');
+    }
+  }
+  final priorLines = current.map((row) => row.serializeLogicalLine()).toSet();
+  final priorByAddress = {
+    for (final row in current) normalizeCalendarAddress(row.rawValue): row,
+  };
+  for (final row in desired) {
+    if (priorLines.contains(row.serializeLogicalLine())) continue;
+    final uri = Uri.tryParse(row.rawValue);
+    if (uri?.scheme != 'mailto' ||
+        uri!.hasQuery ||
+        uri.hasFragment ||
+        !RegExp(r'^[^\s@<>]+@[^\s@<>]+$').hasMatch(uri.path)) {
+      throw schedulingDenied('DavTaskAssignmentAddressInvalid');
+    }
+    final prior = priorByAddress[normalizeCalendarAddress(row.rawValue)];
+    if (prior == null &&
+        row.parameters.any(
+          (parameter) => !const {
+            'ROLE',
+            'PARTSTAT',
+            'RSVP',
+            'CN',
+          }.contains(parameter.name),
+        )) {
+      throw schedulingDenied('DavTaskAssignmentParametersInvalid');
+    }
+    if (prior != null) {
+      if (prior.isDerived) throw schedulingDenied('DavDerivedTaskAssignment');
+      String withoutName(IcalProperty property) => DavRawPropertyValue(
+        value: property.rawValue,
+        group: property.group,
+        parameters: property.parameters.where((p) => p.name != 'CN').toList(),
+      ).toProperty('ATTENDEE').serializeLogicalLine();
+      if (withoutName(prior) != withoutName(row)) {
+        throw schedulingDenied('DavTaskAssignmentParametersInvalid');
+      }
+    }
+  }
+  if (edit.attendees.isEmpty && current.isEmpty) return const [];
+  return [
+    if (component.firstProperty('ORGANIZER') == null && desired.isNotEmpty)
+      DavPatchOperation.setRaw('ORGANIZER', organizerAddress),
+    DavPatchOperation.replaceRepeatedRaw('ATTENDEE', edit.attendees),
+  ];
+}
+
 DavMutationPatch? buildDavTaskUpdatePatch({
   required IcalComponentKey target,
   required String baselineRawIcs,
   required Map<String, Object?> fields,
   String? parentUid,
+  String? assignmentOrganizer,
   DateTime Function()? nowUtc,
 }) {
   final semantic = IcalSemanticDocument.parse(baselineRawIcs);
@@ -1001,7 +1085,13 @@ DavMutationPatch? buildDavTaskUpdatePatch({
         candidate.uid == target.uid &&
         candidate.recurrenceIdKey == target.recurrenceIdKey,
   );
-  final operations = <DavPatchOperation>[];
+  final operations = <DavPatchOperation>[
+    ..._taskAssignmentOperations(
+      fields,
+      component.documentComponent,
+      assignmentOrganizer,
+    ),
+  ];
   if (fields.containsKey('title')) {
     operations.add(
       DavPatchOperation.setText(

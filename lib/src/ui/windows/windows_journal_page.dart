@@ -66,6 +66,19 @@ final class WindowsJournalControls
   const WindowsJournalControls();
 
   @override
+  Widget optionsMenu(String label, List<JournalSecondaryAction> actions) =>
+      Tooltip(
+        message: label,
+        child: DropDownButton(
+          title: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.more)),
+          items: [
+            for (final action in actions)
+              MenuFlyoutItem(text: Text(action.label), onPressed: action.run),
+          ],
+        ),
+      );
+
+  @override
   Widget titleField(
     String label,
     TextEditingController controller, {

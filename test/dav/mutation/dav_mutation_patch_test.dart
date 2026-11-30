@@ -76,6 +76,41 @@ void main() {
   }
 
   for (final type in ['VEVENT', 'VTODO', 'VJOURNAL']) {
+    test('$type persists nested participants in component patches', () {
+      final baseline = _linkResource(type, const []);
+      final component = IcalDocument.parse(
+        _linkResource(type, const [
+          'BEGIN:PARTICIPANT',
+          'UID:person@example.test',
+          'PARTICIPANT-TYPE:ACTIVE',
+          'CALENDAR-ADDRESS:mailto:person@example.test',
+          'END:PARTICIPANT',
+        ]),
+      ).calendarComponents.single;
+      final target = IcalComponentKey(componentType: type, uid: 'linked-item');
+      final patch = DavMutationPatch(
+        target: target,
+        scope: DavMutationScope.object,
+        operations: [
+          DavPatchOperation.removeComponent(componentKey: target),
+          DavPatchOperation.addComponent(component),
+        ],
+      );
+      final restored = DavMutationPatch.fromJsonString(patch.toJsonString());
+      final result = restored.applyTo(baseline, nowUtc: DateTime.utc(2026));
+      final stored = IcalDocument.parse(result).calendarComponents.single;
+      final participant = stored.components.single;
+      expect(participant.name, 'PARTICIPANT');
+      expect(participant.firstProperty('UID')?.rawValue, 'person@example.test');
+      expect(participant.firstProperty('PARTICIPANT-TYPE')?.rawValue, 'ACTIVE');
+      expect(
+        participant.firstProperty('CALENDAR-ADDRESS')?.rawValue,
+        'mailto:person@example.test',
+      );
+    });
+  }
+
+  for (final type in ['VEVENT', 'VTODO', 'VJOURNAL']) {
     test(
       '$type link patches preserve grouped rows and edit duplicates individually',
       () {
@@ -254,6 +289,47 @@ void main() {
       },
     );
   }
+
+  test(
+    'attachment reapply leaves an inseparable peer replacement unresolved',
+    () {
+      const target = IcalComponentKey(
+        componentType: 'VEVENT',
+        uid: 'linked-item',
+      );
+      const first = 'https://example.test/one';
+      const second = 'https://example.test/two';
+      const third = 'https://example.test/three';
+      const local = 'https://example.test/local';
+      const peer = 'https://example.test/peer';
+      String resource(List<String> urls) =>
+          _linkResource('VEVENT', [for (final url in urls) 'ATTACH:$url']);
+      final patch = DavMutationPatch(
+        target: target,
+        scope: DavMutationScope.object,
+        operations: [
+          DavPatchOperation.replaceRepeatedRaw('ATTACH', [
+            for (final url in [local, second, third])
+              DavRawPropertyValue(value: url),
+          ]),
+        ],
+      );
+      expect(
+        () => const DavConflictAnalyzer().reapplyLocal(
+          baselineRawIcs: resource([first, second, third]),
+          remoteRawIcs: resource([peer, third]),
+          localPatch: patch,
+        ),
+        throwsA(
+          isA<DavException>().having(
+            (error) => error.code,
+            'code',
+            'DavConflictAmbiguousAttachmentEdit',
+          ),
+        ),
+      );
+    },
+  );
 
   test(
     'patch codec is versioned and narrow edits preserve unknown content',

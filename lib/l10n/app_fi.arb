@@ -1503,6 +1503,7 @@
   "journalAddComponent": "Lisää osa",
   "journalPersonSearch": "Nimi tai sähköposti",
   "journalParticipants": "Osallistujat",
+  "journalEditParticipant": "Muokkaa osallistujaa",
   "journalAddParticipant": "Lisää osallistuja",
   "journalTimeReference": "Aikaviite",
   "refreshJournal": "Päivitä päiväkirja",

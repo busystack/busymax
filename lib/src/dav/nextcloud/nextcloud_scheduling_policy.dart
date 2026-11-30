@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../db/app_database.dart';
+import '../../providers/busy_provider.dart';
 import '../dav_errors.dart';
 import '../discovery/dav_discovery_models.dart';
 import '../ical/ical_document.dart';
@@ -8,6 +9,7 @@ import '../ical/ical_recurrence.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_timezone.dart';
 import '../xml/dav_xml.dart';
+import '../storage/dav_collection_capabilities.dart';
 
 /// Uses discovered calendar addresses and the selected principal/home context.
 /// A login name is never treated as an organizer or attendee address.
@@ -54,6 +56,22 @@ final class NextcloudSchedulingPolicy {
               ..where((r) => r.accountId.equals(collection.accountId)))
             .getSingleOrNull();
     return NextcloudSchedulingPolicy.fromStored(collection, service);
+  }
+
+  static Future<NextcloudSchedulingPolicy?> loadForProvider(
+    AppDatabase database,
+    DavCollection collection,
+    BusyProvider provider,
+  ) async {
+    if (provider == BusyProvider.nextcloud) return load(database, collection);
+    if (provider != BusyProvider.caldav) return null;
+    final service =
+        await (database.select(database.davAccountServices)
+              ..where((r) => r.accountId.equals(collection.accountId)))
+            .getSingleOrNull();
+    return davUsesImplicitScheduling(service)
+        ? NextcloudSchedulingPolicy.fromStored(collection, service)
+        : null;
   }
 
   factory NextcloudSchedulingPolicy.fromStored(
@@ -104,7 +122,7 @@ final class NextcloudSchedulingPolicy {
         !collection.serverMissing &&
         !federated &&
         !types.contains('{http://calendarserver.org/ns/}subscribed') &&
-        collection.eventProjectionEnabled;
+        (collection.eventProjectionEnabled || collection.taskProjectionEnabled);
     final privileges = context?.outboxPrivileges ?? const <String>{};
     final inboxPrivileges = context?.inboxPrivileges ?? const <String>{};
     final inboxAvailable =
@@ -167,6 +185,7 @@ final class NextcloudSchedulingPolicy {
     final after = candidate == null
         ? null
         : IcalSemanticDocument.parse(candidate);
+    _validateTaskAssignmentChange(before, after);
     final events = [
       ...?before?.components,
       ...?after?.components,
@@ -264,6 +283,40 @@ final class NextcloudSchedulingPolicy {
             changed.documentComponent,
           )) {
         throw schedulingDenied('DavAttendeeCannotChangeMeeting');
+      }
+    }
+  }
+
+  void _validateTaskAssignmentChange(
+    IcalSemanticDocument? before,
+    IcalSemanticDocument? after,
+  ) {
+    if (after?.dominantComponentType != 'VTODO') return;
+    final previous = {
+      for (final task in before?.components ?? const <IcalSemanticComponent>[])
+        task.recurrenceIdKey: task,
+    };
+    for (final task in after!.components) {
+      final original = previous[task.recurrenceIdKey] ?? previous[null];
+      List<String> attendees(IcalSemanticComponent? item) =>
+          item?.documentComponent
+              .propertiesNamed('ATTENDEE')
+              .map((row) => row.serializeLogicalLine())
+              .toList() ??
+          const [];
+      final currentRows = attendees(task);
+      final originalRows = attendees(original);
+      if (jsonEncode(currentRows) == jsonEncode(originalRows)) continue;
+      final organizer = task.documentComponent
+          .firstProperty('ORGANIZER')
+          ?.rawValue;
+      final previousOrganizer = original?.documentComponent
+          .firstProperty('ORGANIZER')
+          ?.rawValue;
+      if (!canInvite ||
+          !ownsAddress(organizer) ||
+          (previousOrganizer != null && !ownsAddress(previousOrganizer))) {
+        throw schedulingDenied('DavTaskAssignmentDenied');
       }
     }
   }

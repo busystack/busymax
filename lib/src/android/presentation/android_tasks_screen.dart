@@ -37,6 +37,8 @@ import '../../features/task_lists/data/task_lists_repository.dart';
 import '../../features/tasks/data/tasks_repository.dart';
 import '../../features/tasks/domain/task_capabilities.dart';
 import '../../features/tasks/domain/task_source_links.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
 import '../../features/tasks/presentation/task_details_draft.dart';
 import '../../features/tasks/presentation/task_recurrence.dart';
 import '../../features/recurrence/domain/event_recurrence_codec.dart';
@@ -902,6 +904,26 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
                           }
                         },
                       ),
+                  if (native && _recoveryLoaded)
+                    DavTaskAssignmentEditor(
+                      key: ValueKey((
+                        _accountId,
+                        _draft.taskListId,
+                        _draft.taskId,
+                      )),
+                      accountId: _accountId,
+                      listId: _draft.taskListId,
+                      taskId: widget.task?.id,
+                      layout: const AndroidJournalControls(),
+                      draft: _draft.assignment,
+                      onChanged: canWrite
+                          ? (assignment) => setState(
+                              () => _draft = _draft.copyWith(
+                                assignment: assignment,
+                              ),
+                            )
+                          : null,
+                    ),
                   if (native && storedLinks?.hasError == true)
                     Text(context.l10n.attachmentsNotLoaded)
                   else if (_recoveryLoaded &&
@@ -4318,6 +4340,16 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
           restoredValues[key] = map[key];
         }
       }
+      // These fields belong to the recovered editor session. An existing
+      // task's fresh draft has no value for them, even when it has attachments.
+      for (final key in const [
+        'icalAttachments',
+        'attachmentsBaseline',
+        'taskAssignment',
+        'pendingAttachmentLink',
+      ]) {
+        if (map.containsKey(key)) restoredValues[key] = map[key];
+      }
       if (recoveredObserved != null && widget.task != null) {
         final original = recoveredObserved.toDraftBaselineJson();
         final composed = widget.task!.toDraftBaselineJson();
@@ -4462,18 +4494,21 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
           values['icalAttachments'],
         ),
         attachmentsBaseline: values['attachmentsBaseline'] as String?,
+        assignment: DavTaskAssignmentDraft.fromJson(values['taskAssignment']),
         classification: values['classification']?.toString(),
         pinned: values['pinned'] as bool?,
         hideSubtasks: values['hideSubtasks'] as bool?,
         hideCompletedSubtasks: values['hideCompletedSubtasks'] as bool?,
         alarms: alarms,
       );
-      if (values['pendingAttachmentLink'] case final Map pending) {
-        _pendingAttachmentLink = (
-          index: pending['index'] as int?,
-          text: pending['text'] as String,
-        );
-      }
+      final rawPendingLink = values['pendingAttachmentLink'];
+      final DavPendingAttachmentLink? recoveredPendingLink =
+          rawPendingLink is Map && rawPendingLink['text'] is String
+          ? (
+              index: rawPendingLink['index'] as int?,
+              text: rawPendingLink['text'] as String,
+            )
+          : null;
       RecurrenceRule? creationRule;
       final rawCreationRecurrence = map['creationRecurrence'];
       if (widget.task == null && rawCreationRecurrence is Map) {
@@ -4543,6 +4578,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         _recoveryOriginalBaseTitle = recoveryOriginalBaseTitle;
         _recoveryComparisonTask = recoveryComparisonTask;
         _observedTask = recoveredObserved ?? _observedTask;
+        _pendingAttachmentLink = recoveredPendingLink;
         _pendingMoveDestinationId = pendingMoveDestinationId;
         if (_pendingMoveDestinationId == recovered.taskListId) {
           _pendingMoveDestinationId = null;
@@ -4591,6 +4627,8 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       'icalAttachments': [for (final item in attachments) item.toJson()],
     if (draft.attachmentsBaseline case final baseline?)
       'attachmentsBaseline': baseline,
+    if (draft.assignment case final assignment?)
+      'taskAssignment': assignment.toJson(),
     if (_pendingAttachmentLink case final pending?)
       'pendingAttachmentLink': {'index': pending.index, 'text': pending.text},
     'classification': draft.classification,

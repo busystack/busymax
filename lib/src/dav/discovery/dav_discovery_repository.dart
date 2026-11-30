@@ -245,28 +245,32 @@ final class DavDiscoveryRepository {
                 updatedAtUtc: now,
               ),
             );
-        if (result.provider == BusyProvider.nextcloud) {
+        if (result.provider == BusyProvider.nextcloud ||
+            result.provider == BusyProvider.caldav) {
           final stored = await (_database.select(
             _database.davCollections,
           )..where((r) => r.id.equals(id))).getSingle();
-          final policy = await NextcloudSchedulingPolicy.load(
+          final policy = await NextcloudSchedulingPolicy.loadForProvider(
             _database,
             stored,
+            result.provider,
           );
-          await (_database.update(
-            _database.davCollections,
-          )..where((r) => r.id.equals(id))).write(
-            DavCollectionsCompanion(
-              safeDisplayMetadataJson: Value(
-                jsonEncode({
-                  ...Map<String, Object?>.from(
-                    jsonDecode(stored.safeDisplayMetadataJson ?? '{}') as Map,
-                  ),
-                  ...policy.projection,
-                }),
+          if (policy != null) {
+            await (_database.update(
+              _database.davCollections,
+            )..where((r) => r.id.equals(id))).write(
+              DavCollectionsCompanion(
+                safeDisplayMetadataJson: Value(
+                  jsonEncode({
+                    ...Map<String, Object?>.from(
+                      jsonDecode(stored.safeDisplayMetadataJson ?? '{}') as Map,
+                    ),
+                    ...policy.projection,
+                  }),
+                ),
               ),
-            ),
-          );
+            );
+          }
         }
         await _upsertProjections(
           result: result,

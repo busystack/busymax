@@ -472,7 +472,9 @@ final class IcalDocumentPatcher {
       final node = component.children[index];
       if (node is IcalProperty && node.name == upper) indexes.add(index);
     }
-    if (component.name == 'VJOURNAL' || upper == 'ATTACH') {
+    if (component.name == 'VJOURNAL' ||
+        upper == 'ATTACH' ||
+        (component.name == 'VTODO' && upper == 'ATTENDEE')) {
       final existing = <String, List<IcalProperty>>{};
       for (final index in indexes.reversed) {
         final property = component.children[index] as IcalProperty;

@@ -4324,6 +4324,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get journalParticipants => 'प्रतिभागी';
 
   @override
+  String get journalEditParticipant => 'प्रतिभागी संपादित करें';
+
+  @override
   String get journalAddParticipant => 'प्रतिभागी जोड़ें';
 
   @override

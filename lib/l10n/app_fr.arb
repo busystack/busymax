@@ -1566,6 +1566,7 @@
   "journalAddComponent": "Ajouter un composant",
   "journalPersonSearch": "Nom ou adresse e-mail",
   "journalParticipants": "Personnes participantes",
+  "journalEditParticipant": "Modifier le participant",
   "journalAddParticipant": "Ajouter un participant",
   "journalTimeReference": "Référence horaire",
   "refreshJournal": "Actualiser le journal",

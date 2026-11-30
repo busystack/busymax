@@ -42,6 +42,7 @@ import '../../../microsoft_todo/api/microsoft_todo_api_models.dart';
 import '../../../microsoft_calendar/microsoft_calendar_models.dart';
 import 'desktop_date_time_fields.dart';
 import 'ical_task_fields_editor.dart';
+import 'dav_task_assignment_editor.dart';
 import 'task_details_draft.dart';
 
 class TaskDetailsEditor extends ConsumerStatefulWidget {
@@ -317,6 +318,26 @@ class _TaskDetailsEditorState extends ConsumerState<TaskDetailsEditor> {
                         ),
                       ],
                     ),
+                    if (native)
+                      DavTaskAssignmentEditor(
+                        key: ValueKey((
+                          _editingTask.accountId,
+                          draft.taskListId,
+                          draft.taskId,
+                        )),
+                        accountId: _editingTask.accountId,
+                        listId: draft.taskListId,
+                        taskId: widget.isCreate ? null : _editingTask.id,
+                        layout: const LinuxJournalControls(),
+                        draft: draft.assignment,
+                        onChanged: _canWrite
+                            ? (assignment) => _updateDraft(
+                                (_draft ?? draft).copyWith(
+                                  assignment: assignment,
+                                ),
+                              )
+                            : null,
+                      ),
                     if (native && storedLinks?.hasError == true)
                       Text(l10n.attachmentsNotLoaded)
                     else if (native && (storedLinks == null || links != null))

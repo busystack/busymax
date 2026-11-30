@@ -11,6 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../app/app_bootstrap.dart';
 import '../../app/busymax_window_close.dart';
+import '../../ui/common/flutter_material.dart'
+    show PopupMenuButton, PopupMenuItem;
 import '../../core/time/stored_temporal_projection.dart';
 import '../../dav/dav_errors.dart';
 import '../../dav/ical/ical_attachments.dart';
@@ -71,6 +73,11 @@ final _importReview = StreamProvider.autoDispose(
 final _journalSources = StreamProvider.autoDispose(
   (ref) => ref.watch(_journalRepository).watchSources(),
 );
+final _organizerAddresses = StreamProvider.autoDispose
+    .family<List<String>, String>(
+      (ref, accountId) =>
+          ref.watch(_journalRepository).watchOrganizerAddresses(accountId),
+    );
 final _pending = StreamProvider.autoDispose.family<PendingOp?, String>(
   (ref, id) => ref.watch(_journalRepository).watchPending(id),
 );
@@ -1622,7 +1629,10 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
   String _frequency = '';
   DateTime? _inspectionDate;
   bool _showOccurrences = false;
-  String? _selectingPerson;
+  bool _choosingOrganizer = false;
+  bool _selectingParticipant = false;
+  JournalPropertyDraft? _editingAttendee;
+  JournalChildDraft? _editingParticipant;
   final _descriptionSettings = <_DescriptionDraft>{};
   late final _descriptions = [
     for (final property
@@ -2392,132 +2402,242 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
     final l10n = AppLocalizations.of(context);
     final source = widget.snapshot?.collection ?? _destination;
     final organizer = _properties('ORGANIZER').firstOrNull;
-    final participants = _properties('ATTENDEE').toList();
-    String? email(JournalPropertyDraft? field) {
-      final uri = Uri.tryParse(field?.value.text ?? '');
+    final attendees = _properties('ATTENDEE').toList();
+    final participants = _children.where(
+      (child) => child.name == 'PARTICIPANT',
+    );
+    final identities = source == null
+        ? const <String>[]
+        : ref.watch(_organizerAddresses(source.accountId)).valueOrNull ??
+              const [];
+    final organizerAddress = organizer?.value.text;
+    final canSelect = canEdit && source != null;
+    final canChangeOrganizer =
+        canSelect &&
+        identities.isNotEmpty &&
+        !isDerivedJournalProperty(organizer?.original) &&
+        (organizerAddress == null ||
+            identities.any(
+              (address) =>
+                  sameJournalOrganizerAddress(address, organizerAddress),
+            ));
+    String? email(String? value) {
+      final uri = Uri.tryParse(value ?? '');
       return uri?.scheme == 'mailto' ? uri!.path : null;
     }
 
-    String? name(JournalPropertyDraft? field) =>
-        field?.toProperty().parameterValue('CN') ?? email(field);
-    void open(String role) => setState(() => _selectingPerson = role);
-    void select(String address, String? displayName) => _changeDraft(() {
-      final role = _selectingPerson!;
-      _selectingPerson = null;
-      final field = role == 'ORGANIZER' ? organizer : null;
-      final uri = Uri(scheme: 'mailto', path: address).toString();
-      if (field == null) {
-        _details.add(
-          JournalPropertyDraft(
-            role,
-            _persistDraft,
-            IcalProperty(
-              group: null,
-              name: role,
-              parameters: [
-                if (displayName != null && displayName.isNotEmpty)
-                  IcalParameter(
-                    name: 'CN',
-                    values: [displayName],
-                    wasQuoted: true,
-                  ),
-              ],
-              rawValue: uri,
-              originalPhysicalLines: const [],
-              isDirty: true,
-            ),
-          ),
-        );
+    String? label(String? value) => email(value) ?? value;
+    JournalPropertyDraft? field(JournalChildDraft child, String name) =>
+        child.fields.where((field) => field.name == name).firstOrNull;
+
+    void chooseOrganizer(String address) => _changeDraft(() {
+      _choosingOrganizer = false;
+      if (organizerAddress != null &&
+          sameJournalOrganizerAddress(address, organizerAddress)) {
         return;
       }
-      final previousName = field.parameters
-          .where((parameter) => parameter.name.text.toUpperCase() == 'CN')
-          .firstOrNull;
-      if (previousName != null) {
-        field.parameters.remove(previousName);
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => previousName.dispose(),
-        );
-      }
-      if (displayName != null && displayName.isNotEmpty) {
-        field.parameters.add(
-          JournalParameterDraft.fromText(
-            _persistDraft,
-            'CN',
-            displayName,
-            true,
-          ),
-        );
-      }
-      field.value.text = uri;
+      if (organizer != null) _removeProperty(organizer);
+      final selected = JournalPropertyDraft('ORGANIZER', _persistDraft);
+      selected.value.text = address;
+      _details.add(selected);
     });
-    final canSelect = canEdit && source != null;
-    final canChangeOrganizer =
-        canSelect && !isDerivedJournalProperty(organizer?.original);
-    Widget organizerGroup(List<Widget> picker) => layout.actionGroup([
-      layout.actionRow(
-        l10n.organizer,
-        canChangeOrganizer && picker.isEmpty ? () => open('ORGANIZER') : null,
-        icon: JournalActionIcon.person,
-        subtitle:
-            name(organizer) ??
-            (organizer == null
-                ? l10n.journalStatusUnspecified
-                : l10n.scheduleUnavailable),
-        remove: organizer == null || !canChangeOrganizer || picker.isNotEmpty
-            ? null
-            : (
-                label: l10n.removeAction,
-                run: () => _changeDraft(() => _removeProperty(organizer)),
-              ),
-      ),
-      ...picker,
-    ]);
+
+    void openParticipant({
+      JournalPropertyDraft? attendee,
+      JournalChildDraft? participant,
+    }) => setState(() {
+      _selectingParticipant = true;
+      _editingAttendee = attendee;
+      _editingParticipant = participant;
+    });
+
+    void closeParticipant() {
+      _selectingParticipant = false;
+      _editingAttendee = null;
+      _editingParticipant = null;
+    }
+
+    void setField(JournalChildDraft child, String name, String value) {
+      final property = field(child, name);
+      if (property == null) {
+        child.fields.add(
+          JournalPropertyDraft(name, _persistDraft)..value.text = value,
+        );
+      } else {
+        property.value.text = value;
+      }
+    }
+
+    void selectParticipant(String address, String? displayName) =>
+        _changeDraft(() {
+          final attendee = _editingAttendee;
+          final participant = _editingParticipant;
+          closeParticipant();
+          final uri = Uri(scheme: 'mailto', path: address).toString();
+          final name = displayName?.trim();
+          if (attendee != null) {
+            if (attendee.value.text == uri && name == null) return;
+            final previousName = attendee.parameters
+                .where((parameter) => parameter.name.text.toUpperCase() == 'CN')
+                .firstOrNull;
+            if (previousName != null) {
+              attendee.parameters.remove(previousName);
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => previousName.dispose(),
+              );
+            }
+            if (name != null && name.isNotEmpty) {
+              attendee.parameters.add(
+                JournalParameterDraft.fromText(_persistDraft, 'CN', name, true),
+              );
+            }
+            attendee.value.text = uri;
+            return;
+          }
+          final selected =
+              participant ??
+              JournalChildDraft.create('PARTICIPANT', _persistDraft);
+          if (participant == null) {
+            setField(selected, 'PARTICIPANT-TYPE', 'ACTIVE');
+            _children.add(selected);
+          }
+          setField(selected, 'CALENDAR-ADDRESS', uri);
+          if (name != null && name.isNotEmpty) {
+            setField(selected, 'SUMMARY', encodeIcalText(name));
+          }
+        });
 
     Widget participantGroup(List<Widget> picker) => layout.actionGroup([
-      for (final participant in participants)
+      for (final attendee in attendees)
         layout.actionRow(
-          name(participant) ?? l10n.scheduleUnavailable,
-          null,
+          attendee.toProperty().parameterValue('CN') ??
+              label(attendee.value.text) ??
+              l10n.scheduleUnavailable,
+          canSelect &&
+                  picker.isEmpty &&
+                  !isDerivedJournalProperty(attendee.original)
+              ? () => openParticipant(attendee: attendee)
+              : null,
           icon: JournalActionIcon.person,
-          remove: !canEdit || isDerivedJournalProperty(participant.original)
+          edit:
+              canSelect &&
+                  picker.isEmpty &&
+                  !isDerivedJournalProperty(attendee.original)
+              ? (
+                  label: l10n.journalEditParticipant,
+                  run: () => openParticipant(attendee: attendee),
+                )
+              : null,
+          remove: !canEdit || isDerivedJournalProperty(attendee.original)
               ? null
               : (
                   label: l10n.removeAction,
-                  run: () => _changeDraft(() => _removeProperty(participant)),
+                  run: () => _changeDraft(() {
+                    if (identical(attendee, _editingAttendee)) {
+                      closeParticipant();
+                    }
+                    _removeProperty(attendee);
+                  }),
+                ),
+        ),
+      for (final participant in participants)
+        layout.actionRow(
+          field(participant, 'SUMMARY')?.toProperty().decodedTextValue ??
+              label(field(participant, 'CALENDAR-ADDRESS')?.value.text) ??
+              participant.original.firstProperty('UID')?.rawValue ??
+              l10n.scheduleUnavailable,
+          canSelect && picker.isEmpty && !participant.containsDerived
+              ? () => openParticipant(participant: participant)
+              : null,
+          icon: JournalActionIcon.person,
+          edit: canSelect && picker.isEmpty && !participant.containsDerived
+              ? (
+                  label: l10n.journalEditParticipant,
+                  run: () => openParticipant(participant: participant),
+                )
+              : null,
+          remove: !canEdit || participant.containsDerived
+              ? null
+              : (
+                  label: l10n.removeAction,
+                  run: () => _changeDraft(() {
+                    if (identical(participant, _editingParticipant)) {
+                      closeParticipant();
+                    }
+                    _children.remove(participant);
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => participant.dispose(),
+                    );
+                  }),
                 ),
         ),
       if (canSelect && picker.isEmpty)
         layout.actionRow(
           l10n.journalAddParticipant,
-          () => open('ATTENDEE'),
+          openParticipant,
           icon: JournalActionIcon.add,
         ),
       ...picker,
     ], title: l10n.journalParticipants);
 
-    Widget personGroup(String role, Widget Function(List<Widget>) group) {
-      if (_selectingPerson != role || source == null || !canSelect) {
-        return group(const []);
-      }
-      return JournalPersonPicker(
-        key: ValueKey(role),
-        accountId: source.accountId,
-        existingEmails: role == 'ATTENDEE'
-            ? participants.map(email).nonNulls.toList()
-            : const [],
-        onCancel: () => setState(() => _selectingPerson = null),
-        layout: layout,
-        group: group,
-        onSelected: select,
-      );
-    }
-
     return [
-      if (organizer != null || canSelect)
-        personGroup('ORGANIZER', organizerGroup),
-      if (participants.isNotEmpty || canSelect)
-        personGroup('ATTENDEE', participantGroup),
+      if (organizer != null || identities.isNotEmpty)
+        layout.actionGroup([
+          layout.actionRow(
+            l10n.organizer,
+            canChangeOrganizer
+                ? () => setState(() => _choosingOrganizer = !_choosingOrganizer)
+                : null,
+            icon: JournalActionIcon.person,
+            subtitle:
+                organizer?.toProperty().parameterValue('CN') ??
+                label(organizerAddress) ??
+                l10n.journalStatusUnspecified,
+            remove: organizer == null || !canChangeOrganizer
+                ? null
+                : (
+                    label: l10n.removeAction,
+                    run: () => _changeDraft(() => _removeProperty(organizer)),
+                  ),
+          ),
+          if (_choosingOrganizer && canChangeOrganizer)
+            for (final address in identities)
+              layout.actionRow(
+                label(address)!,
+                () => chooseOrganizer(address),
+                icon: JournalActionIcon.person,
+              ),
+        ]),
+      if (_selectingParticipant && canSelect)
+        JournalPersonPicker(
+          key: ObjectKey(_editingAttendee ?? _editingParticipant ?? source),
+          accountId: source.accountId,
+          initialEmail: email(
+            _editingAttendee?.value.text ??
+                (_editingParticipant == null
+                    ? null
+                    : field(
+                        _editingParticipant!,
+                        'CALENDAR-ADDRESS',
+                      )?.value.text),
+          ),
+          existingEmails: [
+            for (final attendee in attendees)
+              if (!identical(attendee, _editingAttendee))
+                if (email(attendee.value.text) case final address?) address,
+            for (final participant in participants)
+              if (!identical(participant, _editingParticipant))
+                if (email(field(participant, 'CALENDAR-ADDRESS')?.value.text)
+                    case final address?)
+                  address,
+          ],
+          onCancel: () => setState(closeParticipant),
+          layout: layout,
+          group: participantGroup,
+          onSelected: selectParticipant,
+        )
+      else if (attendees.isNotEmpty || participants.isNotEmpty || canSelect)
+        participantGroup(const []),
     ];
   }
 
@@ -2910,64 +3030,85 @@ class _JournalEditorState extends ConsumerState<_JournalEditor> {
           action(l10n.visibility, null, subtitle: visibilityLabels[visibility]),
       ]),
     ];
+    List<Widget> descriptionRows(_DescriptionDraft draft, int index) {
+      final field = _descriptionField(l10n, layout, draft);
+      if (draft.derived) {
+        return [
+          group([field]),
+        ];
+      }
+      final options = <JournalSecondaryAction>[
+        (
+          label: l10n.journalDescriptionSettings,
+          run: () => setState(() {
+            if (!_descriptionSettings.remove(draft)) {
+              _descriptionSettings.add(draft);
+            }
+          }),
+        ),
+        if (_descriptions.contains(draft))
+          (
+            label: l10n.journalRemoveDescription,
+            run: () => _changeDraft(() {
+              _descriptionSettings.remove(draft);
+              _descriptions.remove(draft);
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => draft.dispose(),
+              );
+            }),
+          ),
+      ];
+      return [
+        group([
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: field),
+              KeyedSubtree(
+                key: ValueKey('journal-description-options-$index'),
+                child:
+                    layout?.optionsMenu(l10n.options, options) ??
+                    PopupMenuButton<int>(
+                      tooltip: l10n.options,
+                      itemBuilder: (_) => [
+                        for (final (index, option) in options.indexed)
+                          PopupMenuItem(
+                            value: index,
+                            child: Text(option.label),
+                          ),
+                      ],
+                      onSelected: (index) => options[index].run(),
+                    ),
+              ),
+            ],
+          ),
+          if (_descriptionSettings.contains(draft)) ...[
+            ui.input(
+              l10n.journalDescriptionLanguage,
+              controller: draft.language,
+              onChanged: (value) {
+                if (value.isNotEmpty) _retainPrimaryDescription(draft);
+                _persistDraft();
+              },
+            ),
+            ui.input(
+              l10n.journalAlternateRepresentation,
+              controller: draft.alternate,
+              onChanged: (value) {
+                if (value.isNotEmpty) _retainPrimaryDescription(draft);
+                _persistDraft();
+              },
+            ),
+          ],
+        ]),
+      ];
+    }
+
     List<Widget> descriptions() => [
       for (final (index, draft)
           in (_descriptions.isEmpty ? [primaryDescription] : _descriptions)
-              .indexed) ...[
-        group([_descriptionField(l10n, layout, draft)]),
-        if (!draft.derived)
-          disclosure(
-            l10n.journalDescriptionSettings,
-            _descriptionSettings.contains(draft),
-            (open) => setState(() {
-              if (open) {
-                _descriptionSettings.add(draft);
-              } else {
-                _descriptionSettings.remove(draft);
-              }
-            }),
-            _descriptionSettings.contains(draft)
-                ? [
-                    group([
-                      ui.input(
-                        l10n.journalDescriptionLanguage,
-                        controller: draft.language,
-                        onChanged: (value) {
-                          if (value.isNotEmpty) {
-                            _retainPrimaryDescription(draft);
-                          }
-                          _persistDraft();
-                        },
-                      ),
-                      ui.input(
-                        l10n.journalAlternateRepresentation,
-                        controller: draft.alternate,
-                        onChanged: (value) {
-                          if (value.isNotEmpty) {
-                            _retainPrimaryDescription(draft);
-                          }
-                          _persistDraft();
-                        },
-                      ),
-                    ]),
-                  ]
-                : const [],
-          ),
-        if (!draft.derived && (index > 0 || _descriptions.contains(draft)))
-          actions([
-            action(
-              l10n.journalRemoveDescription,
-              () => _changeDraft(() {
-                _descriptionSettings.remove(draft);
-                _descriptions.remove(draft);
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => draft.dispose(),
-                );
-              }),
-              icon: JournalActionIcon.remove,
-            ),
-          ]),
-      ],
+              .indexed)
+        ...descriptionRows(draft, index),
       actions([
         action(
           l10n.journalAddDescription,

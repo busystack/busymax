@@ -102,6 +102,9 @@ void main() {
               canonicalServiceUri: 'https://example.invalid/',
               canonicalOrigin: 'https://example.invalid',
               principalHref: const Value('/principals/qa/'),
+              calendarUserAddressesJson: const Value(
+                '["mailto:organizer@example.invalid"]',
+              ),
               discoveredAtUtc: 'now',
             ),
           );
@@ -482,7 +485,29 @@ void main() {
       await tester.pumpAndSettle();
 
       await inspect('Organization', 'journal-organization');
-      await inspect('Description settings', 'journal-description-settings');
+      final descriptionOptions = find.byKey(
+        const ValueKey('journal-description-options-0'),
+      );
+      await tester.ensureVisible(descriptionOptions);
+      if (platform == 'linux') {
+        final menu = tester.widget<BusyMaxMenuButton<int>>(
+          find.descendant(
+            of: descriptionOptions,
+            matching: find.byType(BusyMaxMenuButton<int>),
+          ),
+        );
+        menu.onSelected(
+          menu.entries
+              .singleWhere((item) => item.label == 'Description settings')
+              .value,
+        );
+        await tester.pumpAndSettle();
+      } else {
+        await tester.tap(descriptionOptions);
+        await tester.pumpAndSettle();
+        await tapLabel('Description settings');
+      }
+      await capture('${theme.name}-journal-description-settings');
       await tester.ensureVisible(find.text('Add participant').last);
       await capture('${theme.name}-journal-people');
       await tapLabel('Add participant');

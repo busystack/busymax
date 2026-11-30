@@ -1681,6 +1681,7 @@
   "journalAddComponent": "Lisa komponent",
   "journalPersonSearch": "Nimi või e-posti aadress",
   "journalParticipants": "Osalejad",
+  "journalEditParticipant": "Muuda osalejat",
   "journalAddParticipant": "Lisa osaleja",
   "journalTimeReference": "Ajaviide",
   "refreshJournal": "Värskenda päevikut",

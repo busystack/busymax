@@ -4353,6 +4353,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get journalParticipants => 'Participants';
 
   @override
+  String get journalEditParticipant => 'Editar participante';
+
+  @override
   String get journalAddParticipant => 'Add participant';
 
   @override
@@ -8726,6 +8729,9 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get journalParticipants => 'Participantes';
+
+  @override
+  String get journalEditParticipant => 'Editar participante';
 
   @override
   String get journalAddParticipant => 'Adicionar participante';

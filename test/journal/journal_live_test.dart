@@ -5,6 +5,7 @@ import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/core/http/request_dispatch_exception.dart';
 import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/dav/dav_provider_profile.dart';
+import 'package:busymax/src/dav/dav_errors.dart';
 import 'package:busymax/src/dav/discovery/dav_discovery_repository.dart';
 import 'package:busymax/src/dav/discovery/dav_discovery_service.dart';
 import 'package:busymax/src/dav/http/dav_http_transport.dart';
@@ -29,6 +30,8 @@ import 'package:busymax/src/features/accounts/domain/account_connection_state.da
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
 import 'package:busymax/src/features/notifications/notification_reconciler.dart';
 import 'package:busymax/src/features/sync/sync_auth_error.dart';
+import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
+import 'package:busymax/src/dav/nextcloud/nextcloud_scheduling_policy.dart';
 import 'package:busymax/src/journal/journal_component.dart';
 import 'package:busymax/src/journal/journal_repository.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
@@ -46,7 +49,14 @@ void main() {
   final fixture = Platform.environment['BUSYMAX_JOURNAL_LIVE_FIXTURE'];
   final cases = [
     for (final provider in [BusyProvider.caldav, BusyProvider.nextcloud])
-      for (final workflow in ['CRUD', 'recovery', 'move']) (provider, workflow),
+      for (final workflow in [
+        'CRUD',
+        'recovery',
+        'move',
+        'attachment-conflict',
+        'task-assignment',
+      ])
+        (provider, workflow),
   ];
   for (final (provider, workflow) in cases) {
     final recurrenceRecovery = workflow == 'recovery';
@@ -55,6 +65,10 @@ void main() {
       switch (workflow) {
         'recovery' =>
           'journal range and historical queue recovery with independent HTTPS readback on ${provider.name}',
+        'task-assignment' =>
+          'task assignments use discovered permissions and authenticated readback on ${provider.name}',
+        'attachment-conflict' =>
+          'journal attachment reapply preserves peer deletion on ${provider.name}',
         'move' =>
           'journal MOVE, conflict, and restart reconciliation with independent HTTPS readback on ${provider.name}',
         _ =>
@@ -128,7 +142,9 @@ void main() {
                     : 'nextcloud_app_password',
                 authState: Value(AccountConnectionState.connected.storageValue),
                 calendarsEnabled: Value(workflow == 'CRUD'),
-                tasksEnabled: Value(workflow == 'CRUD'),
+                tasksEnabled: Value(
+                  workflow == 'CRUD' || workflow == 'task-assignment',
+                ),
                 createdAtUtc: '2026-11-26T00:00:00Z',
                 updatedAtUtc: '2026-11-26T00:00:00Z',
               ),
@@ -185,7 +201,9 @@ void main() {
           return uri;
         }
 
-        final collectionUri = await createCollection(['VJOURNAL']);
+        final collectionUri = await createCollection([
+          workflow == 'task-assignment' ? 'VTODO' : 'VJOURNAL',
+        ]);
         final destinationUri = moveWorkflow
             ? await createCollection([
                 'VJOURNAL',
@@ -197,9 +215,7 @@ void main() {
               await discovery.discover(correlationId: 'journal-inventory'),
             );
         final collection =
-            (await JournalRepository(
-              database,
-            ).watchSources().first).singleWhere(
+            (await database.select(database.davCollections).get()).singleWhere(
               (row) => Uri.parse(row.requestUri).path == collectionUri.path,
             );
         Future<void> pull([DavCollection? source]) async {
@@ -238,6 +254,171 @@ void main() {
                   ),
             ).replayDueOperations();
         await pull();
+        if (workflow == 'task-assignment') {
+          final policy = await NextcloudSchedulingPolicy.loadForProvider(
+            database,
+            collection,
+            provider,
+          );
+          final list = (await database.select(database.taskLists).get())
+              .singleWhere((list) => list.davCollectionId == collection.id);
+          final tasks = TasksRepository(
+            database: database,
+            accountId: accountId,
+          );
+          const assignee = 'mailto:busymax-qa-assignee@example.invalid';
+          const draft = TaskCreateInput(
+            title: 'Task assignment QA',
+            fields: {
+              'taskAssignment': {
+                'attendees': [
+                  {'value': assignee},
+                ],
+              },
+            },
+          );
+          if (policy?.canInvite != true || policy?.organizerAddress == null) {
+            await expectLater(
+              tasks.createTask(list.id, draft),
+              throwsA(
+                isA<DavException>().having(
+                  (error) => error.code,
+                  'code',
+                  'DavTaskAssignmentDenied',
+                ),
+              ),
+            );
+            expect(await database.select(database.pendingOps).get(), isEmpty);
+            // The isolated provider did not authorize this principal to send
+            // assignments. Storage admission is independently tested below.
+            const uid = 'task-assignment-fixture@example.invalid';
+            final raw = [
+              'BEGIN:VCALENDAR',
+              'VERSION:2.0',
+              'PRODID:-//BusyMax//QA//EN',
+              'BEGIN:VTODO',
+              'UID:$uid',
+              'DTSTAMP:20261129T000000Z',
+              'SUMMARY:Task assignment storage',
+              'ORGANIZER;SCHEDULE-AGENT=NONE:mailto:busymax-qa-owner@example.invalid',
+              'ATTENDEE;ROLE=REQ-PARTICIPANT;SCHEDULE-AGENT=NONE:$assignee',
+              'END:VTODO',
+              'END:VCALENDAR',
+              '',
+            ].join('\r\n');
+            final member = collectionUri.resolve('assignment-storage.ics');
+            final admitted = await request(
+              'PUT',
+              member,
+              body: raw,
+              headers: {'Content-Type': 'text/calendar', 'If-None-Match': '*'},
+            );
+            expect(admitted.statusCode, 201);
+            final visible = await request('GET', member);
+            expect(visible.statusCode, 200);
+            expect(
+              IcalDocument.parse(visible.body).calendarComponents.single
+                  .firstProperty('ATTENDEE')
+                  ?.rawValue,
+              assignee,
+            );
+            stdout.writeln(
+              'VTODO attendees stored, assignment authority unavailable on ${provider.name}',
+            );
+            return;
+          }
+          await tasks.createTask(list.id, draft);
+          expect((await replay()).appliedCount, 1);
+          final object = (await database.select(database.davObjects).get())
+              .singleWhere((object) => object.collectionId == collection.id);
+          final readback = await request('GET', Uri.parse(object.requestUri));
+          expect(readback.statusCode, 200);
+          final item = IcalDocument.parse(readback.body)
+              .calendarComponents
+              .single;
+          expect(
+            item.firstProperty('ORGANIZER')?.rawValue,
+            policy!.organizerAddress,
+          );
+          expect(item.firstProperty('ATTENDEE')?.rawValue, assignee);
+          stdout.writeln(
+            'VTODO assignment persisted through authenticated DAV replay on ${provider.name}',
+          );
+          return;
+        }
+        if (workflow == 'attachment-conflict') {
+          final repository = JournalRepository(database);
+          const first = 'https://example.invalid/first';
+          const second = 'https://example.invalid/second';
+          const third = 'https://example.invalid/third';
+          const edited = 'https://example.invalid/edited';
+          List<DavRawPropertyValue> attachments(List<String> urls) => [
+            for (final url in urls) DavRawPropertyValue(value: url),
+          ];
+          await repository.create(
+            collection,
+            title: 'Attachment conflict',
+            attachments: attachments([first, second, third]),
+          );
+          expect((await replay()).appliedCount, 1);
+          final entry = (await repository.watchEntries().first).singleWhere(
+            (entry) => entry.collectionId == collection.id,
+          );
+          final stored = (await database.select(database.davObjects).get())
+              .singleWhere((object) => object.id == entry.davObjectId);
+          final uri = Uri.parse(stored.requestUri);
+          final baseline = await request('GET', uri);
+          expect(baseline.statusCode, 200);
+          await repository.edit(await repository.read(entry), [
+            DavPatchOperation.replaceRepeatedRaw(
+              'ATTACH',
+              attachments([edited, second, third]),
+            ),
+          ]);
+          final peerDocument = IcalDocument.parse(baseline.body);
+          IcalDocumentPatcher(peerDocument).replaceRepeatedRaw(
+            (await repository.read(entry)).key,
+            'ATTACH',
+            [(value: third, parameters: const <IcalParameter>[])],
+          );
+          Iterable<String> urls(String raw) =>
+              IcalDocument.parse(raw).calendarComponents.single
+                  .propertiesNamed('ATTACH')
+                  .map((item) => item.rawValue);
+          final peerEdit = await request(
+            'PUT',
+            uri,
+            body: peerDocument.serialize(),
+            headers: {
+              'Content-Type': 'text/calendar',
+              'If-Match': baseline.headers['etag']!,
+            },
+          );
+          expect(peerEdit.statusCode, anyOf(201, 204));
+          final remote = await request('GET', uri);
+          expect(remote.statusCode, 200);
+          expect(urls(remote.body), [third]);
+          expect(remote.headers['etag'], isNot(baseline.headers['etag']));
+          expect((await replay()).conflictCount, 1);
+          final conflict = (await DavConflictRepository(
+            database: database,
+          ).watchUnresolved().first).single;
+          await DavConflictResolutionService(database: database)
+              .resolve(conflict.id, DavConflictResolution.reapplyLocal);
+          await database.close();
+          database = AppDatabase(NativeDatabase(file));
+          final queued =
+              (await database.select(database.pendingOps).get()).single;
+          final candidate = DavMutationPatch.fromJsonString(
+            queued.mutationPatchJson!,
+          ).applyTo(queued.baselineRawIcs!, nowUtc: DateTime.now().toUtc());
+          expect(urls(candidate), [edited, third]);
+          expect((await replay()).appliedCount, 1);
+          final verified = await request('GET', uri);
+          expect(verified.statusCode, 200);
+          expect(urls(verified.body), [edited, third]);
+          return;
+        }
         if (workflow == 'CRUD') {
           const color = '#3584e4';
           final changes = {

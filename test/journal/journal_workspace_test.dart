@@ -80,6 +80,33 @@ void main() {
         'Primary notes',
       );
 
+      expect(find.text('Description settings'), findsNothing);
+      expect(find.text('Remove description'), findsNothing);
+      final secondOptions = find.byKey(
+        const ValueKey('journal-description-options-1'),
+      );
+      await tester.ensureVisible(secondOptions);
+      await tester.tap(secondOptions);
+      await _settle(tester);
+      expect(find.text('Remove description'), findsOneWidget);
+      await tester.tap(find.text('Description settings'));
+      await _settle(tester);
+      expect(field('Language'), findsOneWidget);
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pump();
+      expect(descriptions, findsNWidgets(3));
+      final thirdOptions = find.byKey(
+        const ValueKey('journal-description-options-2'),
+      );
+      await tester.ensureVisible(thirdOptions);
+      await tester.tap(thirdOptions);
+      await _settle(tester);
+      await tester.tap(find.text('Remove description'));
+      await _settle(tester);
+      expect(descriptions, findsNWidgets(2));
+      expect(add, findsOneWidget);
+
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await _wait(tester, create);
       final repository = JournalRepository(db);
@@ -89,6 +116,107 @@ void main() {
       });
       expect(raw, contains('DESCRIPTION:Primary notes\r\n'));
       expect(raw, contains('DESCRIPTION:Further notes\r\n'));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'journal people use account identities and structured participants',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      final repository = JournalRepository(db);
+      await tester.runAsync(() async {
+        await seedLocalJournalCollection(db);
+        await db
+            .into(db.davAccountServices)
+            .insertOnConflictUpdate(
+              DavAccountServicesCompanion.insert(
+                accountId: 'qa',
+                canonicalServiceUri: 'https://example.invalid/dav/',
+                canonicalOrigin: 'https://example.invalid',
+                calendarUserAddressesJson: const Value(
+                  '["mailto:owner@example.invalid"]',
+                ),
+                discoveredAtUtc: 'now',
+              ),
+            );
+      });
+      await tester.binding.setSurfaceSize(const Size(1100, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: _JournalEditorFixture(controls: LinuxJournalControls()),
+            ),
+          ),
+        ),
+      );
+      Future<void> tapRow(String label) async {
+        final row = find.widgetWithText(BusyMaxActionRow, label);
+        await _wait(tester, row);
+        await tester.ensureVisible(row.last);
+        await tester.tap(row.last);
+        await _settle(tester);
+      }
+
+      final create = find.text('New journal entry');
+      await _wait(tester, create);
+      await tester.tap(create);
+      final title = field('Title');
+      await _wait(tester, title);
+      await tester.enterText(title, 'Journal participant');
+      await tapRow('Organizer');
+      final email = field('Name or email');
+      expect(email, findsNothing);
+      await tapRow('owner@example.invalid');
+      await tapRow('Add participant');
+      await _wait(tester, email);
+      await tester.enterText(email, 'participant@example.invalid');
+      await tester.pump();
+      final inputGroup = find.ancestor(
+        of: email,
+        matching: find.byType(BusyMaxGroupedList),
+      );
+      await tester.tap(
+        find.descendant(of: inputGroup, matching: find.byTooltip('OK')),
+      );
+      await tapRow('participant@example.invalid');
+      await _wait(tester, email);
+      expect(
+        tester.widget<TextField>(email).controller!.text,
+        'participant@example.invalid',
+      );
+      await tester.enterText(email, 'updated@example.invalid');
+      await tester.pump();
+      await tester.tap(
+        find.descendant(of: inputGroup, matching: find.byTooltip('OK')),
+      );
+      await _settle(tester);
+
+      await tester.tap(find.text('Save'));
+      await _wait(tester, create);
+      final component = await tester.runAsync(() async {
+        final entry = (await repository.watchEntries().first).single;
+        return (await repository.read(entry)).component.component;
+      });
+      expect(
+        component!.firstProperty('ORGANIZER')?.rawValue,
+        'mailto:owner@example.invalid',
+      );
+      expect(component.propertiesNamed('ATTENDEE'), isEmpty);
+      final participant = component.components.single;
+      expect(participant.name, 'PARTICIPANT');
+      expect(participant.firstProperty('UID')?.rawValue, isNotEmpty);
+      expect(participant.firstProperty('PARTICIPANT-TYPE')?.rawValue, 'ACTIVE');
+      expect(
+        participant.firstProperty('CALENDAR-ADDRESS')?.rawValue,
+        'mailto:updated@example.invalid',
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );

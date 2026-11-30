@@ -4241,8 +4241,8 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   bool get _canManageGuests =>
       _draft.canManageAttendees &&
       _provider != BusyProvider.appleICloud &&
-      _provider != BusyProvider.caldav &&
-      (_provider != BusyProvider.nextcloud ||
+      ((_provider != BusyProvider.nextcloud &&
+              _provider != BusyProvider.caldav) ||
           _source?.davEffectivePermissions['canInvite'] == true);
 
   bool get _canDelete =>
@@ -4746,7 +4746,12 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   Widget build(BuildContext context) {
     final native = _provider.isDav && _source?.davCollectionId != null;
     final storedLinks = native && _draft.eventId != null
-        ? ref.watch(davEventItemLinksProvider(_draft.eventId!))
+        ? ref.watch(
+            davEventLinksForScope(
+              _draft.eventId!,
+              _draft.recurringMutationScope,
+            ),
+          )
         : null;
     final links = storedLinks?.valueOrNull;
     final canEditLinks =
@@ -5949,7 +5954,14 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
         if (scope == null) {
           return;
         }
-        draft = draft.copyWith(recurringMutationScope: scope);
+        draft = draft.copyWith(
+          recurringMutationScope: scope,
+          url: _draft.url,
+          urlBaseline: _draft.urlBaseline,
+          attachments: _draft.attachments,
+          attachmentsBaseline: _draft.attachmentsBaseline,
+          clearAttachmentEdits: _draft.attachments == null,
+        );
       }
       if (!mounted) {
         return;
@@ -6298,6 +6310,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
   }
 
   Future<RecurringEventMutationScope?> _selectRecurringScope() async {
+    if (_attachmentsKey.currentState?.finishLink() == false) return null;
     final scope = await showModalBottomSheet<RecurringEventMutationScope>(
       context: context,
       showDragHandle: true,
@@ -6334,7 +6347,27 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
       ),
     );
     if (scope != null && mounted) {
-      setState(() => _draft = _draft.copyWith(recurringMutationScope: scope));
+      final before = _draft;
+      try {
+        final updated = await changeEventLinkScope(
+          before,
+          scope,
+          (value) =>
+              ref.read(davEventLinksForScope(before.eventId!, value).future),
+        );
+        if (!mounted || !identical(before, _draft)) return null;
+        setState(() {
+          _draft = updated;
+          if (_url.text != updated.url) _url.text = updated.url;
+        });
+      } on Object {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.attachmentsNotLoaded)),
+          );
+        }
+        return null;
+      }
     }
     return scope;
   }
@@ -6545,6 +6578,7 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           title: _title.text,
           location: _location.text,
           url: _url.text,
+          urlBaseline: map['urlBaseline'] as String?,
           attachments: DavRawPropertyValue.listFromJson(map['icalAttachments']),
           attachmentsBaseline: map['attachmentsBaseline'] as String?,
           description: _description.text,
@@ -6560,7 +6594,11 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
           start: start,
           end: end,
           recurringMutationScope: recurringScope,
-          clearRecurringMutationScope: recurringScope == null,
+          clearRecurringMutationScope:
+              recurringScope == null ||
+              (_draft.originalDetail?.davCollectionId != null &&
+                  recurringScope == RecurringEventMutationScope.entireSeries &&
+                  map['urlBaseline'] == null),
           showAs: map['showAs']?.toString(),
           clearShowAs: map['showAs'] == null,
           visibilityOrSensitivity: map['visibility']?.toString(),
@@ -6635,6 +6673,8 @@ class _AndroidEventEditorState extends ConsumerState<AndroidEventEditor> {
       'title': _title.text,
       'location': _location.text,
       'url': _draft.url,
+      if (_draft.urlBaseline case final urlBaseline?)
+        'urlBaseline': urlBaseline,
       if (_draft.attachments case final attachments?)
         'icalAttachments': [for (final item in attachments) item.toJson()],
       if (_draft.attachmentsBaseline case final baseline?)
