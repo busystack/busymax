@@ -4353,7 +4353,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get journalParticipants => 'Participants';
 
   @override
-  String get journalEditParticipant => 'Editar participante';
+  String get journalEditParticipant => 'Edit participant';
 
   @override
   String get journalAddParticipant => 'Add participant';
