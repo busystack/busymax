@@ -213,13 +213,14 @@ profile.with_name('people-live.json').write_text(json.dumps(settings))
 PY
 BUSYMAX_JOURNAL_LIVE_FIXTURE="$(dirname "$scheduling")/people-live.json" \
   flutter test --no-pub --reporter expanded test/journal/journal_live_test.dart \
-  --name 'independent .*(assignment|invitation) delivery|structured .*participant readback'
+  --name 'independent .*(assignment|invitation) delivery|structured .*participant readback|task assignments use discovered permissions'
 ```
 
 Structured participant cases compare all three records after the initial PUT
 and a conditional title change. Scheduling cases authenticate each principal
 independently, look for the recipient's iTIP REQUEST and calendar copy, and
-check the organizer's copy after the recipient replies. A provider without
+check the organizer's copy after BusyMax's generic CalDAV account replies
+through its conditional mutation queue. A provider without
 implicit scheduling, or a stored VTODO that produces no recipient delivery,
 leaves the task delivery case unqualified. Keep the fixture credentials
 private.

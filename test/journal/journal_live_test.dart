@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/calendar_providers/calendar_mutation.dart';
 import 'package:busymax/src/core/http/request_dispatch_exception.dart';
 import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/dav/dav_provider_profile.dart';
@@ -27,15 +28,17 @@ import 'package:busymax/src/dav/sync/dav_collection_remote_client.dart';
 import 'package:busymax/src/dav/sync/dav_sync_engine.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/accounts/domain/account_connection_state.dart';
+import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
 import 'package:busymax/src/features/notifications/notification_reconciler.dart';
 import 'package:busymax/src/features/sync/sync_auth_error.dart';
 import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
+import 'package:busymax/src/features/tasks/domain/dav_task_assignment_draft.dart';
 import 'package:busymax/src/dav/nextcloud/nextcloud_scheduling_policy.dart';
 import 'package:busymax/src/journal/journal_component.dart';
 import 'package:busymax/src/journal/journal_repository.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -388,21 +391,31 @@ void main() {
           final second = recipient!;
           expect(second['authority'], authority.toString());
           expect(second['username'], isNot(principal));
-          final recipientClient = client();
+          const recipientId = 'live-assignment-recipient';
+          final recipientProfile = davProviderProfile(
+            BusyProvider.caldav,
+            caldavServer: authority,
+          );
+          final recipientWrites = <(String, Uri, Map<String, String>)>[];
+          final recipientClient = _JournalMutationClient(
+            client(),
+            recipientWrites,
+          );
           addTearDown(recipientClient.close);
+          final recipientTransport = DavHttpTransport(
+            client: recipientClient,
+            profile: recipientProfile,
+            accountAuthority: authority,
+          );
           final recipientCredential = DavBasicCredential(
             username: second['username'] as String,
             password: second['password'] as String,
           );
           final received = await DavDiscoveryService(
-            transport: DavHttpTransport(
-              client: recipientClient,
-              profile: profile,
-              accountAuthority: authority,
-            ),
-            profile: profile,
+            transport: recipientTransport,
+            profile: recipientProfile,
             accountAuthority: authority,
-            accountId: 'live-assignment-recipient',
+            accountId: recipientId,
             credential: recipientCredential,
           ).discover(correlationId: 'assignment-recipient');
           final verified = await discovery.discover(
@@ -540,32 +553,121 @@ void main() {
             final result = receivedItems.entries.single;
             final tag = result.value.headers['etag'];
             expect(tag, isNotNull);
-            final reply = await request(
-              'PUT',
-              result.key,
-              asIdentity: recipientAuth,
-              body: result.value.body.replaceFirst(
-                'PARTSTAT=NEEDS-ACTION',
-                'PARTSTAT=ACCEPTED',
-              ),
-              headers: {'Content-Type': 'text/calendar', 'If-Match': tag!},
-            );
-            expect(reply.statusCode, anyOf(200, 204));
-            final updated = await request('GET', member);
-            final row = IcalDocument.parse(updated.body)
-                .calendarComponents
-                .single
-                .firstProperty('ATTENDEE');
-            expect(row?.parameterValue('PARTSTAT'), 'ACCEPTED');
-            stdout.writeln(
-              '${provider.name} $type recipient PUT ${reply.statusCode}, organizer GET ${updated.statusCode} observed ACCEPTED',
-            );
             addTearDown(() async {
               final remaining = await copies(uid, [inbox]);
               for (final uri in {...remaining.keys, ...receivedItems.keys}) {
                 await request('DELETE', uri, asIdentity: recipientAuth);
               }
             });
+
+            await database
+                .into(database.accounts)
+                .insert(
+                  AccountsCompanion.insert(
+                    id: recipientId,
+                    provider: BusyProvider.caldav.storageValue,
+                    authority: authority.toString(),
+                    providerAccountId: recipientCredential.username,
+                    credentialKind: 'caldav_password',
+                    authState: Value(
+                      AccountConnectionState.connected.storageValue,
+                    ),
+                    calendarsEnabled: const Value(true),
+                    tasksEnabled: const Value(true),
+                    createdAtUtc: now.toIso8601String(),
+                    updatedAtUtc: now.toIso8601String(),
+                  ),
+                );
+            await DavDiscoveryRepository(database: database)
+                .commitSuccessfulInventory(received);
+            final destinations = await (database.select(
+              database.davCollections,
+            )..where((row) => row.accountId.equals(recipientId))).get();
+            final destination = destinations.singleWhere(
+              (row) =>
+                  result.key.path.startsWith(Uri.parse(row.requestUri).path),
+            );
+            final recipientPolicy =
+                await NextcloudSchedulingPolicy.loadForProvider(
+                  database,
+                  destination,
+                  BusyProvider.caldav,
+                );
+            expect(recipientPolicy?.canReply, isTrue);
+            await DavSyncEngine(
+              database: database,
+              objectRepository: DavObjectRepository(database: database),
+              remoteClient: DavCollectionHttpClient(
+                transport: recipientTransport,
+                profile: recipientProfile,
+                accountAuthority: authority,
+                accountId: recipientId,
+                collectionId: destination.id,
+                collectionUri: Uri.parse(destination.requestUri),
+                credential: recipientCredential,
+              ),
+              accountId: recipientId,
+              collectionId: destination.id,
+              provider: BusyProvider.caldav,
+            ).synchronize(correlationId: 'assignment-recipient-pull');
+            if (type == 'VEVENT') {
+              final event =
+                  await (database.select(database.calendarEvents)..where(
+                        (row) =>
+                            row.accountId.equals(recipientId) &
+                            row.icalUid.equals(uid),
+                      ))
+                      .getSingle();
+              await CalendarRepository(database: database).respondToLocalEvent(
+                event.id,
+                CalendarInvitationResponse.accept,
+              );
+            } else {
+              final task =
+                  await (database.select(database.tasks)..where(
+                        (row) =>
+                            row.accountId.equals(recipientId) &
+                            row.icalUid.equals(uid),
+                      ))
+                      .getSingle();
+              await TasksRepository(
+                database: database,
+                accountId: recipientId,
+              ).respondToDavTask(
+                task.taskListId,
+                task.id,
+                attendeeAddress: recipientAddress,
+                response: DavTaskAssignmentResponse.accept,
+                observedRecurrenceIdKey: task.recurrenceIdKey,
+              );
+            }
+            final reply = await DavPendingOperationsReplayer(
+              database: database,
+              accountId: recipientId,
+              serviceFactory: ({required account, required collection}) async =>
+                  DavConditionalMutationService(
+                    remoteClient: DavMutationHttpClient(
+                      transport: recipientTransport,
+                      accountId: account.id,
+                      collectionId: collection.id,
+                      credential: recipientCredential,
+                    ),
+                  ),
+            ).replayDueOperations();
+            expect(reply.appliedCount, 1);
+            expect(recipientWrites.single.$1, 'PUT');
+            expect(recipientWrites.single.$2, result.key);
+            expect(recipientWrites.single.$3['if-match'], tag);
+            final updated = await request('GET', member);
+            expect(updated.statusCode, 200);
+            final row = IcalDocument.parse(updated.body)
+                .calendarComponents
+                .single
+                .firstProperty('ATTENDEE');
+            expect(row?.parameterValue('PARTSTAT'), 'ACCEPTED');
+            stdout.writeln(
+              '${provider.name} $type BusyMax generic CalDAV recipient replay applied, organizer GET ${updated.statusCode} observed ACCEPTED',
+            );
           }
           return;
         }
