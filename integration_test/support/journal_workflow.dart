@@ -308,16 +308,47 @@ void runJournalWorkflow({
         );
         setOnline(true);
         await refresh();
+        await _waitForJournalState(
+          tester,
+          () async => (await database.select(database.pendingOps).get()).isEmpty
+              ? true
+              : null,
+          () => 'The reopened journal queue did not finish replaying.',
+        );
         await waitJournalWidget(
           tester,
           find.textContaining('Pending sync'),
           absent: true,
         );
-        await tester.runAsync(() async {
+        final replayVerified = await tester.runAsync(() async {
           final after = await request('GET', editedHref);
           expect(after.statusCode, 200);
           expect(after.body, contains('SUMMARY:$offlineEdit'));
           expect(after.body, contains('DESCRIPTION:Second body'));
+          final edited = IcalDocument.parse(after.body)
+              .calendarComponents
+              .single;
+          expect(
+            edited.firstProperty('URL')?.rawValue,
+            'https://example.invalid/journal',
+          );
+          expect(
+            edited
+                .propertiesNamed('ATTACH')
+                .map((property) => property.rawValue),
+            [
+              'https://example.invalid/journal-attachment',
+              'https://example.invalid/journal-reference',
+            ],
+          );
+          expect(
+            edited
+                .componentsNamed('PARTICIPANT')
+                .single
+                .firstProperty('SUMMARY')
+                ?.decodedTextValue,
+            'Field presenter',
+          );
           expect((await request('GET', deletedHref)).statusCode, 404);
           final rows = (await database.select(database.davObjects).get()).where(
             (object) =>
@@ -334,7 +365,9 @@ void runJournalWorkflow({
               .getSingle();
           expect(draft.contentJson, contains(offlineDraft));
           expect(draft.contentJson, contains('Unsaved description $marker'));
+          return true;
         });
+        expect(replayVerified, isTrue);
         record('offline-journal-draft-process-restart');
         record('offline-process-restart');
         return;
@@ -644,14 +677,25 @@ void runJournalWorkflow({
 
         await create(offlineDeletion);
         await refresh();
-        final deleteControl = (await tester.runAsync(
-          () async =>
-              (await database.select(database.davObjects).get()).singleWhere(
-                (row) =>
-                    row.collectionId == collection!.id &&
-                    row.requestUri != object.requestUri,
-              ),
-        ))!;
+        final deleteControl = await _waitForJournalState<DavObject>(
+          tester,
+          () async {
+            final control = (await database.select(database.davObjects).get())
+                .where(
+                  (row) =>
+                      row.collectionId == collection!.id &&
+                      row.requestUri != object.requestUri,
+                )
+                .singleOrNull;
+            if (control?.etag == null) return null;
+            final readback = await request('GET', control!.requestUri);
+            return readback.statusCode == 200 &&
+                    readback.body.contains('SUMMARY:$offlineDeletion\r\n')
+                ? control
+                : null;
+          },
+          () => 'The deletion control did not reach the server before going offline.',
+        );
         setOnline(false);
         await create(offlineCreation);
         await searchFor(localEditTitle);
@@ -686,16 +730,19 @@ void runJournalWorkflow({
         }, () => 'The offline editor draft did not reach local storage.');
         await interruptEditor();
         await waitJournalWidget(tester, input('Search'));
-        await tester.runAsync(() async {
-          expect(
-            await database.select(database.pendingOps).get(),
-            hasLength(3),
-          );
-          final draft = await database
-              .select(database.davJournalDrafts)
-              .getSingle();
-          expect(draft.contentJson, contains(offlineDraft));
-          await receipt!.writeAsString(
+        final operations = (await tester.runAsync(
+          () => database.select(database.pendingOps).get(),
+        ))!;
+        expect(
+          operations.map((operation) => operation.operationType),
+          unorderedEquals(['dav.create', 'dav.update', 'dav.delete']),
+        );
+        final savedDraft = (await tester.runAsync(
+          () => database.select(database.davJournalDrafts).getSingle(),
+        ))!;
+        expect(savedDraft.contentJson, contains(offlineDraft));
+        final savedReceipt = await tester.runAsync(
+          () => receipt!.writeAsString(
             jsonEncode({
               'pid': pid,
               'collectionId': collection!.id,
@@ -704,8 +751,9 @@ void runJournalWorkflow({
               'deletedHref': deleteControl.requestUri,
             }),
             flush: true,
-          );
-        });
+          ),
+        );
+        expect(savedReceipt, isNotNull);
         savedForRestart = true;
         debugPrint(
           'JOURNAL_RESTART_CASE $provider queued-for-new-process PASS',
