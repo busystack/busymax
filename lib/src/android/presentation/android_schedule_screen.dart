@@ -2580,8 +2580,11 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             eventId: item.providerEventId!,
             nowUtc: DateTime.now().toUtc(),
           );
-        } else if (series || !recurring) {
-          raw = await repository.nativeEventExport(item.id);
+        } else if (series || !recurring || item.provider.isDav) {
+          raw = await repository.nativeEventExport(
+            item.id,
+            singleOccurrence: recurring && !series,
+          );
         }
         raw ??= scheduleItemToICalendar(item, nowUtc: DateTime.now().toUtc());
       } else if (item is TaskScheduleItem) {

@@ -1828,10 +1828,18 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       await _handleJournalDetailsAction(item, journal, action);
       return;
     }
-    if (!anchorContext.mounted) return;
+    final anchorMounted = anchorContext.mounted;
+    // A refresh can replace the row while the details are open. Resolve
+    // CalDAV edit and export actions against the current repository data.
+    if (!anchorMounted &&
+        !(item.provider.isDav &&
+            (action == ScheduleItemDetailsAction.edit ||
+                action == ScheduleItemDetailsAction.export))) {
+      return;
+    }
     switch (action) {
       case ScheduleItemDetailsAction.export:
-        await _exportItem(item);
+        await _exportItem(item, requireAuthoritative: !anchorMounted);
       case ScheduleItemDetailsAction.edit:
         if (item.capabilities.canEdit) {
           await _editItem(item, sources);
@@ -1979,7 +1987,10 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     }
   }
 
-  Future<void> _exportItem(ScheduleItem item) async {
+  Future<void> _exportItem(
+    ScheduleItem item, {
+    required bool requireAuthoritative,
+  }) async {
     try {
       String? rawICalendar;
       if (item is CalendarScheduleItem) {
@@ -2017,14 +2028,20 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
             eventId: item.providerEventId!,
             nowUtc: DateTime.now().toUtc(),
           );
-        } else if (series || !recurring) {
-          rawICalendar = await repository.nativeEventExport(item.id);
+        } else if (series || !recurring || item.provider.isDav) {
+          rawICalendar = await repository.nativeEventExport(
+            item.id,
+            singleOccurrence: recurring && !series,
+          );
         }
       }
       if (item is TaskScheduleItem && (item.provider.isDav)) {
         rawICalendar = await ref
             .read(tasksRepositoryForAccountProvider(item.accountId))
             .nativeTaskExport(item.sourceId, item.id);
+      }
+      if (requireAuthoritative && rawICalendar == null) {
+        throw StateError('The authoritative calendar resource is unavailable.');
       }
       final file = await exportScheduleItemWithSaveDialog(
         item,
@@ -2482,7 +2499,10 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     EventEditorDraft draft,
     List<CalendarSourceEntity> sources,
   ) async {
-    final editableSources = writableCalendarSources(sources);
+    final editableSources = writableCalendarSources(
+      sources,
+      editingSourceId: draft.eventId == null ? null : draft.sourceId,
+    );
     if (editableSources.every((source) => source.id != draft.sourceId)) {
       return;
     }

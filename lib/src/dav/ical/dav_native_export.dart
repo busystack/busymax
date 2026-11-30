@@ -5,11 +5,81 @@ import 'package:drift/drift.dart';
 import '../../db/app_database.dart';
 import '../../journal/journal_component.dart';
 import '../dav_errors.dart';
-import '../ical/ical_semantics.dart';
 import '../mutation/dav_pending_operation_selection.dart';
 import '../mutation/dav_pending_operations.dart';
 import '../storage/dav_collection_capabilities.dart';
 import 'dav_native_import.dart';
+import 'ical_document.dart';
+import 'ical_recurrence.dart';
+import 'ical_semantics.dart';
+import 'ical_timezone.dart';
+
+String exportDavEventOccurrence(
+  String raw, {
+  required String occurrenceKey,
+  required IcalTemporalValue projectedStart,
+  required String standaloneUid,
+}) {
+  final calendar = IcalSemanticDocument.parse(raw);
+  final start = IcalTimeZoneResolver.fromDocument(calendar)
+      .toUtc(projectedStart);
+  final occurrence = IcalRecurrenceExpander()
+      .expand(
+        calendar,
+        rangeStartUtc: start,
+        rangeEndUtc: start.add(const Duration(seconds: 1)),
+      )
+      .where((value) => value.occurrenceKey == occurrenceKey)
+      .singleOrNull;
+  if (occurrence == null) {
+    throw StateError('The calendar occurrence is no longer available.');
+  }
+
+  final document = calendar.document;
+  final component = occurrence.effectiveComponent.documentComponent;
+  document.root.children.removeWhere(
+    (node) =>
+        node is IcalComponent && node.name == 'VEVENT' && node != component,
+  );
+  document.root.structurallyDirty = true;
+  final patcher = IcalDocumentPatcher(document);
+  for (final name in [
+    'RECURRENCE-ID',
+    'RRULE',
+    'RDATE',
+    'EXDATE',
+    'DURATION',
+  ]) {
+    patcher.replaceComponentSingletonRaw(component, name, null);
+  }
+  patcher.replaceComponentSingletonRaw(
+    component,
+    'UID',
+    encodeIcalText(standaloneUid),
+  );
+  void setTime(String name, IcalTemporalValue? value) {
+    final zone = value?.timeZoneId;
+    patcher.replaceComponentSingletonRaw(
+      component,
+      name,
+      value?.rawValue,
+      parameters: [
+        if (value?.isDate == true)
+          const IcalParameter(
+            name: 'VALUE',
+            values: ['DATE'],
+            wasQuoted: false,
+          ),
+        if (zone != null)
+          IcalParameter(name: 'TZID', values: [zone], wasQuoted: false),
+      ],
+    );
+  }
+
+  setTime('DTSTART', occurrence.start);
+  setTime('DTEND', occurrence.end);
+  return document.serialize();
+}
 
 final class DavCollectionExport {
   const DavCollectionExport(

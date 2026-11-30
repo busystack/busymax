@@ -2335,8 +2335,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
             eventId: item.providerEventId!,
             nowUtc: DateTime.now().toUtc(),
           );
-        } else if (series || !recurring) {
-          rawICalendar = await repository.nativeEventExport(item.id);
+        } else if (series || !recurring || item.provider.isDav) {
+          rawICalendar = await repository.nativeEventExport(
+            item.id,
+            singleOccurrence: recurring && !series,
+          );
         }
       } else if (item is TaskScheduleItem && item.provider.isDav) {
         rawICalendar = await ref

@@ -77,6 +77,7 @@ Future<bool> showWindowsEventEditorDialog(
         .read(calendarRepositoryProvider)
         .watchSourcesForAccounts(accounts.map((account) => account.id).toList())
         .first,
+    editingSourceId: detail?.sourceId,
   );
   if (!context.mounted) return false;
   if (sources.isEmpty) {

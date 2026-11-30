@@ -23,6 +23,7 @@ import '../../../dav/xml/dav_xml.dart';
 import '../../../calendar_providers/calendar_sync_dto.dart';
 import '../../../core/time/provider_date_time.dart';
 import '../../../core/time/stored_temporal_projection.dart';
+import '../../../dav/ical/dav_native_export.dart';
 import '../../../dav/ical/ical_document.dart';
 import '../../../dav/ical/ical_recurrence.dart';
 import '../../../dav/ical/ical_semantics.dart';
@@ -421,11 +422,14 @@ enum CalendarMutationDenialReason {
 }
 
 List<CalendarSourceEntity> writableCalendarSources(
-  Iterable<CalendarSourceEntity> sources,
-) {
+  Iterable<CalendarSourceEntity> sources, {
+  String? editingSourceId,
+}) {
   return [
     for (final source in sources)
-      if (source.capabilities.canCreateEvents) source,
+      if (source.capabilities.canCreateEvents ||
+          (source.id == editingSourceId && source.capabilities.canEditEvents))
+        source,
   ];
 }
 
@@ -569,6 +573,7 @@ class CalendarRepository {
   Future<String?> nativeEventExport(
     String eventId, {
     bool forDisplay = false,
+    bool singleOccurrence = false,
   }) async {
     final detail = await loadEventDetail(eventId);
     if (detail == null) throw StateError('The event is no longer available.');
@@ -590,7 +595,37 @@ class CalendarRepository {
     if (document == null) {
       throw StateError('The authoritative calendar resource is unavailable.');
     }
-    return document;
+    if (!singleOccurrence) return document;
+
+    final key = detail.occurrenceKey;
+    final storedStart = detail.allDay ? detail.startDate : detail.startDateTime;
+    final zone = detail.startTimeZone;
+    final wallTime = storedStart == null
+        ? null
+        : DateTime.tryParse(
+            detail.allDay || storedStart.endsWith('Z')
+                ? storedStart
+                : '${storedStart}Z',
+          );
+    if (key == null || wallTime == null) {
+      throw StateError('The calendar occurrence is no longer available.');
+    }
+    return exportDavEventOccurrence(
+      document,
+      occurrenceKey: key,
+      projectedStart: IcalTemporalValue(
+        rawValue: storedStart!,
+        kind: switch ((detail.allDay, zone)) {
+          (true, _) => IcalTemporalKind.date,
+          (_, 'UTC') => IcalTemporalKind.utcDateTime,
+          (_, null) => IcalTemporalKind.floatingDateTime,
+          _ => IcalTemporalKind.tzidDateTime,
+        },
+        localValue: wallTime,
+        timeZoneId: zone,
+      ),
+      standaloneUid: '$eventId@busymax',
+    );
   }
 
   /// Uses the editable document, including queued local changes and its

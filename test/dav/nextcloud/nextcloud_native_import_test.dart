@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/dav/dav_errors.dart';
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
@@ -287,6 +288,75 @@ void main() {
       isTrue,
     );
     expect(fixture.requests, isEmpty);
+  });
+  test('single event export preserves effective occurrence links', () async {
+    preview = NextcloudNativeImportPreview.parse(
+      IcalDocument.parse(
+        _raw
+            .replaceFirst('COUNT=2', 'COUNT=4')
+            .replaceFirst(
+              'SUMMARY:Meeting\n',
+              'SUMMARY:Meeting\nURL:https://example.test/master\n'
+                  'ATTACH:https://example.test/master/reference\n',
+            )
+            .replaceFirst(
+              'SUMMARY:Exception\n',
+              'SUMMARY:Exception\nURL:https://example.test/detached\n'
+                  'document.ATTACH;VALUE=BINARY;ENCODING=BASE64;'
+                  'X-FILENAME=detached.bin:AAH/\n',
+            )
+            .replaceFirst('BEGIN:VTODO\n', '''BEGIN:VEVENT
+UID:meeting
+RECURRENCE-ID;TZID=QA/Fixed;RANGE=THISANDFUTURE:20260908T100000
+DTSTAMP:20260901T000000Z
+DTSTART;TZID=QA/Fixed:20260908T140000
+DTEND;TZID=QA/Fixed:20260908T150000
+SUMMARY:Range start
+ATTACH;VALUE=URI;X-PARAM=keep:https://example.test/range
+END:VEVENT
+BEGIN:VTODO
+'''),
+      ),
+    );
+    await import();
+    final db = fixture.database;
+    final events = await db.select(db.calendarEvents).get();
+    final repository = CalendarRepository(database: db);
+
+    for (final (start, url, uri, binary) in [
+      ('2026-09-06T10:00:00', 'master', 'master/reference', false),
+      ('2026-09-07T12:00:00', 'detached', null, true),
+      ('2026-09-09T14:00:00', null, 'range', false),
+    ]) {
+      final event = events.singleWhere((event) => event.startDateTime == start);
+      final raw = (await repository.nativeEventExport(
+        event.id,
+        singleOccurrence: true,
+      ))!;
+      final export = IcalSemanticDocument.parse(raw);
+      final effective = export.components.single;
+      expect(effective.uid, '${event.id}@busymax');
+      expect(effective.recurrenceId, isNull);
+      expect(effective.recurrenceRules, isEmpty);
+      expect(effective.start!.rawValue, start.replaceAll(RegExp('[-:]'), ''));
+      expect(effective.start!.timeZoneId, 'QA/Fixed');
+      expect(export.document.root.componentsNamed('VTIMEZONE'), hasLength(1));
+      final links = readIcalItemLinks(
+        raw,
+        IcalComponentKey(componentType: 'VEVENT', uid: effective.uid!),
+      );
+      expect(
+        links.url?.rawValue,
+        url == null ? null : 'https://example.test/$url',
+      );
+      if (binary) {
+        expect(links.attachments.single.property.group, 'document');
+        expect(links.attachments.single.suggestedName, 'detached.bin');
+        expect(links.attachments.single.decode(), [0, 1, 255]);
+      } else {
+        expect(links.attachments.single.uri, 'https://example.test/$uri');
+      }
+    }
   });
   test('new copies rewrite task parent identities together', () async {
     await import(copies: true);

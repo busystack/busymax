@@ -28,6 +28,43 @@ void main() {
     }
   });
 
+  test('event editing keeps the current CalDAV collection without bind', () {
+    CalendarSourceEntity source(
+      String id, {
+      bool create = false,
+      bool edit = false,
+    }) => CalendarSourceEntity(
+      id: id,
+      accountId: 'caldav',
+      provider: BusyProvider.caldav,
+      providerCalendarId: '/calendars/user/$id/',
+      summary: id,
+      selected: true,
+      hidden: false,
+      readOnly: false,
+      isDeleted: false,
+      davEffectivePermissions: {
+        'canCreateEvents': create,
+        'canEditEvents': edit,
+      },
+    );
+
+    final current = source('current', edit: true);
+    final other = source('other', edit: true);
+    final destination = source('destination', create: true, edit: true);
+    final readOnly = source('read-only');
+    final sources = [current, other, destination, readOnly];
+
+    expect(writableCalendarSources(sources), [destination]);
+    expect(writableCalendarSources(sources, editingSourceId: current.id), [
+      current,
+      destination,
+    ]);
+    expect(writableCalendarSources(sources, editingSourceId: readOnly.id), [
+      destination,
+    ]);
+  });
+
   test(
     'Nextcloud actions fail closed without effective discovery capabilities',
     () {
