@@ -1594,14 +1594,24 @@ Finder journalScheduleSearchInput() {
 
 Future<void> openJournalSearch(WidgetTester tester) async {
   await _dismissSourcesSheet(tester);
+  if (Platform.isAndroid) {
+    // A route can hide its Title input before the underlying Schedule is
+    // ready to receive taps. Wait before deciding whether to toggle Search.
+    await waitJournalWidget(
+      tester,
+      find.byKey(const ValueKey('android-workspace-menu')).hitTestable(),
+    );
+  }
   final input = journalScheduleSearchInput();
   if (Platform.isWindows) {
     await waitJournalWidget(tester, input);
     await tester.tap(input);
   } else if (input.evaluate().isEmpty) {
-    final trigger = Platform.isLinux
-        ? find.byKey(const ValueKey('schedule-search-button'))
-        : find.byTooltip('Search');
+    final trigger =
+        (Platform.isLinux
+                ? find.byKey(const ValueKey('schedule-search-button'))
+                : find.byTooltip('Search'))
+            .hitTestable();
     await waitJournalWidget(tester, trigger);
     await tester.tap(trigger);
   }
@@ -1906,7 +1916,10 @@ Future<void> _refresh(
     await waitJournalWidget(tester, find.text('Refresh all'));
     await _tapVisible(tester, find.text('Refresh all'));
   } else {
-    final menu = find.byKey(const ValueKey('android-workspace-menu'));
+    final menu = find
+        .byKey(const ValueKey('android-workspace-menu'))
+        .hitTestable();
+    await waitJournalWidget(tester, menu);
     await _tapVisible(tester, menu);
     await waitJournalWidget(tester, find.text('Refresh all'));
     await _tapVisible(tester, find.text('Refresh all'));
