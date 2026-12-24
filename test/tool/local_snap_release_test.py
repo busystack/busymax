@@ -41,7 +41,7 @@ class LocalReleaseTest(unittest.TestCase):
         for name in ['pubspec.yaml', 'snap/snapcraft.yaml', 'snap/local/busymax-launch',
                      'linux/io.busystack.busymax.metainfo.xml',
                      'windows/runner/Runner.rc', 'android/app/build.gradle.kts',
-                     'tool/check_release_pull_request.py', 'tool/shared_dependencies.json']:
+                     'tool/check_release_pull_request.py', 'pubspec.lock']:
             target = self.source / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
@@ -241,8 +241,10 @@ class LocalReleaseTest(unittest.TestCase):
                 self.assertEqual(cache, workspace / 'pub-cache')
                 self.assertEqual(list(cache.iterdir()), [])
                 (cache / 'restored-hosted-package').write_text('upstream archive')
-            if failure == 'dependency' and 'tool/checkout_shared_dependencies.py' in args:
-                raise release.ReleaseError('Missing pinned dependency.')
+            if 'tool/verify_shared_dependencies.py' in args:
+                if failure == 'dependency':
+                    raise release.ReleaseError('Missing pinned dependency.')
+                return json.dumps({'busystack_dav': {'revision': 'b' * 40}})
             if 'tool/verify_upstream_packages.py' in args:
                 compiled = any(cmd[1:3] == ['build', 'linux'] for cmd in seen)
                 if failure == ('post-integrity' if compiled else 'pre-integrity'):
@@ -280,7 +282,8 @@ class LocalReleaseTest(unittest.TestCase):
         self.assertTrue(list((workspace/'artifacts').glob('*.sha256')))
         self.assertFalse(list(workspace.glob('.oauth-*')))
         self.assertNotIn(self.installed['client_secret'], json.dumps(manifest))
-        self.assertTrue(any('tool/checkout_shared_dependencies.py' in cmd for cmd in seen))
+        self.assertEqual(manifest['dependencies']['busystack_dav']['revision'], 'b' * 40)
+        self.assertEqual(sum('tool/verify_shared_dependencies.py' in cmd for cmd in seen), 2)
         self.assertTrue(any(cmd[1:] == ['test', '--no-pub', '--reporter', 'expanded'] for cmd in seen))
         self.assertTrue(any(cmd[:2] == ['snapcraft','pack'] and '--use-lxd' in cmd for cmd in seen))
         packing = next(cmd for cmd in seen if cmd[:2] == ['snapcraft','pack'])

@@ -10,13 +10,21 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # Exact contacts main revision: tool/shared_dependencies.json.
   busystack_contacts:
-    path: ../busystack_contacts
+    git:
+      url: https://github.com/busystack/busystack_contacts.git
+      tag_pattern: v{{version}}
+    version: ^0.1.0
   busystack_dav:
-    path: ../busystack_dav
+    git:
+      url: https://github.com/busystack/busystack_dav.git
+      tag_pattern: v{{version}}
+    version: ^0.1.0
   busystack_graph:
-    path: ../busystack_graph
+    git:
+      url: https://github.com/busystack/busystack_graph.git
+      tag_pattern: v{{version}}
+    version: ^0.1.0
   flutter_localizations:
     sdk: flutter
   collection: ^1.19.0

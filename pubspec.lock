@@ -147,23 +147,29 @@ packages:
   busystack_contacts:
     dependency: "direct main"
     description:
-      path: "../busystack_contacts"
-      relative: true
-    source: path
+      path: "."
+      resolved-ref: "07274bb470307293d945c9d977de72deadf97e5f"
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_contacts.git"
+    source: git
     version: "0.1.0"
   busystack_dav:
     dependency: "direct main"
     description:
-      path: "../busystack_dav"
-      relative: true
-    source: path
+      path: "."
+      resolved-ref: "1416778d1ae184479fa142869f14ecc4132745db"
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_dav.git"
+    source: git
     version: "0.1.0"
   busystack_graph:
     dependency: "direct main"
     description:
-      path: "../busystack_graph"
-      relative: true
-    source: path
+      path: "."
+      resolved-ref: bf3a41f52b825904b82d797e40a7e70fd05e3ad5
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_graph.git"
+    source: git
     version: "0.1.0"
   characters:
     dependency: transitive

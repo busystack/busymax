@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an exact committed release in new sibling checkouts; never publish."""
+"""Build an exact committed release in an isolated checkout; never publish."""
 from __future__ import annotations
 
 import argparse
@@ -422,13 +422,14 @@ def build(options):
     run(['git', 'clone', '--no-hardlinks', '--no-checkout', source, root], workspace, log=log, redactions=redactions)
     run(['git', 'checkout', '--detach', options.revision], root, log=log, redactions=redactions)
     require(not (root / 'build').exists(), 'A stale Flutter bundle reached the isolated source checkout.')
-    step(['python3', 'tool/checkout_shared_dependencies.py'], 'Materializing exact pinned sibling dependencies')
     flutter = options.flutter.resolve()
     integrity = ['python3', 'tool/verify_upstream_packages.py', '--sdk', flutter.parent.parent,
                  '--require-target', 'linux-debug', '--require-target', 'linux-release']
     step([flutter, 'precache', '--linux'], 'Acquiring official Linux engine artifacts')
     step([options.flutter.resolve(), 'pub', 'get', '--enforce-lockfile'], 'Resolving locked Flutter dependencies')
     step(integrity, 'Verifying official SDK and resolved dependencies')
+    verify_shared = ['python3', 'tool/verify_shared_dependencies.py']
+    dependencies = json.loads(step(verify_shared, 'Verifying resolved shared Git releases'))
     step([options.flutter.resolve(), 'gen-l10n'], 'Generating localization')
     step([dart, 'run', 'build_runner', 'build', '--force-jit'], 'Generating Drift sources')
     step(['git', 'diff', '--exit-code'], 'Verifying generated-source and lockfile consistency')
@@ -456,6 +457,8 @@ def build(options):
         step([options.flutter.resolve(), 'build', 'linux', '--no-pub', '--release', '-t', 'lib/main_linux.dart',
               f'--dart-define-from-file={defines}'], 'Compiling configured Linux application')
         step(integrity, 'Verifying official SDK and dependencies after compilation')
+        require(json.loads(step(verify_shared, 'Rechecking shared Git releases after compilation')) == dependencies,
+                'Resolved shared Git revisions changed during compilation.')
         bundle_gate(root / 'build/linux/x64/release/bundle', configuration, options.version)
         step(['git', 'diff', '--exit-code'], 'Verifying source and dependency locks after compilation')
     output = workspace / 'artifacts'
@@ -485,7 +488,7 @@ def build(options):
                 'version': options.version, 'revision': options.revision,
                 'sha256': digest, 'artifact': str(artifact), 'flutter': '3.50.1', 'dart': '3.14.0',
                 'snapcraft': SNAPCRAFT_VERSION, 'base': 'core24', 'grade': 'devel', 'confinement': 'strict',
-                'dependencies': json.loads((root / 'tool/shared_dependencies.json').read_text()),
+                'dependencies': dependencies,
                 'google_registration': 'busymaxManaged',
                 'google_client_id_sha256': hashlib.sha256(configuration['BUSYMAX_GOOGLE_OAUTH_CLIENT_ID'].encode()).hexdigest(),
                 'google_project_id': configuration['BUSYMAX_GOOGLE_OAUTH_PROJECT_ID'], 'managed_microsoft': 'BUSYMAX_MICROSOFT_OAUTH_CLIENT_ID' in configuration,

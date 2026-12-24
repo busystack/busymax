@@ -64,12 +64,10 @@ tool/release/build_snap_local.sh \
   --workspace /path/to/new-release-workspace
 ```
 
-The workspace must not exist. It contains independent `busymax/`,
-`busystack_contacts/`, `busystack_dav/` and `busystack_graph/` Git checkouts.
-Dependencies are materialized at the exact manifest revisions. Existing sibling
-repositories and earlier worktrees remain untouched. Failed workspaces are
-retained for inspection; choose a new path for another attempt. No reset,
-forced worktree removal, or destructive cleanup is used.
+Use a new workspace for each build. It contains an isolated BusyMax checkout and
+a dedicated Pub cache. The builder verifies the resolved package roots and Git
+commits against the committed lockfile and records those revisions in release
+evidence. Failed workspaces are retained for inspection.
 
 Command output is redacted incrementally, flushed to the terminal and
 `build.log`, and includes expanded Flutter test names. Each step records its

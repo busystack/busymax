@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, 'release/v*']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,9 +26,6 @@ jobs:
         env:
           RELEASE_PR_TITLE: ${{ github.event.pull_request.title }}
         run: python3 tool/check_release_pull_request.py
-
-      - name: Materialize pinned shared dependencies
-        run: python3 tool/checkout_shared_dependencies.py
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5

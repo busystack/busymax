@@ -15,7 +15,6 @@ The workflows verify the selected SDK with `tool/verify_flutter_sdk.dart`.
 After installing Flutter 3.50.1, prepare the checkout in this order:
 
 ```bash
-python3 tool/checkout_shared_dependencies.py
 flutter pub get --enforce-lockfile
 flutter gen-l10n
 dart run build_runner build --force-jit
@@ -30,12 +29,23 @@ BusyMax uses the SDK Material types through
 calendar package share their theme and widget types. Flutter 3.50's localization
 generator still emits the matching SDK Material and Cupertino delegates.
 
-The shared packages are ordinary siblings of `busymax/`. Their canonical URLs
-and exact commits are recorded in `tool/shared_dependencies.json`.
-`busystack_contacts` develops on `main`; its tested commit is pinned there for
-reproducible builds while `pubspec.yaml` and `pubspec.lock` resolve the sibling
-path. The checkout tool rejects a different origin, revision, or dirty sibling;
-use the pinned checkouts before running Pub, CI, or release packaging.
+Pub resolves shared libraries from versioned Git releases. The application lockfile records their exact commits.
+
+For local library development, create an ignored `pubspec_overrides.yaml` in
+the application checkout. Keep the overrides from `pubspec.yaml` in the local
+file alongside the libraries you are editing:
+
+```yaml
+dependency_overrides:
+  fluent_ui: 4.16.1
+  yaru_window: 0.2.2
+  xdg_status_notifier_item: 0.0.1
+  busystack_contacts:
+    path: /path/to/busystack_contacts
+```
+
+Use ordinary `flutter pub get` while working with overrides. Remove the override
+file and restore the committed lockfile before running locked verification.
 
 New desktop **Connect with BusyMax** connections require explicitly active
 registrations in [`BuildConfig`](../lib/src/config/build_config.dart):

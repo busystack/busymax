@@ -11,6 +11,7 @@ void main() {
       'pull_request:',
       'push:',
       'branches: [main]',
+      "branches: [main, 'release/v*']",
       'cancel-in-progress: true',
       'runs-on: ubuntu-24.04',
       "flutter-version: '3.50.1'",
@@ -18,7 +19,6 @@ void main() {
       '--expected-flutter 3.50.1',
       '--expected-dart 3.14.0',
       'tool/check_release_pull_request.py',
-      'tool/checkout_shared_dependencies.py',
       r'"$BUSYMAX_FLUTTER_EXECUTABLE" pub get --enforce-lockfile',
       r'"$BUSYMAX_FLUTTER_EXECUTABLE" gen-l10n',
       'run build_runner build',
@@ -47,6 +47,7 @@ void main() {
       'busymax-snap-ci-non-production',
       'busymax-source',
       'tool/package_source.py',
+      'tool/checkout_shared_dependencies.py',
       'snapcraft upload',
     ]) {
       expect(workflow, isNot(contains(removed)));
