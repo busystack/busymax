@@ -27,7 +27,7 @@ void main() {
         RegExp(r'<release version="([^"]+)"'),
       );
 
-      expect(pubspecVersion, '0.5.0');
+      expect(pubspecVersion, '0.5.1');
       expect(snapVersion, pubspecVersion);
       expect(metainfoVersion, pubspecVersion);
       final windowsNumber = [...pubspecVersion.split('.'), '0'].join(',');
@@ -39,7 +39,7 @@ void main() {
         windowsRunner,
         contains('#define VERSION_AS_STRING "$pubspecVersion"'),
       );
-      expect(androidBuild, contains('versionCode = 12'));
+      expect(androidBuild, contains('versionCode = 13'));
       expect(androidBuild, contains('versionName = flutter.versionName'));
 
       for (final document in [snap, metainfo]) {
