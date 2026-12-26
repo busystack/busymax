@@ -281,7 +281,7 @@ void main() {
         startTimeZone: 'UTC',
         endDateTime: '2026-06-08T10:00:00',
         endTimeZone: 'UTC',
-        categoriesJson: ['Unknown'],
+        categoriesJson: ['Unknown, original', 'To, remove'],
       ),
     );
     final eventId = (await db.select(db.calendarEvents).getSingle()).id;
@@ -298,7 +298,12 @@ void main() {
             (ref, accountId) async => [
               const MicrosoftMasterCategory(
                 id: 'category-1',
-                displayName: 'Work',
+                displayName: 'Work, team',
+                color: 'preset7',
+              ),
+              const MicrosoftMasterCategory(
+                id: 'category-2',
+                displayName: 'To, remove',
                 color: 'preset7',
               ),
             ],
@@ -322,17 +327,22 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Work').last);
+    await tester.ensureVisible(find.text('Work, team').last);
     await tester.pumpAndSettle();
-    final choice = find.widgetWithText(ToggleButton, 'Work');
+    final choice = find.widgetWithText(ToggleButton, 'Work, team');
     await tester.tap(choice);
+    await tester.pumpAndSettle();
+    final removed = find.widgetWithText(ToggleButton, 'To, remove');
+    await tester.ensureVisible(removed);
+    await tester.pumpAndSettle();
+    await tester.tap(removed);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
     await tester.pumpAndSettle();
     final request = jsonDecode(
       (await db.select(db.pendingOps).getSingle()).requestJson,
     ) as Map;
-    expect(request['categoriesJson'], ['Unknown', 'Work']);
+    expect(request['categoriesJson'], ['Unknown, original', 'Work, team']);
   });
 
   testWidgets(

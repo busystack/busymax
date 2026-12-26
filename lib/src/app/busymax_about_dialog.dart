@@ -24,6 +24,13 @@ Future<void> showBusyMaxAboutDialog(BuildContext context) {
 class BusyMaxAboutDialog extends StatelessWidget {
   const BusyMaxAboutDialog({super.key});
 
+  // The package versions are the Git releases locked in pubspec.lock.
+  static const _sharedLibraries = {
+    'busystack_contacts': '0.1.0',
+    'busystack_dav': '0.1.0',
+    'busystack_graph': '0.1.0',
+  };
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -85,6 +92,16 @@ class BusyMaxAboutDialog extends StatelessWidget {
                   _openExternalUri(Uri.parse(_busyMaxRepositoryUrl)),
                 ),
               ),
+              ..._sharedLibraries.entries.map((library) {
+                final url = 'https://github.com/busystack/${library.key}';
+                return BusyMaxActionRow(
+                  title: '${library.key} · v${library.value}',
+                  subtitle: url,
+                  leading: const Icon(YaruIcons.code),
+                  trailing: const Icon(YaruIcons.external_link),
+                  onTap: () => unawaited(_openExternalUri(Uri.parse(url))),
+                );
+              }),
             ],
           ),
         ],

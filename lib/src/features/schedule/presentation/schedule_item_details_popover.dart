@@ -11,7 +11,7 @@ import '../../../journal/presentation/journal_item_details.dart';
 import '../../../l10n/l10n.dart';
 import '../../../schedule/schedule_item.dart';
 import '../../../providers/busy_provider.dart';
-import '../../../schedule/schedule_projection.dart';
+import '../../../ui/common/schedule/schedule_item_style.dart';
 import '../../maps/application/external_location_launcher.dart';
 import '../../people/presentation/dav_item_people_details.dart';
 import '../../attachments/presentation/dav_attachments_section.dart';
@@ -213,7 +213,7 @@ class _ScheduleDetailsHeader extends StatelessWidget {
           height: BusyMaxSizes.iconSm,
           margin: const EdgeInsets.only(top: BusyMaxSpacing.xs),
           decoration: BoxDecoration(
-            color: ScheduleProjection.colorForItem(item, theme.brightness),
+            color: ScheduleItemStyle.colorForItem(item, theme.brightness),
             shape: BoxShape.circle,
           ),
         ),
@@ -452,7 +452,7 @@ class _ScheduleItemDetails extends StatelessWidget {
         },
         text:
             journal?.sourceName ??
-            ScheduleProjection.sourceLabelForScheduleItem(item),
+            ScheduleItemStyle.sourceLabelForScheduleItem(item),
       ),
       if (_accountLabel(item) case final account? when account.isNotEmpty)
         _ScheduleDetailRow(icon: YaruIcons.user, text: account),

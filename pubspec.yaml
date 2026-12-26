@@ -1,7 +1,7 @@
 name: busymax
 description: BusyMax calendar and task manager.
 publish_to: 'none'
-version: 0.5.0
+version: 0.5.1
 
 environment:
   sdk: ^3.14.0
@@ -10,13 +10,21 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # Exact contacts main revision: tool/shared_dependencies.json.
   busystack_contacts:
-    path: ../busystack_contacts
+    git:
+      url: https://github.com/busystack/busystack_contacts.git
+      tag_pattern: v{{version}}
+    version: ^0.1.0
   busystack_dav:
-    path: ../busystack_dav
+    git:
+      url: https://github.com/busystack/busystack_dav.git
+      tag_pattern: v{{version}}
+    version: ^0.1.0
   busystack_graph:
-    path: ../busystack_graph
+    git:
+      url: https://github.com/busystack/busystack_graph.git
+      tag_pattern: v{{version}}
+    version: ^0.1.0
   flutter_localizations:
     sdk: flutter
   collection: ^1.19.0
@@ -60,6 +68,7 @@ dependencies:
 
 dev_dependencies:
   analyzer: ^14.4.0
+  yaml: ^3.1.4
   flutter_test:
     sdk: flutter
   integration_test:
@@ -71,6 +80,7 @@ dev_dependencies:
   mocktail: ^1.0.0
 
   file_selector_platform_interface: any
+  url_launcher_platform_interface: ^2.3.2
   fake_async: any
 dependency_overrides:
   fluent_ui: 4.16.1

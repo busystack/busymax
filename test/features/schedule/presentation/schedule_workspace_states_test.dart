@@ -2,27 +2,108 @@ import 'dart:async';
 
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/busymax_design.dart';
-import 'package:busymax/src/app/linux/linux_header_style.dart';
 import 'package:busymax/src/app/busymax_surface_colors.dart';
+import 'package:busymax/src/app/linux/linux_header_style.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_agenda_view.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_empty_states.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_month_view.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_sidebar.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_agenda_view.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_month_view.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_year_view.dart';
-import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/schedule/schedule_filters.dart';
+import 'package:busymax/src/schedule/schedule_item.dart';
+import 'package:busymax/src/schedule/schedule_range.dart';
+import 'package:busymax/src/schedule/schedule_repository.dart';
+import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaru/yaru.dart';
 
 import '../../../test_localized_app.dart';
 
 void main() {
+  testWidgets('only visible ranges reload on committed changes, not resize', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(590, 700);
+    addTearDown(tester.view.reset);
+    final revisions = StreamController<int>();
+    addTearDown(revisions.close);
+    final reads = <int>[];
+    await _pumpWorkspace(
+      tester,
+      accountsFactory: () => Stream.value(const []),
+      overrides: [
+        scheduleRepositoryProvider.overrideWith(
+          (ref) =>
+              _CountingScheduleRepository(ref.watch(databaseProvider), reads),
+        ),
+        scheduleDataRevisionProvider.overrideWith((ref) => revisions.stream),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(reads, [7]);
+    tester.view.physicalSize = const Size(620, 700);
+    await tester.pumpAndSettle();
+    expect(reads, [7]);
+
+    tester.view.physicalSize = const Size(1450, 800);
+    await tester.pumpAndSettle();
+    expect(reads, [7, greaterThanOrEqualTo(28)]);
+    tester.view.physicalSize = const Size(1500, 830);
+    await tester.pumpAndSettle();
+    expect(reads, hasLength(2));
+    final month = reads.last;
+    revisions.add(1);
+    await tester.pumpAndSettle();
+    expect(reads.skip(2), unorderedEquals([7, month]));
+    tester.view.physicalSize = const Size(590, 700);
+    await tester.pumpAndSettle();
+    revisions.add(2);
+    await tester.pumpAndSettle();
+    expect(reads.skip(4), [7]);
+  });
+
+  testWidgets(
+    'keyboard view commands switch the live planner and preserve Today mode',
+    (tester) async {
+      await _pumpWorkspace(
+        tester,
+        accountsFactory: () => Stream.value(const []),
+      );
+      await tester.pumpAndSettle();
+      for (final (key, view) in [
+        (
+          LogicalKeyboardKey.digit1,
+          find.byKey(const ValueKey('schedule-day-planner')),
+        ),
+        (
+          LogicalKeyboardKey.digit2,
+          find.byKey(const ValueKey('schedule-week-planner')),
+        ),
+        (LogicalKeyboardKey.digit3, find.byType(ScheduleMonthView)),
+        (LogicalKeyboardKey.digit4, find.byType(ScheduleYearView)),
+        (LogicalKeyboardKey.digit5, find.byType(ScheduleAgendaView)),
+      ]) {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(view, findsOneWidget, reason: key.keyLabel);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        expect(view, findsOneWidget);
+      }
+    },
+  );
+
   for (final mode in ScheduleViewMode.values) {
     testWidgets('empty inventory renders the saved ${mode.name} calendar', (
       tester,
@@ -334,6 +415,7 @@ Future<void> _pumpWorkspace(
   WidgetTester tester, {
   required Stream<List<AccountEntity>> Function() accountsFactory,
   ScheduleViewMode mode = ScheduleViewMode.week,
+  List<Override> overrides = const [],
 }) async {
   final database = AppDatabase.memoryForTests();
   addTearDown(database.close);
@@ -345,6 +427,7 @@ Future<void> _pumpWorkspace(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...overrides,
         databaseProvider.overrideWithValue(database),
         accountsStreamProvider.overrideWith((ref) => accountsFactory()),
         localTimeZoneProvider.overrideWithValue('UTC'),
@@ -365,4 +448,18 @@ class _MemorySettingsStore implements LocalSettingsStore {
 
   @override
   Future<void> save(Map<String, Object?> json) async {}
+}
+
+class _CountingScheduleRepository extends ScheduleRepository {
+  _CountingScheduleRepository(super.database, this.reads);
+  final List<int> reads;
+
+  @override
+  Future<List<ScheduleItem>> listItems({
+    required ScheduleRange range,
+    ScheduleFilters filters = const ScheduleFilters(),
+  }) async {
+    reads.add((range.end.difference(range.start).inHours / 24).round());
+    return const [];
+  }
 }

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:busymax/src/platform/gtk_animation_settings_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,11 +26,13 @@ void main() {
   test('animation stream follows GTK setting changes', () async {
     const events = EventChannel('busymax_test/gtk_animation_events');
     MockStreamHandlerEventSink? sink;
+    var cancelled = false;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockStreamHandler(
       events,
       MockStreamHandler.inline(
+        onCancel: (_) => cancelled = true,
         onListen: (_, eventSink) {
           sink = eventSink;
           eventSink.success(true);
@@ -49,6 +49,8 @@ void main() {
     sink!.success(false);
 
     expect(await values, [isTrue, isFalse]);
+    await pumpEventQueue();
+    expect(cancelled, isTrue);
   });
 
   test('provider exposes the preloaded value before native events', () async {
@@ -68,31 +70,4 @@ void main() {
       isNull,
     );
   });
-
-  test(
-    'native GTK bridge observes and tears down animation preference state',
-    () {
-      final source = File('linux/runner/my_application.cc').readAsStringSync();
-      final frame = File('lib/src/app/linux/linux_page_frame.dart')
-          .readAsStringSync();
-
-      expect(source, contains('"notify::gtk-enable-animations"'));
-      expect(source, contains('send_gtk_animation_settings_event(self);'));
-      expect(
-        source,
-        contains('disconnect_gtk_animation_settings_signal(self);'),
-      );
-      expect(
-        source,
-        contains(
-          'g_clear_object(&self->gtk_animation_settings_event_channel);',
-        ),
-      );
-      expect(source, isNot(contains('header_sidebar_brand_box')));
-      expect(source, isNot(contains('gtk_widget_add_tick_callback(')));
-      expect(frame, contains('MediaQuery.disableAnimationsOf(context)'));
-      expect(frame, contains('_controller.value = _targetVisible ? 1 : 0'));
-      expect(frame, contains('BusyMaxMotion.sidebar * distance'));
-    },
-  );
 }

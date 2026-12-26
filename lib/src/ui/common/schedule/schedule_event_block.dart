@@ -6,7 +6,7 @@ import 'schedule_presentation.dart';
 import '../../../app/busymax_surface_colors.dart';
 import '../../../l10n/l10n.dart';
 import '../../../schedule/schedule_item.dart';
-import '../../../schedule/schedule_projection.dart';
+import 'schedule_item_style.dart';
 import '../../../features/schedule/presentation/schedule_item_selection.dart';
 
 class ScheduleEventBlock extends StatefulWidget {
@@ -69,7 +69,7 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
     final tooltipDetails = _tooltipDetails(context);
     final interactive = widget.onTap != null;
     final focusBorder = BorderSide(color: colorScheme.primary, width: 2);
-    final sourceAccent = ScheduleProjection.colorForItem(
+    final sourceAccent = ScheduleItemStyle.colorForItem(
       widget.item,
       colorScheme.brightness,
     );
@@ -191,7 +191,7 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
       if (!widget.item.allDay && widget.item.start != null) _timeRange(context),
       if (event is CalendarScheduleItem && event.location?.isNotEmpty == true)
         event.location!,
-      ScheduleProjection.sourceLabelForScheduleItem(widget.item),
+      ScheduleItemStyle.sourceLabelForScheduleItem(widget.item),
     ];
     return parts.join(' · ');
   }
@@ -205,7 +205,7 @@ class _ScheduleEventBlockState extends State<ScheduleEventBlock> {
         context.l10n.journalDraftSaved,
       if (event is CalendarScheduleItem && event.location?.isNotEmpty == true)
         event.location!,
-      ScheduleProjection.sourceLabelForScheduleItem(widget.item),
+      ScheduleItemStyle.sourceLabelForScheduleItem(widget.item),
     ].where((part) => part.isNotEmpty).join(', ');
   }
 

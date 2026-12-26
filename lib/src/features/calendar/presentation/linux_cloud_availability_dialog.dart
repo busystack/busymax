@@ -1,19 +1,15 @@
-import '../application/guest_availability.dart';
-
-import 'dart:async';
-
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:yaru/yaru.dart';
 
-import '../../../app/app_bootstrap.dart';
 import '../../../app/busymax_design.dart';
 import '../../../app/busymax_dialogs.dart';
 import '../../../calendar_providers/calendar_sync_dto.dart';
 import '../../../core/logging/redacting_logger.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/time_format_scope.dart';
+import '../application/guest_availability_provider.dart';
 import '../domain/event_editor_draft.dart';
 
 Future<void> showLinuxCloudAvailabilityDialog(
@@ -29,7 +25,7 @@ Future<void> showLinuxCloudAvailabilityDialog(
   ),
 );
 
-class _LinuxCloudAvailabilityDialog extends ConsumerStatefulWidget {
+class _LinuxCloudAvailabilityDialog extends ConsumerWidget {
   const _LinuxCloudAvailabilityDialog({
     required this.draft,
     this.calendarTimeZone,
@@ -39,51 +35,13 @@ class _LinuxCloudAvailabilityDialog extends ConsumerStatefulWidget {
   final String? calendarTimeZone;
 
   @override
-  ConsumerState<_LinuxCloudAvailabilityDialog> createState() =>
-      _LinuxCloudAvailabilityDialogState();
-}
-
-class _LinuxCloudAvailabilityDialogState
-    extends ConsumerState<_LinuxCloudAvailabilityDialog> {
-  bool _loading = true;
-  int _generation = 0;
-  Object? _error;
-  List<FreeBusyCalendarResultDto> _results = const [];
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final generation = ++_generation;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final fetched = await loadCloudGuestAvailability(
-        client: ref.read(
-          calendarRemoteApiClientForAccountProvider(widget.draft.accountId),
-        ),
-        draft: widget.draft,
-        calendarTimeZone: widget.calendarTimeZone,
-      );
-      if (mounted && generation == _generation) {
-        _results = fetched.values.toList();
-      }
-    } on Object catch (error) {
-      if (mounted && generation == _generation) _error = error;
-    } finally {
-      if (mounted && generation == _generation) {
-        setState(() => _loading = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final request = guestAvailabilityFor(
+      draft,
+      calendarTimeZone: calendarTimeZone,
+    );
+    final state = ref.watch(request);
+    final error = state.isLoading ? null : state.error;
     final l10n = context.l10n;
     final date = DateFormat.yMMMd(Localizations.localeOf(context).toString());
     String interval(BusySlotDto slot) =>
@@ -95,7 +53,7 @@ class _LinuxCloudAvailabilityDialogState
       maxWidth: 600,
       actions: [
         BusyMaxPushButton.standard(
-          onPressed: _loading ? null : _load,
+          onPressed: state.isLoading ? null : () => ref.invalidate(request),
           child: Text(l10n.refresh),
         ),
         BusyMaxPushButton.suggested(
@@ -104,10 +62,11 @@ class _LinuxCloudAvailabilityDialogState
         ),
       ],
       children: [
-        if (_loading) const Center(child: YaruCircularProgressIndicator()),
-        if (_error != null) Text(redactForLog(_error)),
-        if (!_loading && _error == null)
-          for (final result in _results)
+        if (state.isLoading)
+          const Center(child: YaruCircularProgressIndicator()),
+        if (error != null) Text(redactForLog(error)),
+        if (!state.isLoading && error == null)
+          for (final result in state.requireValue.cloud.values)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Column(

@@ -15,7 +15,7 @@ import '../../features/recurrence/domain/event_recurrence_codec.dart';
 import '../../features/recurrence/domain/recurrence_rule.dart';
 import '../../providers/busy_provider.dart';
 import '../../l10n/l10n.dart';
-import '../../schedule/schedule_projection.dart';
+import '../common/schedule/schedule_item_style.dart';
 
 final windowsJournalNavigation = BusyMaxWindowCloseCoordinator();
 
@@ -126,7 +126,7 @@ final class WindowsJournalControls
                     ),
                     color: journalColors == null
                         ? null
-                        : ScheduleProjection.sourceColor(
+                        : ScheduleItemStyle.sourceColor(
                             choice.id,
                             journalColors[choice.id],
                             FluentTheme.of(context).brightness,

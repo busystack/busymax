@@ -1,101 +1,91 @@
-import '../../../platform/gtk_animation_settings_service.dart';
-import '../../sync/linux_sync_feedback.dart';
-import '../../sync/sync_request.dart';
-import '../../sync/domain_sync_schedule.dart';
-import '../../../schedule/schedule_creation_destinations.dart';
-import '../../../dav/storage/dav_collection_capabilities.dart';
-import '../../../db/app_database.dart' show DavCollection;
-import '../../../journal/presentation/journal_pane.dart';
-import '../../../journal/presentation/journal_desktop_files.dart';
-import '../../../journal/presentation/journal_item_details.dart';
-import '../../../journal/presentation/linux_journal_dialog.dart';
-import '../../../journal/journal_repository.dart';
-import '../../../schedule/schedule_sidebar_sources.dart';
-import '../../../schedule/schedule_agenda_query.dart';
-
-import 'package:intl/intl.dart';
-
-import '../../sync/account_recovery_feedback.dart';
-import '../../../l10n/oauth_error_description.dart';
-
 import 'dart:async';
 
-import '../../../l10n/nextcloud_collection_error_description.dart';
-
+import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:yaru/yaru.dart';
 
 import '../../../app/app_bootstrap.dart';
 import '../../../app/busymax_about_dialog.dart';
 import '../../../app/busymax_design.dart';
-import '../../../app/busymax_header_actions.dart';
-import '../../../app/common/busymax_motion_widgets.dart';
 import '../../../app/busymax_dialogs.dart';
+import '../../../app/busymax_header_actions.dart';
 import '../../../app/busymax_keyboard_shortcuts_dialog.dart';
 import '../../../app/busymax_layout.dart';
 import '../../../app/busymax_shortcuts.dart';
 import '../../../app/busymax_surface_colors.dart';
-import '../../../app/busymax_window_close.dart';
-import '../../../app/linux/linux_page_frame.dart';
+import '../../../app/common/busymax_motion_widgets.dart';
 import '../../../app/linux/linux_header_style.dart';
-import '../../../core/logging/redacting_logger.dart';
+import '../../../app/linux/linux_page_frame.dart';
 import '../../../calendar_providers/calendar_mutation.dart';
+import '../../../core/logging/redacting_logger.dart';
+import '../../../dav/storage/dav_collection_capabilities.dart';
+import '../../../db/app_database.dart' show DavCollection;
 import '../../../features/accounts/data/accounts_repository.dart';
 import '../../../features/calendar/data/calendar_repository.dart';
 import '../../../features/connectivity/network_connectivity_service.dart';
 import '../../../features/feedback/presentation/feedback_dialog.dart';
 import '../../../features/sync/sync_auth_error.dart';
+import '../../../journal/journal_repository.dart';
+import '../../../journal/presentation/journal_desktop_files.dart';
+import '../../../journal/presentation/journal_item_details.dart';
+import '../../../journal/presentation/journal_pane.dart';
+import '../../../journal/presentation/linux_journal_dialog.dart';
 import '../../../l10n/l10n.dart';
+import '../../../l10n/nextcloud_collection_error_description.dart';
+import '../../../l10n/oauth_error_description.dart';
 import '../../../l10n/week_preferences_scope.dart';
+import '../../../platform/gtk_animation_settings_service.dart';
+import '../../../schedule/schedule_agenda_query.dart';
 import '../../../schedule/schedule_commands.dart';
+import '../../../schedule/schedule_creation_destinations.dart';
+import '../../../schedule/schedule_event_rescheduling.dart';
 import '../../../schedule/schedule_filters.dart';
 import '../../../schedule/schedule_item.dart';
-import '../../../schedule/schedule_event_rescheduling.dart';
-import '../../../ui/common/schedule/schedule_interactions.dart';
-import '../../calendar/application/save_event_draft.dart';
-import '../../calendar/domain/event_timing_policy.dart';
-import '../../../schedule/schedule_projection.dart';
-import '../../../schedule/schedule_range.dart';
 import '../../../schedule/schedule_navigation_intent.dart';
-import '../../../schedule/task_list_mutation_intent.dart';
+import '../../../schedule/schedule_projection.dart';
+import '../../../schedule/schedule_query.dart';
+import '../../../schedule/schedule_range.dart';
 import '../../../schedule/schedule_repository.dart';
 import '../../../schedule/schedule_scope.dart';
+import '../../../schedule/schedule_search_criteria.dart';
+import '../../../schedule/schedule_sidebar_sources.dart';
 import '../../../schedule/schedule_source_visibility.dart';
 import '../../../schedule/schedule_view_mode.dart';
-
-import 'package:busymax/src/providers/busy_provider.dart';
-
-import '../../calendar/presentation/event_editor.dart';
+import '../../../schedule/schedule_task_mutations.dart';
+import '../../../schedule/task_list_mutation_intent.dart';
+import '../../calendar/application/save_event_draft.dart';
 import '../../calendar/domain/event_editor_draft.dart';
+import '../../calendar/domain/event_timing_policy.dart';
+import '../../calendar/presentation/event_editor.dart';
 import '../../calendar/presentation/event_guest_delivery_dialog.dart';
-import '../../task_lists/data/task_lists_repository.dart';
-import '../../tasks/data/tasks_repository.dart';
-import '../../tasks/domain/task_checklist_item.dart';
-import '../../tasks/presentation/new_task_dialog.dart';
-import '../../tasks/presentation/task_details_pane.dart';
 import '../../maps/application/external_location_launcher.dart';
 import '../../recurrence/presentation/recurrence_summary.dart';
+import '../../sync/account_recovery_feedback.dart';
+import '../../sync/domain_sync_schedule.dart';
+import '../../sync/linux_sync_feedback.dart';
+import '../../sync/sync_request.dart';
+import '../../task_lists/data/task_lists_repository.dart';
+import '../../tasks/domain/task_checklist_item.dart';
+import '../../tasks/presentation/new_task_dialog.dart';
 import '../application/saved_schedule_location.dart';
-import 'schedule_agenda_view.dart';
+import '../application/schedule_export.dart';
+import 'linux_event_attachments_dialog.dart';
+import 'linux_schedule_body.dart';
 import 'schedule_anchored_popover.dart';
 import 'schedule_create_menu.dart';
-import 'schedule_day_week_view.dart';
-import 'schedule_empty_states.dart';
-import 'schedule_item_details_popover.dart';
-import 'linux_event_attachments_dialog.dart';
 import 'schedule_event_details_format.dart';
+import 'schedule_item_details_popover.dart';
 import 'schedule_item_exporter.dart';
-import 'cloud_calendar_series_export.dart';
 import 'schedule_item_selection.dart';
-import 'schedule_month_view.dart';
-import 'schedule_sidebar.dart';
 import 'schedule_search_filters.dart';
-import '../../../schedule/schedule_search_criteria.dart';
+import 'schedule_sidebar.dart';
+import 'schedule_task_details_overlay.dart';
+import 'schedule_task_route_controller.dart';
 import 'schedule_toolbar.dart';
-import 'schedule_year_view.dart';
 
 enum _ScheduleShortcut {
   search,
@@ -215,7 +205,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   var _selectedDate = DateTime.now();
   var _mode = ScheduleViewMode.week;
   late ScheduleScope _scope;
-  _TaskDetailsTarget? _taskDetailsTarget;
   var _sidebarCollapsed = false;
   var _sidebarTransitionGeneration = 0;
   var _searchActive = false;
@@ -251,21 +240,38 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   var _agendaOverdueTaskLimit = _agendaInitialTaskBucketLimit;
   var _agendaNoDateTaskLimit = _agendaInitialTaskBucketLimit;
   ScheduleViewMode? _lastSettingsMode;
-  var _initialTaskHandled = false;
-  var _initialTaskOpening = false;
-  var _initialTaskWatchGeneration = 0;
-  StreamSubscription<ScheduleTaskTarget?>? _initialTaskTargetSubscription;
-  var _taskDetailsDirty = false;
   final _anchoredPopoverController = ScheduleAnchoredPopoverController();
   var _handlingModalHeaderAction = false;
-  final _taskDetailsOverlayKey = GlobalKey<_ScheduleTaskDetailsOverlayState>();
-  var _taskDetailsLifecycleGeneration = 0;
-  Future<void>? _taskDetailsDismissal;
+  final _taskDetailsOverlayKey = GlobalKey<ScheduleTaskDetailsOverlayState>();
+  late final _taskRoute = ScheduleTaskRouteController(
+    watch: (target) => ref
+        .read(scheduleRepositoryProvider)
+        .watchTaskTarget(
+          accountId: target.accountId,
+          taskListId: target.taskListId,
+          taskId: target.taskId,
+        ),
+    confirmDiscard: () => showBusyMaxConfirm(
+      context,
+      title: context.l10n.discardChanges,
+      message: context.l10n.discardChangesConfirmation,
+      confirmLabel: context.l10n.discardChangesAction,
+      destructive: true,
+      barrierColor: Colors.transparent,
+    ),
+    navigate: (location) => GoRouter.maybeOf(context)?.go(location),
+    present: () => _taskDetailsOverlayKey.currentState?.present(),
+    dismiss: () async => _taskDetailsOverlayKey.currentState?.dismiss(),
+    onChanged: () => setState(() {}),
+  );
   var _navigationGeneration = 0;
   ScheduleNavigationIntent? _navigationIntent;
-  var _taskListMutationGeneration = 0;
-  TaskListMutationIntent? _taskListMutationIntent;
-  final _pendingTaskCompletions = <String>{};
+  late final _mutations = ScheduleTaskMutations(
+    repositoryFor: (id) => ref.read(tasksRepositoryForAccountProvider(id)),
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   @override
   void initState() {
@@ -285,7 +291,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     if (createChoiceMenuSession != null) {
       unawaited(createChoiceMenuSession.dismiss());
     }
-    unawaited(_initialTaskTargetSubscription?.cancel());
+    _taskRoute.dispose();
     _searchController.dispose();
     _workspaceFocusNode.dispose();
     super.dispose();
@@ -313,8 +319,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     if (oldWidget.initialTaskAccountId != widget.initialTaskAccountId ||
         oldWidget.initialTaskListId != widget.initialTaskListId ||
         oldWidget.initialTaskId != widget.initialTaskId) {
-      _initialTaskHandled = false;
-      _initialTaskOpening = false;
       _scheduleInitialTaskWatch();
     }
   }
@@ -326,9 +330,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     _initialSearchCriteria = _initialSearchCriteria?.remapTaskLists(
       replacements,
     );
-    // Sync expands recurring cloud events into occurrence rows after the local
-    // save. Requery when those rows arrive so the month view updates itself.
-    ref.watch(scheduleDataRevisionProvider);
     final settings = ref.watch(appSettingsControllerProvider);
     final journalSourcesState = ref.watch(scheduleJournalSourcesProvider);
     final journals = journalSourcesState.valueOrNull ?? const [];
@@ -347,186 +348,182 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     final accountsUnavailable =
         accountsState.hasError && accountsState.valueOrNull == null;
     final accountIds = accounts.map((account) => account.id).toList();
-    final sourcesStream = ref
-        .watch(calendarRepositoryProvider)
-        .watchSourcesForAccounts(accountIds);
+    final sourcesSnapshot = ref.watch(scheduleCalendarSourcesProvider);
+    final listsSnapshot = ref.watch(scheduleTaskListsProvider);
+    final sourcesLoading =
+        sourcesSnapshot.isLoading && !sourcesSnapshot.hasValue;
+    final sourcesUnavailable =
+        sourcesSnapshot.hasError && !sourcesSnapshot.hasValue;
+    final sources =
+        sourcesSnapshot.valueOrNull ?? const <CalendarSourceEntity>[];
+    final taskListsLoading = listsSnapshot.isLoading && !listsSnapshot.hasValue;
+    final taskListsUnavailable =
+        listsSnapshot.hasError && !listsSnapshot.hasValue;
+    final taskLists = listsSnapshot.valueOrNull ?? const <TaskListEntity>[];
+    final visibility = ScheduleSourceVisibility.fromSources(
+      calendarSources: sources,
+      taskLists: taskLists,
+      settings: settings,
+      journals: journals,
+    );
+    _searchSources = sources;
+    _searchTaskLists = taskLists;
+    _searchVisibility = visibility;
+    _searchInventoryReady =
+        accountsState.hasValue &&
+        (journalSourcesState.hasValue || journalSourcesState.hasError) &&
+        !accountsState.isLoading &&
+        !accountsState.hasError &&
+        sourcesSnapshot.hasValue &&
+        !sourcesSnapshot.isLoading &&
+        !sourcesSnapshot.hasError &&
+        listsSnapshot.hasValue &&
+        !listsSnapshot.isLoading &&
+        !listsSnapshot.hasError;
+    if (_searchActive && _searchCriteria == null) {
+      _initializeSearch();
+    }
+    final firstWeekday = _firstWeekday(context);
+    final revealed = _revealedNotificationTarget;
+    final searchCriteria = _searchCriteria;
+    final effectiveSearch = searchCriteria == null
+        ? null
+        : visibility.maskSearch(searchCriteria);
+    final visibleSourceIds = {
+      ...visibility.visibleCalendarSourceIds,
+      if (revealed?.kind == ScheduleWorkspaceCommandKind.openCalendarEvent &&
+          revealed?.sourceId != null)
+        revealed!.sourceId!,
+    };
+    final visibleSources = sources
+        .where(
+          (source) => visibility.visibleCalendarSourceIds.contains(source.id),
+        )
+        .toList();
+    final writableSources = writableCalendarSources(visibleSources);
+    final routedTaskListKey = _initialTaskListKey;
+    final visibleTaskListKeys = <ScheduleTaskListKey>{
+      if (routedTaskListKey == null)
+        ...visibility.visibleTaskListKeys
+      else if (settings.isAccountVisibleInSchedule(routedTaskListKey.accountId))
+        routedTaskListKey,
+    };
+    final queriedTaskListKeys = <ScheduleTaskListKey>{
+      ...visibleTaskListKeys,
+      if (revealed?.kind == ScheduleWorkspaceCommandKind.openTask &&
+          revealed?.accountId != null &&
+          revealed?.sourceId != null)
+        ScheduleTaskListKey(
+          accountId: revealed!.accountId!,
+          taskListId: revealed.sourceId!,
+        ),
+    };
+    final visibleTaskLists = taskLists
+        .where(
+          (list) => visibleTaskListKeys.contains(
+            ScheduleTaskListKey(accountId: list.accountId, taskListId: list.id),
+          ),
+        )
+        .toList();
+    final eligibleVisibleLists = visibleTaskLists
+        .where(
+          (list) => ref.watch(scheduleTaskListCreateEligibleProvider(list)),
+        )
+        .toList();
+    final canCreateTask = eligibleVisibleLists.isNotEmpty;
+    _latestAccounts = accounts;
+    _latestWritableSources = writableSources;
+    _latestEligibleVisibleTaskLists = eligibleVisibleLists;
+    _latestCanCreateTask = canCreateTask;
 
+    final query = _scheduleQuery(
+      range: range,
+      searchActive: searchActive,
+      searchCriteria: effectiveSearch,
+      accountIds: accountIds.toSet(),
+      sourceIds: visibleSourceIds,
+      taskListKeys: queriedTaskListKeys,
+      journalSourceIds: visibility.visibleJournalSourceIds,
+    );
+    final future = query == null
+        ? null
+        : ref.watch(schedulePageProvider(query).future);
     return _scheduleShortcutScope(
       ScheduleAnchoredPopoverScope(
         controller: _anchoredPopoverController,
-        child: StreamBuilder<List<CalendarSourceEntity>>(
-          stream: sourcesStream,
-          builder: (context, sourcesSnapshot) {
-            final sourcesLoading =
-                sourcesSnapshot.connectionState == ConnectionState.waiting &&
-                !sourcesSnapshot.hasData;
-            final sourcesUnavailable =
-                sourcesSnapshot.hasError && !sourcesSnapshot.hasData;
-            final sources =
-                sourcesSnapshot.data ?? const <CalendarSourceEntity>[];
-            return FutureBuilder<List<TaskListEntity>>(
-              future: _taskListsForAccounts(accounts),
-              builder: (context, listsSnapshot) {
-                final taskListsLoading =
-                    listsSnapshot.connectionState == ConnectionState.waiting &&
-                    !listsSnapshot.hasData;
-                final taskListsUnavailable =
-                    listsSnapshot.hasError && !listsSnapshot.hasData;
-                final taskLists =
-                    listsSnapshot.data ?? const <TaskListEntity>[];
-                final visibility = ScheduleSourceVisibility.fromSources(
-                  calendarSources: sources,
-                  taskLists: taskLists,
-                  settings: settings,
-                  journals: journals,
+        child: FutureBuilder<ScheduleAgendaPage>(
+          future: future,
+          builder: (context, snapshot) {
+            final itemsLoading =
+                snapshot.connectionState == ConnectionState.waiting &&
+                (searchActive || !snapshot.hasData);
+            final scheduleLoading =
+                accountsLoading ||
+                sourcesLoading ||
+                taskListsLoading ||
+                itemsLoading;
+            final scheduleUnavailable =
+                accountsUnavailable ||
+                sourcesUnavailable ||
+                taskListsUnavailable ||
+                (snapshot.hasError && !snapshot.hasData);
+            final snapshotItems =
+                snapshot.data?.items ?? const <ScheduleItem>[];
+            // A notification may reveal its target temporarily so the
+            // anchored detail can open without revealing its collection.
+            final availableItems = widget.notificationDeadline != null
+                ? snapshotItems
+                : snapshotItems
+                      .where(
+                        (item) =>
+                            settings.isAccountVisibleInSchedule(
+                              item.accountId,
+                            ) ||
+                            revealed?.matchesItem(item) == true,
+                      )
+                      .toList();
+            final scopedItems = searchActive
+                ? availableItems
+                : ScheduleProjection.filterByScope(availableItems, _scope);
+            final items =
+                widget.notificationDeadline == null &&
+                    !searchActive &&
+                    _mode == ScheduleViewMode.agenda
+                ? _agendaItems(scopedItems, range)
+                : scopedItems;
+            _latestItems = items;
+            final displayRange = widget.notificationDeadline != null
+                ? ScheduleRange.day(widget.notificationDeadline!)
+                : searchActive
+                ? _searchCriteria?.range ?? _rangeForSearchResults(items, range)
+                : range;
+            final displayMode = searchActive ? ScheduleViewMode.agenda : _mode;
+            _consumePendingCommand(visibleSources, accounts, sources);
+            final canShowSidebar =
+                widget.notificationDeadline == null &&
+                BusyMaxLayoutRules.showSidebar(
+                  MediaQuery.sizeOf(context).width,
                 );
-                _searchSources = sources;
-                _searchTaskLists = taskLists;
-                _searchVisibility = visibility;
-                _searchInventoryReady =
-                    accountsState.hasValue &&
-                    (journalSourcesState.hasValue ||
-                        journalSourcesState.hasError) &&
-                    !accountsState.isLoading &&
-                    !accountsState.hasError &&
-                    sourcesSnapshot.hasData &&
-                    (sourcesSnapshot.connectionState ==
-                            ConnectionState.active ||
-                        sourcesSnapshot.connectionState ==
-                            ConnectionState.done) &&
-                    !sourcesSnapshot.hasError &&
-                    listsSnapshot.hasData &&
-                    listsSnapshot.connectionState == ConnectionState.done &&
-                    !listsSnapshot.hasError;
-                if (_searchActive && _searchCriteria == null) {
-                  _initializeSearch();
-                }
-                final firstWeekday = _firstWeekday(context);
-                final revealed = _revealedNotificationTarget;
-                final searchCriteria = _searchCriteria;
-                final effectiveSearch = searchCriteria == null
-                    ? null
-                    : visibility.maskSearch(searchCriteria);
-                final visibleSourceIds = {
-                  ...visibility.visibleCalendarSourceIds,
-                  if (revealed?.kind ==
-                          ScheduleWorkspaceCommandKind.openCalendarEvent &&
-                      revealed?.sourceId != null)
-                    revealed!.sourceId!,
-                };
-                final visibleSources = sources
-                    .where(
-                      (source) => visibility.visibleCalendarSourceIds.contains(
-                        source.id,
-                      ),
-                    )
-                    .toList();
-                final writableSources = writableCalendarSources(visibleSources);
-                final routedTaskListKey = _initialTaskListKey;
-                final visibleTaskListKeys = <ScheduleTaskListKey>{
-                  if (routedTaskListKey == null)
-                    ...visibility.visibleTaskListKeys
-                  else if (settings.isAccountVisibleInSchedule(
-                    routedTaskListKey.accountId,
-                  ))
-                    routedTaskListKey,
-                };
-                final queriedTaskListKeys = <ScheduleTaskListKey>{
-                  ...visibleTaskListKeys,
-                  if (revealed?.kind == ScheduleWorkspaceCommandKind.openTask &&
-                      revealed?.accountId != null &&
-                      revealed?.sourceId != null)
-                    ScheduleTaskListKey(
-                      accountId: revealed!.accountId!,
-                      taskListId: revealed.sourceId!,
-                    ),
-                };
-                final visibleTaskLists = taskLists
-                    .where(
-                      (list) => visibleTaskListKeys.contains(
-                        ScheduleTaskListKey(
-                          accountId: list.accountId,
-                          taskListId: list.id,
-                        ),
-                      ),
-                    )
-                    .toList();
-                final eligibleVisibleLists = visibleTaskLists
-                    .where(
-                      (list) => ref.watch(
-                        scheduleTaskListCreateEligibleProvider(list),
-                      ),
-                    )
-                    .toList();
-                final canCreateTask = eligibleVisibleLists.isNotEmpty;
-                _latestAccounts = accounts;
-                _latestWritableSources = writableSources;
-                _latestEligibleVisibleTaskLists = eligibleVisibleLists;
-                _latestCanCreateTask = canCreateTask;
-
-                return FutureBuilder<_ScheduleItemsResult>(
-                  future: _scheduleItems(
-                    repository: ref.watch(scheduleRepositoryProvider),
-                    range: range,
-                    searchActive: searchActive,
-                    searchCriteria: effectiveSearch,
-                    accountIds: accountIds.toSet(),
-                    sourceIds: visibleSourceIds,
-                    taskListKeys: queriedTaskListKeys,
-                    journalSourceIds: visibility.visibleJournalSourceIds,
-                  ),
-                  builder: (context, snapshot) {
-                    final itemsLoading =
-                        snapshot.connectionState == ConnectionState.waiting &&
-                        (searchActive || !snapshot.hasData);
-                    final scheduleLoading =
-                        accountsLoading ||
-                        sourcesLoading ||
-                        taskListsLoading ||
-                        itemsLoading;
-                    final scheduleUnavailable =
-                        accountsUnavailable ||
-                        sourcesUnavailable ||
-                        taskListsUnavailable ||
-                        (snapshot.hasError && !snapshot.hasData);
-                    final snapshotItems =
-                        snapshot.data?.items ?? const <ScheduleItem>[];
-                    // A notification may reveal its target temporarily so the
-                    // anchored detail can open without revealing its collection.
-                    final availableItems = widget.notificationDeadline != null
-                        ? snapshotItems
-                        : snapshotItems
-                              .where(
-                                (item) =>
-                                    settings.isAccountVisibleInSchedule(
-                                      item.accountId,
-                                    ) ||
-                                    revealed?.matchesItem(item) == true,
-                              )
-                              .toList();
-                    final scopedItems = searchActive
-                        ? availableItems
-                        : ScheduleProjection.filterByScope(
-                            availableItems,
-                            _scope,
-                          );
-                    final items =
-                        widget.notificationDeadline == null &&
-                            !searchActive &&
-                            _mode == ScheduleViewMode.agenda
-                        ? _agendaItems(scopedItems, range)
-                        : scopedItems;
-                    _latestItems = items;
-                    final miniCalendarItemsFuture = searchActive
-                        ? Future<List<ScheduleItem>>.value(const [])
-                        : ref
-                              .watch(scheduleRepositoryProvider)
-                              .listItems(
-                                range: ScheduleRange.month(
+            Widget buildSidebar(bool visible) {
+              if (searchActive && _searchCriteria != null) {
+                return SizedBox(
+                  width: BusyMaxSizes.sidebarWidth,
+                  child: _searchFilterPanel(),
+                );
+              }
+              return SizedBox(
+                width: BusyMaxSizes.sidebarWidth,
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final page = visible && !searchActive
+                        ? ref.watch(
+                            schedulePageProvider(
+                              ScheduleQuery(
+                                ScheduleRange.month(
                                   _selectedDate,
                                   firstWeekday: firstWeekday,
                                 ),
-                                filters: ScheduleFilters(
+                                ScheduleFilters(
                                   accountIds: accountIds.toSet(),
                                   sourceIds:
                                       visibility.visibleCalendarSourceIds,
@@ -543,335 +540,285 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                                   taskCompletion: ScheduleTaskCompletion.all,
                                   showNoDateTasks: false,
                                 ),
-                              );
-                    final displayRange = widget.notificationDeadline != null
-                        ? ScheduleRange.day(widget.notificationDeadline!)
-                        : searchActive
-                        ? _searchCriteria?.range ??
-                              _rangeForSearchResults(items, range)
-                        : range;
-                    final displayMode = searchActive
-                        ? ScheduleViewMode.agenda
-                        : _mode;
-                    _consumePendingCommand(visibleSources, accounts, sources);
-                    final canShowSidebar =
-                        widget.notificationDeadline == null &&
-                        BusyMaxLayoutRules.showSidebar(
-                          MediaQuery.sizeOf(context).width,
-                        );
-                    Widget buildSidebar() {
-                      if (searchActive && _searchCriteria != null) {
-                        return SizedBox(
-                          width: BusyMaxSizes.sidebarWidth,
-                          child: _searchFilterPanel(),
-                        );
-                      }
-                      return SizedBox(
-                        width: BusyMaxSizes.sidebarWidth,
-                        child: FutureBuilder<List<ScheduleItem>>(
-                          future: miniCalendarItemsFuture,
-                          builder: (context, miniSnapshot) {
-                            final miniCalendarItems =
-                                ScheduleProjection.filterByScope(
-                                  miniSnapshot.data ?? const <ScheduleItem>[],
-                                  _scope,
-                                );
-                            return ScheduleSidebar(
-                              selectedDate: _selectedDate,
-                              firstWeekday: firstWeekday,
-                              items: miniCalendarItems,
-                              showEndBorder: false,
-                              onDateSelected: _openDay,
-                              onMonthSelected: _setMonth,
-                              onYearSelected: _setYear,
-                              onWeekSelected: _setWeek,
-                              onAddAccount: () => unawaited(
-                                context.push<void>('/settings?page=accounts'),
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    }
-
-                    final coverageFilters =
-                        searchActive && effectiveSearch != null
-                        ? effectiveSearch.filters(_searchQuery)
-                        : ScheduleFilters(
-                            accountIds: accountIds.toSet(),
-                            sourceIds: visibility.visibleCalendarSourceIds,
-                            sourceFilterActive: true,
-                            includeCalendarEvents:
-                                _scope != ScheduleScope.tasks,
-                          );
-                    final coverageRange = searchActive
-                        ? _searchCriteria?.range ?? range
-                        : range;
-                    final cloudCoverage =
-                        snapshot.hasData &&
-                            !scheduleLoading &&
-                            coverageFilters.requiresCalendarCoverage
-                        ? ref
-                              .read(scheduleRepositoryProvider)
-                              .cloudCoverageCompleteFor(
-                                coverageRange,
-                                filters: coverageFilters,
-                              )
-                        : true;
-                    final header = widget.notificationDeadline != null
-                        ? _summaryHeader()
-                        : ScheduleToolbar(
-                            mode: _mode,
-                            range: range,
-                            selectedDate: _selectedDate,
-                            onToday: _goToToday,
-                            onPrevious: _previous,
-                            onNext: _next,
-                            onModeChanged: _setMode,
-                            canCreateEvent: writableSources.isNotEmpty,
-                            canCreateTask: canCreateTask,
-                            onCreateEvent: () => unawaited(
-                              _openNewEvent(
-                                writableSources,
-                                _defaultSelectedDateStart(),
                               ),
                             ),
-                            onCreateTask: () => unawaited(
-                              _openNewTask(
-                                accounts,
-                                due: _day(_defaultSelectedDateStart()),
-                              ),
-                            ),
-                            onCreateJournal:
-                                journals.any(
-                                  (source) =>
-                                      visibility.visibleJournalSourceIds
-                                          .contains(source.id) &&
-                                      collectionCapabilitiesFromStored(source)
-                                          .canAttemptCreateJournal,
-                                )
-                                ? () => unawaited(
-                                    showLinuxJournalDialog(
-                                      context,
-                                      JournalPaneAction.create,
-                                    ),
-                                  )
-                                : null,
-                            createMenuController: _createMenuController,
-                            onRefresh: () => unawaited(_refreshAll()),
-                            canRefresh: accounts.isNotEmpty,
-                            showRefreshActivity: true,
-                            refreshInProgress: ref.watch(
-                              accountSyncActivityProvider.select(
-                                (activity) => activity.busy(allSyncScope),
-                              ),
-                            ),
-                            animateRefresh:
-                                ref
-                                    .watch(gtkAnimationsEnabledProvider)
-                                    .valueOrNull !=
-                                false,
-                            coverageComplete: cloudCoverage,
-                            onCoverageSettings: () => unawaited(
-                              context.push<void>('/settings?page=accounts'),
-                            ),
-                            onRetryCoverage: () => ref
-                                .read(scheduleRepositoryProvider)
-                                .retryCloudCoverage(
-                                  coverageRange,
-                                  coverageFilters,
-                                ),
-                            canShowSidebar: canShowSidebar,
-                            sidebarVisible:
-                                canShowSidebar && !_sidebarCollapsed,
-                            onToggleSidebar: () => _handleHeaderAction(
-                              BusyMaxHeaderAction.sidebarToggle,
-                            ),
-                            onSearch: () =>
-                                _handleHeaderAction(BusyMaxHeaderAction.search),
-                            searchActive: searchActive,
-                            searchController: _searchController,
-                            searchFocusRequest: _fallbackSearchFocusRequest,
-                            onSearchChanged: _setSearchQuery,
-                            onClearSearch: _clearSearchQuery,
-                            onSearchFilters:
-                                searchActive &&
-                                    (!canShowSidebar || _sidebarCollapsed)
-                                ? _showSearchFilters
-                                : null,
-                            onMenuSelected: _handleToolbarMenu,
-                          );
-                    final main = BusyMaxBinaryPresentation(
-                      alternateActive: searchActive,
-                      child: Listener(
-                        behavior: HitTestBehavior.translucent,
-                        onPointerDown: _recordSchedulePointer,
-                        child: _ScheduleBody(
-                          isLoading: scheduleLoading,
-                          coverageComplete: cloudCoverage,
-                          isUnavailable: scheduleUnavailable,
-                          mode: displayMode,
-                          range: displayRange,
-                          selectedDate: searchActive
-                              ? displayRange.start
-                              : _selectedDate,
-                          firstWeekday: _firstWeekday(context),
-                          dayStartMinute: settings.scheduleDayStartMinute,
-                          dayEndMinute: settings.scheduleDayEndMinute,
-                          hasAnySources:
-                              visibility.hasCalendarSources ||
-                              visibility.hasTaskLists ||
-                              journals.isNotEmpty,
-                          hasAccounts: accounts.isNotEmpty,
-                          items: items,
-                          onOpenSettings: () =>
-                              unawaited(context.push<void>('/settings')),
-                          onRetry: _retrySchedule,
-                          onRefresh: accounts.isEmpty
-                              ? null
-                              : () => unawaited(_refreshAll()),
-                          onDaySelected: _setDate,
-                          onYearDaySelected: _openDay,
-                          onMonthSelected: _setMonth,
-                          onWeekSelected: _setWeek,
-                          onEmptySlot: (start) => unawaited(
-                            _openCreateChoice(
-                              accounts,
-                              visibleSources,
-                              start,
-                              canCreateTask: canCreateTask,
-                            ),
-                          ),
-                          onRangeCreated: writableSources.isNotEmpty
-                              ? (interval) => unawaited(
-                                  _openNewEvent(
-                                    visibleSources,
-                                    interval.start,
-                                    end: interval.end,
-                                  ),
-                                )
-                              : null,
-                          onReschedule: _rescheduleEvent,
-                          onCreateAtDay: (day, {anchorContext}) => unawaited(
-                            _openCreateChoice(
-                              accounts,
-                              visibleSources,
-                              DateTime(day.year, day.month, day.day, 9),
-                              canCreateTask: canCreateTask,
-                              anchorContext: anchorContext,
-                            ),
-                          ),
-                          onNewEvent: () => unawaited(
-                            _openNewEvent(visibleSources, _selectedDate),
-                          ),
-                          onNewTask: () => unawaited(_openNewTask(accounts)),
-                          onPrevious: _previous,
-                          onNext: _next,
-                          onAgendaLoadMore:
-                              widget.notificationDeadline == null &&
-                                  !searchActive &&
-                                  _mode == ScheduleViewMode.agenda
-                              ? _loadMoreAgendaDays
-                              : null,
-                          hasMoreAgendaOverdueTasks:
-                              !searchActive &&
-                              _mode == ScheduleViewMode.agenda &&
-                              (snapshot.data?.hasMoreOverdueTasks ?? false),
-                          hasMoreAgendaNoDateTasks:
-                              !searchActive &&
-                              _mode == ScheduleViewMode.agenda &&
-                              (snapshot.data?.hasMoreNoDateTasks ?? false),
-                          onAgendaLoadMoreOverdue:
-                              widget.notificationDeadline == null &&
-                                  !searchActive &&
-                                  _mode == ScheduleViewMode.agenda
-                              ? _loadMoreAgendaOverdueTasks
-                              : null,
-                          onAgendaLoadMoreNoDate:
-                              widget.notificationDeadline == null &&
-                                  !searchActive &&
-                                  _mode == ScheduleViewMode.agenda
-                              ? _loadMoreAgendaNoDateTasks
-                              : null,
-                          onItemSelected: (context, item, [globalPosition]) =>
-                              unawaited(
-                                _openItem(
-                                  context,
-                                  item,
-                                  searchActive ? sources : visibleSources,
-                                  globalPosition: globalPosition,
-                                ),
-                              ),
-                          onItemAnchorAvailable: _handleItemAnchorAvailable,
-                          onTaskCompletionChanged: _setTaskCompleted,
-                          onChecklistItemCompletionChanged:
-                              _setChecklistItemCompleted,
-                          canCreateEvent:
-                              widget.notificationDeadline == null &&
-                              writableSources.isNotEmpty,
-                          canCreateTask:
-                              widget.notificationDeadline == null &&
-                              canCreateTask,
-                          searchActive: searchActive,
-                          searchCriteria: effectiveSearch,
-                          searchQuery: _searchQuery,
-                          navigationIntent: _navigationIntent,
-                          taskListMutationIntent: _taskListMutationIntent,
-                          onTaskListMutationConsumed: (intent) {
-                            if (!mounted) return;
-                            if (_taskListMutationIntent?.generation ==
-                                intent.generation) {
-                              setState(() => _taskListMutationIntent = null);
-                            }
-                          },
-                        ),
-                      ),
+                          )
+                        : null;
+                    final miniCalendarItems = ScheduleProjection.filterByScope(
+                      page?.valueOrNull?.items ?? const <ScheduleItem>[],
+                      _scope,
                     );
-                    return Scaffold(
-                      backgroundColor: BusyMaxSurfaceColors.of(context).window,
-                      body: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final showSidebar =
-                              widget.notificationDeadline == null &&
-                              BusyMaxLayoutRules.showSidebar(
-                                constraints.maxWidth,
-                              );
-                          _latestCanShowSidebar = showSidebar;
-                          final sidebar = BusyMaxBinaryPresentation(
-                            alternateActive:
-                                searchActive && _searchCriteria != null,
-                            child: buildSidebar(),
-                          );
-                          final frame = LinuxPageFrame(
-                            header: header,
-                            body: main,
-                            sidebarHeader: const BusyMaxLinuxBrandHeader(),
-                            sidebarBody: widget.notificationDeadline == null
-                                ? sidebar
-                                : null,
-                            sidebarAvailable: showSidebar,
-                            sidebarExpanded: !_sidebarCollapsed,
-                            sidebarTransitionGeneration:
-                                _sidebarTransitionGeneration,
-                          );
-                          return _ScheduleTaskDetailsOverlay(
-                            key: _taskDetailsOverlayKey,
-                            target: _taskDetailsTarget,
-                            onClose: () =>
-                                unawaited(_requestCloseTaskDetails()),
-                            onWindowCloseRequested: _confirmDiscardTaskDetails,
-                            onDirtyChanged: (dirty) {
-                              _taskDetailsDirty = dirty;
-                            },
-                            onMutationCommitted: _handleEditorTaskMutation,
-                            child: frame,
-                          );
-                        },
+                    return ScheduleSidebar(
+                      selectedDate: _selectedDate,
+                      firstWeekday: firstWeekday,
+                      items: miniCalendarItems,
+                      showEndBorder: false,
+                      onDateSelected: _openDay,
+                      onMonthSelected: _setMonth,
+                      onYearSelected: _setYear,
+                      onWeekSelected: _setWeek,
+                      onAddAccount: () => unawaited(
+                        context.push<void>('/settings?page=accounts'),
                       ),
                     );
                   },
-                );
-              },
+                ),
+              );
+            }
+
+            final coverageFilters = searchActive && effectiveSearch != null
+                ? effectiveSearch.filters(_searchQuery)
+                : ScheduleFilters(
+                    accountIds: accountIds.toSet(),
+                    sourceIds: visibility.visibleCalendarSourceIds,
+                    sourceFilterActive: true,
+                    includeCalendarEvents: _scope != ScheduleScope.tasks,
+                  );
+            final coverageRange = searchActive
+                ? _searchCriteria?.range ?? range
+                : range;
+            final cloudCoverage =
+                snapshot.hasData &&
+                    !scheduleLoading &&
+                    coverageFilters.requiresCalendarCoverage
+                ? ref
+                      .read(scheduleRepositoryProvider)
+                      .cloudCoverageCompleteFor(
+                        coverageRange,
+                        filters: coverageFilters,
+                      )
+                : true;
+            final header = widget.notificationDeadline != null
+                ? _summaryHeader()
+                : ScheduleToolbar(
+                    mode: _mode,
+                    range: range,
+                    selectedDate: _selectedDate,
+                    onToday: _goToToday,
+                    onPrevious: _previous,
+                    onNext: _next,
+                    onModeChanged: _setMode,
+                    canCreateEvent: writableSources.isNotEmpty,
+                    canCreateTask: canCreateTask,
+                    onCreateEvent: () => unawaited(
+                      _openNewEvent(
+                        writableSources,
+                        _defaultSelectedDateStart(),
+                      ),
+                    ),
+                    onCreateTask: () => unawaited(
+                      _openNewTask(
+                        accounts,
+                        due: _day(_defaultSelectedDateStart()),
+                      ),
+                    ),
+                    onCreateJournal:
+                        journals.any(
+                          (source) =>
+                              visibility.visibleJournalSourceIds.contains(
+                                source.id,
+                              ) &&
+                              collectionCapabilitiesFromStored(source)
+                                  .canAttemptCreateJournal,
+                        )
+                        ? () => unawaited(
+                            showLinuxJournalDialog(
+                              context,
+                              JournalPaneAction.create,
+                            ),
+                          )
+                        : null,
+                    createMenuController: _createMenuController,
+                    onRefresh: () => unawaited(_refreshAll()),
+                    canRefresh: accounts.isNotEmpty,
+                    showRefreshActivity: true,
+                    refreshInProgress: ref.watch(
+                      accountSyncActivityProvider.select(
+                        (activity) => activity.busy(allSyncScope),
+                      ),
+                    ),
+                    animateRefresh:
+                        ref.watch(gtkAnimationsEnabledProvider).valueOrNull !=
+                        false,
+                    coverageComplete: cloudCoverage,
+                    onCoverageSettings: () => unawaited(
+                      context.push<void>('/settings?page=accounts'),
+                    ),
+                    onRetryCoverage: () => ref
+                        .read(scheduleRepositoryProvider)
+                        .retryCloudCoverage(coverageRange, coverageFilters),
+                    canShowSidebar: canShowSidebar,
+                    sidebarVisible: canShowSidebar && !_sidebarCollapsed,
+                    onToggleSidebar: () =>
+                        _handleHeaderAction(BusyMaxHeaderAction.sidebarToggle),
+                    onSearch: () =>
+                        _handleHeaderAction(BusyMaxHeaderAction.search),
+                    searchActive: searchActive,
+                    searchController: _searchController,
+                    searchFocusRequest: _fallbackSearchFocusRequest,
+                    onSearchChanged: _setSearchQuery,
+                    onClearSearch: _clearSearchQuery,
+                    onSearchFilters:
+                        searchActive && (!canShowSidebar || _sidebarCollapsed)
+                        ? _showSearchFilters
+                        : null,
+                    onMenuSelected: _handleToolbarMenu,
+                  );
+            final main = BusyMaxBinaryPresentation(
+              alternateActive: searchActive,
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: _recordSchedulePointer,
+                child: LinuxScheduleBody(
+                  isLoading: scheduleLoading,
+                  coverageComplete: cloudCoverage,
+                  isUnavailable: scheduleUnavailable,
+                  mode: displayMode,
+                  range: displayRange,
+                  selectedDate: searchActive
+                      ? displayRange.start
+                      : _selectedDate,
+                  firstWeekday: _firstWeekday(context),
+                  dayStartMinute: settings.scheduleDayStartMinute,
+                  dayEndMinute: settings.scheduleDayEndMinute,
+                  hasAnySources:
+                      visibility.hasCalendarSources ||
+                      visibility.hasTaskLists ||
+                      journals.isNotEmpty,
+                  hasAccounts: accounts.isNotEmpty,
+                  items: items,
+                  onOpenSettings: () =>
+                      unawaited(context.push<void>('/settings')),
+                  onRetry: _retrySchedule,
+                  onRefresh: accounts.isEmpty
+                      ? null
+                      : () => unawaited(_refreshAll()),
+                  onDaySelected: _setDate,
+                  onYearDaySelected: _openDay,
+                  onMonthSelected: _setMonth,
+                  onWeekSelected: _setWeek,
+                  onEmptySlot: (start) => unawaited(
+                    _openCreateChoice(
+                      accounts,
+                      visibleSources,
+                      start,
+                      canCreateTask: canCreateTask,
+                    ),
+                  ),
+                  onRangeCreated: writableSources.isNotEmpty
+                      ? (interval) => unawaited(
+                          _openNewEvent(
+                            visibleSources,
+                            interval.start,
+                            end: interval.end,
+                          ),
+                        )
+                      : null,
+                  onReschedule: _rescheduleEvent,
+                  onCreateAtDay: (day, {anchorContext}) => unawaited(
+                    _openCreateChoice(
+                      accounts,
+                      visibleSources,
+                      DateTime(day.year, day.month, day.day, 9),
+                      canCreateTask: canCreateTask,
+                      anchorContext: anchorContext,
+                    ),
+                  ),
+                  onNewEvent: () =>
+                      unawaited(_openNewEvent(visibleSources, _selectedDate)),
+                  onNewTask: () => unawaited(_openNewTask(accounts)),
+                  onPrevious: _previous,
+                  onNext: _next,
+                  onAgendaLoadMore:
+                      widget.notificationDeadline == null &&
+                          !searchActive &&
+                          _mode == ScheduleViewMode.agenda
+                      ? _loadMoreAgendaDays
+                      : null,
+                  hasMoreAgendaOverdueTasks:
+                      !searchActive &&
+                      _mode == ScheduleViewMode.agenda &&
+                      (snapshot.data?.hasMoreOverdueTasks ?? false),
+                  hasMoreAgendaNoDateTasks:
+                      !searchActive &&
+                      _mode == ScheduleViewMode.agenda &&
+                      (snapshot.data?.hasMoreNoDateTasks ?? false),
+                  onAgendaLoadMoreOverdue:
+                      widget.notificationDeadline == null &&
+                          !searchActive &&
+                          _mode == ScheduleViewMode.agenda
+                      ? _loadMoreAgendaOverdueTasks
+                      : null,
+                  onAgendaLoadMoreNoDate:
+                      widget.notificationDeadline == null &&
+                          !searchActive &&
+                          _mode == ScheduleViewMode.agenda
+                      ? _loadMoreAgendaNoDateTasks
+                      : null,
+                  onItemSelected: (context, item, [globalPosition]) =>
+                      unawaited(
+                        _openItem(
+                          context,
+                          item,
+                          searchActive ? sources : visibleSources,
+                          globalPosition: globalPosition,
+                        ),
+                      ),
+                  onItemAnchorAvailable: _handleItemAnchorAvailable,
+                  onTaskCompletionChanged: _setTaskCompleted,
+                  onChecklistItemCompletionChanged: _setChecklistItemCompleted,
+                  canCreateEvent:
+                      widget.notificationDeadline == null &&
+                      writableSources.isNotEmpty,
+                  canCreateTask:
+                      widget.notificationDeadline == null && canCreateTask,
+                  searchActive: searchActive,
+                  searchCriteria: effectiveSearch,
+                  searchQuery: _searchQuery,
+                  navigationIntent: _navigationIntent,
+                  taskListMutationIntent: _mutations.current,
+                  onTaskListMutationConsumed: _mutations.consume,
+                ),
+              ),
+            );
+            return Scaffold(
+              backgroundColor: BusyMaxSurfaceColors.of(context).window,
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  final showSidebar =
+                      widget.notificationDeadline == null &&
+                      BusyMaxLayoutRules.showSidebar(constraints.maxWidth);
+                  _latestCanShowSidebar = showSidebar;
+                  final sidebar = BusyMaxBinaryPresentation(
+                    alternateActive: searchActive && _searchCriteria != null,
+                    child: buildSidebar(showSidebar && !_sidebarCollapsed),
+                  );
+                  final frame = LinuxPageFrame(
+                    header: header,
+                    body: main,
+                    sidebarHeader: const BusyMaxLinuxBrandHeader(),
+                    sidebarBody: widget.notificationDeadline == null
+                        ? sidebar
+                        : null,
+                    sidebarAvailable: showSidebar,
+                    sidebarExpanded: !_sidebarCollapsed,
+                    sidebarTransitionGeneration: _sidebarTransitionGeneration,
+                  );
+                  return ScheduleTaskDetailsOverlay(
+                    key: _taskDetailsOverlayKey,
+                    target: _taskRoute.target,
+                    closeWhenUnavailable:
+                        _taskRoute.target != _initialTaskRouteTarget,
+                    onClose: () => unawaited(_taskRoute.close()),
+                    onWindowCloseRequested: _taskRoute.canClose,
+                    onDirtyChanged: (dirty) {
+                      _taskRoute.dirty = dirty;
+                    },
+                    onMutationCommitted: _mutations.fromEditor,
+                    child: frame,
+                  );
+                },
+              ),
             );
           },
         ),
@@ -933,7 +880,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
 
   void _handleHeaderAction(BusyMaxHeaderAction action) {
     if (!_canHandleRouteShortcut()) {
-      if (_taskDetailsTarget != null || _anchoredPopoverController.isOpen) {
+      if (_taskRoute.target != null || _anchoredPopoverController.isOpen) {
         unawaited(_dismissModalThenHandleHeaderAction(action));
       }
       return;
@@ -949,11 +896,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     }
     _handlingModalHeaderAction = true;
     try {
-      if (_taskDetailsTarget != null) {
-        if (!await _confirmDiscardTaskDetails()) {
-          return;
-        }
-        await _closeTaskDetails();
+      if (_taskRoute.target != null) {
+        if (!await _taskRoute.close()) return;
       } else if (_anchoredPopoverController.isOpen) {
         await _anchoredPopoverController.dismiss();
       } else {
@@ -1193,8 +1137,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     );
   }
 
-  Future<_ScheduleItemsResult> _scheduleItems({
-    required ScheduleRepository repository,
+  ScheduleQuery? _scheduleQuery({
     required ScheduleRange range,
     required bool searchActive,
     required ScheduleSearchCriteria? searchCriteria,
@@ -1202,30 +1145,27 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     required Set<String> sourceIds,
     required Set<ScheduleTaskListKey> taskListKeys,
     required Set<String> journalSourceIds,
-  }) async {
-    if (widget.notificationDeadline != null) {
-      return _ScheduleItemsResult(
-        items: await repository.listAllTasks(
-          filters: ScheduleFilters(
-            includeCalendarEvents: false,
-            notificationDeadline: widget.notificationDeadline,
-          ),
+  }) {
+    if (widget.notificationDeadline case final deadline?) {
+      return ScheduleQuery(
+        ScheduleRange.day(deadline),
+        ScheduleFilters(
+          includeCalendarEvents: false,
+          notificationDeadline: deadline,
         ),
       );
     }
     if (searchActive) {
-      final criteria = searchCriteria;
-      if (criteria == null) return const _ScheduleItemsResult(items: []);
-      return _ScheduleItemsResult(
-        items: await repository.listItems(
-          range: criteria.range ?? range,
-          filters: criteria.filters(_searchQuery),
-        ),
-      );
+      return searchCriteria == null
+          ? null
+          : ScheduleQuery(
+              searchCriteria.range ?? range,
+              searchCriteria.filters(_searchQuery),
+            );
     }
-    Future<List<ScheduleItem>> currentItems() => repository.listItems(
-      range: range,
-      filters: ScheduleFilters(
+    return ScheduleQuery(
+      range,
+      ScheduleFilters(
         query: _searchQuery,
         accountIds: accountIds,
         sourceIds: sourceIds,
@@ -1238,29 +1178,11 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         includeCalendarEvents: _scope != ScheduleScope.tasks,
         includeTasks: _scope != ScheduleScope.events,
         taskCompletion: ScheduleTaskCompletion.all,
-        showNoDateTasks: searchActive || _mode != ScheduleViewMode.agenda,
+        showNoDateTasks: _mode != ScheduleViewMode.agenda,
       ),
-    );
-    if (searchActive || _mode != ScheduleViewMode.agenda) {
-      return _ScheduleItemsResult(items: await currentItems());
-    }
-
-    final page = await queryScheduleAgenda(
-      repository,
-      range: range,
-      accountIds: accountIds,
-      sourceIds: sourceIds,
-      taskListKeys: taskListKeys,
-      journalSourceIds: journalSourceIds,
-      includeEvents: _scope != ScheduleScope.tasks,
-      includeTasks: _scope != ScheduleScope.events,
-      overdueLimit: _agendaOverdueTaskLimit,
-      noDateLimit: _agendaNoDateTaskLimit,
-    );
-    return _ScheduleItemsResult(
-      items: page.items,
-      hasMoreOverdueTasks: page.hasMoreOverdueTasks,
-      hasMoreNoDateTasks: page.hasMoreNoDateTasks,
+      agenda: _mode == ScheduleViewMode.agenda
+          ? (overdue: _agendaOverdueTaskLimit, noDate: _agendaNoDateTaskLimit)
+          : null,
     );
   }
 
@@ -1268,19 +1190,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     List<ScheduleItem> items,
     ScheduleRange range,
   ) => scheduleAgendaItems(items, range);
-
-  Future<List<TaskListEntity>> _taskListsForAccounts(
-    List<AccountEntity> accounts,
-  ) async {
-    final allLists = <TaskListEntity>[];
-    for (final account in accounts.where((account) => account.isTaskCapable)) {
-      final repository = ref.read(
-        taskListsRepositoryForAccountProvider(account.id),
-      );
-      allLists.addAll(await repository.listTaskLists());
-    }
-    return allLists;
-  }
 
   void _setDate(DateTime date) {
     setState(() {
@@ -1588,7 +1497,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   }
 
   bool _canHandleRouteShortcut() {
-    if (!mounted || _taskDetailsTarget != null) {
+    if (!mounted || _taskRoute.target != null) {
       return false;
     }
     final route = ModalRoute.of(context);
@@ -1992,57 +1901,17 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     required bool requireAuthoritative,
   }) async {
     try {
-      String? rawICalendar;
-      if (item is CalendarScheduleItem) {
-        final repository = ref.read(calendarRepositoryProvider);
-        final detail = await repository.loadEventDetail(item.id);
-        final recurring = detail?.hasRecurrenceForExport == true;
-        final series =
-            recurring &&
-                canExportAuthoritativeEventSeries(
-                  provider: item.provider,
-                  providerEventId: item.providerEventId,
-                  davCollectionId: detail?.davCollectionId,
-                )
-            ? await _chooseSeriesExport()
-            : false;
-        if (series == null) return;
-        if (series && item.provider == BusyProvider.google) {
-          rawICalendar = await exportGoogleEventSeries(
-            client: ref.read(
-              googleCalendarApiClientForAccountProvider(item.accountId),
-            ),
-            calendarId: item.providerCalendarId,
-            eventId: item.providerEventId!,
-            nowUtc: DateTime.now().toUtc(),
+      final raw = await ref
+          .read(scheduleExportProvider)
+          .prepare(
+            item,
+            requireAuthoritative: requireAuthoritative,
+            chooseSeries: () async => !mounted ? null : _chooseSeriesExport(),
           );
-        } else if (series && item.provider == BusyProvider.microsoft) {
-          rawICalendar = await exportMicrosoftEventSeries(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(item.accountId),
-            ),
-            calendarId: item.providerCalendarId,
-            eventId: item.providerEventId!,
-            nowUtc: DateTime.now().toUtc(),
-          );
-        } else if (series || !recurring || item.provider.isDav) {
-          rawICalendar = await repository.nativeEventExport(
-            item.id,
-            singleOccurrence: recurring && !series,
-          );
-        }
-      }
-      if (item is TaskScheduleItem && (item.provider.isDav)) {
-        rawICalendar = await ref
-            .read(tasksRepositoryForAccountProvider(item.accountId))
-            .nativeTaskExport(item.sourceId, item.id);
-      }
-      if (requireAuthoritative && rawICalendar == null) {
-        throw StateError('The authoritative calendar resource is unavailable.');
-      }
-      final file = await exportScheduleItemWithSaveDialog(
-        item,
-        rawICalendar: rawICalendar,
+      if (raw == null || !mounted) return;
+      final file = await exportICalendarWithSaveDialog(
+        suggestedName: scheduleExportFileName(item),
+        calendarData: raw,
       );
       if (file == null) {
         return;
@@ -2095,39 +1964,14 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
 
   void _openTaskDetails(TaskScheduleItem item) {
     unawaited(
-      _openTaskDetailsTarget(
-        _TaskDetailsTarget(
+      _taskRoute.open(
+        ScheduleTaskTarget(
           accountId: item.accountId,
           taskListId: item.sourceId,
           taskId: item.id,
         ),
       ),
     );
-  }
-
-  Future<bool> _openTaskDetailsTarget(
-    _TaskDetailsTarget target, {
-    bool Function()? isRequestCurrent,
-  }) async {
-    if (_taskDetailsTarget == target) {
-      _taskDetailsLifecycleGeneration += 1;
-      _taskDetailsOverlayKey.currentState?.present();
-      return true;
-    }
-    final replacingOpenTarget = _taskDetailsTarget != null;
-    if (replacingOpenTarget && !await _confirmDiscardTaskDetails()) {
-      return false;
-    }
-    if (!mounted || !(isRequestCurrent?.call() ?? true)) {
-      return false;
-    }
-    _taskDetailsLifecycleGeneration += 1;
-    setState(() {
-      _taskDetailsTarget = target;
-      _taskDetailsDirty = false;
-    });
-    _taskDetailsOverlayKey.currentState?.present();
-    return true;
   }
 
   ScheduleTaskListKey? get _initialTaskListKey {
@@ -2156,228 +2000,10 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   }
 
   void _scheduleInitialTaskWatch() {
-    final generation = ++_initialTaskWatchGeneration;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && generation == _initialTaskWatchGeneration) {
-        unawaited(_startInitialTaskWatch(generation));
-      }
-    });
-  }
-
-  Future<void> _startInitialTaskWatch(int generation) async {
-    final previousSubscription = _initialTaskTargetSubscription;
-    _initialTaskTargetSubscription = null;
-    if (!mounted || generation != _initialTaskWatchGeneration) {
-      await previousSubscription?.cancel();
-      return;
-    }
-    final request = _initialTaskRouteTarget;
-    if (request == null) {
-      await _reconcileTaskDetailsWithListRoute(generation);
-      await previousSubscription?.cancel();
-      return;
-    }
-    if (!await _reconcileTaskDetailsWithTaskRoute(request, generation)) {
-      await previousSubscription?.cancel();
-      return;
-    }
-    await previousSubscription?.cancel();
-    if (!mounted || generation != _initialTaskWatchGeneration) {
-      return;
-    }
-    _initialTaskTargetSubscription = ref
-        .read(scheduleRepositoryProvider)
-        .watchTaskTarget(
-          accountId: request.accountId,
-          taskListId: request.taskListId,
-          taskId: request.taskId,
-        )
-        .listen((target) {
-          if (target == null) {
-            unawaited(_handleInitialTaskUnavailable(request, generation));
-            return;
-          }
-          unawaited(_handleInitialTaskTarget(target, generation));
-        });
-  }
-
-  Future<bool> _reconcileTaskDetailsWithTaskRoute(
-    ScheduleTaskTarget request,
-    int generation,
-  ) async {
-    final visibleTarget = _taskDetailsTarget;
-    if (visibleTarget == null || visibleTarget.scheduleTarget == request) {
-      return true;
-    }
-    if (!await _confirmDiscardTaskDetails()) {
-      if (mounted &&
-          generation == _initialTaskWatchGeneration &&
-          _initialTaskRouteTarget == request) {
-        _goToTaskRoute(visibleTarget);
-      }
-      return false;
-    }
-    if (!mounted ||
-        generation != _initialTaskWatchGeneration ||
-        _initialTaskRouteTarget != request ||
-        _taskDetailsTarget != visibleTarget) {
-      return false;
-    }
-    await _closeTaskDetails();
-    return true;
-  }
-
-  Future<void> _reconcileTaskDetailsWithListRoute(int generation) async {
-    final visibleTarget = _taskDetailsTarget;
-    if (visibleTarget == null) {
-      return;
-    }
-    if (!await _confirmDiscardTaskDetails()) {
-      if (mounted &&
-          generation == _initialTaskWatchGeneration &&
-          _initialTaskRouteTarget == null) {
-        _goToTaskRoute(visibleTarget);
-      }
-      return;
-    }
-    if (!mounted ||
-        generation != _initialTaskWatchGeneration ||
-        _initialTaskRouteTarget != null ||
-        _taskDetailsTarget != visibleTarget) {
-      return;
-    }
-    await _closeTaskDetails();
-  }
-
-  Future<void> _handleInitialTaskUnavailable(
-    ScheduleTaskTarget request,
-    int generation,
-  ) async {
-    final visibleTarget = _taskDetailsTarget;
-    if (!mounted ||
-        generation != _initialTaskWatchGeneration ||
-        _initialTaskRouteTarget != request ||
-        visibleTarget?.scheduleTarget != request) {
-      return;
-    }
-    if (!await _confirmDiscardTaskDetails()) {
-      return;
-    }
-    if (!mounted ||
-        generation != _initialTaskWatchGeneration ||
-        _initialTaskRouteTarget != request ||
-        _taskDetailsTarget != visibleTarget) {
-      return;
-    }
-    await _closeTaskDetails();
-  }
-
-  Future<void> _handleInitialTaskTarget(
-    ScheduleTaskTarget target,
-    int generation,
-  ) async {
-    if (!mounted ||
-        generation != _initialTaskWatchGeneration ||
-        _initialTaskHandled ||
-        _initialTaskOpening ||
-        _initialTaskRouteTarget != target) {
-      return;
-    }
-    _initialTaskOpening = true;
-    final detailsTarget = _TaskDetailsTarget(
-      accountId: target.accountId,
-      taskListId: target.taskListId,
-      taskId: target.taskId,
-    );
-    final opened = await _openTaskDetailsTarget(
-      detailsTarget,
-      isRequestCurrent: () =>
-          mounted &&
-          generation == _initialTaskWatchGeneration &&
-          _initialTaskRouteTarget == target,
-    );
-    if (!mounted || generation != _initialTaskWatchGeneration) {
-      return;
-    }
-    _initialTaskOpening = false;
-    if (opened) {
-      _initialTaskHandled = true;
-      return;
-    }
-
-    // A declined discard keeps the editor and URL as one atomic state.
-    final visibleTarget = _taskDetailsTarget;
-    if (visibleTarget != null && _initialTaskRouteTarget == target) {
-      _goToTaskRoute(visibleTarget);
-    }
-  }
-
-  Future<void> _requestCloseTaskDetails() async {
-    if (!await _confirmDiscardTaskDetails()) {
-      return;
-    }
-    await _closeTaskDetails();
-  }
-
-  Future<bool> _confirmDiscardTaskDetails() async {
-    if (!_taskDetailsDirty) {
-      return true;
-    }
-    return showBusyMaxConfirm(
-      context,
-      title: context.l10n.discardChanges,
-      message: context.l10n.discardChangesConfirmation,
-      confirmLabel: context.l10n.discardChangesAction,
-      destructive: true,
-      barrierColor: Colors.transparent,
-    );
-  }
-
-  Future<void> _closeTaskDetails() {
-    final pending = _taskDetailsDismissal;
-    if (pending != null) return pending;
-    final operation = _performTaskDetailsDismissal();
-    _taskDetailsDismissal = operation;
-    return operation.whenComplete(() {
-      if (identical(_taskDetailsDismissal, operation)) {
-        _taskDetailsDismissal = null;
-      }
-    });
-  }
-
-  Future<void> _performTaskDetailsDismissal() async {
-    final target = _taskDetailsTarget;
-    if (target == null) {
-      return;
-    }
-    final generation = ++_taskDetailsLifecycleGeneration;
-    await _taskDetailsOverlayKey.currentState?.dismiss();
-    if (!mounted || generation != _taskDetailsLifecycleGeneration) return;
-    setState(() {
-      _taskDetailsTarget = null;
-      _taskDetailsDirty = false;
-    });
-    if (!mounted || generation != _taskDetailsLifecycleGeneration) return;
-    if (_initialTaskRouteTarget == target.scheduleTarget) {
-      _goToTaskListRoute(target);
-    }
-  }
-
-  void _goToTaskListRoute(_TaskDetailsTarget target) {
-    GoRouter.maybeOf(context)?.go(
-      _taskRouteLocation(
-        accountId: target.accountId,
-        taskListId: target.taskListId,
-      ),
-    );
-  }
-
-  void _goToTaskRoute(_TaskDetailsTarget target) {
-    GoRouter.maybeOf(context)?.go(
-      _taskRouteLocation(
-        accountId: target.accountId,
-        taskListId: target.taskListId,
-        taskId: target.taskId,
+    unawaited(
+      _taskRoute.follow(
+        _initialTaskRouteTarget,
+        ready: WidgetsBinding.instance.endOfFrame,
       ),
     );
   }
@@ -2626,30 +2252,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       return;
     }
     if (item is TaskScheduleItem) {
-      final intent = TaskListMutationIntent(
-        presentation: TaskListMutationPresentation.removal,
-        accountId: item.accountId,
-        taskListId: item.sourceId,
-        taskId: item.id,
-        generation: ++_taskListMutationGeneration,
-      );
-      setState(() => _taskListMutationIntent = intent);
-      try {
-        await ref
-            .read(tasksRepositoryForAccountProvider(item.accountId))
-            .deleteTask(
-              item.sourceId,
-              item.id,
-              confirmedAssignedSourceDeletion: item.isAssigned,
-            );
-        if (mounted) setState(() {});
-      } on Object {
-        if (mounted &&
-            _taskListMutationIntent?.generation == intent.generation) {
-          setState(() => _taskListMutationIntent = null);
-        }
-        rethrow;
-      }
+      await _mutations.delete(item);
+      if (mounted) setState(() {});
     }
   }
 
@@ -2831,15 +2435,12 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
           ),
     );
     if (mounted) {
-      setState(() {
-        _taskListMutationIntent = TaskListMutationIntent(
-          presentation: TaskListMutationPresentation.insertion,
-          accountId: draft.accountId,
-          taskListId: draft.taskListId,
-          taskId: taskId,
-          generation: ++_taskListMutationGeneration,
-        );
-      });
+      _mutations.begin(
+        presentation: TaskListMutationPresentation.insertion,
+        accountId: draft.accountId,
+        taskListId: draft.taskListId,
+        taskId: taskId,
+      );
     }
   }
 
@@ -2863,67 +2464,15 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   }
 
   Future<void> _setTaskCompleted(TaskScheduleItem item, bool completed) async {
-    final taskKey = '${item.accountId}\u0000${item.sourceId}\u0000${item.id}';
-    if (!item.capabilities.canEdit || !_pendingTaskCompletions.add(taskKey)) {
-      return;
-    }
-    final intent = TaskListMutationIntent(
-      presentation: TaskListMutationPresentation.completion,
-      accountId: item.accountId,
-      taskListId: item.sourceId,
-      taskId: item.id,
-      completed: completed,
-      occurrenceKey: item.occurrenceKey,
-      generation: ++_taskListMutationGeneration,
-    );
-    setState(() => _taskListMutationIntent = intent);
     try {
-      await ref
-          .read(tasksRepositoryForAccountProvider(item.accountId))
-          .patchTask(
-            item.sourceId,
-            item.id,
-            TaskPatchInput.completion(
-              completed,
-              observedOccurrenceKey: item.occurrenceKey,
-            ),
-          );
+      await _mutations.setCompleted(item, completed);
     } on Object {
       if (mounted) {
-        if (_taskListMutationIntent?.generation == intent.generation) {
-          setState(() => _taskListMutationIntent = null);
-        }
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(context.l10n.operationFailed)));
       }
-    } finally {
-      _pendingTaskCompletions.remove(taskKey);
     }
-  }
-
-  void _handleEditorTaskMutation(TaskMutationResult result) {
-    if (!mounted) return;
-    final createdId = result.createdTaskId;
-    setState(() {
-      _taskListMutationIntent = TaskListMutationIntent(
-        presentation: switch (result.kind) {
-          TaskMutationKind.deleted => TaskListMutationPresentation.removal,
-          TaskMutationKind.moved => TaskListMutationPresentation.removal,
-          TaskMutationKind.duplicated => TaskListMutationPresentation.insertion,
-          TaskMutationKind.completion =>
-            TaskListMutationPresentation.completion,
-          _ => TaskListMutationPresentation.completion,
-        },
-        accountId: result.accountId,
-        taskListId: result.taskListId,
-        taskId: createdId ?? result.taskId,
-        checklistItemId: result.checklistItemId,
-        completed: result.completed,
-        occurrenceKey: result.occurrenceKey,
-        generation: ++_taskListMutationGeneration,
-      );
-    });
   }
 
   Future<void> _setChecklistItemCompleted(
@@ -2931,30 +2480,10 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     TaskChecklistItemEntity item,
     bool completed,
   ) async {
-    final intent = TaskListMutationIntent(
-      presentation: TaskListMutationPresentation.completion,
-      accountId: parent.accountId,
-      taskListId: parent.sourceId,
-      taskId: parent.id,
-      checklistItemId: item.id,
-      completed: completed,
-      generation: ++_taskListMutationGeneration,
-    );
-    setState(() => _taskListMutationIntent = intent);
     try {
-      await ref
-          .read(tasksRepositoryForAccountProvider(parent.accountId))
-          .patchChecklistSubtask(
-            taskListId: parent.sourceId,
-            parentTaskId: parent.id,
-            checklistItemId: item.id,
-            completed: completed,
-          );
+      await _mutations.setChecklistCompleted(parent, item.id, completed);
     } on Object catch (error) {
       if (!mounted) return;
-      if (_taskListMutationIntent?.generation == intent.generation) {
-        setState(() => _taskListMutationIntent = null);
-      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -2975,7 +2504,9 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
 
   void _retrySchedule() {
     ref.invalidate(accountsStreamProvider);
-    setState(() {});
+    ref.invalidate(scheduleCalendarSourcesProvider);
+    ref.invalidate(scheduleTaskListsForAccountProvider);
+    ref.invalidate(schedulePageProvider);
   }
 
   void _consumePendingCommand(
@@ -3124,548 +2655,6 @@ T? _findCommandItem<T extends ScheduleItem>(
     }
   }
   return null;
-}
-
-class _ScheduleItemsResult {
-  const _ScheduleItemsResult({
-    required this.items,
-    this.hasMoreOverdueTasks = false,
-    this.hasMoreNoDateTasks = false,
-  });
-
-  final List<ScheduleItem> items;
-  final bool hasMoreOverdueTasks;
-  final bool hasMoreNoDateTasks;
-}
-
-class _ScheduleBody extends StatelessWidget {
-  const _ScheduleBody({
-    required this.isLoading,
-    required this.coverageComplete,
-    required this.isUnavailable,
-    required this.mode,
-    required this.range,
-    required this.selectedDate,
-    required this.firstWeekday,
-    required this.dayStartMinute,
-    required this.dayEndMinute,
-    required this.hasAnySources,
-    required this.hasAccounts,
-    required this.items,
-    required this.onOpenSettings,
-    required this.onRetry,
-    required this.onRefresh,
-    required this.onDaySelected,
-    required this.onYearDaySelected,
-    required this.onMonthSelected,
-    required this.onWeekSelected,
-    required this.onEmptySlot,
-    required this.onRangeCreated,
-    required this.onReschedule,
-    required this.onCreateAtDay,
-    required this.onNewEvent,
-    required this.onNewTask,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onAgendaLoadMore,
-    required this.hasMoreAgendaOverdueTasks,
-    required this.hasMoreAgendaNoDateTasks,
-    required this.onAgendaLoadMoreOverdue,
-    required this.onAgendaLoadMoreNoDate,
-    required this.onItemSelected,
-    required this.onItemAnchorAvailable,
-    required this.onTaskCompletionChanged,
-    required this.onChecklistItemCompletionChanged,
-    required this.canCreateEvent,
-    required this.canCreateTask,
-    required this.searchActive,
-    this.navigationIntent,
-    this.taskListMutationIntent,
-    this.onTaskListMutationConsumed,
-    this.searchCriteria,
-    this.searchQuery = '',
-  });
-
-  final bool isLoading;
-  final bool? coverageComplete;
-  final bool isUnavailable;
-  final ScheduleViewMode mode;
-  final ScheduleRange range;
-  final DateTime selectedDate;
-  final int firstWeekday;
-  final int dayStartMinute;
-  final int dayEndMinute;
-  final bool hasAnySources;
-  final bool hasAccounts;
-  final List<ScheduleItem> items;
-  final VoidCallback onOpenSettings;
-  final VoidCallback onRetry;
-  final VoidCallback? onRefresh;
-  final ValueChanged<DateTime> onDaySelected;
-  final ValueChanged<DateTime> onYearDaySelected;
-  final ValueChanged<DateTime> onMonthSelected;
-  final ValueChanged<DateTime> onWeekSelected;
-  final ValueChanged<DateTime> onEmptySlot;
-  final ValueChanged<ScheduleInterval>? onRangeCreated;
-  final ScheduleRescheduleCallback onReschedule;
-  final ScheduleDayCreateCallback onCreateAtDay;
-  final VoidCallback onNewEvent;
-  final VoidCallback onNewTask;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final VoidCallback? onAgendaLoadMore;
-  final bool hasMoreAgendaOverdueTasks;
-  final bool hasMoreAgendaNoDateTasks;
-  final VoidCallback? onAgendaLoadMoreOverdue;
-  final VoidCallback? onAgendaLoadMoreNoDate;
-  final ScheduleItemSelectionCallback onItemSelected;
-  final ScheduleItemAnchorCallback onItemAnchorAvailable;
-  final void Function(TaskScheduleItem item, bool completed)
-  onTaskCompletionChanged;
-  final void Function(
-    TaskScheduleItem parent,
-    TaskChecklistItemEntity item,
-    bool completed,
-  )
-  onChecklistItemCompletionChanged;
-  final bool canCreateEvent;
-  final bool canCreateTask;
-  final bool searchActive;
-  final ScheduleNavigationIntent? navigationIntent;
-  final TaskListMutationIntent? taskListMutationIntent;
-  final ValueChanged<TaskListMutationIntent>? onTaskListMutationConsumed;
-  final ScheduleSearchCriteria? searchCriteria;
-  final String searchQuery;
-
-  @override
-  Widget build(BuildContext context) {
-    if (isUnavailable) {
-      return ScheduleUnavailableState(onRetry: onRetry);
-    }
-    if (isLoading) {
-      return const ScheduleLoadingState();
-    }
-    if (hasAccounts && !hasAnySources && !searchActive) {
-      return ScheduleNoSourcesState(
-        onOpenSettings: onOpenSettings,
-        onRefresh: onRefresh,
-      );
-    }
-    final modeView = BusyMaxKeyedCrossfade(
-      transitionKey: mode,
-      child: switch (mode) {
-        ScheduleViewMode.day => ScheduleDayWeekView(
-          key: const ValueKey('schedule-day-planner'),
-          range: range,
-          selectedDate: selectedDate,
-          daysShowed: 1,
-          dayStartMinute: dayStartMinute,
-          dayEndMinute: dayEndMinute,
-          items: items,
-          onDaySelected: onDaySelected,
-          onEmptySlot: onEmptySlot,
-          onRangeCreated: onRangeCreated,
-          onReschedule: onReschedule,
-          onItemSelected: onItemSelected,
-          onTaskCompletionChanged: onTaskCompletionChanged,
-          navigationIntent: navigationIntent,
-        ),
-        ScheduleViewMode.week => ScheduleDayWeekView(
-          key: const ValueKey('schedule-week-planner'),
-          range: range,
-          selectedDate: selectedDate,
-          daysShowed: 7,
-          dayStartMinute: dayStartMinute,
-          dayEndMinute: dayEndMinute,
-          items: items,
-          onDaySelected: onDaySelected,
-          onEmptySlot: onEmptySlot,
-          onRangeCreated: onRangeCreated,
-          onReschedule: onReschedule,
-          onItemSelected: onItemSelected,
-          onTaskCompletionChanged: onTaskCompletionChanged,
-          navigationIntent: navigationIntent,
-        ),
-        ScheduleViewMode.month => _HorizontalSchedulePager(
-          onPrevious: onPrevious,
-          onNext: onNext,
-          child: ScheduleMonthView(
-            range: range,
-            selectedDate: selectedDate,
-            items: items,
-            firstWeekday: firstWeekday,
-            onDaySelected: onDaySelected,
-            onCreateAtDay: onCreateAtDay,
-            onReschedule: onReschedule,
-            onItemSelected: onItemSelected,
-            onTaskCompletionChanged: onTaskCompletionChanged,
-          ),
-        ),
-        ScheduleViewMode.year => _HorizontalSchedulePager(
-          onPrevious: onPrevious,
-          onNext: onNext,
-          child: ScheduleYearView(
-            selectedDate: selectedDate,
-            items: items,
-            firstWeekday: firstWeekday,
-            onDaySelected: onYearDaySelected,
-            onMonthSelected: onMonthSelected,
-            onWeekSelected: onWeekSelected,
-            onCreateAtDay: (day) => onCreateAtDay(day),
-          ),
-        ),
-        ScheduleViewMode.agenda => ScheduleAgendaView(
-          searchCriteria: searchCriteria,
-          searchQuery: searchQuery,
-          range: range,
-          items: items,
-          hasMoreOverdueTasks: hasMoreAgendaOverdueTasks,
-          hasMoreNoDateTasks: hasMoreAgendaNoDateTasks,
-          onLoadMore: onAgendaLoadMore,
-          onLoadMoreOverdue: onAgendaLoadMoreOverdue,
-          onLoadMoreNoDate: onAgendaLoadMoreNoDate,
-          onItemSelected: onItemSelected,
-          onItemAnchorAvailable: onItemAnchorAvailable,
-          onTaskCompletionChanged: onTaskCompletionChanged,
-          onChecklistItemCompletionChanged: onChecklistItemCompletionChanged,
-          taskListMutationIntent: taskListMutationIntent,
-          onTaskListMutationConsumed: onTaskListMutationConsumed,
-          emptyBuilder: coverageComplete != true
-              ? (_) => const SizedBox.shrink()
-              : searchActive
-              ? (context) => searchCriteria?.hasSources == false
-                    ? Center(child: Text(context.l10n.searchNoSources))
-                    : const ScheduleSearchEmptyState()
-              : (context) => const ScheduleEmptyState(),
-        ),
-      },
-    );
-    final intent = navigationIntent;
-    if (mode == ScheduleViewMode.month || mode == ScheduleViewMode.year) {
-      final adjacent = intent?.cause == ScheduleNavigationCause.adjacentPeriod
-          ? intent
-          : null;
-      return BusyMaxDirectionalSwitcher(
-        generation: adjacent?.generation ?? 0,
-        direction: adjacent?.direction ?? 0,
-        child: modeView,
-      );
-    }
-    return modeView;
-  }
-}
-
-class _HorizontalSchedulePager extends StatelessWidget {
-  const _HorizontalSchedulePager({
-    required this.child,
-    required this.onPrevious,
-    required this.onNext,
-  });
-
-  final Widget child;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity;
-        if (velocity == null || velocity.abs() < 250) {
-          return;
-        }
-        if (velocity < 0) {
-          onNext();
-        } else {
-          onPrevious();
-        }
-      },
-      child: child,
-    );
-  }
-}
-
-class _ScheduleTaskDetailsOverlay extends StatefulWidget {
-  const _ScheduleTaskDetailsOverlay({
-    super.key,
-    required this.child,
-    required this.target,
-    required this.onClose,
-    required this.onWindowCloseRequested,
-    required this.onDirtyChanged,
-    required this.onMutationCommitted,
-  });
-
-  final Widget child;
-  final _TaskDetailsTarget? target;
-  final VoidCallback onClose;
-  final BusyMaxWindowCloseHandler onWindowCloseRequested;
-  final ValueChanged<bool> onDirtyChanged;
-  final ValueChanged<TaskMutationResult> onMutationCommitted;
-
-  @override
-  State<_ScheduleTaskDetailsOverlay> createState() =>
-      _ScheduleTaskDetailsOverlayState();
-}
-
-class _ScheduleTaskDetailsOverlayState
-    extends State<_ScheduleTaskDetailsOverlay>
-    with SingleTickerProviderStateMixin {
-  final _modalFocusNode = FocusNode(debugLabel: 'scheduleTaskDetails');
-  FocusNode? _previousFocus;
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    animationBehavior: AnimationBehavior.preserve,
-    value: widget.target == null ? 0 : 1,
-  );
-  _TaskDetailsTarget? _displayedTarget;
-  bool _exiting = false;
-  bool _disableAnimations = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.target != null) {
-      _displayedTarget = widget.target;
-      _previousFocus = FocusManager.instance.primaryFocus;
-      _requestEditorFocus();
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disabled = MediaQuery.disableAnimationsOf(context);
-    if (disabled != _disableAnimations) {
-      _disableAnimations = disabled;
-      if (disabled) {
-        _controller.value = _exiting || widget.target == null ? 0 : 1;
-      }
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _ScheduleTaskDetailsOverlay oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.target == null && widget.target != null) {
-      _displayedTarget = widget.target;
-      _exiting = false;
-      _previousFocus = FocusManager.instance.primaryFocus;
-      _requestEditorFocus();
-      present();
-    } else if (oldWidget.target != widget.target && widget.target != null) {
-      _displayedTarget = widget.target;
-      _exiting = false;
-      _requestEditorFocus();
-      present();
-    } else if (oldWidget.target != null && widget.target == null) {
-      _displayedTarget = null;
-      _exiting = false;
-      final previousFocus = _previousFocus;
-      _previousFocus = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            widget.target == null &&
-            (previousFocus?.context?.mounted ?? false)) {
-          previousFocus!.requestFocus();
-        }
-      });
-    }
-  }
-
-  void _requestEditorFocus() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.target != null && !_exiting) {
-        _modalFocusNode.requestFocus();
-      }
-    });
-  }
-
-  void present() {
-    _exiting = false;
-    if (_disableAnimations) {
-      _controller.value = 1;
-      return;
-    }
-    final distance = (1 - _controller.value).abs();
-    if (distance == 0) return;
-    _controller.animateTo(
-      1,
-      duration: BusyMaxMotion.taskEditorOpen * distance,
-      curve: BusyMaxMotion.presentationCurve,
-    );
-  }
-
-  Future<void> dismiss() async {
-    if (_displayedTarget == null) return;
-    if (mounted) setState(() => _exiting = true);
-    if (_disableAnimations) {
-      _controller.value = 0;
-      return;
-    }
-    final distance = _controller.value.abs();
-    if (distance == 0) return;
-    try {
-      await _controller
-          .animateBack(
-            0,
-            duration: BusyMaxMotion.taskEditorClose * distance,
-            curve: BusyMaxMotion.presentationCurve,
-          )
-          .orCancel;
-    } on TickerCanceled {
-      // A new editor request reversed the dismissal from its current value.
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _modalFocusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final target = _displayedTarget ?? widget.target;
-    final modalActive = target != null;
-    final editor = target == null
-        ? const SizedBox.shrink()
-        : BlockSemantics(
-            child: Semantics(
-              scopesRoute: true,
-              namesRoute: true,
-              label: context.l10n.editTask,
-              explicitChildNodes: true,
-              child: BusyMaxModalShortcutBoundary(
-                child: Shortcuts(
-                  shortcuts: const {
-                    BusyMaxShortcutActivators.dismiss: DismissIntent(),
-                  },
-                  child: Actions(
-                    actions: {
-                      DismissIntent: CallbackAction<DismissIntent>(
-                        onInvoke: (_) {
-                          widget.onClose();
-                          return null;
-                        },
-                      ),
-                    },
-                    child: FocusTraversalGroup(
-                      policy: WidgetOrderTraversalPolicy(),
-                      child: Focus(
-                        autofocus: true,
-                        focusNode: _modalFocusNode,
-                        child: Center(
-                          child: BusyMaxModalEditorSurface(
-                            maxWidth: BusyMaxSizes.compactDetailsWidth,
-                            maxHeight: 760,
-                            child: BusyMaxWindowCloseGuard(
-                              onCloseRequested: widget.onWindowCloseRequested,
-                              child: TaskDetailsPane(
-                                key: ValueKey(target),
-                                accountId: target.accountId,
-                                taskListId: target.taskListId,
-                                taskId: target.taskId,
-                                onClose: widget.onClose,
-                                onDirtyChanged: widget.onDirtyChanged,
-                                onTaskMutationCommitted:
-                                    widget.onMutationCommitted,
-                                dialogBarrierColor: Colors.transparent,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-    return AnimatedBuilder(
-      animation: _controller,
-      child: widget.child,
-      builder: (context, child) => Stack(
-        children: [
-          ExcludeFocus(
-            excluding: modalActive,
-            child: ExcludeSemantics(excluding: modalActive, child: child!),
-          ),
-          if (modalActive) ...[
-            ModalBarrier(
-              color: busyMaxModalBarrierColor(context).withValues(
-                alpha: busyMaxModalBarrierColor(context).a * _controller.value,
-              ),
-              dismissible: false,
-            ),
-            IgnorePointer(
-              ignoring: _exiting,
-              child: ExcludeFocus(
-                excluding: _exiting,
-                child: ExcludeSemantics(
-                  excluding: _exiting,
-                  child: Opacity(
-                    opacity: _controller.value,
-                    child: Transform.scale(
-                      scale: .985 + .015 * _controller.value,
-                      child: editor,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _TaskDetailsTarget {
-  const _TaskDetailsTarget({
-    required this.accountId,
-    required this.taskListId,
-    required this.taskId,
-  });
-
-  final String accountId;
-  final String taskListId;
-  final String taskId;
-
-  ScheduleTaskTarget get scheduleTarget => ScheduleTaskTarget(
-    accountId: accountId,
-    taskListId: taskListId,
-    taskId: taskId,
-  );
-
-  @override
-  bool operator ==(Object other) {
-    return other is _TaskDetailsTarget &&
-        other.accountId == accountId &&
-        other.taskListId == taskListId &&
-        other.taskId == taskId;
-  }
-
-  @override
-  int get hashCode => Object.hash(accountId, taskListId, taskId);
-}
-
-String _taskRouteLocation({
-  required String accountId,
-  required String taskListId,
-  String? taskId,
-}) {
-  return Uri(
-    pathSegments: [
-      '',
-      'tasks',
-      accountId,
-      taskListId,
-      if (taskId != null) taskId,
-    ],
-  ).toString();
 }
 
 class _ScheduleShortcutAction extends ContextAction<_ScheduleShortcutIntent> {

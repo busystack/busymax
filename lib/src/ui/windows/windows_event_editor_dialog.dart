@@ -31,6 +31,7 @@ import '../../calendar_providers/calendar_mutation.dart';
 import '../../calendar_providers/calendar_provider_capabilities.dart';
 import '../../features/accounts/data/accounts_repository.dart';
 import '../../features/calendar/data/calendar_repository.dart';
+import '../../features/calendar/application/event_edit_move.dart';
 import '../../features/calendar/domain/event_move_policy.dart';
 import '../../features/calendar/domain/event_timing_policy.dart';
 import '../../features/calendar/domain/google_status_event.dart';
@@ -182,6 +183,7 @@ Future<bool> showWindowsEventEditorDialog(
   var remindersChanged = false;
   var attendees = [...?originalDraft?.attendees];
   var attendeesChanged = false;
+  var categoryNames = originalDraft?.categories ?? const <String>[];
   var categoriesChanged = false;
   var eventLabelId = originalDraft?.eventLabelId;
   var eventLabelChanged = false;
@@ -1006,8 +1008,10 @@ Future<bool> showWindowsEventEditorDialog(
                             child: TextBox(
                               controller: categories,
                               enabled: !saving,
-                              onChanged: (_) =>
-                                  setState(() => categoriesChanged = true),
+                              onChanged: (text) => setState(() {
+                                categoryNames = _categories(text);
+                                categoriesChanged = true;
+                              }),
                             ),
                           ),
                         ],
@@ -1077,31 +1081,21 @@ Future<bool> showWindowsEventEditorDialog(
                                 children: [
                                   for (final category in catalog)
                                     ToggleButton(
-                                      checked: _categories(categories.text)
-                                          .contains(category.displayName),
+                                      checked: categoryNames.contains(
+                                        category.displayName,
+                                      ),
                                       onChanged: saving
                                           ? null
                                           : (checked) {
-                                              final names = _categories(
-                                                categories.text,
-                                              ).toList();
-                                              if (checked) {
-                                                if (!names.contains(
-                                                  category.displayName,
-                                                )) {
-                                                  names.add(
-                                                    category.displayName,
-                                                  );
-                                                }
-                                              } else {
-                                                names.remove(
-                                                  category.displayName,
-                                                );
-                                              }
                                               setState(() {
-                                                categories.text = names.join(
-                                                  ', ',
-                                                );
+                                                categoryNames =
+                                                    withMicrosoftCategory(
+                                                      categoryNames,
+                                                      category.displayName,
+                                                      checked,
+                                                    );
+                                                categories.text = categoryNames
+                                                    .join(', ');
                                                 categoriesChanged = true;
                                               });
                                             },
@@ -1899,7 +1893,7 @@ Future<bool> showWindowsEventEditorDialog(
                                         ? visibility
                                         : null,
                                     categories: categoriesChanged
-                                        ? _categories(categories.text)
+                                        ? categoryNames
                                         : null,
                                     categoriesChanged: categoriesChanged,
                                     eventLabelId:
@@ -1965,50 +1959,19 @@ Future<bool> showWindowsEventEditorDialog(
                             draft = await applyScope(draft, scope);
                           }
 
-                          final moveSource = originalDraft == null
-                              ? null
-                              : sources.firstWhere(
-                                  (source) =>
-                                      source.id == originalDraft.sourceId &&
-                                      source.accountId ==
-                                          originalDraft.accountId,
-                                  orElse: () => selectedSource,
-                                );
-                          final moveStrategy = moveSource == null
-                              ? CalendarEventMoveStrategy.none
-                              : calendarEventMoveStrategy(
-                                  sourceAccountId: moveSource.accountId,
-                                  sourceId: moveSource.id,
-                                  sourceProviderCalendarId:
-                                      moveSource.providerCalendarId,
-                                  sourceProvider: moveSource.provider,
-                                  sourceDavCollectionId:
-                                      moveSource.davCollectionId,
-                                  sourceDavSchedulingPrincipal:
-                                      moveSource.davSchedulingPrincipal,
-                                  destinationAccountId:
-                                      selectedSource.accountId,
-                                  destinationId: selectedSource.id,
-                                  destinationProviderCalendarId:
-                                      selectedSource.providerCalendarId,
-                                  destinationProvider: selectedSource.provider,
-                                  destinationDavCollectionId:
-                                      selectedSource.davCollectionId,
-                                  destinationDavSchedulingPrincipal:
-                                      selectedSource.davSchedulingPrincipal,
-                                  eventType: originalDraft?.eventType,
-                                  recurring:
-                                      originalDraft?.providerRecurringEventId !=
-                                      null,
-                                  recurringScope: draft.recurringMutationScope,
-                                );
-                          if (moveStrategy ==
-                              CalendarEventMoveStrategy.copyThenDelete) {
+                          final move = eventEditMove(
+                            initialDraft: originalDraft,
+                            draft: draft,
+                            sources: sources,
+                          );
+                          if (move != null &&
+                              move.strategy ==
+                                  CalendarEventMoveStrategy.copyThenDelete) {
                             if (!dialogContext.mounted) return;
                             final confirmed = await _confirmCopyThenDelete(
                               dialogContext,
                               sourceLabel: _calendarSourceLabel(
-                                moveSource!,
+                                move.source,
                                 accounts,
                               ),
                               destinationLabel: _calendarSourceLabel(
@@ -2033,7 +1996,7 @@ Future<bool> showWindowsEventEditorDialog(
                                   selectedSource.provider ==
                                       BusyProvider.nextcloud
                               ? selectedSource.provider
-                              : moveSource?.provider;
+                              : move?.source.provider;
                           if ((guestProvider == BusyProvider.google ||
                                   guestProvider == BusyProvider.microsoft ||
                                   guestProvider == BusyProvider.nextcloud) &&

@@ -12,10 +12,10 @@ import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
 import 'package:busymax/src/features/tasks/presentation/desktop_date_time_fields.dart';
 import 'package:busymax/src/features/tasks/presentation/new_task_dialog.dart';
 import 'package:busymax/src/features/tasks/presentation/task_details_editor.dart';
-import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/platform/native_menu_service.dart';
-import 'package:drift/drift.dart' show Value;
+import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -434,7 +434,6 @@ Future<_Fixture> _open(
                   accounts: accounts,
                   initialAccountId: _accountId,
                   initialListId: 'destination',
-                  categorySuggestionsForAccount: (_) => Stream.value(const []),
                   onSubmitted: (draft) async {
                     await repository.createTask(draft.taskListId, draft.input);
                   },

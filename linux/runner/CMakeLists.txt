@@ -9,6 +9,9 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "first_weekday_preference.cc"
   "gtk_header_icons.cc"
+  "gtk_native_dialogs.cc"
+  "gtk_native_menus.cc"
+  "gtk_theme_settings.cc"
   "gtk_search_entry_theme.cc"
   "gtk_window_preferences.cc"
   "main.cc"

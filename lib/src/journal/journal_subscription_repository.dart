@@ -7,25 +7,23 @@ import '../db/app_database.dart';
 import 'journal_component.dart';
 
 final class JournalSubscriptionEntry {
-  const JournalSubscriptionEntry(this.source, this.subscription, this.journal);
+  const JournalSubscriptionEntry(
+    this.source,
+    this.subscription,
+    this.journal,
+    this.recurrenceSet,
+  );
 
   final CalendarSource source;
   final WebCalSubscription subscription;
   final JournalComponent journal;
 
-  String resource() {
-    final uid = journal.component.firstProperty('UID')?.rawValue;
-    final document = IcalDocument.parse(subscription.snapshotIcsBody);
-    document.root.children.removeWhere(
-      (node) =>
-          node is IcalComponent &&
-          node.name != 'VTIMEZONE' &&
-          (node.name != 'VJOURNAL' ||
-              node.firstProperty('UID')?.rawValue != uid),
-    );
-    document.root.structurallyDirty = true;
-    return document.serialize();
-  }
+  final IcalDocument recurrenceSet;
+
+  String resource() => recurrenceSet.serialize();
+
+  JournalSubscriptionEntry withJournal(JournalComponent component) =>
+      JournalSubscriptionEntry(source, subscription, component, recurrenceSet);
 }
 
 /// Projects journal notes from the existing, sanitized WebCal snapshot. The
@@ -44,24 +42,40 @@ Future<List<JournalSubscriptionEntry>> listJournalSubscriptions(
   for (final row in await query.get()) {
     final subscription = row.readTable(subscriptions);
     final source = row.readTable(sources);
-    for (final journal in _parseJournals(subscription.snapshotIcsBody)) {
-      entries.add(JournalSubscriptionEntry(source, subscription, journal));
+    IcalDocument document;
+    try {
+      document = IcalDocument.parse(subscription.snapshotIcsBody);
+    } on DavException {
+      continue;
+    }
+    final shared = <IcalNode>[];
+    final groups = <String?, List<IcalComponent>>{};
+    for (final node in document.root.children) {
+      if (node is IcalProperty ||
+          node is IcalComponent && node.name == 'VTIMEZONE') {
+        shared.add(node);
+      } else if (node is IcalComponent && node.name == 'VJOURNAL') {
+        final uid = node.firstProperty('UID')?.rawValue;
+        groups.putIfAbsent(uid, () => []).add(node);
+      }
+    }
+    for (final components in groups.values) {
+      final set = document.componentView([...shared, ...components]);
+      for (final component in components) {
+        if (_canRead(component)) {
+          entries.add(
+            JournalSubscriptionEntry(
+              source,
+              subscription,
+              JournalComponent(component),
+              set,
+            ),
+          );
+        }
+      }
     }
   }
   return entries;
-}
-
-List<JournalComponent> _parseJournals(String calendar) {
-  try {
-    return [
-      for (final component in IcalDocument.parse(calendar).calendarComponents)
-        if (component.name == 'VJOURNAL')
-          // A malformed temporal value must not hide other entries in the feed.
-          if (_canRead(component)) JournalComponent(component),
-    ];
-  } on DavException {
-    return const [];
-  }
 }
 
 bool _canRead(IcalComponent component) {

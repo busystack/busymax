@@ -18,3 +18,9 @@ String recoverAndroidCreationId(Object? storedId, String key, String record) {
   }
   throw const FormatException('Invalid recovery creation identity.');
 }
+
+bool androidDraftExpired(Map<String, Object?> values, DateTime now) {
+  final savedAt = DateTime.tryParse(values['savedAt']?.toString() ?? '');
+  return savedAt == null ||
+      now.difference(savedAt).abs() > const Duration(days: 14);
+}

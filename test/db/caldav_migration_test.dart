@@ -1,14 +1,12 @@
 import 'dart:io';
 
 import 'package:busymax/src/db/app_database.dart';
-import 'package:busymax/src/db/migrations.dart';
-import 'package:drift/native.dart';
 import 'package:drift/drift.dart' show Value;
-
-import '../support/persistence_test_directory.dart';
-
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
+
+import '../support/persistence_test_directory.dart';
 
 void main() {
   for (final interrupted in [false, true]) {

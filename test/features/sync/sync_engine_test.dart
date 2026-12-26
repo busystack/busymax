@@ -47,6 +47,34 @@ void main() {
     }
   });
 
+  test('a repeated task page fails before reconciling unseen tasks', () async {
+    await database.taskListsDao.upsertTaskList(_localTaskList('list-1'));
+    await database.tasksDao.upsertTask(_localTask('cached'));
+    apiClient.taskListsPages = [
+      TaskListsPageDto(items: [_taskListDto('list-1')], rawJson: const {}),
+    ];
+    apiClient.taskPages['list-1'] = const [
+      TasksPageDto(items: [], nextPageToken: 'again', rawJson: {}),
+      TasksPageDto(items: [], nextPageToken: 'again', rawJson: {}),
+      TasksPageDto(items: [], rawJson: {}),
+    ];
+    final engine = SyncEngine(
+      database: database,
+      apiClient: apiClient,
+      accountId: 'account',
+    );
+    await expectLater(engine.fullSync(), throwsFormatException);
+    expect(apiClient.taskPageTokens['list-1'], [null, 'again']);
+    expect(
+      (await database.select(database.tasks).getSingle()).serverMissing,
+      isFalse,
+    );
+    expect(
+      (await database.select(database.syncRuns).getSingle()).status,
+      'failed',
+    );
+  });
+
   test(
     'targeted task snapshot isolates replay, lists, accounts and checkpoint',
     () async {
@@ -613,6 +641,7 @@ void main() {
   });
 
   test('incremental sync checkpoints from the successful run start', () async {
+    await database.taskListsDao.upsertTaskList(_localTaskList('list-1'));
     await (database.update(
       database.accounts,
     )..where((row) => row.id.equals('account'))).write(
@@ -703,6 +732,140 @@ void main() {
       expect(apiClient.lastUpdatedMin, DateTime.utc(2026, 6, 4, 0, 8));
     },
   );
+
+  test('Google snapshots returning and new lists without resetting other checkpoints', () async {
+    const empty = TasksPageDto(items: [], rawJson: {});
+    final inventory = TaskListsPageDto(
+      items: [
+        _taskListDto('list-1'),
+        _taskListDto('stable'),
+        _taskListDto('new'),
+        _taskListDto('renamed'),
+      ],
+      rawJson: const {},
+    );
+    await database.taskListsDao.upsertTaskList(_localTaskList('list-1'));
+    await database.taskListsDao.upsertTaskList(_localTaskList('stable'));
+    await database.taskListsDao.upsertTaskList(
+      _localTaskList('renamed', title: 'Local rename', localDirty: true),
+    );
+    await database.tasksDao.upsertTask(_localTask('unchanged'));
+    await database.tasksDao.upsertTask(_localTask('deleted'));
+    await database.tasksDao.upsertTask(_localTask('local', localDirty: true));
+    apiClient.taskListsPages = [
+      TaskListsPageDto(items: [_taskListDto('stable')], rawJson: const {}),
+      inventory,
+      inventory,
+    ];
+    apiClient.taskPages['stable'] = [empty, empty, empty];
+    apiClient.taskPages['list-1'] = [
+      const TasksPageDto(items: [], nextPageToken: 'second', rawJson: {}),
+      TasksPageDto(items: [_taskDto('unchanged')], rawJson: const {}),
+      empty,
+    ];
+    apiClient.taskPages['new'] = [
+      TasksPageDto(items: [_taskDto('historical')], rawJson: const {}),
+      empty,
+    ];
+    apiClient.taskPages['renamed'] = [empty, empty];
+    final engine = SyncEngine(
+      database: database,
+      apiClient: apiClient,
+      accountId: 'account',
+      nowUtc: () => DateTime.utc(2026, 6, 4),
+    );
+    await engine.incrementalSync();
+    final renamed = (await database.taskListsDao.listTaskLists('account'))
+        .singleWhere((list) => list.id == 'renamed');
+    expect(renamed.serverMissing, isFalse);
+    expect(renamed.title, 'Local rename');
+    expect(renamed.hasTaskSnapshot, isFalse);
+    expect(
+      (await database.tasksDao.listTasks(
+        'account',
+        'list-1',
+      )).singleWhere((t) => t.id == 'unchanged').serverMissing,
+      isTrue,
+    );
+    await engine.incrementalSync();
+    final checkpoint = DateTime.utc(2026, 6, 3, 23, 58);
+    expect(apiClient.updatedMins['stable'], [null, checkpoint]);
+    expect(apiClient.updatedMins['list-1'], [null, null]);
+    expect(apiClient.updatedMins['new'], [null]);
+    expect(apiClient.updatedMins['renamed'], [null]);
+    final tasks = await database.tasksDao.listTasks('account', 'list-1');
+    expect(
+      tasks.where((t) => !t.serverMissing).map((t) => t.id),
+      unorderedEquals(['unchanged', 'local']),
+    );
+    expect(tasks.singleWhere((t) => t.id == 'deleted').serverMissing, isTrue);
+    expect(tasks.singleWhere((t) => t.id == 'local').localDirty, isTrue);
+    expect(
+      (await database.taskListsDao.listTaskLists('account'))
+          .every((list) => !list.serverMissing && list.hasTaskSnapshot),
+      isTrue,
+    );
+
+    await engine.incrementalSync();
+    for (final id in ['list-1', 'stable', 'new', 'renamed']) {
+      expect(apiClient.updatedMins[id]!.last, checkpoint, reason: id);
+    }
+  });
+
+  test('Google retries an incomplete list snapshot after restart', () async {
+    await database.close();
+    final directory = databaseDirectory = await createPersistenceTestDirectory(
+      'busymax-task-snapshot-',
+    );
+    final file = File('${directory.path}/busymax.sqlite');
+    database = AppDatabase(NativeDatabase(file));
+    await _insertAccount(database);
+    await _insertSuccessfulRun(
+      database,
+      id: 'previous',
+      startedAtUtc: '2026-06-04T00:10:00.000Z',
+      finishedAtUtc: '2026-06-04T00:15:00.000Z',
+    );
+    final inventory = TaskListsPageDto(
+      items: [_taskListDto('list-1')],
+      rawJson: const {},
+    );
+    apiClient.taskListsPages = [inventory];
+    apiClient.taskPages['list-1'] = [
+      TasksPageDto(
+        items: [_taskDto('partial')],
+        nextPageToken: 'late',
+        rawJson: const {},
+      ),
+    ];
+    apiClient.blockedTaskPageToken = 'late';
+    apiClient.blockedTaskPageError = StateError('page failed');
+    Future<void> sync() => SyncEngine(
+      database: database,
+      apiClient: apiClient,
+      accountId: 'account',
+    ).incrementalSync();
+    await expectLater(sync(), throwsStateError);
+    expect(apiClient.updatedMins['list-1'], [null, null]);
+    await database.close();
+    database = AppDatabase(NativeDatabase(file));
+    expect(
+      (await database.select(database.taskLists).getSingle()).hasTaskSnapshot,
+      isFalse,
+    );
+    apiClient = FakeTaskRemoteClient()..taskListsPages = [inventory];
+    apiClient.taskPages['list-1'] = [
+      TasksPageDto(items: [_taskDto('unchanged')], rawJson: const {}),
+    ];
+    await sync();
+    expect(apiClient.updatedMins['list-1'], [null]);
+    expect(
+      (await database.select(database.taskLists).getSingle()).hasTaskSnapshot,
+      isTrue,
+    );
+    final tasks = await database.tasksDao.listTasks('account', 'list-1');
+    expect(tasks.singleWhere((t) => !t.serverMissing).id, 'unchanged');
+  });
 
   test('full-refresh-only incremental sync does not send updatedMin', () async {
     await (database.update(
@@ -1192,6 +1355,112 @@ void main() {
     expect(op!.attemptCount, 1);
   });
 
+  for (final action in ['create', 'rename', 'check', 'delete']) {
+    test('checklist pull serializes concurrent $action', () async {
+      await database.close();
+      final gate = _ImportInterleaving('checklist')..armed = true;
+      database = AppDatabase(NativeDatabase.memory().interceptWith(gate));
+      await _insertAccount(database);
+      await database
+          .update(database.accounts)
+          .write(
+            const AccountsCompanion(
+              provider: Value('microsoft'),
+              authority: Value('https://login.microsoftonline.com'),
+            ),
+          );
+      apiClient.taskListsPages = [
+        TaskListsPageDto(items: [_taskListDto('list-1')], rawJson: const {}),
+      ];
+      const step = {
+        'id': 'step-1',
+        'displayName': 'Original',
+        'isChecked': false,
+      };
+      apiClient.taskPages['list-1'] = [
+        const TasksPageDto(
+          items: [
+            TaskDto(
+              id: 'task-1',
+              title: 'Parent',
+              rawJson: {
+                'checklistItems': [step],
+              },
+            ),
+          ],
+          rawJson: {},
+        ),
+      ];
+      apiClient.checklistPages['list-1/task-1'] = [
+        const TaskChecklistItemsPageDto(
+          items: [
+            TaskChecklistItemDto(
+              id: 'step-1',
+              title: 'Original',
+              completed: false,
+              rawJson: step,
+            ),
+          ],
+          rawJson: {},
+        ),
+      ];
+      final engine = SyncEngine(
+        database: database,
+        apiClient: apiClient,
+        accountId: 'account',
+        fullRefreshOnly: true,
+        nowUtc: () => DateTime.utc(2026, 6, 4),
+      );
+      final pull = engine.incrementalSync();
+      await gate.beforeImport.future.timeout(const Duration(seconds: 3));
+      final repo = TasksRepository(
+        database: database,
+        accountId: 'account',
+        apiClient: apiClient,
+      );
+
+      final mutation = switch (action) {
+        'create' => repo.createSubtask(
+          taskListId: 'list-1',
+          parentTaskId: 'task-1',
+          title: 'Added',
+        ),
+        'delete' => repo.deleteChecklistSubtask(
+          taskListId: 'list-1',
+          parentTaskId: 'task-1',
+          checklistItemId: 'step-1',
+        ),
+        _ => repo.patchChecklistSubtask(
+          taskListId: 'list-1',
+          parentTaskId: 'task-1',
+          checklistItemId: 'step-1',
+          title: action == 'rename' ? 'Changed' : null,
+          completed: action == 'check' ? true : null,
+        ),
+      };
+      await gate.localAttempt.future;
+      if (!gate.importInTransaction) await mutation;
+      gate.release.complete();
+      await Future.wait([pull, mutation]);
+      final after = await database.select(database.tasks).getSingle();
+      final items = decodeTaskChecklistItems(after.microsoftChecklistItemsJson);
+      expect(await database.select(database.pendingOps).get(), hasLength(1));
+      switch (action) {
+        case 'delete':
+          expect(items, isEmpty);
+        case 'rename':
+          expect(items.single.title, 'Changed');
+        case 'check':
+          expect(items.single.completed, isTrue);
+        case 'create':
+          expect(
+            items.map((item) => item.title),
+            unorderedEquals(['Original', 'Added']),
+          );
+      }
+    });
+  }
+
   test(
     'sync stores Microsoft checklist children on their parent task',
     () async {
@@ -1271,12 +1540,31 @@ class _ImportInterleaving extends QueryInterceptor {
     List<Object?> args,
   ) async {
     if (armed && !paused && statement.startsWith('INSERT INTO "$table"')) {
-      paused = true;
-      importInTransaction = executor is TransactionExecutor;
-      beforeImport.complete();
-      await release.future;
+      await _pause(executor);
     }
     return executor.runInsert(statement, args);
+  }
+
+  @override
+  Future<int> runUpdate(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    if (table == 'checklist' &&
+        armed &&
+        !paused &&
+        statement.contains('microsoft_checklist_items_json')) {
+      await _pause(executor);
+    }
+    return executor.runUpdate(statement, args);
+  }
+
+  Future<void> _pause(QueryExecutor executor) {
+    paused = true;
+    importInTransaction = executor is TransactionExecutor;
+    beforeImport.complete();
+    return release.future;
   }
 
   @override
@@ -1296,6 +1584,7 @@ class FakeTaskRemoteClient
   final checklistPages = <String, List<TaskChecklistItemsPageDto>>{};
   final checklistPageTokens = <String, List<String?>>{};
   DateTime? lastUpdatedMin;
+  final updatedMins = <String, List<DateTime?>>{};
   String? blockedTaskPageToken;
   Completer<void>? blockedTaskPageStarted;
   Completer<void>? blockedTaskPageRelease;
@@ -1373,6 +1662,7 @@ class FakeTaskRemoteClient
     bool showAssigned = false,
   }) async {
     lastUpdatedMin = updatedMin;
+    updatedMins.putIfAbsent(taskListId, () => []).add(updatedMin);
     taskPageTokens.putIfAbsent(taskListId, () => []).add(pageToken);
     if (pageToken == blockedTaskPageToken) {
       if (blockedTaskPageStarted?.isCompleted == false) {
@@ -1544,6 +1834,7 @@ TaskListsCompanion _localTaskList(
     id: id,
     title: title,
     rawJson: '{}',
+    hasTaskSnapshot: const Value(true),
     localDirty: Value(localDirty),
     createdLocalAtUtc: _now,
     updatedLocalAtUtc: _now,

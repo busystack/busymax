@@ -12,15 +12,15 @@ import 'package:busymax/src/features/attachments/presentation/dav_attachments_se
 import 'package:busymax/src/features/schedule/presentation/dav_attachments_section.dart';
 import 'package:busymax/src/journal/presentation/linux_journal_controls.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
-import 'package:drift/drift.dart' show Value;
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
+
 // Official plugin test interfaces are not re-exported by their public widgets.
 // ignore: depend_on_referenced_packages
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
-// ignore: depend_on_referenced_packages
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../../test_localized_app.dart';

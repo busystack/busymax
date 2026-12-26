@@ -9,6 +9,7 @@ import '../../../l10n/localized_formatters.dart';
 import '../../../features/tasks/domain/task_checklist_item.dart';
 import '../../../schedule/schedule_item.dart';
 import '../../../schedule/schedule_projection.dart';
+import 'schedule_item_style.dart';
 import '../../../schedule/schedule_range.dart';
 import '../../../schedule/schedule_sorting.dart';
 import '../../../schedule/task_list_mutation_intent.dart';
@@ -564,7 +565,7 @@ class _ScheduleAgendaViewState extends State<ScheduleAgendaView> {
         final values = [
           if (task.cancelled) context.l10n.taskStatusCancelled,
           _nestedTaskScheduleLabel(context, task, hierarchyRoot),
-          if (showSource) ScheduleProjection.sourceLabelForScheduleItem(task),
+          if (showSource) ScheduleItemStyle.sourceLabelForScheduleItem(task),
         ].where((value) => value.trim().isNotEmpty);
         return values.join(' - ');
       },
@@ -998,7 +999,7 @@ class _AgendaItemSubtitle extends StatelessWidget {
       scheduleTimeRange(context, item),
       if (task?.parentTitle != null)
         '${context.l10n.parent}: ${task!.parentTitle}',
-      ScheduleProjection.sourceLabelForScheduleItem(item),
+      ScheduleItemStyle.sourceLabelForScheduleItem(item),
     ].where((value) => value.trim().isNotEmpty).join(' - ');
     return Text(
       values,

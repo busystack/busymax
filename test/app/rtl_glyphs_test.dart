@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:busymax/src/app/busymax_glyphs.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:yaru/yaru.dart';
 
 void main() {
@@ -54,8 +55,10 @@ void main() {
   });
 
   test('Arabic and Persian glyph coverage is packaged in the snap', () {
+    final snap =
+        loadYaml(File('snap/snapcraft.yaml').readAsStringSync()) as YamlMap;
     expect(
-      File('snap/snapcraft.yaml').readAsStringSync(),
+      snap['parts']['busymax']['stage-packages'],
       contains('fonts-noto-core'),
     );
   });

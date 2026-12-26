@@ -21,11 +21,12 @@ import '../providers/busy_provider.dart';
 import '../schedule/schedule_item.dart';
 import 'journal_component.dart';
 import 'journal_date_conversion.dart';
+import 'journal_edit.dart';
 import 'journal_itip.dart';
 
-enum JournalDateFilter { all, dated, undated }
+export 'journal_edit.dart';
 
-enum JournalFrequency { daily, weekly, monthly, yearly }
+enum JournalDateFilter { all, dated, undated }
 
 final class JournalSnapshot {
   const JournalSnapshot({
@@ -121,6 +122,13 @@ final class UnresolvedJournalLink extends JournalLinkTarget {
   final String valueType;
   final String value;
 }
+
+/// A null body means the stored projection is sufficient, or is the only
+/// readable fallback for a damaged resource.
+typedef JournalScheduleResource = ({
+  List<DavJournalEntry> entries,
+  String? effectiveRawIcs,
+});
 
 final class JournalRepository {
   JournalRepository(this.database, {DateTime Function()? nowUtc})
@@ -308,12 +316,111 @@ final class JournalRepository {
   Future<List<DavJournalEntry>> listEntries({Set<String>? collectionIds}) =>
       _entriesQuery(collectionIds: collectionIds).get().then(_projectedEntries);
 
+  /// Capture the projections, outbox and any necessary resources together.
+  /// Parsing and applying pending patches happen after releasing SQLite.
+  Future<List<JournalScheduleResource>> scheduleResources({
+    required Map<String, DavCollection> sources,
+    required Set<String> activeAccounts,
+    required Set<String> retainedObjects,
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    if (sources.isEmpty) return const [];
+    final byObject = <String, List<DavJournalEntry>>{};
+    final objects = <String, DavObject>{};
+    final operations = <String, List<PendingOp>>{};
+    final collections = sources.keys.toSet();
+    final entries = database.davJournalEntries;
+    final pending = database.pendingOps;
+    await database.transaction(() async {
+      Expression<bool>? window;
+      if (start != null && end != null && start.year > 1 && end.year < 9999) {
+        // Stored DATE and DATE-TIME values start with YYYYMMDD. Retain
+        // boundary days and anything that might move under an override.
+        String day(DateTime value) =>
+            value.toIso8601String().substring(0, 10).replaceAll('-', '');
+        final first = day(start.toUtc().subtract(const Duration(days: 1)));
+        final pastLast = day(end.toUtc().add(const Duration(days: 2)));
+        final queued = database.selectOnly(pending)
+          ..addColumns([pending.davObjectId])
+          ..where(pending.davObjectId.isNotNull());
+        window =
+            entries.startValue.isNull() |
+            entries.recurring |
+            entries.startTimeZone.isNotNull() |
+            entries.davObjectId.isInQuery(queued) |
+            (entries.startValue.isBiggerOrEqualValue(first) &
+                entries.startValue.isSmallerThanValue(pastLast));
+      }
+      final rows = await _entriesQuery(
+        collectionIds: collections,
+        window: window,
+      ).get();
+      for (final entry in _projectedEntries(rows)) {
+        if (activeAccounts.contains(entry.accountId) ||
+            retainedObjects.contains(entry.davObjectId)) {
+          byObject.putIfAbsent(entry.davObjectId, () => []).add(entry);
+        }
+      }
+      if (byObject.isEmpty) return;
+      final selected = database.selectOnly(entries)
+        ..addColumns([entries.davObjectId])
+        ..where(entries.collectionId.isIn(collections));
+      final pendingRows = await (database.select(
+        pending,
+      )..where((op) => op.davObjectId.isInQuery(selected))).get();
+      for (final op in pendingRows) {
+        operations.putIfAbsent(op.davObjectId!, () => []).add(op);
+      }
+      final ids = [
+        for (final MapEntry(key: id, value: group) in byObject.entries)
+          if (operations.containsKey(id) ||
+              group.length > 1 ||
+              group.first.recurring ||
+              group.first.startTimeZone != null ||
+              group.first.recurrenceIdKey != null)
+            id,
+      ];
+      for (final batch in ids.slices(400)) {
+        final resources = await (database.select(
+          database.davObjects,
+        )..where((object) => object.id.isIn(batch))).get();
+        for (final object in resources) {
+          objects[object.id] = object;
+        }
+      }
+    });
+
+    String? effectiveBody(DavJournalEntry entry) {
+      final object = objects[entry.davObjectId];
+      if (object == null) return null;
+      try {
+        return _queue
+            .journalContentFromSnapshot(
+              sources[entry.collectionId]!,
+              object,
+              operations[object.id] ?? const [],
+            )
+            .rawIcs;
+      } on DavException {
+        // Keep the projected entry accessible for diagnostics and recovery.
+        return null;
+      }
+    }
+
+    return [
+      for (final group in byObject.values)
+        (entries: group, effectiveRawIcs: effectiveBody(group.first)),
+    ];
+  }
+
   List<DavJournalEntry> _projectedEntries(List<TypedResult> rows) => rows
       .map((row) => row.readTable(database.davJournalEntries))
       .toList(growable: false);
 
   Selectable<TypedResult> _entriesQuery({
     Set<String>? collectionIds,
+    Expression<bool>? window,
     String search = '',
     JournalDateFilter dateFilter = JournalDateFilter.all,
     int? limit,
@@ -326,7 +433,7 @@ final class JournalRepository {
     final pendingDeletes = database.selectOnly(pending)
       ..addColumns([pending.davObjectId])
       ..where(
-        pending.davObjectId.equalsExp(entries.davObjectId) &
+        pending.davObjectId.isNotNull() &
             pending.operationType.equals('dav.delete') &
             pending.state.isIn(davUnresolvedPendingStates) &
             pending.state.equals('conflict').not() &
@@ -337,9 +444,15 @@ final class JournalRepository {
         database.select(entries).join([
             innerJoin(
               collections,
-              collections.id.equalsExp(entries.collectionId),
+              collections.id.equalsExp(entries.collectionId) &
+                  collections.accountId.equalsExp(entries.accountId),
+              useColumns: false,
             ),
-            innerJoin(accounts, accounts.id.equalsExp(entries.accountId)),
+            innerJoin(
+              accounts,
+              accounts.id.equalsExp(entries.accountId),
+              useColumns: false,
+            ),
           ])
           ..where(
             accounts.journalsEnabled &
@@ -347,7 +460,7 @@ final class JournalRepository {
                 collections.journalsSelected &
                 collections.deleted.not() &
                 collections.serverMissing.not() &
-                notExistsQuery(pendingDeletes) &
+                entries.davObjectId.isInQuery(pendingDeletes).not() &
                 (collectionIds == null
                     ? const Constant(true)
                     : entries.collectionId.isIn(collectionIds)) &
@@ -364,8 +477,20 @@ final class JournalRepository {
             OrderingTerm.desc(entries.startValue),
             OrderingTerm.asc(entries.componentId),
           ]);
+    if (window != null) query.where(window);
     if (limit != null) query.limit(limit, offset: offset);
     return query;
+  }
+
+  Stream<PendingOp?> watchOperation(String id) => (database.select(
+    database.pendingOps,
+  )..where((row) => row.id.equals(id))).watchSingleOrNull();
+
+  Future<void> retryOperation(PendingOp op) async {
+    await _queue.retryBlockedOperation(
+      accountId: op.accountId,
+      operationId: op.id,
+    );
   }
 
   Stream<PendingOp?> watchPending(String objectId) =>
@@ -703,33 +828,11 @@ final class JournalRepository {
   Future<JournalSnapshot> read(DavJournalEntry entry) =>
       database.transaction(() async {
         final collection = await _source(entry.accountId, entry.collectionId);
-        String raw;
-        DavJournalPendingRecovery? recovery;
-        try {
-          raw = await _queue.exportRawIcsForObject(
-            accountId: entry.accountId,
-            collectionId: entry.collectionId,
-            objectId: entry.davObjectId,
-          );
-        } on DavException catch (error) {
-          if (error.code != duplicateJournalPositionCode) rethrow;
-          recovery = await _queue.journalRecoveryForObject(
-            accountId: entry.accountId,
-            collectionId: entry.collectionId,
-            objectId: entry.davObjectId,
-          );
-          if (recovery == null) {
-            throw const DavException(
-              kind: DavErrorKind.authorization,
-              code: 'DavJournalRecoveryRequiresFullAccess',
-              safeMessage: 'Refresh a source with write access to review the retained journal update.',
-            );
-          }
-          final object = await (database.select(
-            database.davObjects,
-          )..where((row) => row.id.equals(entry.davObjectId))).getSingle();
-          raw = object.rawIcsBody;
-        }
+        final (rawIcs: raw, :recovery) = await _queue.journalContentForObject(
+          accountId: entry.accountId,
+          collectionId: entry.collectionId,
+          objectId: entry.davObjectId,
+        );
         final components = IcalSemanticDocument.parse(raw).components;
         final component = components
             .where(

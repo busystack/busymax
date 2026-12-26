@@ -15,7 +15,6 @@ The workflows verify the selected SDK with `tool/verify_flutter_sdk.dart`.
 After installing Flutter 3.50.1, prepare the checkout in this order:
 
 ```bash
-python3 tool/checkout_shared_dependencies.py
 flutter pub get --enforce-lockfile
 flutter gen-l10n
 dart run build_runner build --force-jit
@@ -30,12 +29,48 @@ BusyMax uses the SDK Material types through
 calendar package share their theme and widget types. Flutter 3.50's localization
 generator still emits the matching SDK Material and Cupertino delegates.
 
-The shared packages are ordinary siblings of `busymax/`. Their canonical URLs
-and exact commits are recorded in `tool/shared_dependencies.json`.
-`busystack_contacts` develops on `main`; its tested commit is pinned there for
-reproducible builds while `pubspec.yaml` and `pubspec.lock` resolve the sibling
-path. The checkout tool rejects a different origin, revision, or dirty sibling;
-use the pinned checkouts before running Pub, CI, or release packaging.
+### Shared-package development and releases
+
+Normal BusyMax development uses released versions of `busystack_contacts`,
+`busystack_dav`, and `busystack_graph`. Pub selects versions from Git tags
+matching `v{{version}}` and uses the exact commits in the committed
+`pubspec.lock` when resolving with `--enforce-lockfile`.
+
+When developing BusyMax and a shared package together, create an ignored
+`pubspec_overrides.yaml` next to BusyMax's `pubspec.yaml`. Copy all existing
+`dependency_overrides` from `pubspec.yaml` into the file because Pub replaces
+that entire section. Add path overrides for the shared packages you are editing.
+For example, to work on Contacts with a sibling checkout, use the following:
+
+```yaml
+dependency_overrides:
+  fluent_ui: 4.16.1
+  yaru_window: 0.2.2
+  xdg_status_notifier_item: 0.0.1
+  busystack_contacts:
+    path: ../busystack_contacts
+```
+
+Use `flutter pub get` while working with overrides. Before committing BusyMax
+changes, remove the local override file and undo any lockfile changes caused by
+the local paths, preserving any intended updates to released dependencies.
+
+1. In each shared package repository, create a version-specific branch such as
+   `release/v0.1.1` from `main`. Update the package version for the release and
+   open a pull request into `main`. Merge after review and successful CI.
+2. Tag the merged commit with the matching version, such as `v0.1.1`, and publish
+   an immutable GitHub release from that tag. Keep published tags and releases
+   fixed. Use a new version for corrections. If Contacts needs changes in DAV
+   or Graph, release those packages first so Contacts can depend on their releases.
+3. Release the required shared packages before releasing BusyMax. With temporary
+   overrides removed, update the relevant version constraints in BusyMax's
+   `pubspec.yaml`, retaining the Git URLs and `tag_pattern`. Run `flutter pub get`
+   to update `pubspec.lock` and confirm that it records the intended released
+   versions and commits. Run `flutter pub get --enforce-lockfile` to verify the
+   result, then commit the dependency and lockfile updates before building the
+   BusyMax release.
+
+### Desktop OAuth setup
 
 New desktop **Connect with BusyMax** connections require explicitly active
 registrations in [`BuildConfig`](../lib/src/config/build_config.dart):
@@ -213,9 +248,10 @@ flutter test
 dart run tool/check_platform_boundaries.dart
 ```
 
-The platform-boundary checker prevents shared or Windows code from reaching
-Linux-only UI and services, and prevents shared business or Linux code from
-depending on Fluent UI.
+The platform-boundary checker covers platform-specific dependencies, library
+cycles, migration isolation, and imports from core logic into the UI. See
+[Shared architecture](development/architecture.md) for ownership and the
+remaining refactoring priorities.
 
 Normal `flutter test` skips credential-gated provider tests. See
 [Live-provider tests](#live-provider-tests) for their setup and safety requirements.

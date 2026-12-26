@@ -34,7 +34,7 @@ import '../../../calendar_providers/calendar_provider_capabilities.dart';
 import '../../../dav/dav_errors.dart';
 import '../../../l10n/l10n.dart';
 import '../../../schedule/schedule_item.dart';
-import '../../../schedule/schedule_projection.dart';
+import '../../../ui/common/schedule/schedule_item_style.dart';
 import '../../../schedule/schedule_sidebar_order.dart';
 import '../../../schedule/schedule_sidebar_sources.dart';
 import '../../../schedule/schedule_sidebar_visibility_icon.dart';
@@ -339,7 +339,7 @@ class _JournalScheduleSourceRow extends ConsumerWidget {
         .valueOrNull
         ?.where((item) => item.id == source.id)
         .firstOrNull;
-    final accent = ScheduleProjection.sourceColor(
+    final accent = ScheduleItemStyle.sourceColor(
       source.id,
       source.color,
       Theme.of(context).brightness,
@@ -724,7 +724,11 @@ class _AccountSourcesGroupState extends ConsumerState<_AccountSourcesGroup>
                 .sidebarOrder
                 .apply(
                   SidebarOrderSection.taskLists,
-                  ref.watch(sidebarTaskListsProvider(account.id)).valueOrNull ??
+                  ref
+                          .watch(
+                            scheduleTaskListsForAccountProvider(account.id),
+                          )
+                          .valueOrNull ??
                       const <TaskListEntity>[],
                   (list) => list.id,
                   accountId: account.id,
@@ -1033,7 +1037,9 @@ class _AccountHeaderRow extends ConsumerWidget {
                 const <CalendarSourceEntity>[]
           : const <CalendarSourceEntity>[],
       taskLists:
-          ref.watch(sidebarTaskListsProvider(account.id)).valueOrNull ??
+          ref
+              .watch(scheduleTaskListsForAccountProvider(account.id))
+              .valueOrNull ??
           const <TaskListEntity>[],
       journals:
           (ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const [])
@@ -1311,7 +1317,7 @@ class _CalendarScheduleVisibilityIcon extends ConsumerWidget {
     final actionable = accountVisible && isScheduleCalendarAvailable(source);
     final color =
         _colorFromHex(colorHex) ??
-        ScheduleProjection.deterministicSourceColor(
+        ScheduleItemStyle.deterministicSourceColor(
           source.id,
           Theme.of(context).colorScheme.brightness,
         );

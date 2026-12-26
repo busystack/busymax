@@ -25,6 +25,18 @@ class MicrosoftGraphCollectionPage {
   final String? deltaLink;
 }
 
+/// Display names may contain commas and need not appear in the current catalog.
+List<String> withMicrosoftCategory(
+  List<String> names,
+  String name,
+  bool selected,
+) {
+  if (names.contains(name) == selected) return names;
+  return selected
+      ? [...names, name]
+      : names.where((item) => item != name).toList();
+}
+
 /// Outlook's account-owned category catalog. Category names on events and
 /// tasks remain authoritative even when this optional lookup is unavailable.
 final class MicrosoftMasterCategory {

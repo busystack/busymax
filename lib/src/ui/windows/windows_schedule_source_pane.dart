@@ -8,6 +8,7 @@ import '../../l10n/nextcloud_collection_error_description.dart';
 import '../../schedule/schedule_task_list_actions.dart';
 import '../../schedule/schedule_item.dart';
 import '../../schedule/schedule_projection.dart';
+import '../common/schedule/schedule_item_style.dart';
 import '../../l10n/dav_collection_error_description.dart';
 
 import 'dart:async';
@@ -332,7 +333,7 @@ class _WindowsScheduleSourcePaneState
                         journal.id,
                       )),
                       icon: BusyMaxGlyph.journal,
-                      iconColor: ScheduleProjection.sourceColor(
+                      iconColor: ScheduleItemStyle.sourceColor(
                         journal.id,
                         journal.color,
                         FluentTheme.of(context).brightness,
@@ -1497,7 +1498,7 @@ class _MiniDayButton extends StatelessWidget {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: ScheduleProjection.colorForItem(
+                            color: ScheduleItemStyle.colorForItem(
                               item,
                               theme.brightness,
                             ),

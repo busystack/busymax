@@ -147,23 +147,29 @@ packages:
   busystack_contacts:
     dependency: "direct main"
     description:
-      path: "../busystack_contacts"
-      relative: true
-    source: path
+      path: "."
+      resolved-ref: "07274bb470307293d945c9d977de72deadf97e5f"
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_contacts.git"
+    source: git
     version: "0.1.0"
   busystack_dav:
     dependency: "direct main"
     description:
-      path: "../busystack_dav"
-      relative: true
-    source: path
+      path: "."
+      resolved-ref: "1416778d1ae184479fa142869f14ecc4132745db"
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_dav.git"
+    source: git
     version: "0.1.0"
   busystack_graph:
     dependency: "direct main"
     description:
-      path: "../busystack_graph"
-      relative: true
-    source: path
+      path: "."
+      resolved-ref: bf3a41f52b825904b82d797e40a7e70fd05e3ad5
+      tag-pattern: "v{{version}}"
+      url: "https://github.com/busystack/busystack_graph.git"
+    source: git
     version: "0.1.0"
   characters:
     dependency: transitive
@@ -1310,7 +1316,7 @@ packages:
     source: hosted
     version: "3.2.6"
   url_launcher_platform_interface:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: url_launcher_platform_interface
       sha256: "552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029"
@@ -1494,7 +1500,7 @@ packages:
     source: hosted
     version: "7.0.1"
   yaml:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: yaml
       sha256: f67cdd8e07d3c6329146aaef1ba043542b3134c12489f553ca9a7435d1068aea

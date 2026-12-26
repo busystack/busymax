@@ -138,11 +138,10 @@ String localizedScheduleHeading(
 /// ordering. Each endpoint is formatted as a complete localized date so the
 /// result remains unambiguous in every supported locale.
 String localizedScheduleRangeLabel(String locale, ScheduleRange range) {
-  final end = range.end.subtract(const Duration(days: 1));
   final dateFormat = DateFormat.yMMMd(locale);
   return localizedRangeLabel(
     dateFormat.format(range.start),
-    dateFormat.format(end),
+    dateFormat.format(range.lastDay),
   );
 }
 

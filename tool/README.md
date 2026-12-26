@@ -27,8 +27,7 @@ supported runtime without downgrading it.
 ## Linux and Snap
 
 - `release/build_snap_local.sh --version VERSION --revision SHA --google-oauth FILE_OR_DIRECTORY --local-config config/release.local.json --workspace NEW_DIRECTORY`
-  is the supported official local production command. It builds in new sibling
-  checkouts at the pinned revisions, validates exact SDK/source/version/configuration,
+  is the supported official local production command. It builds in an isolated checkout with a dedicated Pub cache at the pinned revisions, validates exact SDK/source/version/configuration,
   runs regression/native checks, builds a fresh bundle, packages with Snapcraft LXD,
   checks a fresh strict installation and writes a candidate manifest/checksum.
   It never installs on the owner's desktop or uploads. Credentials are temporary,

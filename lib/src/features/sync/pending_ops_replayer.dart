@@ -1,26 +1,27 @@
-import 'scoped_pending_replay.dart';
-import 'sync_request.dart';
-
 import 'dart:convert';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
+import '../../core/http/page_guard.dart';
 import '../../core/http/request_dispatch_exception.dart';
 import '../../db/app_database.dart';
+import '../task_lists/data/task_lists_repository.dart';
+import '../tasks/data/tasks_repository.dart';
+import '../tasks/domain/google_task_assignment_policy.dart';
+import '../tasks/domain/task_checklist_item.dart';
 import '../tasks/domain/task_remote_client.dart';
 import '../tasks/domain/task_remote_error.dart';
 import '../tasks/domain/task_remote_models.dart';
-import 'conflict_detector.dart';
 import 'collection_id_replacement.dart';
-import 'pending_ops_replay_coordinator.dart';
+import 'conflict_detector.dart';
 import 'domain_sync_schedule.dart';
+import 'pending_ops_replay_coordinator.dart';
+import 'pending_replay_retry.dart';
+import 'scoped_pending_replay.dart';
+import 'sync_request.dart';
 import 'task_mutation_barrier.dart';
-import '../task_lists/data/task_lists_repository.dart';
-import '../tasks/data/tasks_repository.dart';
-import '../tasks/domain/task_checklist_item.dart';
-import '../tasks/domain/google_task_assignment_policy.dart';
 
 class PendingOpsReplayer {
   PendingOpsReplayer({
@@ -168,7 +169,8 @@ class PendingOpsReplayer {
           } else if (_isCreationOp(op) &&
               _hasUnknownCreationOutcome(error.statusCode)) {
             await _blockUnknownCreationOutcome(op, error.message);
-          } else if (error.retryable || _isRetryableStatus(error.statusCode)) {
+          } else if (error.retryable ||
+              isRetryableReplayStatus(error.statusCode)) {
             await _scheduleRetry(
               op,
               error.statusCode.toString(),
@@ -1362,8 +1364,10 @@ class PendingOpsReplayer {
       );
     }
     TaskChecklistItemDto? current;
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final page = await _checklistClient.listChecklistItemsPage(
         taskListId: op.taskListId!,
         taskId: op.taskId!,
@@ -1914,23 +1918,18 @@ class PendingOpsReplayer {
             op.operation == 'delete_task_checklist_item');
   }
 
-  bool _isRetryableStatus(int statusCode) {
-    return statusCode == 429 || statusCode >= 500;
-  }
-
   Future<void> _scheduleRetry(
     PendingOp op,
     String errorCode,
     String errorMessage, {
     Duration? retryAfter,
   }) async {
-    var nextAttempt = _nextAttempt(op.attemptCount);
-    if (retryAfter != null) {
-      final providerNotBefore = _nowUtc().add(retryAfter);
-      if (providerNotBefore.isAfter(nextAttempt)) {
-        nextAttempt = providerNotBefore;
-      }
-    }
+    final nextAttempt = nextReplayAttempt(
+      nowUtc: _nowUtc(),
+      attemptCount: op.attemptCount,
+      random: _random,
+      retryAfter: retryAfter,
+    );
     await _database.pendingOpsDao.updateAttempt(
       id: op.id,
       attemptCount: op.attemptCount + 1,
@@ -2032,14 +2031,6 @@ class PendingOpsReplayer {
           const PendingOpsCompanion(state: Value('in_progress')),
         ) ==
         1;
-  }
-
-  DateTime _nextAttempt(int attemptCount) {
-    final baseSeconds = min(pow(2, attemptCount).toInt(), 300);
-    final jitterMs = _random.nextInt(max(baseSeconds * 500, 1));
-    return _nowUtc().add(
-      Duration(seconds: baseSeconds, milliseconds: jitterMs),
-    );
   }
 
   Future<bool> _opExists(String id) async {
@@ -2327,8 +2318,10 @@ class PendingOpsReplayer {
       return;
     }
 
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final page = await _apiClient.listTasksPage(
         taskListId: op.taskListId!,
         maxResults: 100,
@@ -2369,8 +2362,10 @@ class PendingOpsReplayer {
           entry.key.toString(): (entry.value as Map).cast<String, Object?>(),
     };
     final currentTasks = <String, TaskDto>{};
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final page = await _apiClient.listTasksPage(
         taskListId: op.taskListId!,
         maxResults: 100,
@@ -2501,8 +2496,10 @@ class PendingOpsReplayer {
     final captured = _request(op)[_completedTaskBaselinesKey];
     if (captured is Map && op.taskListId != null) {
       final current = <String, TaskDto>{};
+      final pages = PageGuard();
       String? pageToken;
       do {
+        pages.visit(pageToken);
         final page = await _apiClient.listTasksPage(
           taskListId: op.taskListId!,
           maxResults: 100,
@@ -2561,8 +2558,10 @@ class PendingOpsReplayer {
       return;
     }
 
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final page = await _apiClient.listTasksPage(
         taskListId: op.taskListId!,
         maxResults: 100,
