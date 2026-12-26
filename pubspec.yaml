@@ -68,6 +68,7 @@ dependencies:
 
 dev_dependencies:
   analyzer: ^14.4.0
+  yaml: ^3.1.4
   flutter_test:
     sdk: flutter
   integration_test:
@@ -79,6 +80,7 @@ dev_dependencies:
   mocktail: ^1.0.0
 
   file_selector_platform_interface: any
+  url_launcher_platform_interface: ^2.3.2
   fake_async: any
 dependency_overrides:
   fluent_ui: 4.16.1
