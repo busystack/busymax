@@ -3727,16 +3727,16 @@ void main() {
         : find.widgetWithText(TextField, 'Title');
     final original = event ? '' : _movableTask().title;
     final key = event
-        ? 'busymax.android.event-draft.google:a.new-calendar-a'
+        ? 'busymax.android.event-draft.google:administration.new-calendar-a'
         : _scopedTaskRecoveryKey('google:move', 'source-list', 'move-task');
 
     Future<void> open(WidgetTester tester) async {
       if (!event) return _openMovableTaskEditor(tester, _movableTask());
       const source = CalendarSourceEntity(
         id: 'calendar-a',
-        accountId: 'google:a',
+        accountId: 'google:administration',
         provider: BusyProvider.google,
-        providerCalendarId: 'provider-a',
+        providerCalendarId: 'administration-calendar',
         summary: 'Calendar A',
         selected: true,
         hidden: false,
@@ -3763,10 +3763,30 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> prepare(WidgetTester tester) async {
-      final harness = await _pumpApp(tester, AppSettings.defaults());
+    Future<void> prepare(
+      WidgetTester tester, {
+      _ReminderTapBackend? notifications,
+    }) async {
+      final harness = await _pumpApp(
+        tester,
+        AppSettings.defaults(),
+        notificationBackend: notifications,
+        onCalendarSync: (_) async {},
+      );
       addTearDown(harness.dispose);
-      if (!event) await _seedMovableTask(harness.database);
+      if (event) {
+        await _seedCalendarAdministration(
+          harness.database,
+          sourceId: 'calendar-a',
+        );
+      } else {
+        await _seedMovableTask(harness.database);
+      }
+      if (notifications != null) {
+        await harness.container
+            .read(androidNotificationServiceProvider)
+            .initialize(timeZoneId: 'UTC');
+      }
       await open(tester);
       await tester.enterText(title, 'Recoverable');
       await tester.pump(const Duration(milliseconds: 1200));
@@ -3777,6 +3797,112 @@ void main() {
       final route = ModalRoute.of(tester.element(editor))!;
       route.navigator!.removeRoute(route);
       await tester.pumpAndSettle();
+    }
+
+    testWidgets('Android $kind recovery waits for Settings to close', (
+      tester,
+    ) async {
+      final backend = _ReminderTapBackend();
+      await prepare(tester, notifications: backend);
+      await removeRoute(tester);
+      final read = draftRead = Completer<void>();
+      await open(tester);
+      backend.tapSyncIssue();
+      await tester.pumpAndSettle();
+      expect(find.byType(AndroidSettingsScreen), findsOneWidget);
+      read.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Restore'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AndroidSettingsScreen), findsNothing);
+      expect(find.text('Restore'), findsOneWidget);
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recoverable'), findsOneWidget);
+    });
+
+    for (final save in [false, true]) {
+      final action = save ? 'save' : 'discard';
+      testWidgets('Android $kind $action leaves Settings open during cleanup', (
+        tester,
+      ) async {
+        final backend = _ReminderTapBackend();
+        await prepare(tester, notifications: backend);
+        final route = ModalRoute.of(tester.element(editor))!;
+        final release = draftDelete = Completer<void>();
+        if (save) {
+          await tester.tap(find.widgetWithText(TextButton, 'Save'));
+        } else {
+          await tester.tap(find.byTooltip('Close'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Discard'));
+        }
+        await tester.pumpAndSettle();
+        expect(draftDeletes, 1);
+        backend.tapSyncIssue();
+        await tester.pumpAndSettle();
+        expect(find.byType(AndroidSettingsScreen), findsOneWidget);
+        release.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(AndroidSettingsScreen), findsOneWidget);
+        expect(route.isActive, isFalse);
+        if (!event && save) {
+          expect(await route.popped, isA<AndroidTaskEditorResult>());
+        }
+        expect(secureStorage[key], isNull);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(editor, findsNothing);
+      });
+    }
+
+    if (!event) {
+      testWidgets(
+        'Android late task save preserves edits made after reopening',
+        (tester) async {
+          final received = Completer<void>();
+          final release = Completer<void>();
+          final harness = await _pumpApp(
+            tester,
+            AppSettings.defaults(),
+            taskRepository: (database, accountId) => _GatedTaskRepository(
+              database: database,
+              accountId: accountId,
+              received: received,
+              release: release,
+            ),
+          );
+          addTearDown(harness.dispose);
+          await _seedMovableTask(harness.database);
+          await open(tester);
+          await tester.enterText(title, 'First submission');
+          await tester.tap(find.widgetWithText(TextButton, 'Save'));
+          await tester.pump();
+          await received.future;
+          await removeRoute(tester);
+          await open(tester);
+          await tester.tap(find.text('Restore'));
+          await tester.pumpAndSettle();
+          await tester.enterText(title, 'Second unsaved draft');
+          await tester.pump(const Duration(milliseconds: 1200));
+          final newer = secureStorage[key];
+          expect(newer, contains('Second unsaved draft'));
+          release.complete();
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 3));
+          final task = await harness.container
+              .read(tasksRepositoryForAccountProvider('google:move'))
+              .readTask('source-list', 'move-task');
+          expect(task!.title, 'First submission');
+          await removeRoute(tester);
+          expect(secureStorage[key], newer);
+          await _openMovableTaskEditor(tester, task);
+          await tester.tap(find.text('Restore'));
+          await tester.pumpAndSettle();
+          expect(find.text('Second unsaved draft'), findsOneWidget);
+        },
+      );
     }
 
     testWidgets(
@@ -10236,6 +10362,20 @@ final class _ReminderTapBackend extends Fake
 
   @override
   Future<bool> canScheduleExactly() async => true;
+
+  void tapSyncIssue() => _onResponse(
+    NotificationResponse(
+      notificationResponseType: NotificationResponseType.selectedNotification,
+      payload: jsonEncode({
+        'v': 1,
+        'schedule': 'sync-failure',
+        'generation': '1',
+        'type': 'sync-failure',
+        'account': 'all',
+        'source': 'test',
+      }),
+    ),
+  );
 
   void tap(NotificationScheduleData row, {String? accountId}) => _onResponse(
     NotificationResponse(

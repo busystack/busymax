@@ -50,7 +50,9 @@ void main() {
       expect(recovery.ready, isFalse);
       recovery.dispose();
       disposed = true;
-      read.complete(DraftToRestore(key, () => title = 'too late'));
+      read.complete(
+        DraftToRestore((key: key, raw: 'too late'), () => title = 'too late'),
+      );
       await first;
       expect(title, isEmpty);
     },
@@ -72,7 +74,11 @@ void main() {
       await recovery.restore(
         load: (read) async {
           final previous = await read(key);
-          return DraftToRestore(key, () => title = previous!, conflict: true);
+          return DraftToRestore(
+            (key: key, raw: previous!),
+            () => title = previous,
+            conflict: true,
+          );
         },
         choose: (conflict) async {
           expect(conflict, isTrue);
@@ -91,7 +97,7 @@ void main() {
     await storage.write(key: key, value: 'unrelated');
     await storage.write(key: 'expired', value: 'old');
     await recovery.restore(
-      load: (_) async => const ObsoleteDraft('expired'),
+      load: (_) async => const ObsoleteDraft((key: 'expired', raw: 'old')),
       choose: unexpectedPrompt,
     );
     expect(await store.read('expired'), isNull);
@@ -104,7 +110,10 @@ void main() {
     () async {
       await storage.write(key: key, value: 'unresolved');
       await recovery.restore(
-        load: (_) async => DraftPreview(key, const {'title': 'unresolved'}),
+        load: (_) async => DraftPreview(
+          (key: key, raw: 'unresolved'),
+          const {'title': 'unresolved'},
+        ),
         choose: unexpectedPrompt,
       );
       expect(recovery.phase, AndroidDraftPhase.preview);
@@ -119,7 +128,10 @@ void main() {
   test('a migrated draft releases its old key for another editor', () async {
     await storage.write(key: 'previous', value: 'original');
     await recovery.restore(
-      load: (_) async => DraftToRestore('previous', () => title = 'restored'),
+      load: (_) async => DraftToRestore((
+        key: 'previous',
+        raw: 'original',
+      ), () => title = 'restored'),
       choose: (_) async => AndroidDraftChoice.restore,
     );
     await recovery.flush();
@@ -132,6 +144,68 @@ void main() {
     await recovery.commit();
     expect(await store.read(key), isNull);
     expect(await store.read('previous'), 'another task');
+  });
+
+  for (final action in ['commit', 'discard', 'undo', 'move']) {
+    test(
+      '$action cannot remove a replacement snapshot at the same key',
+      () async {
+        await recovery.restore(
+          load: (_) async => null,
+          choose: unexpectedPrompt,
+        );
+        title = 'first';
+        await recovery.flush();
+        final originalKey = key;
+        final replacement = AndroidDraftRecovery(
+          store,
+          key: () => originalKey,
+          dirty: () => true,
+          snapshot: () => {'title': 'newer'},
+        );
+        addTearDown(replacement.dispose);
+        await replacement.restore(
+          load: (read) async => DraftToRestore((
+            key: originalKey,
+            raw: (await read(originalKey))!,
+          ), () {}),
+          choose: (_) async => AndroidDraftChoice.restore,
+        );
+        // Queue cleanup before the replacement write has finished.
+        final write = replacement.flush();
+        switch (action) {
+          case 'commit':
+            await recovery.commit();
+          case 'discard':
+            await recovery.discard();
+          case 'undo':
+            title = '';
+            await recovery.flush();
+          case 'move':
+            key = 'destination';
+            await recovery.flush();
+            expect(await store.read(key), contains('first'));
+        }
+        await write;
+        expect(await store.read(originalKey), contains('newer'));
+      },
+    );
+  }
+
+  test('an initial discard is limited to the previewed record', () async {
+    await storage.write(key: key, value: 'original');
+    await recovery.restore(
+      load: (read) async => DraftToRestore((
+        key: key,
+        raw: (await read(key))!,
+      ), () => fail('Discard must not restore')),
+      choose: (_) async {
+        await storage.write(key: key, value: 'changed while prompting');
+        return AndroidDraftChoice.discard;
+      },
+    );
+    expect(recovery.ready, isTrue);
+    expect(await store.read(key), 'changed while prompting');
   });
 
   test(

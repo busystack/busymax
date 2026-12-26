@@ -22,6 +22,7 @@ abstract class AndroidDraftEditorState<W extends ConsumerStatefulWidget>
   void disposeEditor();
 
   late final AndroidDraftRecovery recovery;
+  Completer<void>? _waitingForRoute;
   bool saving = false;
   bool get locked => saving || recovery.locked;
 
@@ -40,27 +41,64 @@ abstract class AndroidDraftEditorState<W extends ConsumerStatefulWidget>
   void _refresh() => setState(() {});
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_waitingForRoute != null && ModalRoute.isCurrentOf(context) == true) {
+      _waitingForRoute!.complete();
+      _waitingForRoute = null;
+    }
+  }
+
+  @override
   void dispose() {
+    _waitingForRoute?.complete();
     // Capture live controls before disposing them. Queued writes own plain data.
     recovery.dispose();
     disposeEditor();
     super.dispose();
   }
 
-  bool get _active => ModalRoute.of(context)?.isActive != false;
+  /// An activation can push another page while storage or a save is pending.
+  /// Complete this route's future without popping the newer page.
+  bool finishEditor([Object? result]) {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return false;
+    if (route.isCurrent) {
+      route.navigator!.pop(result);
+    } else {
+      route.navigator!.removeRoute(route, result);
+    }
+    return true;
+  }
 
   Future<void> _restore() => recovery.restore(load: loadDraft, choose: _choose);
 
   Future<AndroidDraftChoice> _choose(bool conflict) async {
+    // Subscribe to route changes so the prompt can wait behind another page.
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_active) return AndroidDraftChoice.cancel;
+    while (true) {
+      if (!mounted || recovery.phase != AndroidDraftPhase.loading) {
+        return AndroidDraftChoice.cancel;
+      }
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isActive) return AndroidDraftChoice.cancel;
+      if (route.isCurrent) return _showRecoveryChoice(conflict);
+      final waiting = _waitingForRoute = Completer<void>();
+      await waiting.future;
+    }
+  }
+
+  Future<AndroidDraftChoice> _showRecoveryChoice(bool conflict) async {
     final choice = await showAndroidDraftRecoveryDialog(
       context,
       message: conflict ? context.l10n.taskDraftConflict : discardMessage,
     );
-    if (!mounted || !_active) return AndroidDraftChoice.cancel;
+    if (!mounted || ModalRoute.of(context)?.isActive != true) {
+      return AndroidDraftChoice.cancel;
+    }
     if (choice == null) {
-      Navigator.pop(context);
+      finishEditor();
       return AndroidDraftChoice.cancel;
     }
     return choice ? AndroidDraftChoice.restore : AndroidDraftChoice.discard;
@@ -99,13 +137,14 @@ abstract class AndroidDraftEditorState<W extends ConsumerStatefulWidget>
     if (!mounted || locked || ModalRoute.of(context)?.isCurrent == false) {
       return false;
     }
-    if (!await discardDraft() || !mounted || !_active) return false;
-    Navigator.pop(context);
-    return true;
+    return await discardDraft() && finishEditor();
   }
 
   Future<void> _discardPreview() async {
-    if (await confirmDiscard() && mounted && _active && !locked) {
+    if (await confirmDiscard() &&
+        mounted &&
+        ModalRoute.isCurrentOf(context) == true &&
+        !locked) {
       await discardDraft(close: false);
     }
   }
@@ -120,7 +159,7 @@ abstract class AndroidDraftEditorState<W extends ConsumerStatefulWidget>
             .showSnackBar(SnackBar(content: Text(context.l10n.pendingLocally)));
       }
     }
-    if (mounted) Navigator.pop(context, result);
+    finishEditor(result);
   }
 
   Widget editorScaffold({required Widget body, VoidCallback? onSave}) =>

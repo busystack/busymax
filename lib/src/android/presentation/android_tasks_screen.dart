@@ -2856,9 +2856,10 @@ class _AndroidTaskEditorState
         hasCommitted: (id) => receipts.hasCommitted(CreationKind.task, id),
         now: DateTime.now(),
       );
-      if (form == null) return ObsoleteDraft(draft.key);
+      final record = (key: draft.key, raw: draft.raw);
+      if (form == null) return ObsoleteDraft(record);
       return DraftToRestore(
-        draft.key,
+        record,
         () => _restoreForm(form),
         conflict: form.conflict,
       );

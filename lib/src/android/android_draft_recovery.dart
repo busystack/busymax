@@ -24,6 +24,23 @@ final class AndroidDraftStore {
     return _storage.read(key: key);
   }
 
+  // Compare inside the key's queue. A previous editor can finish saving
+  // after a replacement editor has already written a different snapshot.
+  Future<void> _deleteIfCurrent(String key, String? expected) async {
+    if (expected != null && await _storage.read(key: key) == expected) {
+      await _storage.delete(key: key);
+    }
+  }
+
+  Future<void> _discard(
+    AndroidDraftRecord record, {
+    required bool reportFailure,
+  }) => _enqueue(
+    {record.key},
+    (_) => _deleteIfCurrent(record.key, record.raw),
+    reportFailure: reportFailure,
+  );
+
   Future<void> _enqueue(
     Set<String> keys,
     Future<void> Function(FlutterSecureStorage) operation, {
@@ -54,25 +71,26 @@ final class AndroidDraftStore {
 }
 
 typedef AndroidDraftReader = Future<String?> Function(String key);
+typedef AndroidDraftRecord = ({String key, String raw});
 
 /// The editor validates and decodes its own record before offering it.
-/// Only the session may adopt or remove the identified storage key.
+/// Retain the exact bytes read, including timestamps and legacy fields.
 sealed class AndroidDraftCandidate {
-  const AndroidDraftCandidate(this.key);
-  final String key;
+  const AndroidDraftCandidate(this.record);
+  final AndroidDraftRecord record;
 }
 
 final class ObsoleteDraft extends AndroidDraftCandidate {
-  const ObsoleteDraft(super.key);
+  const ObsoleteDraft(super.record);
 }
 
 final class DraftPreview extends AndroidDraftCandidate {
-  const DraftPreview(super.key, this.values);
+  const DraftPreview(super.record, this.values);
   final Map<String, Object?> values;
 }
 
 final class DraftToRestore extends AndroidDraftCandidate {
-  const DraftToRestore(super.key, this.apply, {this.conflict = false});
+  const DraftToRestore(super.record, this.apply, {this.conflict = false});
   final VoidCallback apply;
   final bool conflict;
 }
@@ -137,7 +155,8 @@ final class AndroidDraftRecovery extends ChangeNotifier {
 
   // Keep all sources until the destination is durable. A moved task can
   // acquire another provider identity before a pending write has started.
-  final _owned = <String>{};
+  // A null value reserves a key until the first successful write.
+  final _owned = <String, String?>{};
   Future<void>? _removing;
   ({String key, Map<String, Object?> values, Future<void> done})? _latest;
 
@@ -162,15 +181,15 @@ final class AndroidDraftRecovery extends ChangeNotifier {
       switch (candidate) {
         case null:
           break;
-        case ObsoleteDraft(:final key):
+        case ObsoleteDraft(:final record):
           // Expiry and creation receipts make this safe to ignore even if
           // storage cannot remove the obsolete record yet.
-          await _delete({key}, reportFailure: false);
+          await _store._discard(record, reportFailure: false);
         case DraftPreview():
           _preview = candidate;
           _transition(AndroidDraftPhase.preview);
           return;
-        case DraftToRestore(:final key, :final apply, :final conflict):
+        case DraftToRestore(:final record, :final apply, :final conflict):
           final choice = await choose(conflict);
           if (_disposed || locked) return;
           switch (choice) {
@@ -178,10 +197,10 @@ final class AndroidDraftRecovery extends ChangeNotifier {
               _transition(AndroidDraftPhase.finished);
               return;
             case AndroidDraftChoice.discard:
-              await _delete({key}, reportFailure: true);
+              await _store._discard(record, reportFailure: true);
             case AndroidDraftChoice.restore:
               apply();
-              _owned.add(key);
+              _owned[record.key] = record.raw;
           }
       }
       if (!_disposed && !locked) _transition(AndroidDraftPhase.editing);
@@ -216,17 +235,18 @@ final class AndroidDraftRecovery extends ChangeNotifier {
     // Detach nested mutable values (such as guest overrides) from the editor.
     final snapshot = jsonDecode(payload) as Map<String, Object?>
       ..remove('savedAt');
-    _owned.add(key);
-    final keys = {..._owned};
+    _owned.putIfAbsent(key, () => null);
+    final keys = _owned.keys.toSet();
     _removing = null;
     late final Future<void> done;
     done = _store._enqueue(keys, (storage) async {
       if (!identical(_latest?.done, done)) return;
       try {
         await storage.write(key: key, value: payload);
+        _owned[key] = payload;
         for (final source in keys) {
           if (source == key || !identical(_latest?.done, done)) continue;
-          await storage.delete(key: source);
+          await _store._deleteIfCurrent(source, _owned[source]);
           if (identical(_latest?.done, done)) _owned.remove(source);
         }
       } on Object {
@@ -246,7 +266,7 @@ final class AndroidDraftRecovery extends ChangeNotifier {
     _transition(AndroidDraftPhase.closing);
     try {
       if (_preview case final draft? when !close) {
-        await _delete({draft.key}, reportFailure: true);
+        await _store._discard(draft.record, reportFailure: true);
         _preview = null;
       } else {
         await _removeOwned(reportFailure: true);
@@ -274,7 +294,7 @@ final class AndroidDraftRecovery extends ChangeNotifier {
   /// flight takes ownership again and queues behind the same deletion.
   Future<void> _removeOwned({required bool reportFailure}) async {
     if (_owned.isEmpty) return;
-    final removal = _removing ??= _delete({..._owned}, reportFailure: true);
+    final removal = _removing ??= _deleteOwned();
     try {
       await removal;
       if (identical(_removing, removal)) _owned.clear();
@@ -285,13 +305,15 @@ final class AndroidDraftRecovery extends ChangeNotifier {
     }
   }
 
-  Future<void> _delete(Set<String> keys, {required bool reportFailure}) {
+  Future<void> _deleteOwned() {
     _latest = null;
-    return _store._enqueue(keys, (storage) async {
+    final keys = _owned.keys.toSet();
+    return _store._enqueue(keys, (_) async {
       for (final key in keys) {
-        await storage.delete(key: key);
+        // An in-flight write may have completed since this was queued.
+        await _store._deleteIfCurrent(key, _owned[key]);
       }
-    }, reportFailure: reportFailure);
+    }, reportFailure: true);
   }
 
   @override

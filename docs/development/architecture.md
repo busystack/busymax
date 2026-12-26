@@ -69,8 +69,12 @@ changing any persisted key.
     explicitly discards it. Only accepted or written drafts belong to the
     session. Undo removes those drafts after earlier writes finish.
   * `AndroidDraftStore` serializes operations across routes by storage key.
-    A move writes the destination before releasing the source. An independent
-    child editor can save while a parent write is pending.
+    Cleanup compares the stored value with the version that the editor
+    restored or successfully wrote. A move writes the destination before
+    releasing the source. An independent child editor can save while a
+    parent write is pending.
+  * Recovery waits for the editor route to become current. If another page
+    opens during a save or discard, only the editor route completes.
   * Failed discard keeps the editor available for retry. After a successful
     local mutation, failed cleanup cannot make the mutation repeatable.
     Disposal captures outstanding edits before releasing the text controls.

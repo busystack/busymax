@@ -1416,7 +1416,7 @@ class _AndroidEventEditorState
             context,
           ).showSnackBar(SnackBar(content: Text(context.l10n.pendingLocally)));
         }
-        Navigator.pop(context);
+        finishEditor();
       }
     } on Object catch (error) {
       if (mounted) {
@@ -1706,11 +1706,12 @@ class _AndroidEventEditorState
         hasCommitted: (id) => receipts.hasCommitted(CreationKind.event, id),
         now: DateTime.now(),
       );
+      final record = (key: key, raw: raw);
       return switch (result) {
-        null => ObsoleteDraft(key),
-        RetainedEventDraft(:final values) => DraftPreview(key, values),
+        null => ObsoleteDraft(record),
+        RetainedEventDraft(:final values) => DraftPreview(record, values),
         RestorableEventDraft(:final form) => DraftToRestore(
-          key,
+          record,
           () => _restoreForm(form),
         ),
       };
