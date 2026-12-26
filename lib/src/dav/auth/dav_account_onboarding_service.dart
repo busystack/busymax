@@ -132,13 +132,23 @@ final class DavAccountOnboardingService {
   final String Function() _idFactory;
   final DateTime Function() _nowUtc;
 
+  /// Reconnects keep the stored server and username.
   Future<DavAccountConnectionResult> connectCalDav({
     required String serverUrl,
     required String username,
     required String password,
     NextcloudTrustReviewer? reviewCertificate,
+    String? reconnectingAccountId,
     DavCancellationToken? cancellationToken,
   }) {
+    if (reconnectingAccountId != null) {
+      return replaceCalDavPassword(
+        accountId: reconnectingAccountId,
+        password: password,
+        reviewCertificate: reviewCertificate,
+        cancellationToken: cancellationToken,
+      );
+    }
     final credential = CalDavSecretRecord(
       serviceAuthority: Uri.parse(normalizeCalDavAuthority(serverUrl)),
       username: username,
@@ -207,11 +217,20 @@ final class DavAccountOnboardingService {
     );
   }
 
+  /// Reconnects keep the email address of the existing account.
   Future<DavAccountConnectionResult> connectAppleICloud({
     required String email,
     required String appSpecificPassword,
+    String? reconnectingAccountId,
     DavCancellationToken? cancellationToken,
   }) {
+    if (reconnectingAccountId != null) {
+      return replaceAppleAppSpecificPassword(
+        accountId: reconnectingAccountId,
+        appSpecificPassword: appSpecificPassword,
+        cancellationToken: cancellationToken,
+      );
+    }
     final credential = AppleICloudSecretRecord(
       username: email,
       appSpecificPassword: appSpecificPassword,
@@ -366,12 +385,23 @@ final class DavAccountOnboardingService {
     }
   }
 
+  /// Reconnects must verify the existing account against the new login.
   Future<DavAccountConnectionResult> connectNextcloud({
     required String enteredServer,
     NextcloudTrustReviewer? reviewCertificate,
     NextcloudCanonicalServerReviewer? reviewCanonicalServer,
+    String? reconnectingAccountId,
     DavCancellationToken? cancellationToken,
   }) async {
+    if (reconnectingAccountId != null) {
+      return reconnectNextcloud(
+        accountId: reconnectingAccountId,
+        enteredServer: enteredServer,
+        reviewCertificate: reviewCertificate,
+        reviewCanonicalServer: reviewCanonicalServer,
+        cancellationToken: cancellationToken,
+      );
+    }
     final (login, policy) = await _login(
       enteredServer,
       cancellationToken,

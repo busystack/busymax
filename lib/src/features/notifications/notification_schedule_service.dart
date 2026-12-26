@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../microsoft_calendar/microsoft_shared_calendar_address.dart';
 
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
@@ -26,50 +27,67 @@ class NotificationScheduleService {
   final DateTime Function() _nowUtc;
   final bool preserveLifecycle;
 
-  Future<void> rebuildUpcomingEventNotifications(String accountId) =>
-      _database.synchronizeNotifications(
-        () => _database.transaction(() async {
-          final desired = await _eventNotifications(accountId);
-          await _reconcileNotifications(
+  Future<bool> rebuildUpcomingEventNotifications(
+    String accountId, {
+    Set<String>? sourceIds,
+  }) => _rebuild(accountId, 'event', sourceIds);
+
+  // A null scope is the account-wide consistency pass. An empty page
+  // has no work, including no cleanup of other pages' alarms.
+  Future<bool> _rebuild(
+    String accountId,
+    String sourceType,
+    Set<String>? sourceIds,
+  ) async {
+    if (sourceIds != null && sourceIds.isEmpty) return false;
+    final Iterable<List<String>?> scopes = sourceIds == null
+        ? [null]
+        : sourceIds.toList().slices(400);
+    return _database.synchronizeNotifications(
+      () => _database.transaction(() async {
+        var changed = false;
+        for (final ids in scopes) {
+          final desired = sourceType == 'event'
+              ? await _eventNotifications(accountId, sourceIds: ids)
+              : await _taskNotifications(accountId, sourceIds: ids);
+          final updated = await _reconcileNotifications(
             accountId: accountId,
-            sourceType: 'event',
+            sourceType: sourceType,
+            sourceIds: ids,
             notifications: desired.values,
           );
-        }),
-      );
+          if (updated) changed = true;
+        }
+        return changed;
+      }),
+    );
+  }
+
+  Expression<bool> _inScope(Expression<String> column, Iterable<String>? ids) =>
+      ids == null ? const Constant(true) : column.isIn(ids);
 
   Future<Map<String, _PendingNotification>> _eventNotifications(
     String accountId, {
-    String? sourceId,
+    Iterable<String>? sourceIds,
   }) async {
     final notifications = <String, _PendingNotification>{};
-    final sourcesById = {
-      for (final source
-          in await (_database.select(_database.calendarSources)..where(
-                (row) =>
-                    row.accountId.equals(accountId) &
-                    row.remindersEnabled.equals(true) &
-                    row.isDeleted.equals(false),
-              ))
-              .get())
-        source.id: source,
-    };
-    final rows =
-        await (_database.select(_database.calendarEvents)..where(
-              (row) =>
-                  row.accountId.equals(accountId) &
-                  (sourceId == null
-                      ? const Constant(true)
-                      : row.id.equals(sourceId)) &
-                  row.isDeleted.equals(false) &
-                  row.isCancelled.equals(false),
-            ))
-            .get();
-    for (final event in rows) {
-      final source = sourcesById[event.calendarSourceId];
-      if (source == null) {
-        continue;
-      }
+    final events = _database.calendarEvents;
+    final sources = _database.calendarSources;
+    final query =
+        _database.select(events).join([
+          innerJoin(sources, sources.id.equalsExp(events.calendarSourceId)),
+        ])..where(
+          events.accountId.equals(accountId) &
+              _inScope(events.id, sourceIds) &
+              events.isDeleted.equals(false) &
+              events.isCancelled.equals(false) &
+              sources.accountId.equals(accountId) &
+              sources.remindersEnabled.equals(true) &
+              sources.isDeleted.equals(false),
+        );
+    for (final row in await query.get()) {
+      final event = row.readTable(events);
+      final source = row.readTable(sources);
       final sourceMetadata = _decodeJson(source.rawJson ?? '{}');
       if (sourceMetadata is Map &&
           MicrosoftSharedPrimaryCalendarAddress.parse(
@@ -123,28 +141,22 @@ class NotificationScheduleService {
     }
   }
 
-  Future<void> rebuildUpcomingTaskNotifications(String accountId) =>
-      _database.synchronizeNotifications(
-        () => _database.transaction(() async {
-          final desired = await _taskNotifications(accountId);
-          await _reconcileNotifications(
-            accountId: accountId,
-            sourceType: 'task',
-            notifications: desired.values,
-          );
-        }),
-      );
+  Future<bool> rebuildUpcomingTaskNotifications(
+    String accountId, {
+    Set<String>? sourceIds,
+  }) => _rebuild(accountId, 'task', sourceIds);
 
   Future<Map<String, _PendingNotification>> _taskNotifications(
     String accountId, {
-    String? sourceId,
+    Iterable<String>? sourceIds,
   }) async {
     final notifications = <String, _PendingNotification>{};
     final existing =
         await (_database.select(_database.notificationSchedule)..where(
               (row) =>
                   row.accountId.equals(accountId) &
-                  row.sourceType.equals('task'),
+                  row.sourceType.equals('task') &
+                  _inScope(row.sourceId, sourceIds),
             ))
             .get();
     final existingById = {for (final row in existing) row.id: row};
@@ -159,37 +171,31 @@ class NotificationScheduleService {
         ? null
         : BusyProviderCodec.requireStorageValue(account.provider);
     final isDav = provider?.isDav == true;
-    final reminderEnabledTaskListIds = {
-      for (final list
-          in await (_database.select(_database.taskLists)..where(
-                (row) =>
-                    row.accountId.equals(accountId) &
-                    row.remindersEnabled.equals(true) &
-                    row.pendingDelete.equals(false) &
-                    row.serverMissing.equals(false),
-              ))
-              .get())
-        list.id,
-    };
-    final rows =
-        await (_database.select(_database.tasks)..where(
-              (row) =>
-                  row.accountId.equals(accountId) &
-                  (sourceId == null
-                      ? const Constant(true)
-                      : row.id.equals(sourceId)) &
-                  row.pendingDelete.equals(false) &
-                  row.serverMissing.equals(false) &
-                  (row.deleted.isNull() | row.deleted.equals(false)) &
-                  (row.hidden.isNull() | row.hidden.equals(false)),
-            ))
-            .get();
+    final tasks = _database.tasks;
+    final lists = _database.taskLists;
+    final query =
+        _database.select(tasks).join([
+          innerJoin(
+            lists,
+            lists.accountId.equalsExp(tasks.accountId) &
+                lists.id.equalsExp(tasks.taskListId),
+            useColumns: false,
+          ),
+        ])..where(
+          tasks.accountId.equals(accountId) &
+              _inScope(tasks.id, sourceIds) &
+              tasks.pendingDelete.equals(false) &
+              tasks.serverMissing.equals(false) &
+              (tasks.deleted.isNull() | tasks.deleted.equals(false)) &
+              (tasks.hidden.isNull() | tasks.hidden.equals(false)) &
+              lists.remindersEnabled.equals(true) &
+              lists.pendingDelete.equals(false) &
+              lists.serverMissing.equals(false),
+        );
     final alarmsById = <String, (Task, _TaskReminder)>{};
-    for (final task in rows) {
+    for (final row in await query.get()) {
+      final task = row.readTable(tasks);
       if (!isVisibleTaskProjection(task)) continue;
-      if (!reminderEnabledTaskListIds.contains(task.taskListId)) {
-        continue;
-      }
       if (task.status == 'completed' || task.status == 'cancelled') {
         continue;
       }
@@ -278,11 +284,11 @@ class NotificationScheduleService {
           : switch (row.sourceType) {
               'event' => await _eventNotifications(
                 row.accountId,
-                sourceId: row.sourceId,
+                sourceIds: [row.sourceId],
               ),
               'task' => await _taskNotifications(
                 row.accountId,
-                sourceId: row.sourceId,
+                sourceIds: [row.sourceId],
               ),
               _ => <String, _PendingNotification>{},
             };
@@ -290,7 +296,7 @@ class NotificationScheduleService {
       await _reconcileNotifications(
         accountId: row.accountId,
         sourceType: row.sourceType,
-        sourceId: row.sourceId,
+        sourceIds: [row.sourceId],
         notifications: desired.values,
       );
       if (reminder != null &&
@@ -330,204 +336,227 @@ class NotificationScheduleService {
     final desired = switch (row.sourceType) {
       'event' => await _eventNotifications(
         row.accountId,
-        sourceId: row.sourceId,
+        sourceIds: [row.sourceId],
       ),
-      'task' => await _taskNotifications(row.accountId, sourceId: row.sourceId),
+      'task' => await _taskNotifications(
+        row.accountId,
+        sourceIds: [row.sourceId],
+      ),
       _ => <String, _PendingNotification>{},
     };
     return desired[row.id]?.scheduledAtUtc.millisecondsSinceEpoch ==
         row.scheduledAtUtc;
   }
 
-  Future<void> _reconcileNotifications({
+  // Called inside the caller's notification gate and transaction. Report
+  // actual mutations so a page without changes need not wake the scheduler.
+  Future<bool> _reconcileNotifications({
     required String accountId,
     required String sourceType,
     required Iterable<_PendingNotification> notifications,
-    String? sourceId,
+    Iterable<String>? sourceIds,
   }) async {
     final desired = {
       for (final notification in notifications) notification.id: notification,
     };
-    await _database.transaction(() async {
-      final account = await (_database.select(
-        _database.accounts,
-      )..where((row) => row.id.equals(accountId))).getSingleOrNull();
-      if (account == null) {
-        await (_database.delete(_database.notificationSchedule)..where(
+    var changed = false;
+    final account = await (_database.select(
+      _database.accounts,
+    )..where((row) => row.id.equals(accountId))).getSingleOrNull();
+    if (account == null) {
+      final deleted =
+          await (_database.delete(_database.notificationSchedule)..where(
+                (row) =>
+                    row.accountId.equals(accountId) &
+                    row.sourceType.equals(sourceType) &
+                    _inScope(row.sourceId, sourceIds),
+              ))
+              .go();
+      return deleted > 0;
+    }
+    if (!accountLocalReminderEligibleStates.contains(account.authState)) {
+      desired.clear();
+    }
+
+    final existing =
+        await (_database.select(_database.notificationSchedule)..where(
               (row) =>
                   row.accountId.equals(accountId) &
-                  row.sourceType.equals(sourceType),
+                  row.sourceType.equals(sourceType) &
+                  _inScope(row.sourceId, sourceIds),
             ))
-            .go();
-        return;
-      }
-      if (!accountLocalReminderEligibleStates.contains(account.authState)) {
-        desired.clear();
-      }
-
-      final existing =
-          await (_database.select(_database.notificationSchedule)..where(
-                (row) =>
-                    row.accountId.equals(accountId) &
-                    row.sourceType.equals(sourceType) &
-                    (sourceId == null
-                        ? const Constant(true)
-                        : row.sourceId.equals(sourceId)),
-              ))
-              .get();
-      final existingById = {for (final row in existing) row.id: row};
-      final registrations = {
+            .get();
+    if (existing.isEmpty && desired.isEmpty) return false;
+    final existingById = {for (final row in existing) row.id: row};
+    final registrations = {
+      for (final batch in existingById.keys.toList().slices(400))
         for (final mapping in await (_database.select(
           _database.androidNotificationMappings,
-        )..where((row) => row.scheduleId.isIn(existingById.keys))).get())
+        )..where((row) => row.scheduleId.isIn(batch))).get())
           mapping.scheduleId: mapping.generation,
-      };
-      final temporarilyDisabled =
-          !accountLocalReminderEligibleStates.contains(account.authState)
-          ? existing.map((row) => row.sourceId).toSet()
-          : await _disabledCollectionSourceIds(accountId, sourceType);
-      final updatedAt = DateTime.now().millisecondsSinceEpoch;
-      final now = _nowUtc().millisecondsSinceEpoch;
+    };
+    final temporarilyDisabled = existing.isEmpty
+        ? const <String>{}
+        : !accountLocalReminderEligibleStates.contains(account.authState)
+        ? existing.map((row) => row.sourceId).toSet()
+        : await _disabledCollectionSourceIds(accountId, sourceType, sourceIds);
+    final updatedAt = DateTime.now().millisecondsSinceEpoch;
+    final now = _nowUtc().millisecondsSinceEpoch;
 
-      for (final notification in desired.values) {
-        final existingRow = existingById[notification.id];
-        final scheduledAt = notification.scheduledAtUtc.millisecondsSinceEpoch;
-        final expiresAt = notification.expiresAtUtc.millisecondsSinceEpoch;
-        if (existingRow != null) {
-          final resetLifecycle =
-              !preserveLifecycle &&
-              _shouldResetLifecycle(
-                existingRow,
-                scheduledAtUtc: scheduledAt,
-                nowUtc: now,
-              );
-          await (_database.update(_database.notificationSchedule)..where(
-                (row) =>
-                    row.id.equals(notification.id) &
-                    row.accountId.equals(accountId),
-              ))
-              .write(
-                NotificationScheduleCompanion(
-                  generation: existingRow.scheduledAtUtc != scheduledAt
-                      ? Value(const Uuid().v4())
-                      : const Value.absent(),
-                  sourceId: Value(notification.sourceId),
-                  scheduledAtUtc: Value(scheduledAt),
-                  expiresAtUtc: Value(expiresAt),
-                  expiredAtUtc: resetLifecycle
-                      ? const Value(null)
-                      : const Value.absent(),
-                  deferredUntilUtc: resetLifecycle
-                      ? const Value(null)
-                      : const Value.absent(),
-                  title: Value(notification.title),
-                  body: Value(notification.body),
-                  sentAtUtc: resetLifecycle
-                      ? const Value(null)
-                      : const Value.absent(),
-                  dismissedAtUtc: resetLifecycle
-                      ? const Value(null)
-                      : const Value.absent(),
-                  snoozedUntilUtc: resetLifecycle
-                      ? const Value(null)
-                      : const Value.absent(),
-                  updatedAtLocal: Value(updatedAt),
-                ),
-              );
+    for (final notification in desired.values) {
+      final existingRow = existingById[notification.id];
+      final scheduledAt = notification.scheduledAtUtc.millisecondsSinceEpoch;
+      final expiresAt = notification.expiresAtUtc.millisecondsSinceEpoch;
+      if (existingRow != null) {
+        if (existingRow.scheduledAtUtc == scheduledAt &&
+            existingRow.expiresAtUtc == expiresAt &&
+            existingRow.sourceId == notification.sourceId &&
+            existingRow.title == notification.title &&
+            existingRow.body == notification.body) {
           continue;
         }
-
-        await _database
-            .into(_database.notificationSchedule)
-            .insert(
-              NotificationScheduleCompanion.insert(
-                id: notification.id,
-                generation: Value(const Uuid().v4()),
-                accountId: notification.accountId,
-                sourceType: notification.sourceType,
-                sourceId: notification.sourceId,
-                scheduledAtUtc: scheduledAt,
+        changed = true;
+        final resetLifecycle =
+            !preserveLifecycle &&
+            _shouldResetLifecycle(
+              existingRow,
+              scheduledAtUtc: scheduledAt,
+              nowUtc: now,
+            );
+        await (_database.update(_database.notificationSchedule)..where(
+              (row) =>
+                  row.id.equals(notification.id) &
+                  row.accountId.equals(accountId),
+            ))
+            .write(
+              NotificationScheduleCompanion(
+                generation: existingRow.scheduledAtUtc != scheduledAt
+                    ? Value(const Uuid().v4())
+                    : const Value.absent(),
+                sourceId: Value(notification.sourceId),
+                scheduledAtUtc: Value(scheduledAt),
                 expiresAtUtc: Value(expiresAt),
-                expiredAtUtc: Value(expiresAt <= now ? now : null),
-                title: notification.title,
+                expiredAtUtc: resetLifecycle
+                    ? const Value(null)
+                    : const Value.absent(),
+                deferredUntilUtc: resetLifecycle
+                    ? const Value(null)
+                    : const Value.absent(),
+                title: Value(notification.title),
                 body: Value(notification.body),
-                createdAtLocal: updatedAt,
-                updatedAtLocal: updatedAt,
+                sentAtUtc: resetLifecycle
+                    ? const Value(null)
+                    : const Value.absent(),
+                dismissedAtUtc: resetLifecycle
+                    ? const Value(null)
+                    : const Value.absent(),
+                snoozedUntilUtc: resetLifecycle
+                    ? const Value(null)
+                    : const Value.absent(),
+                updatedAtLocal: Value(updatedAt),
               ),
             );
+        continue;
       }
 
-      // Expiry and catch-up consolidation are durable delivery decisions. They
-      // never change the source item, and rebuilding cannot revive them.
-      final candidates =
-          await (_database.select(_database.notificationSchedule)..where(
-                (row) =>
-                    row.accountId.equals(accountId) &
-                    row.sourceType.equals(sourceType) &
-                    row.sentAtUtc.isNull() &
-                    row.dismissedAtUtc.isNull() &
-                    row.expiredAtUtc.isNull(),
-              ))
-              .get();
-      final missedBySource = <String, List<NotificationScheduleData>>{};
-      for (final row in candidates) {
-        if (!desired.containsKey(row.id)) continue;
-        if (reminderHasExpired(row, _nowUtc())) {
-          await (_database.update(_database.notificationSchedule)
-                ..where((table) => table.id.equals(row.id)))
-              .write(NotificationScheduleCompanion(expiredAtUtc: Value(now)));
-        } else if (row.snoozedUntilUtc == null && row.scheduledAtUtc <= now) {
-          (missedBySource[row.sourceId] ??= []).add(row);
-        }
-      }
-      for (final missed in missedBySource.values) {
-        missed.sort((a, b) => b.scheduledAtUtc.compareTo(a.scheduledAtUtc));
-        for (final row in missed.skip(1)) {
-          await (_database.update(_database.notificationSchedule)
-                ..where((table) => table.id.equals(row.id)))
-              .write(NotificationScheduleCompanion(expiredAtUtc: Value(now)));
-        }
-      }
+      changed = true;
+      await _database
+          .into(_database.notificationSchedule)
+          .insert(
+            NotificationScheduleCompanion.insert(
+              id: notification.id,
+              generation: Value(const Uuid().v4()),
+              accountId: notification.accountId,
+              sourceType: notification.sourceType,
+              sourceId: notification.sourceId,
+              scheduledAtUtc: scheduledAt,
+              expiresAtUtc: Value(expiresAt),
+              expiredAtUtc: Value(expiresAt <= now ? now : null),
+              title: notification.title,
+              body: Value(notification.body),
+              createdAtLocal: updatedAt,
+              updatedAtLocal: updatedAt,
+            ),
+          );
+    }
 
-      for (final row in existing) {
-        if (desired.containsKey(row.id)) {
-          continue;
-        }
-        if (row.sentAtUtc != null ||
-            row.snoozedUntilUtc != null ||
-            row.dismissedAtUtc != null ||
-            row.expiredAtUtc != null ||
-            registrations[row.id] == row.generation ||
-            temporarilyDisabled.contains(row.sourceId)) {
-          // Keep consumed history and in-flight identity through disablement.
-          // An Android registration may have fired without a sent observation
-          // yet. Native reconciliation must observe/withdraw it before cleanup
-          // can discard an unsent row. A registration alone is not submission.
-          // The desktop scheduler watches this table. Even an equal-value
-          // UPDATE emits again in Drift and would keep an overdue disabled
-          // reminder reconciling itself indefinitely.
-          if (row.title.isNotEmpty || row.body != null) {
-            await (_database.update(
-              _database.notificationSchedule,
-            )..where((table) => table.id.equals(row.id))).write(
-              const NotificationScheduleCompanion(
-                title: Value(''),
-                body: Value(null),
-              ),
-            );
-          }
-          continue;
-        }
-        await (_database.delete(
-          _database.notificationSchedule,
-        )..where((table) => table.id.equals(row.id))).go();
+    // Expiry and catch-up consolidation are durable delivery decisions. They
+    // never change the source item, and rebuilding cannot revive them.
+    final candidates =
+        await (_database.select(_database.notificationSchedule)..where(
+              (row) =>
+                  row.accountId.equals(accountId) &
+                  row.sourceType.equals(sourceType) &
+                  _inScope(row.sourceId, sourceIds) &
+                  row.sentAtUtc.isNull() &
+                  row.dismissedAtUtc.isNull() &
+                  row.expiredAtUtc.isNull(),
+            ))
+            .get();
+    final missedBySource = <String, List<NotificationScheduleData>>{};
+    for (final row in candidates) {
+      if (!desired.containsKey(row.id)) continue;
+      if (reminderHasExpired(row, _nowUtc())) {
+        changed = true;
+        await (_database.update(_database.notificationSchedule)
+              ..where((table) => table.id.equals(row.id)))
+            .write(NotificationScheduleCompanion(expiredAtUtc: Value(now)));
+      } else if (row.snoozedUntilUtc == null && row.scheduledAtUtc <= now) {
+        (missedBySource[row.sourceId] ??= []).add(row);
       }
-    });
+    }
+    for (final missed in missedBySource.values) {
+      missed.sort((a, b) => b.scheduledAtUtc.compareTo(a.scheduledAtUtc));
+      for (final row in missed.skip(1)) {
+        changed = true;
+        await (_database.update(_database.notificationSchedule)
+              ..where((table) => table.id.equals(row.id)))
+            .write(NotificationScheduleCompanion(expiredAtUtc: Value(now)));
+      }
+    }
+
+    for (final row in existing) {
+      if (desired.containsKey(row.id)) {
+        continue;
+      }
+      if (row.sentAtUtc != null ||
+          row.snoozedUntilUtc != null ||
+          row.dismissedAtUtc != null ||
+          row.expiredAtUtc != null ||
+          registrations[row.id] == row.generation ||
+          temporarilyDisabled.contains(row.sourceId)) {
+        // Keep consumed history and in-flight identity through disablement.
+        // An Android registration may have fired without a sent observation
+        // yet. Native reconciliation must observe/withdraw it before cleanup
+        // can discard an unsent row. A registration alone is not submission.
+        // The desktop scheduler watches this table. Even an equal-value
+        // UPDATE emits again in Drift and would keep an overdue disabled
+        // reminder reconciling itself indefinitely.
+        if (row.title.isNotEmpty || row.body != null) {
+          changed = true;
+          await (_database.update(
+            _database.notificationSchedule,
+          )..where((table) => table.id.equals(row.id))).write(
+            const NotificationScheduleCompanion(
+              title: Value(''),
+              body: Value(null),
+            ),
+          );
+        }
+        continue;
+      }
+      changed = true;
+      await (_database.delete(
+        _database.notificationSchedule,
+      )..where((table) => table.id.equals(row.id))).go();
+    }
+    return changed;
   }
 
   Future<Set<String>> _disabledCollectionSourceIds(
     String accountId,
     String sourceType,
+    Iterable<String>? sourceIds,
   ) async {
     if (sourceType == 'event') {
       final events = _database.calendarEvents;
@@ -537,6 +566,7 @@ class NotificationScheduleService {
             innerJoin(sources, sources.id.equalsExp(events.calendarSourceId)),
           ])..where(
             events.accountId.equals(accountId) &
+                _inScope(events.id, sourceIds) &
                 sources.remindersEnabled.equals(false) &
                 sources.isDeleted.equals(false),
           );
@@ -553,6 +583,7 @@ class NotificationScheduleService {
           ),
         ])..where(
           tasks.accountId.equals(accountId) &
+              _inScope(tasks.id, sourceIds) &
               lists.remindersEnabled.equals(false) &
               lists.pendingDelete.equals(false) &
               lists.serverMissing.equals(false),

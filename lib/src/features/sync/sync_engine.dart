@@ -3,6 +3,7 @@ import 'sync_auth_error.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/http/page_guard.dart';
 import '../../db/app_database.dart';
 import '../notifications/notification_schedule_service.dart';
 import '../task_lists/data/task_lists_repository.dart';
@@ -130,8 +131,7 @@ class SyncEngine {
       // A metadata row does not prove that this list has a task baseline.
       // A complete snapshot also leaves the account-wide updatedMin untouched.
       onAffected?.call(id);
-      final tasks = await _pullTasks(id, updatedMin: null);
-      await _markMissingTasks({id: tasks});
+      await _pullTasks(id, updatedMin: null);
       if (!deferred) _completedCollectionIds.add(id);
       return deferred ? SyncDisposition.deferred : SyncDisposition.completed;
     } finally {
@@ -146,18 +146,14 @@ class SyncEngine {
           .getSingleOrNull();
 
   Future<void> fullSync() {
-    return _runSync(mode: 'full', updatedMin: null, markMissingTasks: true);
+    return _runSync(mode: 'full', updatedMin: null);
   }
 
   Future<void> incrementalSync() async {
     if (_fullRefreshOnly) {
       // Microsoft To Do sync uses full refresh in this version. Graph delta
       // endpoints exist in the low-level client but are not used by app sync.
-      await _runSync(
-        mode: 'incremental',
-        updatedMin: null,
-        markMissingTasks: true,
-      );
+      await _runSync(mode: 'incremental', updatedMin: null);
       return;
     }
 
@@ -171,17 +167,12 @@ class SyncEngine {
         : DateTime.parse(lastSuccessfulRun.startedAtUtc).toUtc();
     final updatedMin = checkpoint?.subtract(const Duration(minutes: 2));
 
-    await _runSync(
-      mode: 'incremental',
-      updatedMin: updatedMin,
-      markMissingTasks: false,
-    );
+    await _runSync(mode: 'incremental', updatedMin: updatedMin);
   }
 
   Future<void> _runSync({
     required String mode,
     required DateTime? updatedMin,
-    required bool markMissingTasks,
   }) async {
     _affectedCollectionIds.clear();
     _completedCollectionIds.clear();
@@ -212,19 +203,18 @@ class SyncEngine {
           onTaskListIdReplaced: _onTaskListIdReplaced,
         ).replayDueOps();
         final listIds = await _pullTaskLists();
-        await _reconcileTaskListMembership(listIds);
+        final listsWithSnapshot = await _reconcileTaskListMembership(listIds);
         taskListsSeen = listIds.length;
         for (final taskListId in listIds) {
           _affectedCollectionIds.add(taskListId);
           Future<void> pull() async {
-            final taskIds = await _pullTasks(
+            final count = await _pullTasks(
               taskListId,
-              updatedMin: updatedMin,
+              updatedMin: listsWithSnapshot.contains(taskListId)
+                  ? updatedMin
+                  : null,
             );
-            tasksSeen += taskIds.length;
-            if (markMissingTasks) {
-              await _markMissingTasks({taskListId: taskIds});
-            }
+            tasksSeen += count;
           }
 
           final track = _trackCollection;
@@ -268,8 +258,10 @@ class SyncEngine {
 
   Future<Set<String>> _pullTaskLists() async {
     final seen = <String>{};
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final page = await _apiClient.listTaskListsPage(
         maxResults: 1000,
         pageToken: pageToken,
@@ -294,8 +286,10 @@ class SyncEngine {
   Future<void> _pullChecklistItems(String taskListId, String taskId) async {
     final client = _apiClient as TaskChecklistRemoteClient;
     final serverItems = <TaskChecklistItemDto>[];
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final page = await client.listChecklistItemsPage(
         taskListId: taskListId,
         taskId: taskId,
@@ -305,57 +299,63 @@ class SyncEngine {
       pageToken = page.nextPageToken;
     } while (pageToken != null && pageToken.isNotEmpty);
 
-    final task =
-        await (_database.select(_database.tasks)..where(
-              (row) =>
-                  row.accountId.equals(_accountId) &
-                  row.taskListId.equals(taskListId) &
-                  row.id.equals(taskId),
-            ))
-            .getSingleOrNull();
-    if (task == null) return;
-    final pending =
-        await (_database.select(_database.pendingOps)
-              ..where(
+    // Fetch all pages before taking the writer lock. A local checklist edit
+    // changes both the projection and outbox, so read and merge them together.
+    await _database.transaction(() async {
+      final task =
+          await (_database.select(_database.tasks)..where(
                 (row) =>
                     row.accountId.equals(_accountId) &
-                    row.entityType.equals('task_checklist_item') &
                     row.taskListId.equals(taskListId) &
-                    row.taskId.equals(taskId),
-              )
-              ..orderBy([
-                (row) => OrderingTerm.asc(row.createdAtUtc),
-                (row) => OrderingTerm.asc(row.updatedAtUtc),
-              ]))
-            .get();
-    final merged = mergeTaskChecklistProjection(
-      serverItems: serverItems,
-      localItems: decodeTaskChecklistItems(task.microsoftChecklistItemsJson),
-      pendingOperations: pending,
-    );
-    await (_database.update(_database.tasks)..where(
-          (row) =>
-              row.accountId.equals(_accountId) &
-              row.taskListId.equals(taskListId) &
-              row.id.equals(taskId),
-        ))
-        .write(
-          TasksCompanion(
-            microsoftChecklistItemsJson: Value(
-              encodeTaskChecklistItems(merged),
+                    row.id.equals(taskId),
+              ))
+              .getSingleOrNull();
+      if (task == null) return;
+      final pending =
+          await (_database.select(_database.pendingOps)
+                ..where(
+                  (row) =>
+                      row.accountId.equals(_accountId) &
+                      row.entityType.equals('task_checklist_item') &
+                      row.taskListId.equals(taskListId) &
+                      row.taskId.equals(taskId),
+                )
+                ..orderBy([
+                  (row) => OrderingTerm.asc(row.createdAtUtc),
+                  (row) => OrderingTerm.asc(row.updatedAtUtc),
+                ]))
+              .get();
+      final merged = mergeTaskChecklistProjection(
+        serverItems: serverItems,
+        localItems: decodeTaskChecklistItems(task.microsoftChecklistItemsJson),
+        pendingOperations: pending,
+      );
+      await (_database.update(_database.tasks)..where(
+            (row) =>
+                row.accountId.equals(_accountId) &
+                row.taskListId.equals(taskListId) &
+                row.id.equals(taskId),
+          ))
+          .write(
+            TasksCompanion(
+              microsoftChecklistItemsJson: Value(
+                encodeTaskChecklistItems(merged),
+              ),
+              updatedLocalAtUtc: Value(_now()),
             ),
-            updatedLocalAtUtc: Value(_now()),
-          ),
-        );
+          );
+    });
   }
 
-  Future<Set<String>> _pullTasks(
+  Future<int> _pullTasks(
     String taskListId, {
     required DateTime? updatedMin,
   }) async {
     final seen = <String>{};
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final page = await _apiClient.listTasksPage(
         taskListId: taskListId,
         maxResults: 100,
@@ -366,6 +366,7 @@ class SyncEngine {
         showAssigned: true,
         updatedMin: updatedMin,
       );
+      final changed = <String>{};
       final now = _now();
       for (final item in page.items) {
         seen.add(item.id);
@@ -374,16 +375,17 @@ class SyncEngine {
           await _database.tasksDao.upsertTask(
             taskFromDto(_accountId, taskListId, item, now),
           );
+          changed.add(item.id);
           _remoteImportWroteData = true;
         });
       }
-      if (page.items.isNotEmpty) {
+      if (changed.isNotEmpty) {
         // This page is already committed. Reconcile before any later task,
         // checklist, or list request so earlier alarms become due immediately.
         await NotificationScheduleService(
           database: _database,
           nowUtc: _nowUtc,
-        ).rebuildUpcomingTaskNotifications(_accountId);
+        ).rebuildUpcomingTaskNotifications(_accountId, sourceIds: changed);
       }
       pageToken = page.nextPageToken;
     } while (pageToken != null && pageToken.isNotEmpty);
@@ -394,7 +396,10 @@ class SyncEngine {
       }
     }
 
-    return seen;
+    if (updatedMin == null) {
+      await _completeTaskSnapshot(taskListId, seen);
+    }
+    return seen.length;
   }
 
   Future<bool> _hasLocalPendingTaskListMutation(String taskListId) async {
@@ -444,11 +449,17 @@ class SyncEngine {
     return move != null;
   }
 
-  Future<void> _reconcileTaskListMembership(Set<String> seenTaskListIds) async {
-    await _database.transaction(() async {
+  /// Only a list with an uninterrupted task snapshot can use the account
+  /// checkpoint. Importing list metadata alone never establishes that snapshot.
+  Future<Set<String>> _reconcileTaskListMembership(
+    Set<String> seenTaskListIds,
+  ) {
+    return _database.transaction(() async {
+      final withSnapshot = <String>{};
       final lists = await _database.taskListsDao.listTaskLists(_accountId);
       for (final list in lists) {
         if (seenTaskListIds.contains(list.id)) {
+          if (list.hasTaskSnapshot) withSnapshot.add(list.id);
           if (list.serverMissing) {
             _remoteImportWroteData = true;
             await (_database.update(_database.taskLists)..where(
@@ -459,13 +470,23 @@ class SyncEngine {
           }
           continue;
         }
-        if (list.localDirty) continue;
+        // A pending rename keeps the list visible, but its tasks may still
+        // change on the server while this list is absent from the inventory.
+        if (list.localDirty && !list.hasTaskSnapshot) continue;
         _remoteImportWroteData = true;
         await (_database.update(_database.taskLists)..where(
               (row) =>
                   row.accountId.equals(_accountId) & row.id.equals(list.id),
             ))
-            .write(const TaskListsCompanion(serverMissing: Value(true)));
+            .write(
+              TaskListsCompanion(
+                serverMissing: list.localDirty
+                    ? const Value.absent()
+                    : const Value(true),
+                hasTaskSnapshot: const Value(false),
+              ),
+            );
+        if (list.localDirty) continue;
         await (_database.update(_database.tasks)..where(
               (row) =>
                   row.accountId.equals(_accountId) &
@@ -474,31 +495,41 @@ class SyncEngine {
             ))
             .write(const TasksCompanion(serverMissing: Value(true)));
       }
+      return withSnapshot;
     });
   }
 
-  Future<void> _markMissingTasks(
-    Map<String, Set<String>> seenTaskIdsByList,
+  Future<void> _completeTaskSnapshot(
+    String taskListId,
+    Set<String> seenTaskIds,
   ) async {
     await _database.transaction(() async {
-      for (final entry in seenTaskIdsByList.entries) {
-        final tasks = await _database.tasksDao.listTasks(_accountId, entry.key);
-        for (final task in tasks) {
-          if (entry.value.contains(task.id) ||
-              task.localDirty ||
-              await _hasLocalPendingTaskMutation(entry.key, task.id)) {
-            continue;
-          }
-          await (_database.update(_database.tasks)..where(
-                (row) =>
-                    row.accountId.equals(_accountId) &
-                    row.taskListId.equals(entry.key) &
-                    row.id.equals(task.id) &
-                    row.localDirty.equals(false),
-              ))
-              .write(const TasksCompanion(serverMissing: Value(true)));
+      final tasks = await _database.tasksDao.listTasks(_accountId, taskListId);
+      for (final task in tasks) {
+        if (seenTaskIds.contains(task.id) ||
+            task.serverMissing ||
+            task.localDirty ||
+            await _hasLocalPendingTaskMutation(taskListId, task.id)) {
+          continue;
         }
+        await (_database.update(_database.tasks)..where(
+              (row) =>
+                  row.accountId.equals(_accountId) &
+                  row.taskListId.equals(taskListId) &
+                  row.id.equals(task.id) &
+                  row.localDirty.equals(false),
+            ))
+            .write(const TasksCompanion(serverMissing: Value(true)));
       }
+      // Commit only after every page and the missing-task cleanup succeeded.
+      await (_database.update(_database.taskLists)..where(
+            (row) =>
+                row.accountId.equals(_accountId) &
+                row.id.equals(taskListId) &
+                row.serverMissing.not() &
+                row.hasTaskSnapshot.not(),
+          ))
+          .write(const TaskListsCompanion(hasTaskSnapshot: Value(true)));
     });
   }
 

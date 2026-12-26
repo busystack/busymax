@@ -18,6 +18,33 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  for (final syncToken in [null, 'checkpoint']) {
+    test(
+      'event sync rejects a token cycle with syncToken=$syncToken',
+      () async {
+        final tokens = <String?>[];
+        final client = _client((request) {
+          tokens.add(request.url.queryParameters['pageToken']);
+          return _json({
+            'items': [],
+            if (tokens.length <= 3)
+              'nextPageToken': tokens.length == 2 ? 'B' : 'A',
+          });
+        });
+        await expectLater(
+          client.syncEvents(
+            calendarId: 'calendar',
+            rangeStart: DateTime.utc(2026),
+            rangeEnd: DateTime.utc(2027),
+            syncTokenOrDeltaLink: syncToken,
+          ),
+          throwsFormatException,
+        );
+        expect(tokens, [null, 'A', 'B']);
+      },
+    );
+  }
+
   for (final status in [403, 429]) {
     test(
       'ACL $status quota response retains reason and retry timing',

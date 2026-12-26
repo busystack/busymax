@@ -1,14 +1,12 @@
 import 'dart:convert';
 
-import '../../features/maps/data/location_resolution_repository.dart';
-
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../db/app_database.dart';
+import '../../features/maps/data/location_resolution_repository.dart';
 import '../../ical/ical_event_projection.dart';
-import '../../journal/journal_component.dart';
 import '../../providers/busy_provider.dart';
 import '../dav_errors.dart';
 import '../ical/ical_document.dart';
@@ -16,8 +14,8 @@ import '../ical/ical_recurrence.dart';
 import '../ical/ical_semantics.dart';
 import '../ical/ical_timezone.dart';
 import '../mutation/dav_mutation_patch.dart';
-import '../mutation/dav_projection_mutations.dart';
 import '../mutation/dav_pending_operation_selection.dart';
+import '../mutation/dav_projection_mutations.dart';
 import '../nextcloud/nextcloud_scheduling_policy.dart';
 import 'dav_collection_capabilities.dart';
 
@@ -1050,61 +1048,6 @@ final class DavObjectRepository {
     });
   }
 
-  /// Migrates previously opaque journal resources using only persisted bytes.
-  /// The upgrade owns the transaction and leaves sync state and ETags intact.
-  Future<void> backfillStoredJournals() async {
-    final candidates =
-        await (_database.select(_database.davObjects)..where(
-              (row) =>
-                  row.dominantComponentType.equals('VJOURNAL') &
-                  row.serverDeleted.equals(false),
-            ))
-            .get();
-    for (final object in candidates) {
-      try {
-        final semantic = IcalSemanticDocument.parse(object.rawIcsBody);
-        final keys = <String?>{};
-        if (semantic.dominantComponentType != 'VJOURNAL' ||
-            semantic.components.any(
-              (entry) => !keys.add(entry.recurrenceIdKey),
-            )) {
-          throw const DavException(
-            kind: DavErrorKind.invalidCalendarData,
-            code: 'IcalInvalidJournalRecurrenceSet',
-            safeMessage: 'The journal has ambiguous recurrence identities.',
-          );
-        }
-        final componentIds = await _replaceComponentIndex(object.id, semantic);
-        await _writeJournalProjection(
-          object.accountId,
-          object.collectionId,
-          object.id,
-          semantic,
-          componentIds,
-        );
-        await (_database.update(
-          _database.davObjects,
-        )..where((row) => row.id.equals(object.id))).write(
-          DavObjectsCompanion(
-            componentMask: Value(semantic.componentMask),
-            primaryUid: Value(semantic.primaryUid),
-            semanticHash: Value(semantic.semanticHash),
-            parserVersion: const Value(davRawObjectParserVersion),
-          ),
-        );
-      } on DavException catch (error) {
-        await (_database.update(
-          _database.davObjects,
-        )..where((row) => row.id.equals(object.id))).write(
-          DavObjectsCompanion(
-            lastParseStatus: const Value('projection_failed'),
-            lastParseErrorCode: Value(error.code),
-          ),
-        );
-      }
-    }
-  }
-
   Future<String> _upsertPreparedObject({
     required DavCollectionCommit commit,
     required DavCollection collection,
@@ -1184,51 +1127,11 @@ final class DavObjectRepository {
   Future<Map<String, String>> _replaceComponentIndex(
     String objectId,
     IcalSemanticDocument semantic,
-  ) async {
-    final existing = await (_database.select(
-      _database.davObjectComponents,
-    )..where((row) => row.davObjectId.equals(objectId))).get();
-    final existingIds = {
-      for (final row in existing)
-        _componentKey(row.componentType, row.uid, row.recurrenceIdKey): row.id,
-    };
-    final returnedIds = <String>{};
-    final result = <String, String>{};
-    for (final entry in semantic.buildIndex(
-      profileVersion: davRawObjectParserVersion,
-    )) {
-      final key = _componentKey(
-        entry.componentType,
-        entry.uid,
-        entry.recurrenceIdKey,
-      );
-      final id = existingIds[key] ?? _idFactory();
-      returnedIds.add(id);
-      result[key] = id;
-      await _database
-          .into(_database.davObjectComponents)
-          .insertOnConflictUpdate(
-            DavObjectComponentsCompanion.insert(
-              id: id,
-              davObjectId: objectId,
-              componentType: entry.componentType,
-              uid: entry.uid,
-              recurrenceIdKey: Value(entry.recurrenceIdKey),
-              sequence: Value(entry.sequence),
-              dtstampUtc: Value(entry.dtstampUtc),
-              lastModifiedUtc: Value(entry.lastModifiedUtc),
-              semanticHash: entry.semanticHash,
-              parserProfileVersion: Value(entry.parserProfileVersion),
-            ),
-          );
-    }
-    await (_database.delete(_database.davObjectComponents)..where(
-          (row) =>
-              row.davObjectId.equals(objectId) & row.id.isNotIn(returnedIds),
-        ))
-        .go();
-    return result;
-  }
+  ) => _database.replaceDavComponentIndex(
+    objectId,
+    semantic.buildIndex(profileVersion: davRawObjectParserVersion),
+    newId: _idFactory,
+  );
 
   Future<void> _replaceProjections({
     required DavCollectionCommit commit,
@@ -1373,7 +1276,7 @@ final class DavObjectRepository {
       );
     } else if (componentType == 'VJOURNAL' &&
         collection.journalProjectionEnabled) {
-      await _writeJournalProjection(
+      await _database.writeJournalProjection(
         commit.accountId,
         collection.id,
         objectId,
@@ -1381,43 +1284,6 @@ final class DavObjectRepository {
         componentIds,
       );
     }
-  }
-
-  Future<void> _writeJournalProjection(
-    String accountId,
-    String collectionId,
-    String objectId,
-    IcalSemanticDocument semantic,
-    Map<String, String> componentIds,
-  ) async {
-    await _database.batch((batch) {
-      for (final component in semantic.components) {
-        final journal = JournalComponent(component.documentComponent);
-        final start = journal.start;
-        batch.insert(
-          _database.davJournalEntries,
-          DavJournalEntriesCompanion.insert(
-            componentId:
-                componentIds[_componentKey(
-                  component.componentType,
-                  component.uid!,
-                  component.recurrenceIdKey,
-                )]!,
-            davObjectId: objectId,
-            collectionId: collectionId,
-            accountId: accountId,
-            uid: component.uid!,
-            recurrenceIdKey: Value(component.recurrenceIdKey),
-            title: Value(journal.title),
-            searchText: journal.searchText,
-            status: Value(journal.status),
-            startKind: Value(start?.kind.name),
-            startValue: Value(start?.rawValue),
-            startTimeZone: Value(start?.timeZoneId),
-          ),
-        );
-      }
-    });
   }
 
   Future<void> _projectEvents({
@@ -1510,7 +1376,7 @@ final class DavObjectRepository {
               'federated': scheduling.federated,
             });
       final componentId =
-          componentIds[_componentKey(
+          componentIds[davComponentKey(
             'VEVENT',
             projected.uid,
             projected.recurrenceIdKey,
@@ -1612,7 +1478,7 @@ final class DavObjectRepository {
     final currentHistory = davTaskCurrentInstanceHistory(semantic, master);
     for (final component in semantic.components) {
       final componentId =
-          componentIds[_componentKey(
+          componentIds[davComponentKey(
             component.componentType,
             component.uid!,
             component.recurrenceIdKey,
@@ -2010,9 +1876,6 @@ bool _hrefIsMemberOf(String memberHref, String collectionHref) {
   final relative = memberHref.substring(prefix.length);
   return relative.isNotEmpty && !relative.contains('/');
 }
-
-String _componentKey(String type, String uid, String? recurrenceIdKey) =>
-    '$type\u0000$uid\u0000${recurrenceIdKey ?? ''}';
 
 String _stableProjectionId(String prefix, String source) =>
     '$prefix-${sha256.convert(utf8.encode(source))}';

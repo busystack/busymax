@@ -8933,6 +8933,21 @@ class $DavJournalEntriesTable extends DavJournalEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _recurringMeta = const VerificationMeta(
+    'recurring',
+  );
+  @override
+  late final GeneratedColumn<bool> recurring = GeneratedColumn<bool>(
+    'recurring',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("recurring" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     componentId,
@@ -8947,6 +8962,7 @@ class $DavJournalEntriesTable extends DavJournalEntries
     startKind,
     startValue,
     startTimeZone,
+    recurring,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -9059,6 +9075,12 @@ class $DavJournalEntriesTable extends DavJournalEntries
         ),
       );
     }
+    if (data.containsKey('recurring')) {
+      context.handle(
+        _recurringMeta,
+        recurring.isAcceptableOrUnknown(data['recurring']!, _recurringMeta),
+      );
+    }
     return context;
   }
 
@@ -9116,6 +9138,10 @@ class $DavJournalEntriesTable extends DavJournalEntries
         DriftSqlType.string,
         data['${effectivePrefix}start_time_zone'],
       ),
+      recurring: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}recurring'],
+      )!,
     );
   }
 
@@ -9138,6 +9164,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
   final String? startKind;
   final String? startValue;
   final String? startTimeZone;
+  final bool recurring;
   const DavJournalEntry({
     required this.componentId,
     required this.davObjectId,
@@ -9151,6 +9178,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
     this.startKind,
     this.startValue,
     this.startTimeZone,
+    required this.recurring,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -9179,6 +9207,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
     if (!nullToAbsent || startTimeZone != null) {
       map['start_time_zone'] = Variable<String>(startTimeZone);
     }
+    map['recurring'] = Variable<bool>(recurring);
     return map;
   }
 
@@ -9208,6 +9237,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
       startTimeZone: startTimeZone == null && nullToAbsent
           ? const Value.absent()
           : Value(startTimeZone),
+      recurring: Value(recurring),
     );
   }
 
@@ -9229,6 +9259,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
       startKind: serializer.fromJson<String?>(json['startKind']),
       startValue: serializer.fromJson<String?>(json['startValue']),
       startTimeZone: serializer.fromJson<String?>(json['startTimeZone']),
+      recurring: serializer.fromJson<bool>(json['recurring']),
     );
   }
   @override
@@ -9247,6 +9278,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
       'startKind': serializer.toJson<String?>(startKind),
       'startValue': serializer.toJson<String?>(startValue),
       'startTimeZone': serializer.toJson<String?>(startTimeZone),
+      'recurring': serializer.toJson<bool>(recurring),
     };
   }
 
@@ -9263,6 +9295,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
     Value<String?> startKind = const Value.absent(),
     Value<String?> startValue = const Value.absent(),
     Value<String?> startTimeZone = const Value.absent(),
+    bool? recurring,
   }) => DavJournalEntry(
     componentId: componentId ?? this.componentId,
     davObjectId: davObjectId ?? this.davObjectId,
@@ -9280,6 +9313,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
     startTimeZone: startTimeZone.present
         ? startTimeZone.value
         : this.startTimeZone,
+    recurring: recurring ?? this.recurring,
   );
   DavJournalEntry copyWithCompanion(DavJournalEntriesCompanion data) {
     return DavJournalEntry(
@@ -9309,6 +9343,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
       startTimeZone: data.startTimeZone.present
           ? data.startTimeZone.value
           : this.startTimeZone,
+      recurring: data.recurring.present ? data.recurring.value : this.recurring,
     );
   }
 
@@ -9326,7 +9361,8 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
           ..write('status: $status, ')
           ..write('startKind: $startKind, ')
           ..write('startValue: $startValue, ')
-          ..write('startTimeZone: $startTimeZone')
+          ..write('startTimeZone: $startTimeZone, ')
+          ..write('recurring: $recurring')
           ..write(')'))
         .toString();
   }
@@ -9345,6 +9381,7 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
     startKind,
     startValue,
     startTimeZone,
+    recurring,
   );
   @override
   bool operator ==(Object other) =>
@@ -9361,7 +9398,8 @@ class DavJournalEntry extends DataClass implements Insertable<DavJournalEntry> {
           other.status == this.status &&
           other.startKind == this.startKind &&
           other.startValue == this.startValue &&
-          other.startTimeZone == this.startTimeZone);
+          other.startTimeZone == this.startTimeZone &&
+          other.recurring == this.recurring);
 }
 
 class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
@@ -9377,6 +9415,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
   final Value<String?> startKind;
   final Value<String?> startValue;
   final Value<String?> startTimeZone;
+  final Value<bool> recurring;
   final Value<int> rowid;
   const DavJournalEntriesCompanion({
     this.componentId = const Value.absent(),
@@ -9391,6 +9430,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
     this.startKind = const Value.absent(),
     this.startValue = const Value.absent(),
     this.startTimeZone = const Value.absent(),
+    this.recurring = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DavJournalEntriesCompanion.insert({
@@ -9406,6 +9446,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
     this.startKind = const Value.absent(),
     this.startValue = const Value.absent(),
     this.startTimeZone = const Value.absent(),
+    this.recurring = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : componentId = Value(componentId),
        davObjectId = Value(davObjectId),
@@ -9426,6 +9467,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
     Expression<String>? startKind,
     Expression<String>? startValue,
     Expression<String>? startTimeZone,
+    Expression<bool>? recurring,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -9441,6 +9483,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
       if (startKind != null) 'start_kind': startKind,
       if (startValue != null) 'start_value': startValue,
       if (startTimeZone != null) 'start_time_zone': startTimeZone,
+      if (recurring != null) 'recurring': recurring,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -9458,6 +9501,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
     Value<String?>? startKind,
     Value<String?>? startValue,
     Value<String?>? startTimeZone,
+    Value<bool>? recurring,
     Value<int>? rowid,
   }) {
     return DavJournalEntriesCompanion(
@@ -9473,6 +9517,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
       startKind: startKind ?? this.startKind,
       startValue: startValue ?? this.startValue,
       startTimeZone: startTimeZone ?? this.startTimeZone,
+      recurring: recurring ?? this.recurring,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9516,6 +9561,9 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
     if (startTimeZone.present) {
       map['start_time_zone'] = Variable<String>(startTimeZone.value);
     }
+    if (recurring.present) {
+      map['recurring'] = Variable<bool>(recurring.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -9537,6 +9585,7 @@ class DavJournalEntriesCompanion extends UpdateCompanion<DavJournalEntry> {
           ..write('startKind: $startKind, ')
           ..write('startValue: $startValue, ')
           ..write('startTimeZone: $startTimeZone, ')
+          ..write('recurring: $recurring, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10871,6 +10920,21 @@ class $TaskListsTable extends TaskLists
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _hasTaskSnapshotMeta = const VerificationMeta(
+    'hasTaskSnapshot',
+  );
+  @override
+  late final GeneratedColumn<bool> hasTaskSnapshot = GeneratedColumn<bool>(
+    'has_task_snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("has_task_snapshot" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _serverMissingMeta = const VerificationMeta(
     'serverMissing',
   );
@@ -10982,6 +11046,7 @@ class $TaskListsTable extends TaskLists
     isShared,
     deltaLink,
     providerMetadataJson,
+    hasTaskSnapshot,
     serverMissing,
     localDirty,
     pendingDelete,
@@ -11097,6 +11162,15 @@ class $TaskListsTable extends TaskLists
         providerMetadataJson.isAcceptableOrUnknown(
           data['provider_metadata_json']!,
           _providerMetadataJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('has_task_snapshot')) {
+      context.handle(
+        _hasTaskSnapshotMeta,
+        hasTaskSnapshot.isAcceptableOrUnknown(
+          data['has_task_snapshot']!,
+          _hasTaskSnapshotMeta,
         ),
       );
     }
@@ -11229,6 +11303,10 @@ class $TaskListsTable extends TaskLists
         DriftSqlType.string,
         data['${effectivePrefix}provider_metadata_json'],
       ),
+      hasTaskSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}has_task_snapshot'],
+      )!,
       serverMissing: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}server_missing'],
@@ -11281,6 +11359,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
   final bool? isShared;
   final String? deltaLink;
   final String? providerMetadataJson;
+  final bool hasTaskSnapshot;
   final bool serverMissing;
   final bool localDirty;
   final bool pendingDelete;
@@ -11303,6 +11382,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
     this.isShared,
     this.deltaLink,
     this.providerMetadataJson,
+    required this.hasTaskSnapshot,
     required this.serverMissing,
     required this.localDirty,
     required this.pendingDelete,
@@ -11348,6 +11428,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
     if (!nullToAbsent || providerMetadataJson != null) {
       map['provider_metadata_json'] = Variable<String>(providerMetadataJson);
     }
+    map['has_task_snapshot'] = Variable<bool>(hasTaskSnapshot);
     map['server_missing'] = Variable<bool>(serverMissing);
     map['local_dirty'] = Variable<bool>(localDirty);
     map['pending_delete'] = Variable<bool>(pendingDelete);
@@ -11392,6 +11473,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
       providerMetadataJson: providerMetadataJson == null && nullToAbsent
           ? const Value.absent()
           : Value(providerMetadataJson),
+      hasTaskSnapshot: Value(hasTaskSnapshot),
       serverMissing: Value(serverMissing),
       localDirty: Value(localDirty),
       pendingDelete: Value(pendingDelete),
@@ -11426,6 +11508,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
       providerMetadataJson: serializer.fromJson<String?>(
         json['providerMetadataJson'],
       ),
+      hasTaskSnapshot: serializer.fromJson<bool>(json['hasTaskSnapshot']),
       serverMissing: serializer.fromJson<bool>(json['serverMissing']),
       localDirty: serializer.fromJson<bool>(json['localDirty']),
       pendingDelete: serializer.fromJson<bool>(json['pendingDelete']),
@@ -11453,6 +11536,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
       'isShared': serializer.toJson<bool?>(isShared),
       'deltaLink': serializer.toJson<String?>(deltaLink),
       'providerMetadataJson': serializer.toJson<String?>(providerMetadataJson),
+      'hasTaskSnapshot': serializer.toJson<bool>(hasTaskSnapshot),
       'serverMissing': serializer.toJson<bool>(serverMissing),
       'localDirty': serializer.toJson<bool>(localDirty),
       'pendingDelete': serializer.toJson<bool>(pendingDelete),
@@ -11478,6 +11562,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
     Value<bool?> isShared = const Value.absent(),
     Value<String?> deltaLink = const Value.absent(),
     Value<String?> providerMetadataJson = const Value.absent(),
+    bool? hasTaskSnapshot,
     bool? serverMissing,
     bool? localDirty,
     bool? pendingDelete,
@@ -11506,6 +11591,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
     providerMetadataJson: providerMetadataJson.present
         ? providerMetadataJson.value
         : this.providerMetadataJson,
+    hasTaskSnapshot: hasTaskSnapshot ?? this.hasTaskSnapshot,
     serverMissing: serverMissing ?? this.serverMissing,
     localDirty: localDirty ?? this.localDirty,
     pendingDelete: pendingDelete ?? this.pendingDelete,
@@ -11540,6 +11626,9 @@ class TaskList extends DataClass implements Insertable<TaskList> {
       providerMetadataJson: data.providerMetadataJson.present
           ? data.providerMetadataJson.value
           : this.providerMetadataJson,
+      hasTaskSnapshot: data.hasTaskSnapshot.present
+          ? data.hasTaskSnapshot.value
+          : this.hasTaskSnapshot,
       serverMissing: data.serverMissing.present
           ? data.serverMissing.value
           : this.serverMissing,
@@ -11581,6 +11670,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
           ..write('isShared: $isShared, ')
           ..write('deltaLink: $deltaLink, ')
           ..write('providerMetadataJson: $providerMetadataJson, ')
+          ..write('hasTaskSnapshot: $hasTaskSnapshot, ')
           ..write('serverMissing: $serverMissing, ')
           ..write('localDirty: $localDirty, ')
           ..write('pendingDelete: $pendingDelete, ')
@@ -11608,6 +11698,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
     isShared,
     deltaLink,
     providerMetadataJson,
+    hasTaskSnapshot,
     serverMissing,
     localDirty,
     pendingDelete,
@@ -11634,6 +11725,7 @@ class TaskList extends DataClass implements Insertable<TaskList> {
           other.isShared == this.isShared &&
           other.deltaLink == this.deltaLink &&
           other.providerMetadataJson == this.providerMetadataJson &&
+          other.hasTaskSnapshot == this.hasTaskSnapshot &&
           other.serverMissing == this.serverMissing &&
           other.localDirty == this.localDirty &&
           other.pendingDelete == this.pendingDelete &&
@@ -11658,6 +11750,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
   final Value<bool?> isShared;
   final Value<String?> deltaLink;
   final Value<String?> providerMetadataJson;
+  final Value<bool> hasTaskSnapshot;
   final Value<bool> serverMissing;
   final Value<bool> localDirty;
   final Value<bool> pendingDelete;
@@ -11681,6 +11774,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
     this.isShared = const Value.absent(),
     this.deltaLink = const Value.absent(),
     this.providerMetadataJson = const Value.absent(),
+    this.hasTaskSnapshot = const Value.absent(),
     this.serverMissing = const Value.absent(),
     this.localDirty = const Value.absent(),
     this.pendingDelete = const Value.absent(),
@@ -11705,6 +11799,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
     this.isShared = const Value.absent(),
     this.deltaLink = const Value.absent(),
     this.providerMetadataJson = const Value.absent(),
+    this.hasTaskSnapshot = const Value.absent(),
     this.serverMissing = const Value.absent(),
     this.localDirty = const Value.absent(),
     this.pendingDelete = const Value.absent(),
@@ -11734,6 +11829,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
     Expression<bool>? isShared,
     Expression<String>? deltaLink,
     Expression<String>? providerMetadataJson,
+    Expression<bool>? hasTaskSnapshot,
     Expression<bool>? serverMissing,
     Expression<bool>? localDirty,
     Expression<bool>? pendingDelete,
@@ -11759,6 +11855,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
       if (deltaLink != null) 'delta_link': deltaLink,
       if (providerMetadataJson != null)
         'provider_metadata_json': providerMetadataJson,
+      if (hasTaskSnapshot != null) 'has_task_snapshot': hasTaskSnapshot,
       if (serverMissing != null) 'server_missing': serverMissing,
       if (localDirty != null) 'local_dirty': localDirty,
       if (pendingDelete != null) 'pending_delete': pendingDelete,
@@ -11785,6 +11882,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
     Value<bool?>? isShared,
     Value<String?>? deltaLink,
     Value<String?>? providerMetadataJson,
+    Value<bool>? hasTaskSnapshot,
     Value<bool>? serverMissing,
     Value<bool>? localDirty,
     Value<bool>? pendingDelete,
@@ -11809,6 +11907,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
       isShared: isShared ?? this.isShared,
       deltaLink: deltaLink ?? this.deltaLink,
       providerMetadataJson: providerMetadataJson ?? this.providerMetadataJson,
+      hasTaskSnapshot: hasTaskSnapshot ?? this.hasTaskSnapshot,
       serverMissing: serverMissing ?? this.serverMissing,
       localDirty: localDirty ?? this.localDirty,
       pendingDelete: pendingDelete ?? this.pendingDelete,
@@ -11867,6 +11966,9 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
         providerMetadataJson.value,
       );
     }
+    if (hasTaskSnapshot.present) {
+      map['has_task_snapshot'] = Variable<bool>(hasTaskSnapshot.value);
+    }
     if (serverMissing.present) {
       map['server_missing'] = Variable<bool>(serverMissing.value);
     }
@@ -11911,6 +12013,7 @@ class TaskListsCompanion extends UpdateCompanion<TaskList> {
           ..write('isShared: $isShared, ')
           ..write('deltaLink: $deltaLink, ')
           ..write('providerMetadataJson: $providerMetadataJson, ')
+          ..write('hasTaskSnapshot: $hasTaskSnapshot, ')
           ..write('serverMissing: $serverMissing, ')
           ..write('localDirty: $localDirty, ')
           ..write('pendingDelete: $pendingDelete, ')
@@ -12230,6 +12333,18 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _titleSortKeyMeta = const VerificationMeta(
+    'titleSortKey',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> titleSortKey =
+      GeneratedColumn<Uint8List>(
+        'title_sort_key',
+        aliasedName,
+        true,
+        type: DriftSqlType.blob,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _updatedUtcMeta = const VerificationMeta(
     'updatedUtc',
   );
@@ -12733,6 +12848,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     kind,
     etag,
     title,
+    titleSortKey,
     updatedUtc,
     selfLink,
     parent,
@@ -12995,6 +13111,15 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
       );
     } else if (isInserting) {
       context.missing(_titleMeta);
+    }
+    if (data.containsKey('title_sort_key')) {
+      context.handle(
+        _titleSortKeyMeta,
+        titleSortKey.isAcceptableOrUnknown(
+          data['title_sort_key']!,
+          _titleSortKeyMeta,
+        ),
+      );
     }
     if (data.containsKey('updated_utc')) {
       context.handle(
@@ -13445,6 +13570,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
+      titleSortKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}title_sort_key'],
+      ),
       updatedUtc: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}updated_utc'],
@@ -13645,6 +13774,7 @@ class Task extends DataClass implements Insertable<Task> {
   final String? kind;
   final String? etag;
   final String title;
+  final Uint8List? titleSortKey;
   final String? updatedUtc;
   final String? selfLink;
   final String? parent;
@@ -13713,6 +13843,7 @@ class Task extends DataClass implements Insertable<Task> {
     this.kind,
     this.etag,
     required this.title,
+    this.titleSortKey,
     this.updatedUtc,
     this.selfLink,
     this.parent,
@@ -13830,6 +13961,9 @@ class Task extends DataClass implements Insertable<Task> {
       map['etag'] = Variable<String>(etag);
     }
     map['title'] = Variable<String>(title);
+    if (!nullToAbsent || titleSortKey != null) {
+      map['title_sort_key'] = Variable<Uint8List>(titleSortKey);
+    }
     if (!nullToAbsent || updatedUtc != null) {
       map['updated_utc'] = Variable<String>(updatedUtc);
     }
@@ -14022,6 +14156,9 @@ class Task extends DataClass implements Insertable<Task> {
       kind: kind == null && nullToAbsent ? const Value.absent() : Value(kind),
       etag: etag == null && nullToAbsent ? const Value.absent() : Value(etag),
       title: Value(title),
+      titleSortKey: titleSortKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(titleSortKey),
       updatedUtc: updatedUtc == null && nullToAbsent
           ? const Value.absent()
           : Value(updatedUtc),
@@ -14177,6 +14314,7 @@ class Task extends DataClass implements Insertable<Task> {
       kind: serializer.fromJson<String?>(json['kind']),
       etag: serializer.fromJson<String?>(json['etag']),
       title: serializer.fromJson<String>(json['title']),
+      titleSortKey: serializer.fromJson<Uint8List?>(json['titleSortKey']),
       updatedUtc: serializer.fromJson<String?>(json['updatedUtc']),
       selfLink: serializer.fromJson<String?>(json['selfLink']),
       parent: serializer.fromJson<String?>(json['parent']),
@@ -14280,6 +14418,7 @@ class Task extends DataClass implements Insertable<Task> {
       'kind': serializer.toJson<String?>(kind),
       'etag': serializer.toJson<String?>(etag),
       'title': serializer.toJson<String>(title),
+      'titleSortKey': serializer.toJson<Uint8List?>(titleSortKey),
       'updatedUtc': serializer.toJson<String?>(updatedUtc),
       'selfLink': serializer.toJson<String?>(selfLink),
       'parent': serializer.toJson<String?>(parent),
@@ -14365,6 +14504,7 @@ class Task extends DataClass implements Insertable<Task> {
     Value<String?> kind = const Value.absent(),
     Value<String?> etag = const Value.absent(),
     String? title,
+    Value<Uint8List?> titleSortKey = const Value.absent(),
     Value<String?> updatedUtc = const Value.absent(),
     Value<String?> selfLink = const Value.absent(),
     Value<String?> parent = const Value.absent(),
@@ -14455,6 +14595,7 @@ class Task extends DataClass implements Insertable<Task> {
     kind: kind.present ? kind.value : this.kind,
     etag: etag.present ? etag.value : this.etag,
     title: title ?? this.title,
+    titleSortKey: titleSortKey.present ? titleSortKey.value : this.titleSortKey,
     updatedUtc: updatedUtc.present ? updatedUtc.value : this.updatedUtc,
     selfLink: selfLink.present ? selfLink.value : this.selfLink,
     parent: parent.present ? parent.value : this.parent,
@@ -14598,6 +14739,9 @@ class Task extends DataClass implements Insertable<Task> {
       kind: data.kind.present ? data.kind.value : this.kind,
       etag: data.etag.present ? data.etag.value : this.etag,
       title: data.title.present ? data.title.value : this.title,
+      titleSortKey: data.titleSortKey.present
+          ? data.titleSortKey.value
+          : this.titleSortKey,
       updatedUtc: data.updatedUtc.present
           ? data.updatedUtc.value
           : this.updatedUtc,
@@ -14735,6 +14879,7 @@ class Task extends DataClass implements Insertable<Task> {
           ..write('kind: $kind, ')
           ..write('etag: $etag, ')
           ..write('title: $title, ')
+          ..write('titleSortKey: $titleSortKey, ')
           ..write('updatedUtc: $updatedUtc, ')
           ..write('selfLink: $selfLink, ')
           ..write('parent: $parent, ')
@@ -14808,6 +14953,7 @@ class Task extends DataClass implements Insertable<Task> {
     kind,
     etag,
     title,
+    $driftBlobEquality.hash(titleSortKey),
     updatedUtc,
     selfLink,
     parent,
@@ -14881,6 +15027,7 @@ class Task extends DataClass implements Insertable<Task> {
           other.kind == this.kind &&
           other.etag == this.etag &&
           other.title == this.title &&
+          $driftBlobEquality.equals(other.titleSortKey, this.titleSortKey) &&
           other.updatedUtc == this.updatedUtc &&
           other.selfLink == this.selfLink &&
           other.parent == this.parent &&
@@ -14952,6 +15099,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
   final Value<String?> kind;
   final Value<String?> etag;
   final Value<String> title;
+  final Value<Uint8List?> titleSortKey;
   final Value<String?> updatedUtc;
   final Value<String?> selfLink;
   final Value<String?> parent;
@@ -15021,6 +15169,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.kind = const Value.absent(),
     this.etag = const Value.absent(),
     this.title = const Value.absent(),
+    this.titleSortKey = const Value.absent(),
     this.updatedUtc = const Value.absent(),
     this.selfLink = const Value.absent(),
     this.parent = const Value.absent(),
@@ -15091,6 +15240,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.kind = const Value.absent(),
     this.etag = const Value.absent(),
     required String title,
+    this.titleSortKey = const Value.absent(),
     this.updatedUtc = const Value.absent(),
     this.selfLink = const Value.absent(),
     this.parent = const Value.absent(),
@@ -15167,6 +15317,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Expression<String>? kind,
     Expression<String>? etag,
     Expression<String>? title,
+    Expression<Uint8List>? titleSortKey,
     Expression<String>? updatedUtc,
     Expression<String>? selfLink,
     Expression<String>? parent,
@@ -15239,6 +15390,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
       if (kind != null) 'kind': kind,
       if (etag != null) 'etag': etag,
       if (title != null) 'title': title,
+      if (titleSortKey != null) 'title_sort_key': titleSortKey,
       if (updatedUtc != null) 'updated_utc': updatedUtc,
       if (selfLink != null) 'self_link': selfLink,
       if (parent != null) 'parent': parent,
@@ -15324,6 +15476,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Value<String?>? kind,
     Value<String?>? etag,
     Value<String>? title,
+    Value<Uint8List?>? titleSortKey,
     Value<String?>? updatedUtc,
     Value<String?>? selfLink,
     Value<String?>? parent,
@@ -15397,6 +15550,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
       kind: kind ?? this.kind,
       etag: etag ?? this.etag,
       title: title ?? this.title,
+      titleSortKey: titleSortKey ?? this.titleSortKey,
       updatedUtc: updatedUtc ?? this.updatedUtc,
       selfLink: selfLink ?? this.selfLink,
       parent: parent ?? this.parent,
@@ -15534,6 +15688,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
+    }
+    if (titleSortKey.present) {
+      map['title_sort_key'] = Variable<Uint8List>(titleSortKey.value);
     }
     if (updatedUtc.present) {
       map['updated_utc'] = Variable<String>(updatedUtc.value);
@@ -15717,6 +15874,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
           ..write('kind: $kind, ')
           ..write('etag: $etag, ')
           ..write('title: $title, ')
+          ..write('titleSortKey: $titleSortKey, ')
           ..write('updatedUtc: $updatedUtc, ')
           ..write('selfLink: $selfLink, ')
           ..write('parent: $parent, ')
@@ -41494,6 +41652,7 @@ typedef $$DavJournalEntriesTableCreateCompanionBuilder =
       Value<String?> startKind,
       Value<String?> startValue,
       Value<String?> startTimeZone,
+      Value<bool> recurring,
       Value<int> rowid,
     });
 typedef $$DavJournalEntriesTableUpdateCompanionBuilder =
@@ -41510,6 +41669,7 @@ typedef $$DavJournalEntriesTableUpdateCompanionBuilder =
       Value<String?> startKind,
       Value<String?> startValue,
       Value<String?> startTimeZone,
+      Value<bool> recurring,
       Value<int> rowid,
     });
 
@@ -41644,6 +41804,11 @@ class $$DavJournalEntriesTableFilterComposer
 
   ColumnFilters<String> get startTimeZone => $composableBuilder(
     column: $table.startTimeZone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get recurring => $composableBuilder(
+    column: $table.recurring,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -41789,6 +41954,11 @@ class $$DavJournalEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get recurring => $composableBuilder(
+    column: $table.recurring,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$DavObjectComponentsTableOrderingComposer get componentId {
     final $$DavObjectComponentsTableOrderingComposer composer =
         $composerBuilder(
@@ -41923,6 +42093,9 @@ class $$DavJournalEntriesTableAnnotationComposer
     column: $table.startTimeZone,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get recurring =>
+      $composableBuilder(column: $table.recurring, builder: (column) => column);
 
   $$DavObjectComponentsTableAnnotationComposer get componentId {
     final $$DavObjectComponentsTableAnnotationComposer composer =
@@ -42068,6 +42241,7 @@ class $$DavJournalEntriesTableTableManager
                 Value<String?> startKind = const Value.absent(),
                 Value<String?> startValue = const Value.absent(),
                 Value<String?> startTimeZone = const Value.absent(),
+                Value<bool> recurring = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DavJournalEntriesCompanion(
                 componentId: componentId,
@@ -42082,6 +42256,7 @@ class $$DavJournalEntriesTableTableManager
                 startKind: startKind,
                 startValue: startValue,
                 startTimeZone: startTimeZone,
+                recurring: recurring,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -42098,6 +42273,7 @@ class $$DavJournalEntriesTableTableManager
                 Value<String?> startKind = const Value.absent(),
                 Value<String?> startValue = const Value.absent(),
                 Value<String?> startTimeZone = const Value.absent(),
+                Value<bool> recurring = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DavJournalEntriesCompanion.insert(
                 componentId: componentId,
@@ -42112,6 +42288,7 @@ class $$DavJournalEntriesTableTableManager
                 startKind: startKind,
                 startValue: startValue,
                 startTimeZone: startTimeZone,
+                recurring: recurring,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -43330,6 +43507,7 @@ typedef $$TaskListsTableCreateCompanionBuilder = TaskListsCompanion Function({
   Value<bool?> isShared,
   Value<String?> deltaLink,
   Value<String?> providerMetadataJson,
+  Value<bool> hasTaskSnapshot,
   Value<bool> serverMissing,
   Value<bool> localDirty,
   Value<bool> pendingDelete,
@@ -43354,6 +43532,7 @@ typedef $$TaskListsTableUpdateCompanionBuilder = TaskListsCompanion Function({
   Value<bool?> isShared,
   Value<String?> deltaLink,
   Value<String?> providerMetadataJson,
+  Value<bool> hasTaskSnapshot,
   Value<bool> serverMissing,
   Value<bool> localDirty,
   Value<bool> pendingDelete,
@@ -43470,6 +43649,11 @@ class $$TaskListsTableFilterComposer
 
   ColumnFilters<String> get providerMetadataJson => $composableBuilder(
     column: $table.providerMetadataJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hasTaskSnapshot => $composableBuilder(
+    column: $table.hasTaskSnapshot,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -43624,6 +43808,11 @@ class $$TaskListsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get hasTaskSnapshot => $composableBuilder(
+    column: $table.hasTaskSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get serverMissing => $composableBuilder(
     column: $table.serverMissing,
     builder: (column) => ColumnOrderings(column),
@@ -43757,6 +43946,11 @@ class $$TaskListsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get hasTaskSnapshot => $composableBuilder(
+    column: $table.hasTaskSnapshot,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get serverMissing => $composableBuilder(
     column: $table.serverMissing,
     builder: (column) => column,
@@ -43881,6 +44075,7 @@ class $$TaskListsTableTableManager
                 Value<bool?> isShared = const Value.absent(),
                 Value<String?> deltaLink = const Value.absent(),
                 Value<String?> providerMetadataJson = const Value.absent(),
+                Value<bool> hasTaskSnapshot = const Value.absent(),
                 Value<bool> serverMissing = const Value.absent(),
                 Value<bool> localDirty = const Value.absent(),
                 Value<bool> pendingDelete = const Value.absent(),
@@ -43904,6 +44099,7 @@ class $$TaskListsTableTableManager
                 isShared: isShared,
                 deltaLink: deltaLink,
                 providerMetadataJson: providerMetadataJson,
+                hasTaskSnapshot: hasTaskSnapshot,
                 serverMissing: serverMissing,
                 localDirty: localDirty,
                 pendingDelete: pendingDelete,
@@ -43929,6 +44125,7 @@ class $$TaskListsTableTableManager
                 Value<bool?> isShared = const Value.absent(),
                 Value<String?> deltaLink = const Value.absent(),
                 Value<String?> providerMetadataJson = const Value.absent(),
+                Value<bool> hasTaskSnapshot = const Value.absent(),
                 Value<bool> serverMissing = const Value.absent(),
                 Value<bool> localDirty = const Value.absent(),
                 Value<bool> pendingDelete = const Value.absent(),
@@ -43952,6 +44149,7 @@ class $$TaskListsTableTableManager
                 isShared: isShared,
                 deltaLink: deltaLink,
                 providerMetadataJson: providerMetadataJson,
+                hasTaskSnapshot: hasTaskSnapshot,
                 serverMissing: serverMissing,
                 localDirty: localDirty,
                 pendingDelete: pendingDelete,
@@ -44065,6 +44263,7 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<String?> kind,
   Value<String?> etag,
   required String title,
+  Value<Uint8List?> titleSortKey,
   Value<String?> updatedUtc,
   Value<String?> selfLink,
   Value<String?> parent,
@@ -44135,6 +44334,7 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<String?> kind,
   Value<String?> etag,
   Value<String> title,
+  Value<Uint8List?> titleSortKey,
   Value<String?> updatedUtc,
   Value<String?> selfLink,
   Value<String?> parent,
@@ -44370,6 +44570,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<String> get title => $composableBuilder(
     column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get titleSortKey => $composableBuilder(
+    column: $table.titleSortKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -44791,6 +44996,11 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<Uint8List> get titleSortKey => $composableBuilder(
+    column: $table.titleSortKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get updatedUtc => $composableBuilder(
     column: $table.updatedUtc,
     builder: (column) => ColumnOrderings(column),
@@ -45194,6 +45404,11 @@ class $$TasksTableAnnotationComposer
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
 
+  GeneratedColumn<Uint8List> get titleSortKey => $composableBuilder(
+    column: $table.titleSortKey,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get updatedUtc => $composableBuilder(
     column: $table.updatedUtc,
     builder: (column) => column,
@@ -45533,6 +45748,7 @@ class $$TasksTableTableManager
                 Value<String?> kind = const Value.absent(),
                 Value<String?> etag = const Value.absent(),
                 Value<String> title = const Value.absent(),
+                Value<Uint8List?> titleSortKey = const Value.absent(),
                 Value<String?> updatedUtc = const Value.absent(),
                 Value<String?> selfLink = const Value.absent(),
                 Value<String?> parent = const Value.absent(),
@@ -45606,6 +45822,7 @@ class $$TasksTableTableManager
                 kind: kind,
                 etag: etag,
                 title: title,
+                titleSortKey: titleSortKey,
                 updatedUtc: updatedUtc,
                 selfLink: selfLink,
                 parent: parent,
@@ -45678,6 +45895,7 @@ class $$TasksTableTableManager
                 Value<String?> kind = const Value.absent(),
                 Value<String?> etag = const Value.absent(),
                 required String title,
+                Value<Uint8List?> titleSortKey = const Value.absent(),
                 Value<String?> updatedUtc = const Value.absent(),
                 Value<String?> selfLink = const Value.absent(),
                 Value<String?> parent = const Value.absent(),
@@ -45751,6 +45969,7 @@ class $$TasksTableTableManager
                 kind: kind,
                 etag: etag,
                 title: title,
+                titleSortKey: titleSortKey,
                 updatedUtc: updatedUtc,
                 selfLink: selfLink,
                 parent: parent,
