@@ -2,80 +2,103 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yaml/yaml.dart';
 
 void main() {
-  test('Linux CI verifies source and a smoke Snap without release credentials or uploads', () {
-    final workflow = File('.github/workflows/flutter-linux.yml')
-        .readAsStringSync();
-    for (final required in [
-      'pull_request:',
-      'push:',
-      'branches: [main]',
-      "branches: [main, 'release/v*']",
-      'cancel-in-progress: true',
-      'runs-on: ubuntu-24.04',
-      "flutter-version: '3.50.1'",
-      'tool/verify_flutter_sdk.dart',
-      '--expected-flutter 3.50.1',
-      '--expected-dart 3.14.0',
-      'tool/check_release_pull_request.py',
-      r'"$BUSYMAX_FLUTTER_EXECUTABLE" pub get --enforce-lockfile',
-      r'"$BUSYMAX_FLUTTER_EXECUTABLE" gen-l10n',
-      'run build_runner build',
-      'git diff --exit-code',
-      '--set-exit-if-changed',
-      r'"$BUSYMAX_FLUTTER_EXECUTABLE" analyze',
-      'tool/check_platform_boundaries.dart',
-      r'"$BUSYMAX_FLUTTER_EXECUTABLE" test',
-      'gtk_header_icons_integration_test.dart',
-      'tool/release/check_linux_native.sh',
-      'registration_native_helper_test.py',
-      'busymax_registration_reader_tests',
-      'uses: snapcore/action-build@v1',
-      'sudo snap install --dangerous',
-      'snap info --verbose busymax',
-    ]) {
-      expect(workflow, contains(required));
-    }
-    for (final removed in [
-      'workflow_dispatch',
-      'production_release',
-      'secrets.',
-      'vars.',
-      '--dart-define',
-      'upload-artifact',
-      'busymax-snap-ci-non-production',
-      'busymax-source',
-      'tool/package_source.py',
-      'tool/checkout_shared_dependencies.py',
-      'snapcraft upload',
-    ]) {
-      expect(workflow, isNot(contains(removed)));
-    }
-    expect(File('tool/package_source.py').existsSync(), isTrue);
-    expect(
-      workflow,
-      contains(r'dart_executable="$flutter_bin/cache/dart-sdk/bin/dart"'),
-    );
-    expect(workflow, isNot(contains(r'command -v dart')));
-  });
+  final workflow = loadYaml(
+    File('.github/workflows/flutter-linux.yml').readAsStringSync(),
+  ) as YamlMap;
+  final job = workflow['jobs']['build'] as YamlMap;
+  final steps = (job['steps'] as YamlList).cast<YamlMap>();
+  final commands = [
+    for (final step in steps)
+      if (step['run'] case final String run)
+        ...run
+            .replaceAll(RegExp(r'\\\r?\n'), ' ')
+            .split('\n')
+            .map((line) => line.trim().replaceAll(RegExp(r'\s+'), ' '))
+            .where((line) => line.isNotEmpty && !line.startsWith('#'))
+      else if (step['uses'] case final String action)
+        action,
+  ];
 
-  test('Linux CI checks acquired release artifacts before Snap packaging', () {
-    final workflow = File('.github/workflows/flutter-linux.yml')
-        .readAsStringSync();
-    const verify = 'python3 tool/verify_upstream_packages.py';
-    const release = '$verify --require-target linux-release';
-    final build = workflow.indexOf(
-      r'"$BUSYMAX_FLUTTER_EXECUTABLE" build linux --no-pub --release',
-    );
-    final before = workflow.indexOf(release);
-    final after = workflow.lastIndexOf(release);
-    expect(before, greaterThan(0));
-    expect(build, greaterThan(before));
-    expect(after, greaterThan(build));
-    expect(after, lessThan(workflow.indexOf('uses: snapcore/action-build@v1')));
-    expect(workflow, contains('$verify --require-target linux-debug'));
-  });
+  test(
+    'Linux CI checks source and installs a smoke Snap without publishing',
+    () {
+      final triggers = workflow['on'] as YamlMap;
+      expect(triggers.keys, unorderedEquals(['pull_request', 'push']));
+      expect(triggers['pull_request']['branches'], ['main']);
+      expect(
+        triggers['push']['branches'],
+        unorderedEquals(['main', 'release/v*']),
+      );
+      expect(workflow['concurrency']['cancel-in-progress'], isTrue);
+      expect(job['runs-on'], 'ubuntu-24.04');
+      final flutter = steps.singleWhere(
+        (step) => step['uses']?.startsWith('subosito/flutter-action@') == true,
+      );
+      expect(flutter['with']['flutter-version'], '3.50.1');
+      final sdk = commands.singleWhere(
+        (line) => line.contains('tool/verify_flutter_sdk.dart'),
+      );
+      expect(sdk, contains('--expected-flutter 3.50.1'));
+      expect(sdk, contains('--expected-dart 3.14.0'));
+      for (final required in [
+        'cache/dart-sdk/bin/dart',
+        'tool/check_release_pull_request.py',
+        'pub get --enforce-lockfile',
+        'gen-l10n',
+        'run build_runner build',
+        'git diff --exit-code',
+        '--set-exit-if-changed',
+        'analyze --no-pub',
+        'tool/check_platform_boundaries.dart',
+        'test --no-pub',
+        'gtk_header_icons_integration_test.dart',
+        'tool/release/check_linux_native.sh',
+        'registration_native_helper_test.py',
+        'busymax_registration_reader_tests',
+        'snap install --dangerous',
+        'snap info --verbose busymax',
+      ]) {
+        expect(commands, contains(contains(required)), reason: required);
+      }
+      for (final removed in [
+        'production_release',
+        'secrets.',
+        'vars.',
+        '--dart-define',
+        'upload-artifact',
+        'tool/package_source.py',
+        'tool/checkout_shared_dependencies.py',
+        'snapcraft upload',
+        'command -v dart',
+      ]) {
+        expect(workflow.toString(), isNot(contains(removed)), reason: removed);
+      }
+      expect(File('tool/package_source.py').existsSync(), isTrue);
+    },
+  );
+
+  test(
+    'Linux CI verifies acquired artifacts before and after the release build',
+    () {
+      const verify = 'tool/verify_upstream_packages.py --require-target';
+      final release = contains('$verify linux-release');
+      expect(
+        commands,
+        containsAllInOrder([
+          contains('$verify linux-debug'),
+          release,
+          contains('build linux --no-pub --release'),
+          release,
+          startsWith('snapcore/action-build@'),
+          contains('snap install --dangerous'),
+          contains('snap info --verbose busymax'),
+        ]),
+      );
+    },
+  );
 
   test('production validator requires managed Google but no original or managed Microsoft', () async {
     final directory = Directory.systemTemp.createTempSync(

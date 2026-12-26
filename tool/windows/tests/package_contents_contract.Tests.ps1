@@ -67,6 +67,19 @@ Describe 'BusyMax current Windows plugin payload' {
     New-BusyMaxRuntimePackage -PackageRoot $packageRoot
   }
 
+  It 'packages exactly the native libraries and registered Flutter plugins' {
+    $inventory = Get-Content -Raw -LiteralPath (
+      Join-Path $tools '../../windows/flutter/generated_plugins.cmake')
+    $list = [regex]::Match($inventory, 'list\s*\(\s*APPEND\s+FLUTTER_PLUGIN_LIST\s+([^)]*)\)')
+    $list.Success | Should -BeTrue
+    $plugins = $list.Groups[1].Value.Trim() -split '\s+'
+    $expected = @(
+      'flutter_windows.dll', 'sqlite3.dll', 'busymax_registration_reader.dll',
+      'flutter_local_notifications_windows.dll'
+    ) + @($plugins | ForEach-Object { "${_}_plugin.dll" })
+    Compare-Object $expected @(Get-BusyMaxWindowsRuntimeDlls) | Should -BeNullOrEmpty
+  }
+
   It 'accepts current runtime DLLs without retired timezone and tray plugins' {
     $inventory = @(& (Join-Path $tools 'validate_package_contents.ps1') `
         -PackageRoot $packageRoot)

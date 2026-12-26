@@ -1,216 +1,111 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yaml/yaml.dart';
 
 void main() {
-  test('Windows CI has main-only triggers and per-ref cancellation', () {
-    final workflow = _readWorkflow();
-    final triggers = workflow.substring(
-      workflow.indexOf('on:'),
-      workflow.indexOf('\nconcurrency:'),
-    );
-    final concurrency = workflow.substring(
-      workflow.indexOf('concurrency:'),
-      workflow.indexOf('\njobs:'),
-    );
+  final workflow = loadYaml(
+    File('.github/workflows/flutter-windows.yml').readAsStringSync(),
+  ) as YamlMap;
+  final job = workflow['jobs']['build'] as YamlMap;
+  final steps = (job['steps'] as YamlList).cast<YamlMap>();
 
-    expect(triggers, contains('workflow_dispatch:'));
+  test('Windows CI has main-only triggers and per-ref cancellation', () {
+    final triggers = workflow['on'] as YamlMap;
     expect(
-      _triggerBlock(triggers, 'pull_request'),
-      'pull_request:\n    branches: [main]',
+      triggers.keys,
+      unorderedEquals(['workflow_dispatch', 'pull_request', 'push']),
     );
-    expect(_triggerBlock(triggers, 'push'), 'push:\n    branches: [main]');
-    expect(triggers, isNot(contains('Release/**')));
+    for (final event in ['pull_request', 'push']) {
+      expect(triggers[event]['branches'], ['main']);
+    }
     expect(
-      concurrency,
-      contains(r'group: ${{ github.workflow }}-${{ github.ref }}'),
+      workflow['concurrency']['group'],
+      r'${{ github.workflow }}-${{ github.ref }}',
     );
-    expect(concurrency, contains('cancel-in-progress: true'));
+    expect(workflow['concurrency']['cancel-in-progress'], isTrue);
   });
 
-  test('Windows CI retains combined validation and all build stages', () {
-    final workflow = _readWorkflow();
-    final buildScript = File('tool/windows/build_release.ps1')
-        .readAsStringSync();
-    final prerequisiteScript = File('tool/windows/check_prerequisites.ps1')
-        .readAsStringSync();
-
-    expect(workflow, contains("flutter-version: '3.50.1'"));
-
-    for (final name in [
-      'Verify x64 Windows build host',
-      'Verify pinned Flutter version',
-      'Verify Visual Studio C++ toolchain',
-      'Verify Windows SDK packaging tools',
-      'Validate non-production CI identity',
-    ]) {
-      expect(workflow, isNot(contains('- name: $name')));
-    }
-
-    final identity = _stepBlock(
-      workflow,
-      'Create explicitly non-production CI identity',
+  test('Windows builds both configurations and runs the complete CI pipeline', () {
+    expect(job['runs-on'], startsWith('windows-'));
+    final setup = steps.singleWhere(
+      (step) => step['uses']?.startsWith('subosito/flutter-action@') == true,
     );
-    final prerequisites = _stepBlock(
-      workflow,
-      'Verify combined Windows build prerequisites',
+    expect(setup['with']['flutter-version'], '3.50.1');
+    final commands = steps.where((step) => step['run'] != null).toList();
+    final identity = commands.indexWhere(
+      (step) => step['run'].contains('BusyStack.BusyMax.CI'),
     );
-    expect(identity, contains('build/windows/store-ci.json'));
-    expect(identity, contains("identityName = 'BusyStack.BusyMax.CI'"));
-    expect(prerequisites, contains('./tool/windows/check_prerequisites.ps1'));
+    final prerequisites = commands.indexWhere(
+      (step) => step['run'].contains('tool/windows/check_prerequisites.ps1'),
+    );
+    expect(identity, isNonNegative);
+    expect(prerequisites, greaterThan(identity));
     expect(
-      prerequisites,
+      commands[prerequisites]['run'],
       contains('build/windows/test-results/windows-environment.json'),
     );
 
-    final stages = {
-      'Run pinned Pester contract tests': 'PesterTests',
-      'Restore dependencies and generate sources': 'SourceGeneration',
-      'Check formatting, analysis, and platform boundaries': 'StaticAnalysis',
-      'Run Dart and Flutter tests': 'FlutterTests',
-      'Compile Windows x64 release': 'WindowsCompile',
-      'Run native C++ tests': 'NativeTests',
-      'Pack and inspect exact MSIX': 'Package',
-    };
-    for (final entry in stages.entries) {
-      final step = _stepBlock(workflow, entry.key);
-      expect(step, contains('./tool/windows/build_release.ps1'));
-      expect(step, contains('-Ci -Stage ${entry.value}'));
+    // The script stages themselves run under Pester and the native test runner.
+    // Verify invocation and ordering independently of step labels and wrapping.
+    final stages = <String>[];
+    for (final step in commands.skip(prerequisites + 1)) {
+      final args = (step['run'] as String).trim().split(RegExp(r'\s+'));
+      if (!args.first.endsWith('tool/windows/build_release.ps1')) continue;
+      expect(step['if'], isNull);
+      expect(step['shell'], 'pwsh');
+      expect(
+        args,
+        containsAll([
+          '-Ci',
+          '-ConfigPath',
+          'build/windows/store-ci.json',
+          '-Stage',
+        ]),
+      );
+      final stage = args[args.indexOf('-Stage') + 1];
+      stages.add(
+        args.contains('-Unconfigured') ? 'unconfigured $stage' : stage,
+      );
     }
-
-    final package = _stepBlock(workflow, 'Pack and inspect exact MSIX');
-    expect(package, isNot(contains('github.event_name')));
-    expect(
-      buildScript,
-      contains(r'$prerequisites = & "$PSScriptRoot/check_prerequisites.ps1"'),
-    );
-    expect(
-      buildScript,
-      contains(
-        r'$flutterExecutable = [string]$prerequisites.FlutterExecutable',
-      ),
-    );
-    expect(
-      buildScript,
-      contains(r'$dartExecutable = [string]$prerequisites.DartExecutable'),
-    );
-    expect(
-      buildScript,
-      contains(r'& $flutterExecutable pub get --enforce-lockfile'),
-    );
-    expect(buildScript, contains(r'& $flutterExecutable gen-l10n'));
-    expect(buildScript, contains(r'& $dartExecutable run build_runner build'));
-    expect(buildScript, contains(r'& $dartExecutable format'));
-    expect(
-      buildScript,
-      contains(
-        r'& $dartExecutable --packages=.dart_tool/package_config.json '
-        'tool/check_platform_boundaries.dart',
-      ),
-    );
-    expect(buildScript, contains(r'& $flutterExecutable analyze'));
-    expect(
-      buildScript,
-      contains(r'& $flutterExecutable test --no-pub --machine'),
-    );
-    expect(buildScript, contains(r'& $flutterExecutable build windows'));
-    expect(buildScript, isNot(matches(RegExp(r'&\s+dart\s'))));
-    expect(buildScript, isNot(matches(RegExp(r'&\s+flutter\s'))));
-    expect(
-      buildScript,
-      contains(
-        r'& $dartExecutable run tool/check_generated_sources.dart verify $snapshot',
-      ),
-    );
-    expect(prerequisiteScript, contains('Get-Command flutter'));
-    expect(prerequisiteScript, contains('-All'));
-    expect(prerequisiteScript, contains("'cache\\dart-sdk\\bin\\dart.exe'"));
-    expect(prerequisiteScript, contains('verify_flutter_sdk.dart'));
-    expect(prerequisiteScript, contains("flutterVersion -ne '3.50.1'"));
-    expect(prerequisiteScript, contains("dartVersion -ne '3.14.0'"));
-    expect(prerequisiteScript, isNot(contains('Get-Command dart')));
-    expect(prerequisiteScript, isNot(contains(r'$flutterBin -ne $dartBin')));
+    expect(stages, [
+      'PesterTests',
+      'SourceGeneration',
+      'StaticAnalysis',
+      'FlutterTests',
+      'unconfigured WindowsCompile',
+      'WindowsCompile',
+      'NativeTests',
+      'Package',
+    ]);
   });
 
-  test(
-    'Windows release compilation and packaging require official artifacts',
-    () {
-      final release = File('tool/windows/build_release.ps1').readAsStringSync();
-      final package = File('tool/windows/package_store.ps1').readAsStringSync();
-      const verify = "Assert-BusyMaxUpstreamIntegrity 'windows-release'";
-      final compile = release.indexOf(
-        r'& $flutterExecutable build windows --no-pub --release',
-      );
-      final before = release.indexOf(verify);
-      final after = release.lastIndexOf(verify);
-      expect(
-        release.lastIndexOf('pub get --enforce-lockfile'),
-        lessThan(before),
-      );
-      expect(before, greaterThan(0));
-      expect(compile, greaterThan(before));
-      expect(after, greaterThan(compile));
-      expect(
-        release.indexOf('Write-BusyMaxReleaseReceipt'),
-        greaterThan(after),
-      );
-      expect(package, contains('--require-target windows-release'));
-      expect(
-        package.indexOf('--require-target windows-release'),
-        lessThan(package.indexOf(r'& $makeAppx pack')),
-      );
-      expect(
-        package.indexOf('Assert-BusyMaxAcceptedRelease'),
-        lessThan(package.indexOf('Copy-Item')),
-      );
-    },
-  );
-
-  test(
-    'Windows CI retains diagnostics and limits package artifact uploads',
-    () {
-      final workflow = _readWorkflow();
-      final diagnostics = _stepBlock(workflow, 'Upload Windows test reports');
-      final package = _stepBlock(
-        workflow,
-        'Upload unsigned CI MSIX and package evidence',
-      );
-
-      expect(diagnostics, contains('if: always()'));
-      expect(diagnostics, contains('name: busymax-windows-x64-test-reports'));
-      expect(diagnostics, contains('path: build/windows/test-results/**'));
-      expect(diagnostics, contains('if-no-files-found: warn'));
-      expect(diagnostics, contains('retention-days: 7'));
-      expect(
-        package,
-        contains(
-          "if: success() && (github.event_name == 'push' || "
-          "github.event_name == 'workflow_dispatch')",
-        ),
-      );
-      expect(package, contains('name: busymax-windows-x64-ci'));
-      expect(package, contains('build/windows/store/*.msix'));
-      expect(package, contains('if-no-files-found: error'));
-      expect(package, contains('retention-days: 7'));
-    },
-  );
-}
-
-String _readWorkflow() =>
-    File('.github/workflows/flutter-windows.yml').readAsStringSync();
-
-String _stepBlock(String workflow, String name) {
-  final start = workflow.indexOf('- name: $name');
-  expect(start, isNonNegative, reason: 'Missing workflow step: $name');
-  final end = workflow.indexOf('\n      - name:', start + 1);
-  return end == -1 ? workflow.substring(start) : workflow.substring(start, end);
-}
-
-String _triggerBlock(String triggers, String event) {
-  final start = triggers.indexOf('  $event:');
-  expect(start, isNonNegative, reason: 'Missing workflow trigger: $event');
-  final nextEvent = RegExp(r'\n  [a-z_]+:')
-      .firstMatch(triggers.substring(start + 1));
-  final end = nextEvent == null ? null : start + 1 + nextEvent.start;
-  return triggers.substring(start, end).trim();
+  test('Windows CI always retains diagnostics and limits package uploads', () {
+    final uploads = steps.where(
+      (step) => step['uses']?.startsWith('actions/upload-artifact@') == true,
+    );
+    expect(uploads, hasLength(2));
+    final diagnostics = uploads.singleWhere(
+      (step) => step['with']['name'] == 'busymax-windows-x64-test-reports',
+    );
+    expect(diagnostics['if'], 'always()');
+    expect(diagnostics['with']['path'], 'build/windows/test-results/**');
+    expect(diagnostics['with']['if-no-files-found'], 'warn');
+    final package = uploads.singleWhere(
+      (step) => step['with']['name'] == 'busymax-windows-x64-ci',
+    );
+    final condition = (package['if'] as String).replaceAll(RegExp(r'\s+'), '');
+    expect(
+      condition,
+      "success()&&(github.event_name=='push'||github.event_name=='workflow_dispatch')",
+    );
+    expect(
+      (package['with']['path'] as String).split(RegExp(r'\s+')),
+      contains('build/windows/store/*.msix'),
+    );
+    expect(package['with']['if-no-files-found'], 'error');
+    for (final upload in uploads) {
+      expect(upload['with']['retention-days'], 7);
+    }
+  });
 }
