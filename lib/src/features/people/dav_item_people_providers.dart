@@ -2,7 +2,8 @@ import 'package:drift/drift.dart'
     show BooleanExpressionOperators, innerJoin, leftOuterJoin;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/app_bootstrap.dart';
+import '../../app/providers/repository_providers.dart';
+import '../../app/providers/runtime_providers.dart';
 import '../../dav/ical/ical_attachments.dart' show validateIcalResourceSize;
 import '../../dav/ical/ical_document.dart';
 import '../../dav/ical/ical_people.dart';

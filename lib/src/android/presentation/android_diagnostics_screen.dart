@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_bootstrap.dart';
 import '../../core/logging/redacting_logger.dart';
 import '../../db/app_database.dart';
+import '../../features/sync/sync_request.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/busy_provider.dart';
-import '../../features/sync/sync_request.dart';
 import '../android_notifications.dart';
 
 class AndroidDiagnosticsScreen extends ConsumerWidget {
@@ -83,18 +83,16 @@ class AndroidDiagnosticsScreen extends ConsumerWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
-        StreamBuilder<List<PendingOp>>(
-          stream: ref
-              .watch(databaseProvider)
-              .pendingOpsDao
-              .watchAllBlockedOps(),
-          builder: (context, snapshot) {
-            final operations = (snapshot.data ?? const <PendingOp>[])
-                .where(
-                  (operation) =>
-                      accountId == null || operation.accountId == accountId,
-                )
-                .toList();
+        Consumer(
+          builder: (context, ref, _) {
+            final operations =
+                (ref.watch(blockedOperationsProvider).valueOrNull ??
+                        const <PendingOp>[])
+                    .where(
+                      (operation) =>
+                          accountId == null || operation.accountId == accountId,
+                    )
+                    .toList();
             if (operations.isEmpty) {
               return ListTile(
                 leading: const Icon(Icons.check_circle_outline),

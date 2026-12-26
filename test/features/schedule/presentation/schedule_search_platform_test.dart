@@ -1254,13 +1254,14 @@ class _ControlledTaskListsRepository extends TaskListsRepository {
   var fail = false;
   var reads = 0;
   @override
-  Future<List<TaskListEntity>> listTaskLists() async {
-    reads++;
-    if (fail) {
-      throw StateError('Task inventory unavailable');
-    }
-    return super.listTaskLists();
-  }
+  Stream<List<TaskListEntity>> watchTaskLists() =>
+      super.watchTaskLists().map((lists) {
+        reads++;
+        if (fail) {
+          throw StateError('Task inventory unavailable');
+        }
+        return lists;
+      });
 }
 
 class _DelayedCalendarRepository extends CalendarRepository {

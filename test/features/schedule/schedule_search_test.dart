@@ -788,6 +788,41 @@ void main() {
       isNull,
     );
   });
+  test(
+    'completed coverage is bounded without evicting pending requests',
+    () async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      final release = Completer<bool>();
+      final pending = ScheduleRange.day(DateTime(2025));
+      var calls = 0;
+      final repo = ScheduleRepository(
+        db,
+        ensureCloudCoverage: (range, _) async {
+          if (range != pending) return true;
+          calls++;
+          return release.future;
+        },
+      );
+      const filters = ScheduleFilters();
+      final first = repo.retryCloudCoverage(pending, filters);
+      ScheduleRange day(int index) =>
+          ScheduleRange.day(DateTime(2026, 1, index));
+      for (var i = 1; i <= 65; i++) {
+        await repo.retryCloudCoverage(day(i), filters);
+      }
+      expect(repo.cloudCoverageCompleteFor(day(1)), isNull);
+      expect(repo.cloudCoverageCompleteFor(day(65)), isTrue);
+      final second = repo.retryCloudCoverage(pending, filters);
+      expect(calls, 1);
+      repo.dispose();
+      release.complete(true);
+      await Future.wait([first, second]);
+      expect(repo.cloudCoverageCompleteFor(pending), isNull);
+      expect(repo.cloudCoverageCompleteFor(day(65)), isNull);
+    },
+  );
+
   test('cached items return while scoped cloud coverage is loading', () async {
     final db = AppDatabase.memoryForTests();
     addTearDown(db.close);
@@ -2210,6 +2245,337 @@ void main() {
     expect(dueDay, isEmpty);
   });
 
+  test(
+    'agenda reads a bounded prefix including children that sort much later',
+    () async {
+      final reads = _AgendaReads();
+      // Plain Drift executors also need a bounded prefix without native keys.
+      final database = AppDatabase(
+        NativeDatabase.memory().interceptWith(reads),
+      );
+      addTearDown(database.close);
+      await _insertScheduleAccount(database, provider: BusyProvider.google);
+      await _insertTaskList(database);
+      await database.transaction(() async {
+        for (final dated in [false, true]) {
+          final day = dated ? '2020-02-01' : null;
+          await _insertTask(
+            database,
+            id: 'root-$dated',
+            title: 'A',
+            dueUtc: day,
+          );
+          await _insertTask(
+            database,
+            id: 'child-$dated',
+            title: 'Z',
+            dueUtc: dated ? '2024-03-01' : null,
+            parent: 'root-$dated',
+          );
+          for (var i = 0; i < 300; i++) {
+            await _insertTask(
+              database,
+              id: '$dated-$i',
+              title: 'Tâche ${i.toString().padLeft(3, '0')}',
+              dueUtc: day,
+            );
+          }
+        }
+      });
+      final repository = ScheduleRepository(database);
+      for (final dated in [false, true]) {
+        reads.rows = 0;
+        final page = dated
+            ? await repository.listOverdueTasks(
+                limit: 3,
+                before: DateTime(2026),
+              )
+            : await repository.listNoDateTasks(limit: 3);
+        expect(page.items.map((item) => item.id), [
+          'root-$dated',
+          'child-$dated',
+          '$dated-0',
+        ]);
+        expect(page.hasMore, isTrue);
+        await repository.includeTaskAncestors(page.items);
+        expect(reads.rows, lessThan(24));
+      }
+    },
+  );
+
+  test('agenda reads a bounded prefix of timed Microsoft tasks', () async {
+    final reads = _AgendaReads();
+    final db = AppDatabase(NativeDatabase.memory().interceptWith(reads));
+    addTearDown(db.close);
+    await _insertScheduleAccount(db, provider: BusyProvider.microsoft);
+    await _insertTaskList(db);
+    await db.transaction(() async {
+      for (var i = 0; i < 1000; i++) {
+        await _insertMicrosoftDeadline(
+          db,
+          'Tâche $i',
+          '2025-01-01T00:00:00.0000000',
+        );
+      }
+    });
+    final repo = ScheduleRepository(db);
+    reads.rows = 0;
+    final page = await repo.listOverdueTasks(limit: 3, before: DateTime(2026));
+    expect(page.items.map((item) => item.id), [
+      'Tâche 0',
+      'Tâche 1',
+      'Tâche 10',
+    ]);
+    expect(page.hasMore, isTrue);
+    expect(reads.rows, lessThan(24));
+  });
+
+  test('Microsoft agenda prefixes match full local ordering across DST and midnight', () async {
+    final db = AppDatabase.memoryForTests();
+    addTearDown(db.close);
+    await _insertScheduleAccount(db, provider: BusyProvider.microsoft);
+    await _insertTaskList(db);
+    final cutoff = DateTime(2025, 11, 3);
+    final last = cutoff.subtract(const Duration(microseconds: 1));
+    await _insertMicrosoftDeadline(
+      db,
+      'before',
+      last.toUtc().toIso8601String(),
+    );
+    await _insertMicrosoftDeadline(
+      db,
+      'excluded',
+      cutoff.toUtc().toIso8601String(),
+    );
+    await _insertMicrosoftDeadline(db, 'all-day', '2025-03-09');
+    await _insertMicrosoftDeadline(
+      db,
+      'spring',
+      '2025-03-09T01:59:59',
+      zone: 'Pacific Standard Time',
+    );
+    await _insertMicrosoftDeadline(
+      db,
+      'gap',
+      '2025-03-09T03:00:00',
+      zone: 'America/Vancouver',
+    );
+    await _insertMicrosoftDeadline(
+      db,
+      'first',
+      '2025-11-02T01:30:00-07:00',
+      zone: 'Asia/Tokyo',
+    );
+    await _insertMicrosoftDeadline(db, 'second', '2025-11-02T01:30:00-08:00');
+    await _insertMicrosoftDeadline(db, 'compact', '2025-11-02T01:15:00-0800');
+    await _insertMicrosoftDeadline(
+      db,
+      'early start',
+      '2025-11-01T10:00:00Z',
+      start: '2025-03-08T09:00:00',
+    );
+    await _insertMicrosoftDeadline(db, 'Z', '2025-03-09T10:00:00.1234559Z');
+    await _insertMicrosoftDeadline(db, 'B', '2025-03-09T10:00:00.1234560');
+    await _insertMicrosoftDeadline(
+      db,
+      'A',
+      '2025-03-09T12:00:00.1234567+02:00',
+    );
+
+    final repo = ScheduleRepository(db);
+    final all = await repo.listAllTasks();
+    final expected = all
+        .where((item) => item.due!.isBefore(cutoff))
+        .map((item) => item.id)
+        .toList();
+    expect(expected, contains('before'));
+    expect(expected, isNot(contains('excluded')));
+    expect(
+      expected,
+      containsAllInOrder(['Z', 'A', 'B', 'first', 'compact', 'second']),
+    );
+    for (var limit = 1; limit <= all.length; limit++) {
+      final page = await repo.listOverdueTasks(before: cutoff, limit: limit);
+      expect(
+        page.items.map((item) => item.id),
+        expected.take(limit),
+        reason: 'limit $limit',
+      );
+      expect(page.hasMore, expected.length > limit);
+    }
+  });
+
+  test('Unicode agenda prefixes use the same bounded reads and ordering after renames', () async {
+    final reads = _AgendaReads();
+    final db = AppDatabase.memoryForTests(interceptor: reads);
+    addTearDown(db.close);
+    await _insertScheduleAccount(db, provider: BusyProvider.google);
+    await _insertTaskList(db);
+    final titles = {
+      'accent': 'Äbc',
+      'earlier': 'äaa',
+      'tie-b': 'ÄAA',
+      'private': '\uE000',
+      'emoji': '😀',
+      'cjk': '予定',
+      'ascii': 'Item',
+      for (var i = 0; i < 1000; i++) 'id-$i': 'Ｔâche $i',
+    };
+    await db.transaction(() async {
+      for (final entry in titles.entries) {
+        await _insertTask(db, id: entry.key, title: entry.value);
+      }
+    });
+    final repo = ScheduleRepository(db);
+    Future<void> verifyPrefix(int limit) async {
+      final sorted = titles.keys.toList()
+        ..sort((a, b) {
+          final order = titles[a]!.toLowerCase().compareTo(
+            titles[b]!.toLowerCase(),
+          );
+          return order == 0 ? a.compareTo(b) : order;
+        });
+      reads.rows = 0;
+      final page = await repo.listNoDateTasks(limit: limit);
+      expect(page.items.map((item) => item.id), sorted.take(limit));
+      expect(page.hasMore, isTrue);
+      expect(reads.rows, lessThan(limit + 10));
+    }
+
+    await verifyPrefix(3);
+    await verifyPrefix(12);
+    titles['id-873'] = 'Á';
+    await (db.update(db.tasks)..where((task) => task.id.equals('id-873')))
+        .write(const TasksCompanion(title: Value('Á')));
+    await verifyPrefix(3);
+    await verifyPrefix(12);
+  });
+
+  test('agenda keeps orphans and Unicode ordering when a parent is outside the bucket', () async {
+    final db = AppDatabase.memoryForTests();
+    addTearDown(db.close);
+    await _insertScheduleAccount(db, provider: BusyProvider.google);
+    await _insertTaskList(db);
+    await _insertTask(db, id: 'parent', title: 'Parent', dueUtc: '2025-01-01');
+    await _insertTask(db, id: 'child', title: 'Child', parent: 'parent');
+    await _insertTask(db, id: 'accent', title: 'Äbc');
+    await _insertTask(db, id: 'lower', title: 'äaa');
+    final repository = ScheduleRepository(db);
+    final page = await repository.listNoDateTasks(limit: 2);
+    expect(page.items.map((item) => item.id), ['lower', 'accent']);
+    expect(page.hasMore, isTrue);
+    final expanded = await repository.listNoDateTasks(limit: 3);
+    expect(expanded.items.last.parentTitle, 'Parent');
+    expect(expanded.hasMore, isFalse);
+  });
+
+  test(
+    'agenda keeps ordinary DAV dates and undated backlogs out of other buckets',
+    () async {
+      final reads = _AgendaReads();
+      final db = AppDatabase.memoryForTests(interceptor: reads);
+      addTearDown(db.close);
+      await _insertDavScheduleFixture(db, authState: 'signed_in');
+      await db.transaction(() async {
+        for (var i = 0; i < 120; i++) {
+          await _insertDavTask(
+            db,
+            id: 'dated-$i',
+            title: 'Item $i',
+            dueUtc: '2020-04-05',
+            providerMetadata: const {
+              'nativeDue': {'kind': 'date', 'raw': '20200405'},
+            },
+          );
+          await _insertDavTask(db, id: 'none-$i', title: 'Item $i');
+        }
+      });
+      final repo = ScheduleRepository(db);
+      reads.rows = 0;
+      final overdue = await repo.listOverdueTasks(
+        before: DateTime(2026),
+        limit: 3,
+      );
+      final undated = await repo.listNoDateTasks(limit: 3);
+      final day = await repo.listItems(
+        range: ScheduleRange.day(DateTime(2026)),
+        filters: const ScheduleFilters(
+          includeCalendarEvents: false,
+          includeJournals: false,
+          showNoDateTasks: false,
+        ),
+      );
+      expect(overdue.items.map((item) => item.id), [
+        'dated-0',
+        'dated-1',
+        'dated-10',
+      ]);
+      expect(undated.items.map((item) => item.id), [
+        'none-0',
+        'none-1',
+        'none-10',
+      ]);
+      expect(day, isEmpty);
+      expect(reads.rows, lessThan(25));
+    },
+  );
+
+  test(
+    'agenda merges late projected dates without dropping the SQL page',
+    () async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      await _insertDavScheduleFixture(db, authState: 'signed_in');
+      await db.transaction(() async {
+        await _insertDavTask(
+          db,
+          id: 'first',
+          title: 'First',
+          dueUtc: '2020-03-01',
+        );
+        for (var i = 0; i < 203; i++) {
+          await _insertDavTask(
+            db,
+            id: 'later-$i',
+            title: 'Later $i',
+            dueUtc: '2024-06-20',
+            providerMetadata: {
+              'nativeStart': {
+                'raw': i == 202 ? '20190601' : '20240601',
+                'kind': 'date',
+              },
+              'nativeDue': {'raw': '20240620', 'kind': 'date'},
+            },
+          );
+        }
+      });
+      final page = await ScheduleRepository(db)
+          .listOverdueTasks(before: DateTime(2026), limit: 2);
+      expect(page.items.map((item) => item.id), ['later-202', 'first']);
+      expect(page.hasMore, isTrue);
+    },
+  );
+
+  test(
+    'agenda follows the hierarchy through cycles and missing parents once',
+    () async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      await _insertScheduleAccount(db, provider: BusyProvider.google);
+      await _insertTaskList(db);
+      await _insertTask(db, id: 'one', title: 'first', parent: 'two');
+      await _insertTask(db, id: 'two', title: 'second', parent: 'one');
+      await _insertTask(db, id: 'orphan', title: 'orphan', parent: 'gone');
+      final page = await ScheduleRepository(db).listNoDateTasks(limit: 4);
+      expect(page.items.first.id, 'orphan');
+      expect(
+        page.items.map((item) => item.id),
+        unorderedEquals(['one', 'two', 'orphan']),
+      );
+      expect(page.hasMore, isFalse);
+    },
+  );
+
   test('no-date task bucket resolves and orders Google hierarchy', () async {
     final database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
@@ -2456,6 +2822,34 @@ Future<void> _insertTaskList(AppDatabase database) {
       );
 }
 
+Future<void> _insertMicrosoftDeadline(
+  AppDatabase db,
+  String id,
+  String due, {
+  String zone = 'UTC',
+  String? start,
+}) {
+  return db
+      .into(db.tasks)
+      .insert(
+        TasksCompanion.insert(
+          accountId: 'account',
+          taskListId: 'inbox',
+          id: id,
+          title: id,
+          status: const Value('needsAction'),
+          dueUtc: Value(due.substring(0, 10)),
+          microsoftDueDateTime: Value(due),
+          microsoftDueTimeZone: Value(zone),
+          microsoftStartDateTime: Value(start),
+          microsoftStartTimeZone: Value(start == null ? null : zone),
+          rawJson: '{}',
+          createdLocalAtUtc: _now,
+          updatedLocalAtUtc: _now,
+        ),
+      );
+}
+
 Future<void> _insertTask(
   AppDatabase database, {
   required String id,
@@ -2496,3 +2890,18 @@ String _dateOnly(DateTime date) {
 }
 
 const _now = '2026-01-01T00:00:00.000Z';
+
+class _AgendaReads extends QueryInterceptor {
+  int rows = 0;
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String sql,
+    List<Object?> args,
+  ) async {
+    final results = await executor.runSelect(sql, args);
+    rows += results.length;
+    return results;
+  }
+}

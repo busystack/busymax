@@ -283,6 +283,7 @@ void main() {
     final container = ProviderScope.containerOf(
       tester.element(find.byType(WindowsTasksPage)),
     );
+    container.invalidate(scheduleTaskListsForAccountProvider('work'));
     container.invalidate(scheduleTaskListsProvider);
     await tester.pump();
     expect(container.read(scheduleTaskListsProvider).isLoading, isTrue);
@@ -492,10 +493,11 @@ class _ControlledListsRepository extends TaskListsRepository {
   Future<List<TaskListEntity>> loadNormally() => super.listTaskLists();
 
   @override
-  Future<List<TaskListEntity>> listTaskLists() {
+  Stream<List<TaskListEntity>> watchTaskLists() {
     loads++;
-    if (fail) return Future.error(StateError('lists unavailable'));
-    return pending?.future ?? loadNormally();
+    if (fail) return Stream.error(StateError('lists unavailable'));
+    final refresh = pending;
+    return refresh == null ? super.watchTaskLists() : refresh.future.asStream();
   }
 }
 

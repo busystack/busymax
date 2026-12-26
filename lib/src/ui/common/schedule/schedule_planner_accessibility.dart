@@ -5,7 +5,7 @@ import '../../../features/schedule/presentation/schedule_item_selection.dart';
 import '../../../l10n/l10n.dart';
 import '../../../schedule/schedule_event_rescheduling.dart';
 import '../../../schedule/schedule_item.dart';
-import '../../../schedule/schedule_projection.dart';
+import 'schedule_item_style.dart';
 import 'schedule_event_block.dart';
 import 'schedule_interactions.dart';
 
@@ -89,7 +89,7 @@ class _SchedulePlannerAccessibilityState
                 ? context.l10n.calendarTasks
                 : context.l10n.calendarEvents,
             scheduleTimeRange(context, entry.value),
-            ScheduleProjection.sourceLabelForScheduleItem(entry.value),
+            ScheduleItemStyle.sourceLabelForScheduleItem(entry.value),
             if (entry.value case TaskScheduleItem(parentTitle: final title?))
               '${context.l10n.parent}: $title',
           ].join(' · '),

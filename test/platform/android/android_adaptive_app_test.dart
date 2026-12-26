@@ -629,10 +629,24 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late Map<String, String> secureStorage;
   late bool remainingRecoveryDeletesFail;
+  Completer<void>? draftRead;
+  Completer<void>? draftDelete;
+  Completer<void>? draftWrite;
+  late int draftDeletes;
+  late bool failDraftRead;
+  late int draftWrites;
+  late bool failNextDraftWrite;
 
   setUp(() {
     secureStorage = {};
     remainingRecoveryDeletesFail = false;
+    draftDelete = null;
+    draftWrite = null;
+    draftDeletes = 0;
+    failDraftRead = false;
+    draftWrites = 0;
+    failNextDraftWrite = false;
+    draftRead = null;
     messenger.setMockMethodCallHandler(platformChannel, (call) async {
       return switch (call.method) {
         'takeInitialActivation' => null,
@@ -645,6 +659,26 @@ void main() {
     messenger.setMockMethodCallHandler(secureStorageChannel, (call) async {
       final arguments = (call.arguments as Map?)?.cast<String, Object?>() ?? {};
       final key = arguments['key']?.toString();
+      final isDraft =
+          key != null &&
+          (key.startsWith('busymax.android.event-draft.') ||
+              key.startsWith('busymax.android.task-draft.'));
+      if (isDraft && call.method == 'read') {
+        await draftRead?.future;
+        if (failDraftRead) throw PlatformException(code: 'unavailable');
+      }
+      if (isDraft && call.method == 'delete') {
+        draftDeletes++;
+        await draftDelete?.future;
+      }
+      if (isDraft && call.method == 'write') {
+        await draftWrite?.future;
+        draftWrites++;
+        if (failNextDraftWrite) {
+          failNextDraftWrite = false;
+          throw PlatformException(code: 'test-write-failed');
+        }
+      }
       return switch (call.method) {
         'read' => key == null ? null : secureStorage[key],
         'write' => () {
@@ -3391,7 +3425,7 @@ void main() {
   for (final kind in ['event', 'task']) {
     for (final synchronized in [false, true]) {
       testWidgets(
-        'Android suppresses a committed $kind recovery after failed cleanup '
+        'Android flushes $kind recovery on disposal and suppresses it after save '
         '(synchronized: $synchronized)',
         (tester) async {
           final directory = Directory.systemTemp.createTempSync(
@@ -3502,12 +3536,61 @@ void main() {
             );
           }
 
-          await openEditor();
+          Future<void> openWithDelayedRecovery() async {
+            final read = draftRead = Completer<void>();
+            await openEditor();
+            // Neither the keyboard nor touch may change a draft that the
+            // pending read could overwrite or prevent from being flushed.
+            expect(
+              tester
+                  .widgetList<EditableText>(
+                    find.descendant(
+                      of: editor,
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .where(
+                    (field) =>
+                        !field.readOnly && field.focusNode.canRequestFocus,
+                  ),
+              isEmpty,
+            );
+            expect(tester.widget<TextButton>(save).onPressed, isNull);
+            read.complete();
+            draftRead = null;
+            await tester.pumpAndSettle();
+          }
+
+          await openWithDelayedRecovery();
           final titleField = event
               ? find.byType(TextFormField).first
               : find.widgetWithText(TextField, 'Title');
+          // Exercise disposal both before the first tick and after a stale
+          // version has reached storage. Reopen immediately after removal.
+          if (synchronized) {
+            final before = draftWrites;
+            failNextDraftWrite = true;
+            await tester.enterText(titleField, 'Earlier title');
+            await tester.pump(const Duration(milliseconds: 1100));
+            await tester.pumpAndSettle();
+            expect(failNextDraftWrite, isFalse);
+            await tester.pump(const Duration(seconds: 1));
+            await tester.pumpAndSettle();
+            expect(draftWrites, before + 2);
+            for (var i = 0; i < 5; i++) {
+              await tester.pump(const Duration(seconds: 1));
+            }
+            expect(
+              draftWrites,
+              before + 2,
+              reason: 'An unchanged draft must stay idle',
+            );
+          }
           await tester.enterText(titleField, title);
-          await tester.pump(const Duration(milliseconds: 1100));
+          final navigator = tester.state<NavigatorState>(
+            find.byType(Navigator).first,
+          );
+          navigator.removeRoute(ModalRoute.of(tester.element(editor))!);
           await tester.pumpAndSettle();
           final recovery = secureStorage.entries.singleWhere(
             (entry) => entry.key.startsWith('busymax.android.$kind-draft.'),
@@ -3515,21 +3598,37 @@ void main() {
           final id =
               (jsonDecode(recovery.value) as Map)['creationId'] as String;
           expect(id, isNotEmpty);
+          expect(jsonDecode(recovery.value)['title'], title);
 
           // Restore the persisted draft before saving, so this exercises the
           // actual recovery binding and its submitted identity.
-          final navigator = tester.state<NavigatorState>(
-            find.byType(Navigator).first,
-          );
-          navigator.removeRoute(ModalRoute.of(tester.element(editor))!);
-          await tester.pumpAndSettle();
-          await openEditor();
+          await openWithDelayedRecovery();
           await tester.tap(find.text('Restore'));
           await tester.pumpAndSettle();
           expect(find.text(title), findsOneWidget);
           remainingRecoveryDeletesFail = true;
+          if (event) {
+            draftDelete = Completer<void>();
+            await tester.showKeyboard(titleField);
+          }
           await tester.tap(save);
           await tester.pumpAndSettle();
+          if (event) {
+            // The local commit has completed but secure-storage cleanup is blocked.
+            expect(tester.widget<TextFormField>(titleField).enabled, isFalse);
+            expect(tester.widget<TextButton>(save).onPressed, isNull);
+            expect(tester.testTextInput.hasAnyClients, isFalse);
+            await tester.tap(titleField, warnIfMissed: false);
+            await tester.pump(const Duration(milliseconds: 1200));
+            expect(tester.testTextInput.hasAnyClients, isFalse);
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+            expect(editor, findsOneWidget);
+            expect(find.text(title), findsOneWidget);
+            draftDelete!.complete();
+            draftDelete = null;
+            await tester.pumpAndSettle();
+          }
           expect(editor, findsNothing);
           expect(secureStorage, contains(recovery.key));
           await expectSingleCreation(harness.database, 1);
@@ -3620,6 +3719,250 @@ void main() {
     }
   }
 
+  for (final event in [true, false]) {
+    final kind = event ? 'event' : 'task';
+    final editor = find.byType(event ? AndroidEventEditor : AndroidTaskEditor);
+    final title = event
+        ? find.byType(TextFormField).first
+        : find.widgetWithText(TextField, 'Title');
+    final original = event ? '' : _movableTask().title;
+    final key = event
+        ? 'busymax.android.event-draft.google:a.new-calendar-a'
+        : _scopedTaskRecoveryKey('google:move', 'source-list', 'move-task');
+
+    Future<void> open(WidgetTester tester) async {
+      if (!event) return _openMovableTaskEditor(tester, _movableTask());
+      const source = CalendarSourceEntity(
+        id: 'calendar-a',
+        accountId: 'google:a',
+        provider: BusyProvider.google,
+        providerCalendarId: 'provider-a',
+        summary: 'Calendar A',
+        selected: true,
+        hidden: false,
+        readOnly: false,
+        isDeleted: false,
+      );
+      final draft = EventEditorDraft.newEvent(
+        accountId: source.accountId,
+        sourceId: source.id,
+        providerCalendarId: source.providerCalendarId,
+        start: DateTime(2026, 4, 3, 10),
+        end: DateTime(2026, 4, 3, 11),
+      );
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    AndroidEventEditor(sources: const [source], draft: draft),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> prepare(WidgetTester tester) async {
+      final harness = await _pumpApp(tester, AppSettings.defaults());
+      addTearDown(harness.dispose);
+      if (!event) await _seedMovableTask(harness.database);
+      await open(tester);
+      await tester.enterText(title, 'Recoverable');
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(secureStorage[key], contains('Recoverable'));
+    }
+
+    Future<void> removeRoute(WidgetTester tester) async {
+      final route = ModalRoute.of(tester.element(editor))!;
+      route.navigator!.removeRoute(route);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'Android $kind recovery protects pending and failed reads and can retry',
+      (tester) async {
+        await prepare(tester);
+        await removeRoute(tester);
+        final stored = secureStorage[key];
+        final read = draftRead = Completer<void>();
+        await open(tester);
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        read.complete();
+        draftRead = null;
+        await tester.pumpAndSettle();
+        expect(editor, findsNothing);
+        expect(secureStorage[key], stored);
+
+        failDraftRead = true;
+        await open(tester);
+        expect(find.text('Retry'), findsOneWidget);
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        expect(editor, findsNothing);
+        expect(secureStorage[key], stored);
+        expect(draftDeletes, 0);
+        await open(tester);
+        failDraftRead = false;
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Restore'));
+        await tester.pumpAndSettle();
+        expect(find.text('Recoverable'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Android $kind recovery blocks replacement when initial discard fails',
+      (tester) async {
+        await prepare(tester);
+        await removeRoute(tester);
+        final stored = secureStorage[key];
+        await open(tester);
+        remainingRecoveryDeletesFail = true;
+        await tester.tap(find.widgetWithText(TextButton, 'Discard'));
+        await tester.pumpAndSettle();
+        expect(find.text('Retry'), findsOneWidget);
+        expect(
+          find.descendant(of: editor, matching: find.byType(EditableText)),
+          findsNothing,
+        );
+        expect(secureStorage[key], stored);
+        remainingRecoveryDeletesFail = false;
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Restore'));
+        await tester.pumpAndSettle();
+        expect(find.text('Recoverable'), findsOneWidget);
+      },
+    );
+
+    testWidgets('Android $kind recovery cancellation keeps the stored draft', (
+      tester,
+    ) async {
+      await prepare(tester);
+      await removeRoute(tester);
+      await open(tester);
+      expect(find.text('Restore'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(editor, findsNothing);
+      expect(secureStorage[key], contains('Recoverable'));
+    });
+
+    for (final back in [false, true]) {
+      testWidgets(
+        'Android $kind recovery locks input during discard (Back: $back)',
+        (tester) async {
+          await prepare(tester);
+          final release = draftDelete = Completer<void>();
+          if (back) {
+            await tester.binding.handlePopRoute();
+          } else {
+            await tester.tap(find.byTooltip('Close'));
+          }
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Discard'));
+          await tester.pumpAndSettle();
+          expect(draftDeletes, 1);
+          expect(editor, findsOneWidget);
+          expect(tester.testTextInput.hasAnyClients, isFalse);
+          expect(
+            event
+                ? tester.widget<TextFormField>(title).enabled
+                : tester.widget<TextField>(title).enabled,
+            isFalse,
+          );
+          await tester.tap(title, warnIfMissed: false);
+          await tester.binding.handlePopRoute();
+          await tester.pump(const Duration(milliseconds: 1200));
+          expect(tester.testTextInput.hasAnyClients, isFalse);
+          expect(editor, findsOneWidget);
+          expect(draftDeletes, 1);
+          release.complete();
+          await tester.pumpAndSettle();
+          expect(editor, findsNothing);
+          expect(secureStorage[key], isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'Android $kind recovery removes a restored snapshot after undo and Back',
+      (tester) async {
+        await prepare(tester);
+        await removeRoute(tester);
+        await open(tester);
+        await tester.tap(find.text('Restore'));
+        await tester.pumpAndSettle();
+        await tester.enterText(title, original);
+        await tester.pump();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(editor, findsNothing);
+        expect(secureStorage[key], isNull);
+        await open(tester);
+        expect(find.text('Restore'), findsNothing);
+        await tester.pump(const Duration(seconds: 3));
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        expect(draftDeletes, 1);
+      },
+    );
+
+    testWidgets(
+      'Android $kind recovery drains an in-flight write on undo and preserves later edits',
+      (tester) async {
+        await prepare(tester);
+        final release = draftWrite = Completer<void>();
+        await tester.enterText(title, 'Second');
+        await tester.pump(const Duration(milliseconds: 1200));
+        await tester.enterText(title, original);
+        await tester.pump(const Duration(milliseconds: 1200));
+        final removal = draftDelete = Completer<void>();
+        release.complete();
+        await tester.pump();
+        expect(draftDeletes, 1);
+        await tester.enterText(title, 'Final');
+        await tester.pump(const Duration(milliseconds: 1200));
+        removal.complete();
+        await tester.pumpAndSettle();
+        expect(secureStorage[key], contains('Final'));
+        await tester.enterText(title, original);
+        await tester.pump(const Duration(seconds: 2));
+        expect(secureStorage[key], isNull);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(editor, findsNothing);
+        expect(draftDeletes, 2);
+      },
+    );
+
+    testWidgets('Android $kind recovery allows retry after discard fails', (
+      tester,
+    ) async {
+      await prepare(tester);
+      remainingRecoveryDeletesFail = true;
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(editor, findsOneWidget);
+      expect(secureStorage[key], contains('Recoverable'));
+      remainingRecoveryDeletesFail = false;
+      await tester.enterText(title, 'After failure');
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(secureStorage[key], contains('After failure'));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(editor, findsNothing);
+      expect(secureStorage[key], isNull);
+    });
+  }
+
   testWidgets('event recovery restores its changed account and calendar', (
     tester,
   ) async {
@@ -3637,17 +3980,19 @@ void main() {
       readOnly: false,
       isDeleted: false,
     );
-    const sourceB = CalendarSourceEntity(
-      id: 'calendar-b',
-      accountId: 'google:b',
-      provider: BusyProvider.google,
-      providerCalendarId: 'provider-b',
-      summary: 'Calendar B',
-      selected: true,
-      hidden: false,
-      readOnly: false,
-      isDeleted: false,
-    );
+    CalendarSourceEntity destination({bool readOnly = false}) =>
+        CalendarSourceEntity(
+          id: 'calendar-b',
+          accountId: 'google:b',
+          provider: BusyProvider.google,
+          providerCalendarId: 'provider-b',
+          summary: 'Calendar B',
+          selected: true,
+          hidden: false,
+          readOnly: readOnly,
+          isDeleted: false,
+        );
+    final sourceB = destination();
     final initial = EventEditorDraft.newEvent(
       accountId: sourceA.accountId,
       sourceId: sourceA.id,
@@ -3661,7 +4006,7 @@ void main() {
     void open(EventEditorDraft draft) => navigator.push<void>(
       MaterialPageRoute(
         builder: (_) =>
-            AndroidEventEditor(sources: const [sourceA, sourceB], draft: draft),
+            AndroidEventEditor(sources: [sourceA, sourceB], draft: draft),
       ),
     );
     open(initial);
@@ -3695,6 +4040,55 @@ void main() {
       start: now.add(const Duration(days: 3)),
       end: now.add(const Duration(days: 3, hours: 1)),
     );
+    final beforeClose = secureStorage[key];
+    for (final sources in [
+      [sourceA],
+      [sourceA, destination(readOnly: true)],
+    ]) {
+      navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) => AndroidEventEditor(
+            sources: sources,
+            draft: reopenedOnAnotherDate,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is SelectableText && w.data == 'Recovered event',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(TextFormField), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(secureStorage[key], beforeClose);
+    }
+
+    // Closing before the read completes must not discard the previous draft
+    // or show its recovery prompt over the underlying screen.
+    final read = draftRead = Completer<void>();
+    open(reopenedOnAnotherDate);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    read.complete();
+    draftRead = null;
+    await tester.pumpAndSettle();
+    expect(find.byType(AndroidEventEditor), findsNothing);
+    expect(find.text('Restore'), findsNothing);
+    expect(secureStorage[key], beforeClose);
+
+    open(reopenedOnAnotherDate);
+    await tester.pumpAndSettle();
+    expect(find.text('Restore'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AndroidEventEditor), findsNothing);
+    expect(secureStorage[key], beforeClose);
+
     open(reopenedOnAnotherDate);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restore'));
@@ -3755,6 +4149,18 @@ void main() {
           ),
         );
     await tester.pumpAndSettle();
+    // A cancelled save prompt must release the lock without losing edits.
+    final field = find.byType(TextFormField).first;
+    await tester.enterText(field, 'Edited occurrence');
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(field).enabled, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(field).enabled, isTrue);
+    expect(find.text('Edited occurrence'), findsOneWidget);
+    await tester.enterText(field, 'Recurring event');
+    await tester.pumpAndSettle();
     final scopeAction = find.text(
       'Choose whether this change applies to the entire series, only this occurrence, or this and following events.',
     );
@@ -3778,6 +4184,42 @@ void main() {
         .cast<String, Object?>();
     expect(saved['recurringMutationScope'], 'singleOccurrence');
     expect(tester.takeException(), isNull);
+
+    final navigator = tester.state<NavigatorState>(
+      find.byType(Navigator).first,
+    );
+    final editor = find.byType(AndroidEventEditor);
+    final original = tester.widget<AndroidEventEditor>(editor).draft;
+    navigator.removeRoute(ModalRoute.of(tester.element(editor))!);
+    await tester.pumpAndSettle();
+    final retained = secureStorage[key];
+    for (final changed in [
+      original.copyWith(title: 'New server title'),
+      original.copyWith(start: now.add(const Duration(minutes: 15))),
+    ]) {
+      navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              AndroidEventEditor(sources: const [source], draft: changed),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Recurring event'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
+      if (changed.title != original.title) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(secureStorage[key], retained);
+      } else {
+        await tester.ensureVisible(find.text('Discard'));
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
+        await tester.pumpAndSettle();
+        expect(secureStorage, isNot(contains(key)));
+        expect(find.byType(TextFormField), findsWidgets);
+      }
+    }
 
     await harness.dispose();
   });
@@ -6896,12 +7338,7 @@ void main() {
       await _scrollUntilBuilt(tester, child);
       await tester.tap(child);
       await tester.pumpAndSettle();
-      final parentLink = find.byWidgetPredicate(
-        (widget) =>
-            widget is ListTile &&
-            widget.title is Text &&
-            (widget.title! as Text).data == 'Parent',
-      );
+      final parentLink = _parentTaskLink();
       await _scrollUntilBuilt(tester, parentLink);
       await tester.tap(parentLink);
       await tester.pumpAndSettle();
@@ -7000,12 +7437,7 @@ void main() {
         await _scrollUntilBuilt(tester, child);
         await tester.tap(child);
         await tester.pumpAndSettle();
-        final parentLink = find.byWidgetPredicate(
-          (widget) =>
-              widget is ListTile &&
-              widget.title is Text &&
-              (widget.title! as Text).data == 'Parent',
-        );
+        final parentLink = _parentTaskLink();
         await _scrollUntilBuilt(tester, parentLink);
         await tester.tap(parentLink);
         await tester.pumpAndSettle();
@@ -7085,12 +7517,7 @@ void main() {
         'Child draft',
       );
       await tester.pump(const Duration(milliseconds: 1100));
-      final parentLink = find.byWidgetPredicate(
-        (widget) =>
-            widget is ListTile &&
-            widget.title is Text &&
-            (widget.title! as Text).data == 'Parent',
-      );
+      final parentLink = _parentTaskLink();
       await _scrollUntilBuilt(tester, parentLink);
       await tester.tap(parentLink);
       await tester.pumpAndSettle();
@@ -7117,6 +7544,42 @@ void main() {
       );
 
       await harness.dispose();
+    },
+  );
+
+  testWidgets(
+    'Android hierarchy can retry a failed child discard without losing the parent draft',
+    (tester) async {
+      final harness = await _pumpApp(tester, AppSettings.defaults());
+      addTearDown(harness.dispose);
+      final parent = await _seedAndroidDavTree(harness.database);
+      await _openAndroidTaskEditor(tester, parent, BusyProvider.nextcloud);
+      final notes = find.widgetWithText(TextField, 'Notes');
+      await tester.enterText(notes, 'Parent draft');
+      final child = find.widgetWithText(ListTile, 'Child');
+      await _scrollUntilBuilt(tester, child);
+      await tester.tap(child);
+      await tester.pumpAndSettle();
+      await tester.enterText(notes, 'Child draft');
+      await tester.pump(const Duration(milliseconds: 1100));
+      final link = _parentTaskLink();
+      await _scrollUntilBuilt(tester, link);
+      for (final fail in [true, false]) {
+        remainingRecoveryDeletesFail = fail;
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
+        await tester.pumpAndSettle();
+        final records = secureStorage.values.map(
+          (raw) => jsonDecode(raw)['notes'],
+        );
+        expect(records, contains('Parent draft'));
+        expect(records.contains('Child draft'), fail);
+        expect(
+          find.byType(AndroidTaskEditor, skipOffstage: false),
+          findsNWidgets(fail ? 2 : 1),
+        );
+      }
     },
   );
 
@@ -7214,12 +7677,7 @@ void main() {
             .text,
         'Child',
       );
-      final parentLink = find.byWidgetPredicate(
-        (widget) =>
-            widget is ListTile &&
-            widget.title is Text &&
-            (widget.title! as Text).data == 'Parent',
-      );
+      final parentLink = _parentTaskLink();
       await _scrollUntilBuilt(tester, parentLink);
       await tester.tap(parentLink);
       await tester.pumpAndSettle();
@@ -9153,7 +9611,12 @@ void main() {
       microsoftCategories: const [
         MicrosoftMasterCategory(
           id: 'category-1',
-          displayName: 'Work',
+          displayName: 'Work, team',
+          color: 'preset7',
+        ),
+        MicrosoftMasterCategory(
+          id: 'category-2',
+          displayName: 'To, remove',
           color: 'preset7',
         ),
       ],
@@ -9177,20 +9640,29 @@ void main() {
           MaterialPageRoute(
             builder: (_) => AndroidEventEditor(
               sources: const [source],
-              draft: EventEditorDraft.newEvent(
-                accountId: source.accountId,
-                sourceId: source.id,
-                providerCalendarId: source.providerCalendarId,
-                start: now,
-                end: now.add(const Duration(hours: 1)),
-              ).copyWith(title: 'Planning', categories: ['Unknown']),
+              draft:
+                  EventEditorDraft.newEvent(
+                    accountId: source.accountId,
+                    sourceId: source.id,
+                    providerCalendarId: source.providerCalendarId,
+                    start: now,
+                    end: now.add(const Duration(hours: 1)),
+                  ).copyWith(
+                    title: 'Planning',
+                    categories: ['Unknown, original', 'To, remove'],
+                  ),
             ),
           ),
         );
     await tester.pumpAndSettle();
-    final option = find.widgetWithText(FilterChip, 'Work');
+    final option = find.widgetWithText(FilterChip, 'Work, team');
     await _scrollUntilBuilt(tester, option);
     await tester.tap(option);
+    await tester.pumpAndSettle();
+    final removed = find.widgetWithText(FilterChip, 'To, remove');
+    await tester.ensureVisible(removed);
+    await tester.pumpAndSettle();
+    await tester.tap(removed);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Save'));
     await tester.pumpAndSettle();
@@ -9198,7 +9670,7 @@ void main() {
       (await harness.database.select(harness.database.pendingOps).getSingle())
           .requestJson,
     ) as Map;
-    expect(request['categoriesJson'], ['Unknown', 'Work']);
+    expect(request['categoriesJson'], ['Unknown, original', 'Work, team']);
     await tester.pump(const Duration(seconds: 6));
 
     await harness.dispose();
@@ -9321,6 +9793,13 @@ Future<void> _openMovableTaskEditor(
       );
   await tester.pumpAndSettle();
 }
+
+Finder _parentTaskLink() => find.byWidgetPredicate(
+  (widget) =>
+      widget is ListTile &&
+      widget.title is Text &&
+      (widget.title! as Text).data == 'Parent',
+);
 
 Future<void> _scrollUntilBuilt(WidgetTester tester, Finder target) async {
   FocusManager.instance.primaryFocus?.unfocus();

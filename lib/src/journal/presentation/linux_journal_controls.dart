@@ -4,7 +4,7 @@ import '../../features/calendar/presentation/event_description_editor.dart';
 import '../../features/tasks/presentation/desktop_date_time_fields.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/busy_provider.dart';
-import '../../schedule/schedule_projection.dart';
+import '../../ui/common/schedule/schedule_item_style.dart';
 import '../../ui/common/flutter_material.dart';
 
 import 'package:intl/intl.dart';
@@ -80,7 +80,7 @@ final class LinuxJournalControls
     selectorLeadingBuilder: journalColors == null
         ? null
         : (context, id) => BusyMaxSourceColorDot(
-            color: ScheduleProjection.sourceColor(
+            color: ScheduleItemStyle.sourceColor(
               id,
               journalColors[id],
               Theme.of(context).brightness,

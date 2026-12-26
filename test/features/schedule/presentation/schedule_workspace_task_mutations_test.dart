@@ -280,6 +280,43 @@ void main() {
     expect(tester.widget<YaruCheckbox>(checkbox).value, isTrue);
   });
 
+  for (final elapsed in [Duration.zero, const Duration(milliseconds: 40)]) {
+    testWidgets(
+      'a deep-linked task returning after $elapsed stays visible and interactive',
+      (tester) async {
+        final harness = await _pumpScheduleWorkspace(
+          tester,
+          taskTitle: 'Temporary absence',
+          initialTaskAccountId: _accountId,
+          initialTaskListId: _taskListId,
+          initialTaskId: 'task-1',
+        );
+        final db = harness.database;
+        final task = await db.select(db.tasks).getSingle();
+        expect(find.text('Edit Task'), findsOneWidget);
+        await db.delete(db.tasks).delete(task);
+        await tester.pump();
+        await tester.pump(elapsed);
+        expect(find.text('Edit Task'), findsNothing);
+        await db.into(db.tasks).insert(task);
+        await tester.pumpAndSettle();
+        expect(find.text('Edit Task'), findsOneWidget);
+        expect(
+          tester
+              .widgetList<ModalBarrier>(find.byType(ModalBarrier))
+              .any((barrier) => (barrier.color?.a ?? 0) > 0),
+          isTrue,
+        );
+        await tester.tap(find.byType(TextField).first);
+        await tester.pump();
+        expect(tester.testTextInput.hasAnyClients, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('Edit Task'), findsNothing);
+      },
+    );
+  }
+
   testWidgets('dirty deep-linked task confirms before Escape closes it', (
     tester,
   ) async {

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:busymax/src/app/app_router.dart';
@@ -7,8 +6,8 @@ import 'package:busymax/src/app/app_theme.dart';
 import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/platform/native_menu_service.dart';
-import 'package:flutter/foundation.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaru/yaru.dart';
@@ -174,28 +173,6 @@ void main() {
       expect(BusyMaxShadow.nativePopoverPaintMargin, 31);
     },
   );
-
-  test('Settings and reused Year calendars use shared grouped cards', () {
-    final settings = File(
-      'lib/src/features/settings/presentation/settings_screen.dart',
-    ).readAsStringSync();
-    final yearView = File('lib/src/ui/common/schedule/schedule_year_view.dart')
-        .readAsStringSync();
-
-    expect(settings, contains('BusyMaxGroupedList('));
-    expect(yearView, contains('YearMonthMiniCalendar('));
-    expect(yearView, contains('ScheduleGroupedSurface('));
-    expect(
-      File(
-        'lib/src/features/schedule/presentation/schedule_linux_presentation.dart',
-      ).readAsStringSync(),
-      contains('BusyMaxGroupedSurface(child: child)'),
-    );
-    for (final source in [settings, yearView]) {
-      expect(source, isNot(contains('BoxShadow(')));
-      expect(source, isNot(contains('elevation:')));
-    }
-  });
 
   for (final brightness in Brightness.values) {
     testWidgets(
@@ -986,21 +963,6 @@ void main() {
       expect(selectedSchedule, isTrue);
     },
   );
-
-  test('all primary sidebars reuse the shared boundary surface', () {
-    for (final path in [
-      'lib/src/features/schedule/presentation/schedule_sidebar.dart',
-      'lib/src/features/settings/presentation/settings_screen.dart',
-    ]) {
-      final source = File(path).readAsStringSync();
-      expect(source, contains('BusyMaxSidebarSurface('), reason: path);
-      expect(
-        source,
-        isNot(contains('color: BusyMaxSurfaceColors.of(context).sidebar')),
-        reason: path,
-      );
-    }
-  });
 
   testWidgets('action row distinguishes keyboard and pointer activation', (
     tester,

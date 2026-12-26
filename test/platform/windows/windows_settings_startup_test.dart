@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import '../../support/test_database.dart';
 import '../../support/fake_autostart_service.dart';
 import '../../support/memory_settings_store.dart';
 
@@ -352,7 +353,7 @@ ProviderContainer _container(
   AppDatabase? database,
 }) => ProviderContainer(
   overrides: [
-    if (database != null) databaseProvider.overrideWithValue(database),
+    testDatabaseOverride(database),
     signedInSyncRunnerProvider.overrideWithValue((_, _) async {}),
     desktopAutostartServiceProvider.overrideWithValue(service),
     localSettingsStoreProvider.overrideWithValue(

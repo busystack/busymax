@@ -1,71 +1,61 @@
-import '../../dav/ical/ical_attachments.dart';
-import '../../dav/mutation/dav_mutation_patch.dart';
-import '../../features/attachments/dav_attachment_providers.dart';
-import '../../features/attachments/presentation/dav_attachments_section.dart';
-import 'android_journal_controls.dart';
-import 'android_journal_dialog.dart';
-import '../../features/tasks/application/save_task_draft.dart';
-import 'android_editor_group.dart';
-import '../../features/accounts/data/accounts_repository.dart';
-
-import '../../features/maps/application/external_location_launcher.dart';
-import '../../features/maps/application/location_destination_resolver.dart';
-import '../../features/maps/domain/location_result.dart';
-import '../../schedule/schedule_filters.dart';
-import '../../features/schedule/presentation/schedule_item_exporter.dart';
-import 'android_time_zone_picker.dart';
-import '../../features/tasks/presentation/task_alarm_label.dart';
-import 'android_recurrence_dialog.dart';
-import '../../features/recurrence/presentation/recurrence_summary.dart';
-
-import 'package:busymax/src/core/auth/authorization_attempt.dart';
-
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:busymax_android_platform/busymax_android_platform.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax_android_platform/busymax_android_platform.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../db/creation_receipt_store.dart';
-import '../android_creation_recovery.dart';
 import '../../app/app_bootstrap.dart';
-import '../../dav/ical/ical_task_alarm.dart';
 import '../../dav/dav_errors.dart';
-import '../../features/task_lists/data/task_lists_repository.dart';
-import '../../features/tasks/data/tasks_repository.dart';
-import '../../features/tasks/domain/task_capabilities.dart';
-import '../../features/tasks/domain/task_source_links.dart';
-import '../../dav/ical/ical_people.dart';
-import '../../features/people/presentation/dav_item_participants_editor.dart';
+import '../../dav/ical/ical_attachments.dart';
+import '../../dav/ical/ical_task_alarm.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../db/creation_receipt_store.dart';
+import '../../features/accounts/data/accounts_repository.dart';
+import '../../features/attachments/dav_attachment_providers.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../features/maps/application/external_location_launcher.dart';
+import '../../features/maps/application/location_destination_resolver.dart';
+import '../../features/maps/domain/location_result.dart';
 import '../../features/people/dav_item_people_providers.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
 import '../../features/people/presentation/dav_item_people_details.dart';
-import '../../features/tasks/domain/dav_task_assignment_draft.dart';
-import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
-import '../../features/tasks/presentation/task_details_draft.dart';
-import '../../features/tasks/presentation/task_recurrence.dart';
 import '../../features/recurrence/domain/event_recurrence_codec.dart';
 import '../../features/recurrence/domain/recurrence_rule.dart';
+import '../../features/recurrence/presentation/recurrence_summary.dart';
+import '../../features/schedule/application/schedule_icalendar.dart';
 import '../../features/schedule/presentation/schedule_event_details_format.dart';
-import '../../features/schedule/presentation/attachment_download.dart';
-import '../../features/schedule/application/attachment_upload_coordinator.dart';
-import '../../microsoft_todo/api/microsoft_todo_api_client.dart';
-import '../../microsoft_todo/api/microsoft_todo_api_models.dart';
-import '../../microsoft_calendar/microsoft_calendar_models.dart';
+import '../../features/task_lists/data/task_lists_repository.dart';
+import '../../features/tasks/application/save_task_draft.dart';
+import '../../features/tasks/application/task_editor_providers.dart';
+import '../../features/tasks/data/tasks_repository.dart';
+import '../../features/tasks/domain/task_capabilities.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
+import '../../features/tasks/presentation/task_alarm_label.dart';
+import '../../features/tasks/presentation/task_details_draft.dart';
+import '../../features/tasks/presentation/task_recurrence.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/busy_provider.dart';
+import '../../schedule/schedule_filters.dart';
 import '../../schedule/schedule_item.dart';
+import '../android_creation_recovery.dart';
+import '../android_draft_recovery.dart';
 import '../android_notifications.dart';
 import 'android_date_picker.dart';
-import 'android_task_motion.dart';
+import 'android_draft_editor.dart';
+import 'android_microsoft_categories.dart';
+import 'android_editor_group.dart';
+import 'android_journal_controls.dart';
+import 'android_journal_dialog.dart';
+import 'android_microsoft_task_resources.dart';
+import 'android_recurrence_dialog.dart';
+import 'android_relative_alarm_dialog.dart';
+import 'android_task_hierarchy.dart';
+import 'android_task_recovery.dart';
+import 'android_time_zone_picker.dart';
 
-final _androidTaskCategorySuggestionsProvider = StreamProvider.autoDispose
-    .family<List<String>, String>(
-      (ref, accountId) => ref
-          .watch(tasksRepositoryForAccountProvider(accountId))
-          .watchCategorySuggestions(),
-    );
+part 'android_task_editor_navigation.dart';
 
 enum AndroidTaskEditorAction { created, updated, deleted, moved }
 
@@ -120,326 +110,6 @@ Future<TaskListEntity?> selectAndroidTaskList(
   );
 }
 
-final _taskEditorNavigators = Expando<_TaskEditorNavigator>();
-
-String _taskEditorKey(String accountId, String taskListId, String taskId) =>
-    '$accountId\u0000$taskListId\u0000$taskId';
-
-String _taskRecoveryKey(String accountId, String taskListId, String taskId) =>
-    'busymax.android.task-draft.v2.'
-    '${base64Url.encode(utf8.encode(jsonEncode([accountId, taskListId, taskId])))}';
-
-String _taskCreationIntentKey(
-  String accountId,
-  String taskListId,
-  BusyProvider provider,
-  DateTime? initialDue,
-) => jsonEncode([
-  accountId,
-  taskListId,
-  provider.name,
-  initialDue?.toIso8601String(),
-]);
-
-class _TaskEditorOpen {
-  _TaskEditorOpen(this.order, {this.creationIntentKey});
-  final int order;
-  final String? creationIntentKey;
-  Future<AndroidTaskEditorResult?>? result;
-  TaskEntity? task;
-}
-
-class _TaskEditorNavigator {
-  var generation = 0;
-  final openings = <String, _TaskEditorOpen>{};
-  final editors = <_AndroidTaskEditorState>[];
-}
-
-_TaskEditorNavigator _taskEditorNavigator(NavigatorState navigator) =>
-    _taskEditorNavigators[navigator] ??= _TaskEditorNavigator();
-
-Future<AndroidTaskEditorResult?> _reuseTaskEditor(
-  _TaskEditorNavigator sessions,
-  _TaskEditorOpen opening,
-  TaskScheduleItem? task,
-) async {
-  final target = sessions.editors.where((editor) {
-    if (task == null) {
-      return editor.mounted &&
-          !editor._allowPop &&
-          editor.widget.task == null &&
-          editor._creationIntentKey == opening.creationIntentKey;
-    }
-    final existing = editor._observedTask ?? editor.widget.task;
-    return opening.task != null
-        ? editor._matchesTask(opening.task!) && !editor._allowPop
-        : editor.mounted &&
-              !editor._allowPop &&
-              existing != null &&
-              editor.widget.accountId == task.accountId &&
-              editor._draft.taskListId == task.sourceId &&
-              existing.matchesIdentity(task.id);
-  }).firstOrNull;
-  if (target != null) {
-    await _revealTaskEditor(sessions, target);
-  }
-  return opening.result!;
-}
-
-Future<void> _revealTaskEditor(
-  _TaskEditorNavigator sessions,
-  _AndroidTaskEditorState target,
-) async {
-  final current = sessions.editors
-      .where(
-        (editor) =>
-            editor.mounted && ModalRoute.of(editor.context)?.isCurrent == true,
-      )
-      .lastOrNull;
-  if (current != null && current._hierarchyAncestors.contains(target)) {
-    await current._returnToEditor(target);
-  }
-}
-
-Future<_AndroidTaskEditorState?> _findTaskEditor(
-  _TaskEditorNavigator sessions,
-  TaskEntity task,
-) async {
-  final exact = sessions.editors
-      .where((editor) => editor._matchesTask(task) && !editor._allowPop)
-      .firstOrNull;
-  if (exact != null) {
-    return exact;
-  }
-  for (final editor in List.of(sessions.editors)) {
-    final observed = editor._observedTask ?? editor.widget.task;
-    final oldListId = editor._draft.taskListId;
-    if (!editor.mounted ||
-        editor._allowPop ||
-        editor._saving ||
-        observed == null ||
-        editor.widget.accountId != task.accountId ||
-        !task.previousTaskListIds.contains(oldListId) ||
-        !(task.matchesIdentity(observed.id) ||
-            observed.matchesIdentity(task.id))) {
-      continue;
-    }
-    final repository = editor.ref.read(
-      tasksRepositoryForAccountProvider(task.accountId),
-    );
-    final source = await repository.readTask(oldListId, observed.id);
-    final current = await repository.readTask(task.taskListId, task.id);
-    if (source != null ||
-        current == null ||
-        !current.previousTaskListIds.contains(oldListId) ||
-        !current.matchesIdentity(observed.id) ||
-        !editor.mounted ||
-        editor._allowPop ||
-        editor._saving) {
-      continue;
-    }
-    editor._rebindMovedTask(current);
-    return editor;
-  }
-  return null;
-}
-
-bool androidTaskEditorIsActive(BuildContext context) {
-  final sessions = _taskEditorNavigator(Navigator.of(context));
-  return sessions.openings.isNotEmpty ||
-      sessions.editors.any((editor) => editor.mounted && !editor._allowPop);
-}
-
-Future<AndroidTaskEditorResult?> showAndroidTaskEditor(
-  BuildContext context,
-  WidgetRef ref, {
-  TaskScheduleItem? task,
-  TaskListEntity? creationList,
-  BusyProvider? creationProvider,
-  DateTime? initialDue,
-  ValueChanged<AndroidTaskEditorResult>? onMutationStarted,
-  ValueChanged<AndroidTaskEditorResult>? onMutationCommitted,
-  VoidCallback? onMutationFailed,
-}) {
-  final sessions = _taskEditorNavigator(Navigator.of(context));
-  final creationIntentKey = task == null && creationList != null
-      ? _taskCreationIntentKey(
-          creationList.accountId,
-          creationList.id,
-          creationProvider!,
-          initialDue,
-        )
-      : null;
-  final key = task == null
-      ? 'new\u0000$creationIntentKey'
-      : _taskEditorKey(task.accountId, task.sourceId, task.id);
-  final active = sessions.openings[key];
-  if (active != null) {
-    return _reuseTaskEditor(sessions, active, task);
-  }
-  final opening = _TaskEditorOpen(
-    ++sessions.generation,
-    creationIntentKey: creationIntentKey,
-  );
-  sessions.openings[key] = opening;
-  final result =
-      _showAndroidTaskEditor(
-        context,
-        ref,
-        task: task,
-        creationList: creationList,
-        creationProvider: creationProvider,
-        initialDue: initialDue,
-        onMutationStarted: onMutationStarted,
-        onMutationCommitted: onMutationCommitted,
-        onMutationFailed: onMutationFailed,
-        sessions: sessions,
-        opening: opening,
-      ).whenComplete(() {
-        sessions.openings.removeWhere(
-          (_, candidate) => identical(candidate, opening),
-        );
-      });
-  opening.result = result;
-  return result;
-}
-
-Future<AndroidTaskEditorResult?> _showAndroidTaskEditor(
-  BuildContext context,
-  WidgetRef ref, {
-  TaskScheduleItem? task,
-  TaskListEntity? creationList,
-  BusyProvider? creationProvider,
-  DateTime? initialDue,
-  ValueChanged<AndroidTaskEditorResult>? onMutationStarted,
-  ValueChanged<AndroidTaskEditorResult>? onMutationCommitted,
-  VoidCallback? onMutationFailed,
-  required _TaskEditorNavigator sessions,
-  required _TaskEditorOpen opening,
-}) async {
-  TaskEntity? entity;
-  TaskListEntity? selectedList = creationList;
-  if (task != null) {
-    entity = await ref
-        .read(tasksRepositoryForAccountProvider(task.accountId))
-        .watchTask(task.sourceId, task.id)
-        .first;
-    if (!context.mounted || entity == null) {
-      return null;
-    }
-    opening.task = entity;
-    final keys = entity.identityIds
-        .map((id) => _taskEditorKey(entity!.accountId, entity.taskListId, id))
-        .toList();
-    final older =
-        keys
-            .map((key) => sessions.openings[key])
-            .nonNulls
-            .where((candidate) => candidate.order < opening.order)
-            .toList()
-          ..sort((a, b) => a.order.compareTo(b.order));
-    if (older.isNotEmpty) {
-      final owner = older.first..task = entity;
-      for (final key in keys) {
-        sessions.openings[key] = owner;
-      }
-      return _reuseTaskEditor(sessions, owner, task);
-    }
-    for (final key in keys) {
-      sessions.openings[key] = opening;
-    }
-    final active = await _findTaskEditor(sessions, entity);
-    if (!context.mounted) {
-      return null;
-    }
-    if (active != null) {
-      await _revealTaskEditor(sessions, active);
-      if (!active.mounted) {
-        return null;
-      }
-      final result = await ModalRoute.of(active.context)!.popped;
-      return result is AndroidTaskEditorResult ? result : null;
-    }
-    selectedList =
-        (await ref
-                .read(taskListsRepositoryForAccountProvider(task.accountId))
-                .listTaskLists())
-            .where((list) => list.id == task.sourceId)
-            .firstOrNull;
-  }
-  final account = await ref
-      .read(accountsRepositoryProvider)
-      .accountById(task?.accountId ?? creationList!.accountId);
-  if (!context.mounted) {
-    return null;
-  }
-  if (entity != null) {
-    // A hierarchy editor may have claimed this task while the list/account
-    // reads were in flight. Its reservation exists before its route builds.
-    final currentTask = entity;
-    _TaskEditorOpen? otherOwner() => currentTask.identityIds
-        .map(
-          (id) =>
-              sessions.openings[_taskEditorKey(
-                currentTask.accountId,
-                currentTask.taskListId,
-                id,
-              )],
-        )
-        .nonNulls
-        .where((candidate) => !identical(candidate, opening))
-        .firstOrNull;
-    final owner = otherOwner();
-    if (owner != null) {
-      return _reuseTaskEditor(sessions, owner, task);
-    }
-    final active = await _findTaskEditor(sessions, entity);
-    if (!context.mounted) {
-      return null;
-    }
-    if (active != null) {
-      await _revealTaskEditor(sessions, active);
-      if (!active.mounted) {
-        return null;
-      }
-      final result = await ModalRoute.of(active.context)!.popped;
-      return result is AndroidTaskEditorResult ? result : null;
-    }
-    final claimedWhileReading = otherOwner();
-    if (claimedWhileReading != null) {
-      return _reuseTaskEditor(sessions, claimedWhileReading, task);
-    }
-  }
-  final currentEditor = sessions.editors
-      .where(
-        (editor) =>
-            editor.mounted && ModalRoute.of(editor.context)?.isCurrent == true,
-      )
-      .lastOrNull;
-  return Navigator.of(context).push<AndroidTaskEditorResult>(
-    MaterialPageRoute<AndroidTaskEditorResult>(
-      fullscreenDialog: true,
-      builder: (_) => _TaskHierarchyEditors(
-        editors: currentEditor == null
-            ? const []
-            : [...currentEditor._hierarchyAncestors, currentEditor],
-        child: AndroidTaskEditor(
-          accountId: task?.accountId ?? creationList!.accountId,
-          provider: task?.provider ?? creationProvider!,
-          task: entity,
-          creationList: creationList,
-          initialDue: initialDue,
-          accountLabel: account?.displayLabel,
-          listLabel: selectedList?.title,
-          onMutationStarted: onMutationStarted,
-          onMutationCommitted: onMutationCommitted,
-          onMutationFailed: onMutationFailed,
-        ),
-      ),
-    ),
-  );
-}
-
 class AndroidTaskEditor extends ConsumerStatefulWidget {
   const AndroidTaskEditor({
     super.key,
@@ -468,16 +138,8 @@ class AndroidTaskEditor extends ConsumerStatefulWidget {
   ConsumerState<AndroidTaskEditor> createState() => _AndroidTaskEditorState();
 }
 
-class _TaskHierarchyEditors extends InheritedWidget {
-  const _TaskHierarchyEditors({required this.editors, required super.child});
-
-  final List<_AndroidTaskEditorState> editors;
-
-  @override
-  bool updateShouldNotify(_TaskHierarchyEditors oldWidget) => false;
-}
-
-class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
+class _AndroidTaskEditorState
+    extends AndroidDraftEditorState<AndroidTaskEditor> {
   Future<ExternalLocationDestination?>? _savedLocation;
   final _attachmentsKey = GlobalKey<CalDavAttachmentsSectionState>();
   DavPendingAttachmentLink? _pendingAttachmentLink;
@@ -487,11 +149,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       widget.task == null ? _creationAccountId : widget.accountId;
   BusyProvider get _provider =>
       widget.task == null ? _creationProvider : widget.provider;
-  AuthorizationCancellation? _consentCancellation;
 
-  Future<List<TaskSourceLink>>? _linkedResourcesFuture;
-  Future<List<MicrosoftTodoAttachmentDto>>? _attachmentsFuture;
-  bool _attachmentBusy = false;
   late TaskDetailsDraft _draft = widget.task == null
       ? TaskDetailsDraft.forCreation(
           taskListId: widget.creationList!.id,
@@ -518,16 +176,12 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   late final TextEditingController _url = TextEditingController(
     text: _draft.taskUrl,
   );
-  late final TextEditingController _categories = TextEditingController(
-    text: _draft.categories.join(', '),
-  );
   bool _undatedAllDay = true;
   bool get _hasScheduledDate =>
       _draft.dueDate != null || _draft.microsoftStartDate != null;
   bool get _scheduledAllDay => _hasScheduledDate
       ? _draft.microsoftDueTime == null && _draft.microsoftStartTime == null
       : _undatedAllDay;
-  bool _saving = false;
   bool _showValidation = false;
   final _titleFocus = FocusNode();
   final _formScroll = ScrollController();
@@ -540,17 +194,11 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   TaskEntity? _recoveryComparisonTask;
   bool _recoveryBaselineUnavailable = false;
   String? _recoveryOriginalBaseTitle;
-  bool _allowPop = false;
-  bool _recoveryLoaded = false;
   String? _creationId;
-  String? _recoverySourceKey;
   String? _pendingMoveDestinationId;
   List<_AndroidTaskEditorState> _hierarchyAncestors = const [];
   _TaskEditorNavigator? _editorNavigator;
   bool _hierarchyNavigationPending = false;
-  bool _recoveryWritesBlocked = false;
-  Future<void> _recoveryIo = Future.value();
-  Timer? _recoveryTimer;
   late TaskDetailsDraft _initialDraft = _draft;
   late RecurrenceFrequency _recurrenceFrequency = _taskRecurrence().frequency;
 
@@ -575,30 +223,36 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   bool get _canWrite =>
       !_davTaskReadOnly &&
       widget.task?.recurrenceIdKey == null &&
-      !_saving &&
+      !saving &&
       !_hierarchyNavigationPending &&
-      _recoveryLoaded &&
+      recovery.ready &&
       (widget.task == null
           ? _capabilities.canCreateTasks
           : _capabilities.canUpdateTasks);
 
   bool get _canNavigateHierarchy =>
-      !_saving &&
+      !saving &&
       !_hierarchyNavigationPending &&
-      _recoveryLoaded &&
+      recovery.ready &&
       ModalRoute.of(context)?.isCurrent != false;
 
   bool get _hasDraftEdits => !_draft.hasSameValues(_initialDraft);
 
-  bool get _hasPendingEdits =>
+  @override
+  bool get hasPendingEdits =>
       (_pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       _hasDraftEdits ||
       _pendingMoveDestinationId != null;
 
-  String get _recoveryKey => widget.task == null
+  @override
+  String get recoveryKey => widget.task == null
       ? 'busymax.android.task-draft.v2.new.'
             '${base64Url.encode(utf8.encode(_creationIntentKey))}'
-      : _taskRecoveryKey(_accountId, _initialDraft.taskListId, widget.task!.id);
+      : androidTaskRecoveryKey(
+          _accountId,
+          _initialDraft.taskListId,
+          widget.task!.id,
+        );
 
   String get _creationIntentKey => _taskCreationIntentKey(
     widget.accountId,
@@ -612,11 +266,6 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     super.initState();
     if (widget.task == null) _creationId = newAndroidCreationId();
     _resolveSavedLocation();
-    unawaited(_restoreRecovery());
-    _recoveryTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => unawaited(_persistRecovery()),
-    );
   }
 
   void _resolveSavedLocation() {
@@ -679,11 +328,11 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final sessions = _taskEditorNavigator(Navigator.of(context));
+    final sessions = _TaskEditorNavigator.of(context);
     if (!identical(_editorNavigator, sessions)) {
-      _editorNavigator?.editors.remove(this);
+      _editorNavigator?.detach(this);
       _editorNavigator = sessions;
-      sessions.editors.add(this);
+      sessions.attach(this);
     }
     _hierarchyAncestors =
         context
@@ -693,13 +342,8 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   }
 
   @override
-  void dispose() {
-    _editorNavigator?.editors.remove(this);
-    _consentCancellation?.cancel();
-    _recoveryTimer?.cancel();
-    if (_recoveryLoaded && _hasPendingEdits && !_allowPop) {
-      unawaited(_persistRecovery());
-    }
+  void disposeEditor() {
+    _editorNavigator?.detach(this);
     _formScroll.dispose();
     _titleFocus.dispose();
     _urlFocus.dispose();
@@ -707,16 +351,14 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     _notes.dispose();
     _location.dispose();
     _url.dispose();
-    _categories.dispose();
-    super.dispose();
   }
 
   List<Widget> _taskDestinationRows() {
     final accounts = ref.watch(accountsStreamProvider).valueOrNull ?? [];
     final account = accounts.where((a) => a.id == _accountId).firstOrNull;
     final canSelect =
-        !_saving &&
-        _recoveryLoaded &&
+        !saving &&
+        recovery.ready &&
         (widget.task == null ||
             (_canWrite && _capabilities.supportsCrossListMove));
     return [
@@ -794,7 +436,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
             ? null
             : destination.id,
       );
-      await _persistRecovery();
+      await recovery.flush();
     } on Object catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -804,7 +446,11 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  String get editorTitle =>
+      widget.task == null ? context.l10n.newTask : context.l10n.editTask;
+
+  @override
+  Widget buildEditor(BuildContext context) {
     if (_provider.isDav) {
       ref.watch(
         davTaskCollectionCapabilitiesProvider((
@@ -842,1272 +488,974 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         : null;
     final links = storedLinks?.valueOrNull;
     ref.watch(scheduleTaskListsProvider);
-    return PopScope<void>(
-      canPop: _allowPop || (!_saving && !_hasPendingEdits),
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop || _saving || _allowPop) {
-          return;
-        }
-        if (await _confirmDiscardChanges() && mounted) {
-          await _clearRecovery(finalCleanup: true);
-          if (!mounted) {
-            return;
-          }
-          setState(() => _allowPop = true);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              Navigator.pop(context);
-            }
-          });
-        }
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: _saving ? null : _requestClose,
-            icon: const Icon(Icons.close),
-          ),
-          title: Text(
-            widget.task == null ? context.l10n.newTask : context.l10n.editTask,
-          ),
-          actions: [
-            TextButton(
-              onPressed: _saving || !canWrite ? null : _save,
-              child: Text(context.l10n.save),
-            ),
-          ],
-        ),
-        body: SingleChildScrollView(
-          controller: _formScroll,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AndroidEditorGroup(
-                children: [
-                  TextField(
-                    key: _titleFieldKey,
-                    controller: _title,
-                    focusNode: _titleFocus,
-                    enabled: canWrite,
-                    autofocus: widget.task == null,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.title,
-                      errorText: _showValidation && _draft.title.trim().isEmpty
-                          ? context.l10n.invalidCollectionValue
-                          : null,
-                    ),
-                    onChanged: (v) =>
-                        setState(() => _draft = _draft.copyWith(title: v)),
+    return editorScaffold(
+      onSave: canWrite ? _save : null,
+      body: SingleChildScrollView(
+        controller: _formScroll,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AndroidEditorGroup(
+              children: [
+                TextField(
+                  key: _titleFieldKey,
+                  controller: _title,
+                  focusNode: _titleFocus,
+                  enabled: canWrite,
+                  autofocus: widget.task == null,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.title,
+                    errorText: _showValidation && _draft.title.trim().isEmpty
+                        ? context.l10n.invalidCollectionValue
+                        : null,
                   ),
-                ],
-              ),
-              AndroidEditorGroup(
-                children: [
-                  if (_provider == BusyProvider.google && widget.task != null)
-                    for (final link in widget.task!.googleSourceLinks)
-                      ListTile(
-                        leading: const Icon(Icons.open_in_new),
-                        title: Text(
-                          link.label?.isNotEmpty == true
-                              ? link.label!
-                              : context.l10n.openInProvider,
-                        ),
-                        subtitle: Text(link.url),
-                        onTap: () async {
-                          if (!await openScheduleWebLink(link.url) &&
-                              context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(context.l10n.eventLinkOpenFailed),
-                              ),
-                            );
-                          }
-                        },
+                  onChanged: (v) =>
+                      setState(() => _draft = _draft.copyWith(title: v)),
+                ),
+              ],
+            ),
+            AndroidEditorGroup(
+              children: [
+                if (_provider == BusyProvider.google && widget.task != null)
+                  for (final link in widget.task!.googleSourceLinks)
+                    ListTile(
+                      leading: const Icon(Icons.open_in_new),
+                      title: Text(
+                        link.label?.isNotEmpty == true
+                            ? link.label!
+                            : context.l10n.openInProvider,
                       ),
-                  if (native && _recoveryLoaded && widget.task != null)
-                    if (widget.task?.recurrenceIdKey != null)
-                      DavTaskPeopleDetails(
-                        target: (
-                          accountId: _accountId,
-                          taskListId: widget.task!.taskListId,
-                          taskId: widget.task!.id,
-                        ),
-                        layout: const AndroidJournalControls(),
-                        controls: const AndroidJournalControls(),
-                      )
-                    else
-                      DavTaskReplyControls(
-                        target: (
-                          accountId: _accountId,
-                          taskListId: widget.task!.taskListId,
-                          taskId: widget.task!.id,
-                        ),
-                        layout: const AndroidJournalControls(),
-                      ),
-                  if (native &&
-                      _recoveryLoaded &&
-                      widget.task?.recurrenceIdKey == null)
-                    DavTaskAssignmentEditor(
-                      key: ValueKey((
-                        _accountId,
-                        _draft.taskListId,
-                        _draft.taskId,
-                      )),
-                      accountId: _accountId,
-                      listId: _draft.taskListId,
-                      taskId: widget.task?.id,
-                      layout: const AndroidJournalControls(),
-                      draft: _draft.assignment,
-                      onChanged: canWrite
-                          ? (assignment) => setState(
-                              () => _draft = _draft.copyWith(
-                                assignment: assignment,
-                              ),
-                            )
-                          : null,
+                      subtitle: Text(link.url),
+                      onTap: () async {
+                        if (!await openScheduleWebLink(link.url) &&
+                            context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(context.l10n.eventLinkOpenFailed),
+                            ),
+                          );
+                        }
+                      },
                     ),
-                  if (native &&
-                      _recoveryLoaded &&
-                      widget.task?.recurrenceIdKey == null)
-                    DavTaskParticipantsEditor(
+                if (native && recovery.ready && widget.task != null)
+                  if (widget.task?.recurrenceIdKey != null)
+                    DavTaskPeopleDetails(
                       target: (
                         accountId: _accountId,
-                        taskListId: _draft.taskListId,
-                        taskId: widget.task?.id,
+                        taskListId: widget.task!.taskListId,
+                        taskId: widget.task!.id,
                       ),
-                      controls: const AndroidJournalControls(),
                       layout: const AndroidJournalControls(),
-                      draft: _draft.participants,
+                      controls: const AndroidJournalControls(),
+                    )
+                  else
+                    DavTaskReplyControls(
+                      target: (
+                        accountId: _accountId,
+                        taskListId: widget.task!.taskListId,
+                        taskId: widget.task!.id,
+                      ),
+                      layout: const AndroidJournalControls(),
+                    ),
+                if (native &&
+                    recovery.ready &&
+                    widget.task?.recurrenceIdKey == null)
+                  DavTaskAssignmentEditor(
+                    key: ValueKey((
+                      _accountId,
+                      _draft.taskListId,
+                      _draft.taskId,
+                    )),
+                    accountId: _accountId,
+                    listId: _draft.taskListId,
+                    taskId: widget.task?.id,
+                    layout: const AndroidJournalControls(),
+                    draft: _draft.assignment,
+                    onChanged: canWrite
+                        ? (assignment) => setState(
+                            () => _draft = _draft.copyWith(
+                              assignment: assignment,
+                            ),
+                          )
+                        : null,
+                  ),
+                if (native &&
+                    recovery.ready &&
+                    widget.task?.recurrenceIdKey == null)
+                  DavTaskParticipantsEditor(
+                    target: (
+                      accountId: _accountId,
+                      taskListId: _draft.taskListId,
+                      taskId: widget.task?.id,
+                    ),
+                    controls: const AndroidJournalControls(),
+                    layout: const AndroidJournalControls(),
+                    draft: _draft.participants,
+                    onChanged: canWrite
+                        ? (participants) => setState(
+                            () => _draft = _draft.copyWith(
+                              participants: participants,
+                            ),
+                          )
+                        : null,
+                  ),
+                if (native && storedLinks?.hasError == true)
+                  Text(context.l10n.attachmentsNotLoaded)
+                else if (recovery.ready &&
+                    native &&
+                    (storedLinks == null || links != null))
+                  DavItemAttachmentsEditor(
+                    sectionKey: _attachmentsKey,
+                    properties:
+                        _draft.attachments
+                            ?.map((value) => value.toProperty('ATTACH'))
+                            .toList() ??
+                        editableAttachmentProperties(links),
+                    layout: const AndroidJournalControls(),
+                    controls: const AndroidJournalControls(),
+                    files: androidJournalFiles,
+                    pendingLink: _pendingAttachmentLink,
+                    onPendingLinkChanged: (pending) =>
+                        setState(() => _pendingAttachmentLink = pending),
+                    onChanged: canWrite
+                        ? (properties) => setState(() {
+                            _draft = _draft.copyWith(
+                              attachments: properties
+                                  .map(DavRawPropertyValue.fromProperty)
+                                  .toList(),
+                              attachmentsBaseline:
+                                  _draft.attachmentsBaseline ??
+                                  icalAttachmentInventoryFingerprint(
+                                    editableAttachmentProperties(links),
+                                  ),
+                            );
+                          })
+                        : null,
+                  ),
+                if (_provider == BusyProvider.microsoft && observed != null)
+                  AndroidMicrosoftTaskResources(
+                    key: ValueKey((
+                      observed.accountId,
+                      observed.taskListId,
+                      observed.id,
+                    )),
+                    task: observed,
+                    canWrite: canWrite,
+                  ),
+              ],
+            ),
+            AndroidEditorGroup(children: [..._taskDestinationRows()]),
+            if (_showValidation &&
+                _draft.scheduleIssueFor(capabilities) != TaskScheduleIssue.none)
+              Padding(
+                key: _timingFeedbackKey,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  _draft.scheduleIssueFor(capabilities) ==
+                          TaskScheduleIssue.dueBeforeStart
+                      ? context.l10n.taskDueBeforeStart
+                      : context.l10n.taskStartDueTimeModeMismatch,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            AndroidEditorGroup(
+              title: context.l10n.dueGroup,
+              children: [
+                if (capabilities.supportsDueTime ||
+                    capabilities.supportsStartDateTime)
+                  SwitchListTile(
+                    title: Text(context.l10n.allDay),
+                    value: _scheduledAllDay,
+                    onChanged: !canWrite
+                        ? null
+                        : (allDay) => setState(() {
+                            _undatedAllDay = allDay;
+                            _draft = _draft.copyWith(
+                              microsoftDueTime: allDay
+                                  ? null
+                                  : _draft.dueDate == null
+                                  ? null
+                                  : _draft.microsoftDueTime ?? '09:00',
+                              microsoftStartTime: allDay
+                                  ? null
+                                  : _draft.microsoftStartDate == null
+                                  ? null
+                                  : _draft.microsoftStartTime ?? '09:00',
+                            );
+                          }),
+                  ),
+                if (capabilities.supportsDueDate)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.event),
+                    title: Text(context.l10n.dueDate),
+                    subtitle: Text(_draft.dueDate ?? context.l10n.noDate),
+                    trailing: _draft.dueDate == null
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: !canWrite
+                                ? null
+                                : () => _clearScheduledDate(due: true),
+                          ),
+                    enabled: canWrite,
+                    onTap: canWrite ? _pickDue : null,
+                  ),
+                if (capabilities.supportsDueTime &&
+                    _draft.dueDate != null &&
+                    !_scheduledAllDay)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.schedule),
+                    title: Text(context.l10n.dueTime),
+                    subtitle: Text(
+                      _draft.microsoftDueTime ?? context.l10n.allDay,
+                    ),
+                    enabled: canWrite,
+                    onTap: canWrite ? _pickDueTime : null,
+                  ),
+                if (_draft.dueDate != null && _draft.microsoftDueTime != null)
+                  ListTile(
+                    leading: const Icon(Icons.public),
+                    title: Text(context.l10n.selectTimeZone),
+                    subtitle: Text(
+                      _draft.microsoftDueTimeZone ??
+                          ref.read(localTimeZoneProvider),
+                    ),
+                    onTap: !canWrite
+                        ? null
+                        : () async {
+                            final zone = await showAndroidTimeZonePicker(
+                              context,
+                              _draft.microsoftDueTimeZone,
+                            );
+                            if (zone != null && mounted) {
+                              setState(
+                                () => _draft = _draft.copyWith(
+                                  microsoftDueTimeZone: zone,
+                                ),
+                              );
+                            }
+                          },
+                  ),
+              ],
+            ),
+            AndroidEditorGroup(
+              title: context.l10n.startGroup,
+              children: [
+                if (capabilities.supportsStartDateTime)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.play_arrow_outlined),
+                    title: Text(context.l10n.startDate),
+                    subtitle: Text(
+                      _draft.microsoftStartDate ?? context.l10n.noDate,
+                    ),
+                    trailing: _draft.microsoftStartDate == null
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: !canWrite
+                                ? null
+                                : () => _clearScheduledDate(due: false),
+                          ),
+                    enabled: canWrite,
+                    onTap: canWrite ? _pickStartDate : null,
+                  ),
+                if (capabilities.supportsStartDateTime &&
+                    _draft.microsoftStartDate != null &&
+                    !_scheduledAllDay)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.schedule),
+                    title: Text(context.l10n.startTime),
+                    subtitle: Text(
+                      _draft.microsoftStartTime ?? context.l10n.allDay,
+                    ),
+                    enabled: canWrite,
+                    onTap: canWrite ? _pickStartTime : null,
+                  ),
+                if (_draft.microsoftStartDate != null &&
+                    _draft.microsoftStartTime != null)
+                  ListTile(
+                    leading: const Icon(Icons.public),
+                    title: Text(context.l10n.selectTimeZone),
+                    subtitle: Text(
+                      _draft.microsoftStartTimeZone ??
+                          ref.read(localTimeZoneProvider),
+                    ),
+                    onTap: !canWrite
+                        ? null
+                        : () async {
+                            final zone = await showAndroidTimeZonePicker(
+                              context,
+                              _draft.microsoftStartTimeZone,
+                            );
+                            if (zone != null && mounted) {
+                              setState(
+                                () => _draft = _draft.copyWith(
+                                  microsoftStartTimeZone: zone,
+                                ),
+                              );
+                            }
+                          },
+                  ),
+              ],
+            ),
+            AndroidEditorGroup(
+              children: [
+                TextField(
+                  controller: _notes,
+                  enabled:
+                      canWrite &&
+                      !(widget.task?.googleAssignment.isFromDocument ?? false),
+                  minLines: 3,
+                  maxLines: 8,
+                  decoration: InputDecoration(labelText: context.l10n.notes),
+                  onChanged: (v) =>
+                      setState(() => _draft = _draft.copyWith(notes: v)),
+                ),
+              ],
+            ),
+            if (capabilities.supportsTaskStatus ||
+                capabilities.supportsPercentComplete ||
+                capabilities.supportsCompletedDateTime)
+              AndroidEditorGroup(
+                title: context.l10n.statusSection,
+                expanded: _draft.hasDetailedProgress,
+                key: const ValueKey('android-task-status'),
+                children: [
+                  if (capabilities.supportsTaskStatus)
+                    DropdownButtonFormField<String?>(
+                      isExpanded: true,
+                      initialValue: _draft.taskStatus,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.taskStatus,
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: null,
+                          child: Text(context.l10n.repeatNone),
+                        ),
+                        DropdownMenuItem(
+                          value: 'NEEDS-ACTION',
+                          child: Text(context.l10n.taskStatusNeedsAction),
+                        ),
+                        DropdownMenuItem(
+                          value: 'IN-PROCESS',
+                          child: Text(context.l10n.taskStatusInProcess),
+                        ),
+                        DropdownMenuItem(
+                          value: 'COMPLETED',
+                          child: Text(context.l10n.taskStatusCompleted),
+                        ),
+                        DropdownMenuItem(
+                          value: 'CANCELLED',
+                          child: Text(context.l10n.taskStatusCancelled),
+                        ),
+                      ],
+                      onChanged: !canWrite
+                          ? null
+                          : (value) => _setTaskStatus(value),
+                    ),
+                  if (capabilities.supportsPercentComplete)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.l10n.completionPercent(
+                            _draft.percentComplete,
+                          ),
+                        ),
+                        Slider(
+                          value: _draft.percentComplete.toDouble(),
+                          max: 100,
+                          divisions: 100,
+                          onChanged: !canWrite
+                              ? null
+                              : (v) => _setTaskProgress(v.round()),
+                        ),
+                      ],
+                    ),
+                  if (capabilities.supportsCompletedDateTime &&
+                      (_draft.taskStatus == 'COMPLETED' ||
+                          _draft.percentComplete == 100 ||
+                          _draft.completedDate != null)) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.event_available_outlined),
+                      title: Text(context.l10n.completionDate),
+                      subtitle: Text(
+                        _draft.completedDate ?? context.l10n.noDate,
+                      ),
+                      trailing: _draft.completedDate == null
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: canWrite ? _clearCompletionDate : null,
+                            ),
+                      enabled: canWrite,
+                      onTap: canWrite ? _pickCompletionDate : null,
+                    ),
+                    if (_draft.completedDate != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.schedule),
+                        title: Text(context.l10n.completed),
+                        subtitle: Text(
+                          _draft.completedTime ?? context.l10n.noDate,
+                        ),
+                        enabled: canWrite,
+                        onTap: canWrite ? _pickCompletionTime : null,
+                      ),
+                  ],
+                ],
+              ),
+            if (capabilities.supportsIcalPriority)
+              AndroidEditorGroup(
+                title: context.l10n.priority,
+                expanded: _draft.icalPriority != 0,
+                key: const ValueKey('android-task-priority'),
+                children: [
+                  if (capabilities.supportsIcalPriority)
+                    DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      key: ValueKey(
+                        'android-task-priority-band-${_draft.icalPriority}',
+                      ),
+                      initialValue: _draft.icalPriority == 0
+                          ? 0
+                          : _draft.icalPriority <= 4
+                          ? 1
+                          : _draft.icalPriority == 5
+                          ? 5
+                          : 9,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.priority,
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 0,
+                          child: Text(context.l10n.priorityNone),
+                        ),
+                        DropdownMenuItem(
+                          value: 1,
+                          child: Text(context.l10n.priorityHighValue(1)),
+                        ),
+                        DropdownMenuItem(
+                          value: 5,
+                          child: Text(context.l10n.priorityMediumValue(5)),
+                        ),
+                        DropdownMenuItem(
+                          value: 9,
+                          child: Text(context.l10n.priorityLowValue(9)),
+                        ),
+                      ],
                       onChanged: canWrite
-                          ? (participants) => setState(
-                              () => _draft = _draft.copyWith(
-                                participants: participants,
-                              ),
+                          ? (value) => setState(
+                              () =>
+                                  _draft = _draft.copyWith(icalPriority: value),
                             )
                           : null,
                     ),
-                  if (native && storedLinks?.hasError == true)
-                    Text(context.l10n.attachmentsNotLoaded)
-                  else if (_recoveryLoaded &&
-                      native &&
-                      (storedLinks == null || links != null))
-                    DavItemAttachmentsEditor(
-                      sectionKey: _attachmentsKey,
-                      properties:
-                          _draft.attachments
-                              ?.map((value) => value.toProperty('ATTACH'))
-                              .toList() ??
-                          editableAttachmentProperties(links),
-                      layout: const AndroidJournalControls(),
-                      controls: const AndroidJournalControls(),
-                      files: androidJournalFiles,
-                      pendingLink: _pendingAttachmentLink,
-                      onPendingLinkChanged: (pending) =>
-                          setState(() => _pendingAttachmentLink = pending),
-                      onChanged: canWrite
-                          ? (properties) => setState(() {
-                              _draft = _draft.copyWith(
-                                attachments: properties
-                                    .map(DavRawPropertyValue.fromProperty)
-                                    .toList(),
-                                attachmentsBaseline:
-                                    _draft.attachmentsBaseline ??
-                                    icalAttachmentInventoryFingerprint(
-                                      editableAttachmentProperties(links),
-                                    ),
+                  if (capabilities.supportsIcalPriority)
+                    DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      initialValue: _draft.icalPriority,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.priority,
+                      ),
+                      items: [
+                        for (var value = 0; value <= 9; value++)
+                          DropdownMenuItem(
+                            value: value,
+                            child: Text(value == 0 ? '0 · —' : '$value'),
+                          ),
+                      ],
+                      onChanged: !canWrite
+                          ? null
+                          : (value) => setState(
+                              () =>
+                                  _draft = _draft.copyWith(icalPriority: value),
+                            ),
+                    ),
+                ],
+              ),
+            AndroidEditorGroup(
+              children: [
+                if (capabilities.supportsLocation) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _location,
+                    enabled: canWrite,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.location,
+                    ),
+                    onChanged: (v) =>
+                        setState(() => _draft = _draft.copyWith(location: v)),
+                  ),
+                ],
+                if (capabilities.supportsLocation) _savedLocationAction(),
+                if (capabilities.supportsUrl) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: _urlFieldKey,
+                    controller: _url,
+                    focusNode: _urlFocus,
+                    readOnly:
+                        !canWrite ||
+                        (storedLinks != null && links == null) ||
+                        links?.url?.isDerived == true,
+                    keyboardType: TextInputType.url,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.taskUrl,
+                      errorText:
+                          _showValidation &&
+                              !_draft.hasValidTaskUrlFor(capabilities)
+                          ? context.l10n.invalidTaskUrl
+                          : null,
+                    ),
+                    onChanged: (value) => setState(
+                      () => _draft = _draft.copyWith(taskUrl: value),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (capabilities.supportsClassification ||
+                capabilities.supportsPinning ||
+                capabilities.supportsSubtaskVisibility)
+              AndroidEditorGroup(
+                title: context.l10n.organizationSection,
+                expanded:
+                    _draft.classification != 'PUBLIC' ||
+                    _draft.pinned ||
+                    _draft.hideSubtasks ||
+                    _draft.hideCompletedSubtasks,
+                key: const ValueKey('android-task-ical-organization'),
+                children: [
+                  if (capabilities.supportsClassification)
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _draft.classification,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.classification,
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'PUBLIC',
+                          child: Text(context.l10n.classificationPublic),
+                        ),
+                        DropdownMenuItem(
+                          value: 'CONFIDENTIAL',
+                          child: Text(context.l10n.classificationConfidential),
+                        ),
+                        DropdownMenuItem(
+                          value: 'PRIVATE',
+                          child: Text(context.l10n.classificationPrivate),
+                        ),
+                      ],
+                      onChanged:
+                          !canWrite || !capabilities.canUpdateClassification
+                          ? null
+                          : (value) => setState(
+                              () => _draft = _draft.copyWith(
+                                classification: value,
+                              ),
+                            ),
+                    ),
+                  if (capabilities.supportsPinning)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(context.l10n.pinTask),
+                      value: _draft.pinned,
+                      onChanged: !canWrite
+                          ? null
+                          : (value) => setState(
+                              () => _draft = _draft.copyWith(pinned: value),
+                            ),
+                    ),
+                  if (capabilities.supportsSubtaskVisibility) ...[
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(context.l10n.hideSubtasks),
+                      value: _draft.hideSubtasks,
+                      onChanged: !canWrite
+                          ? null
+                          : (value) => setState(
+                              () =>
+                                  _draft = _draft.copyWith(hideSubtasks: value),
+                            ),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(context.l10n.hideClosedSubtasks),
+                      value: _draft.hideCompletedSubtasks,
+                      onChanged: !canWrite
+                          ? null
+                          : (value) => setState(
+                              () => _draft = _draft.copyWith(
+                                hideCompletedSubtasks: value,
+                              ),
+                            ),
+                    ),
+                  ],
+                ],
+              ),
+            if (capabilities.supportsMultipleReminders)
+              AndroidEditorGroup(
+                title: context.l10n.reminderGroup,
+                expanded: _draft.alarms.isNotEmpty,
+                key: const ValueKey('android-task-reminders'),
+                children: [
+                  if (capabilities.supportsMultipleReminders) ...[
+                    const Divider(height: 32),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.notifications_outlined),
+                      title: Text(context.l10n.reminderGroup),
+                      trailing: IconButton(
+                        tooltip: context.l10n.addReminder,
+                        onPressed: canWrite ? _addAlarm : null,
+                        icon: const Icon(Icons.add),
+                      ),
+                    ),
+                    if (_draft.alarms.isEmpty) Text(context.l10n.noReminders),
+                    for (var index = 0; index < _draft.alarms.length; index++)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(_alarmLabel(_draft.alarms[index])),
+                        subtitle: !_canEditAlarm(_draft.alarms[index])
+                            ? Text(context.l10n.unsupportedReminder)
+                            : _draft.alarms[index].action.isEmpty ||
+                                  _draft.alarms[index].action == 'DISPLAY'
+                            ? null
+                            : Text(_draft.alarms[index].action),
+                        onTap: canWrite && _canEditAlarm(_draft.alarms[index])
+                            ? () => _addAlarm(index: index)
+                            : null,
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: !canWrite
+                              ? null
+                              : () => setState(
+                                  () => _draft = _draft.copyWith(
+                                    alarms: [
+                                      for (
+                                        var i = 0;
+                                        i < _draft.alarms.length;
+                                        i++
+                                      )
+                                        if (i != index) _draft.alarms[i],
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            if (capabilities.supportsAdvancedRecurrence &&
+                (_draft.dueDate != null || _draft.microsoftStartDate != null))
+              AndroidEditorGroup(
+                children: [
+                  if (capabilities.supportsRecurrence &&
+                      (!capabilities.supportsAdvancedRecurrence ||
+                          _draft.dueDate != null ||
+                          _draft.microsoftStartDate != null)) ...[
+                    const SizedBox(height: 12),
+                    if (capabilities.supportsAdvancedRecurrence)
+                      ListTile(
+                        key: const ValueKey('android-task-advanced-recurrence'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.repeat),
+                        title: Text(context.l10n.repeat),
+                        subtitle: Text(
+                          _taskRecurrence().isSupported
+                              ? recurrenceRuleSummary(
+                                  context,
+                                  _taskRecurrence(),
+                                  timeZone: _recurrenceReference?.timeZone,
+                                )
+                              : context.l10n.unsupportedRecurrencePreserved,
+                        ),
+                        trailing: Icon(
+                          _taskRecurrence().isSupported
+                              ? Icons.chevron_right
+                              : Icons.lock_outline,
+                        ),
+                        enabled: canWrite && _taskRecurrence().isSupported,
+                        onTap: canWrite && _taskRecurrence().isSupported
+                            ? _editAdvancedRecurrence
+                            : null,
+                      )
+                    else
+                      DropdownButtonFormField<RecurrenceFrequency>(
+                        isExpanded: true,
+                        initialValue: _recurrenceFrequency,
+                        decoration: InputDecoration(
+                          labelText: context.l10n.repeat,
+                        ),
+                        items: [
+                          for (final frequency in RecurrenceFrequency.values)
+                            DropdownMenuItem(
+                              value: frequency,
+                              child: Text(_recurrenceLabel(context, frequency)),
+                            ),
+                        ],
+                        onChanged: canWrite ? _setRecurrence : null,
+                      ),
+                  ],
+                ],
+              ),
+            if (capabilities.supportsReminderDateTime &&
+                !capabilities.supportsMultipleReminders)
+              AndroidEditorGroup(
+                title: context.l10n.reminderGroup,
+                children: [
+                  if (!_draft.microsoftReminderEnabled)
+                    ListTile(
+                      leading: const Icon(Icons.add_alarm_outlined),
+                      title: Text(context.l10n.addReminder),
+                      onTap: canWrite ? () => _setReminderEnabled(true) : null,
+                    ),
+                  if (capabilities.supportsReminderDateTime &&
+                      !capabilities.supportsMultipleReminders &&
+                      _draft.microsoftReminderEnabled) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.event_outlined),
+                      title: Text(context.l10n.reminderDate),
+                      subtitle: Text(
+                        _draft.microsoftReminderDate ?? context.l10n.noDate,
+                      ),
+                      enabled: canWrite,
+                      onTap: canWrite ? _pickReminderDate : null,
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.alarm_outlined),
+                      title: Text(context.l10n.reminderTime),
+                      subtitle: Text(
+                        _draft.microsoftReminderTime ?? context.l10n.noDate,
+                      ),
+                      enabled: canWrite,
+                      onTap: canWrite ? _pickReminderTime : null,
+                    ),
+                  ],
+                  if (capabilities.supportsReminderDateTime &&
+                      !capabilities.supportsMultipleReminders &&
+                      _draft.microsoftReminderEnabled)
+                    ListTile(
+                      leading: const Icon(Icons.public),
+                      title: Text(context.l10n.selectTimeZone),
+                      subtitle: Text(
+                        _draft.microsoftReminderTimeZone ??
+                            ref.read(localTimeZoneProvider),
+                      ),
+                      onTap: !canWrite
+                          ? null
+                          : () async {
+                              final zone = await showAndroidTimeZonePicker(
+                                context,
+                                _draft.microsoftReminderTimeZone,
                               );
+                              if (zone != null && mounted) {
+                                setState(
+                                  () => _draft = _draft.copyWith(
+                                    microsoftReminderTimeZone: zone,
+                                  ),
+                                );
+                              }
+                            },
+                    ),
+                  if (_draft.microsoftReminderEnabled)
+                    TextButton.icon(
+                      onPressed: canWrite
+                          ? () => _setReminderEnabled(false)
+                          : null,
+                      icon: const Icon(Icons.remove_circle_outline),
+                      label: Text(context.l10n.removeReminder),
+                    ),
+                ],
+              ),
+            if (capabilities.supportsRecurrence &&
+                !capabilities.supportsAdvancedRecurrence)
+              AndroidEditorGroup(
+                children: [
+                  if (capabilities.supportsRecurrence &&
+                      (!capabilities.supportsAdvancedRecurrence ||
+                          _draft.dueDate != null ||
+                          _draft.microsoftStartDate != null)) ...[
+                    const SizedBox(height: 12),
+                    if (capabilities.supportsAdvancedRecurrence)
+                      ListTile(
+                        key: const ValueKey('android-task-advanced-recurrence'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.repeat),
+                        title: Text(context.l10n.repeat),
+                        subtitle: Text(
+                          _taskRecurrence().isSupported
+                              ? recurrenceRuleSummary(
+                                  context,
+                                  _taskRecurrence(),
+                                  timeZone: _recurrenceReference?.timeZone,
+                                )
+                              : context.l10n.unsupportedRecurrencePreserved,
+                        ),
+                        trailing: Icon(
+                          _taskRecurrence().isSupported
+                              ? Icons.chevron_right
+                              : Icons.lock_outline,
+                        ),
+                        enabled: canWrite && _taskRecurrence().isSupported,
+                        onTap: canWrite && _taskRecurrence().isSupported
+                            ? _editAdvancedRecurrence
+                            : null,
+                      )
+                    else
+                      DropdownButtonFormField<RecurrenceFrequency>(
+                        isExpanded: true,
+                        initialValue: _recurrenceFrequency,
+                        decoration: InputDecoration(
+                          labelText: context.l10n.repeat,
+                        ),
+                        items: [
+                          for (final frequency in RecurrenceFrequency.values)
+                            DropdownMenuItem(
+                              value: frequency,
+                              child: Text(_recurrenceLabel(context, frequency)),
+                            ),
+                        ],
+                        onChanged: canWrite ? _setRecurrence : null,
+                      ),
+                  ],
+                ],
+              ),
+            if ((capabilities.supportsImportance &&
+                    !capabilities.supportsIcalPriority) ||
+                capabilities.supportsCategories)
+              AndroidEditorGroup(
+                title: context.l10n.organizationSection,
+                expanded:
+                    _draft.importance != 'normal' ||
+                    _draft.categories.isNotEmpty,
+                key: const ValueKey('android-task-provider-organization'),
+                children: [
+                  if (capabilities.supportsImportance &&
+                      !capabilities.supportsIcalPriority)
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _draft.importance,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.importance,
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'low',
+                          child: Text(context.l10n.importanceLow),
+                        ),
+                        DropdownMenuItem(
+                          value: 'normal',
+                          child: Text(context.l10n.importanceNormal),
+                        ),
+                        DropdownMenuItem(
+                          value: 'high',
+                          child: Text(context.l10n.importanceHigh),
+                        ),
+                      ],
+                      onChanged: !canWrite
+                          ? null
+                          : (v) => setState(
+                              () => _draft = _draft.copyWith(importance: v),
+                            ),
+                    ),
+                  if (capabilities.supportsCategories)
+                    AndroidCategoryEditor(
+                      suggestions:
+                          ref
+                              .watch(
+                                taskCategorySuggestionsProvider(_accountId),
+                              )
+                              .valueOrNull ??
+                          const [],
+                      values: _draft.categories,
+                      onChanged: canWrite
+                          ? (values) => setState(() {
+                              _draft = _draft.copyWith(categories: values);
                             })
                           : null,
                     ),
                   if (_provider == BusyProvider.microsoft &&
-                      widget.task != null)
-                    Column(
-                      children: [
-                        TextButton(
-                          onPressed: () => setState(() {
-                            final key = (
-                              accountId: _accountId,
-                              taskListId: _draft.taskListId,
-                              taskId: (_observedTask?.id ?? widget.task!.id),
-                            );
-                            ref.invalidate(
-                              microsoftTaskLinkedResourcesProvider(key),
-                            );
-                            _linkedResourcesFuture = ref.read(
-                              microsoftTaskLinkedResourcesProvider(key).future,
-                            );
-                          }),
-                          child: Text(context.l10n.linkedResources),
-                        ),
-                        if (_linkedResourcesFuture case final future?)
-                          FutureBuilder<List<TaskSourceLink>>(
-                            future: future,
-                            builder: (context, snapshot) {
-                              if (snapshot.hasError) {
-                                return Text(context.l10n.operationFailed);
-                              }
-                              if (!snapshot.hasData) {
-                                return const LinearProgressIndicator();
-                              }
-                              if (snapshot.data!.isEmpty) {
-                                return Text(context.l10n.noLinkedResources);
-                              }
-                              return Column(
-                                children: [
-                                  for (final link in snapshot.data!)
-                                    ListTile(
-                                      leading: const Icon(Icons.open_in_new),
-                                      title: Text(
-                                        link.label?.isNotEmpty == true
-                                            ? link.label!
-                                            : context.l10n.openInProvider,
-                                      ),
-                                      subtitle: Text(link.url),
-                                      onTap: () async {
-                                        if (!await openScheduleWebLink(
-                                              link.url,
-                                            ) &&
-                                            context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    context
-                                                        .l10n
-                                                        .eventLinkOpenFailed,
-                                                  ),
-                                                ),
-                                              );
-                                        }
-                                      },
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                  if (_provider == BusyProvider.microsoft &&
-                      widget.task != null)
-                    Column(
-                      children: [
-                        TextButton(
-                          key: const Key('task-attachments-load'),
-                          onPressed: () => setState(() {
-                            final key = (
-                              accountId: _accountId,
-                              taskListId: _draft.taskListId,
-                              taskId: (_observedTask?.id ?? widget.task!.id),
-                            );
-                            ref.invalidate(
-                              microsoftTaskAttachmentsProvider(key),
-                            );
-                            _attachmentsFuture = ref.read(
-                              microsoftTaskAttachmentsProvider(key).future,
-                            );
-                          }),
-                          child: Text(context.l10n.attachments),
-                        ),
-                        if (canWrite &&
-                            !widget.task!.pendingDelete &&
-                            !(_observedTask?.id ?? widget.task!.id).startsWith(
-                              'local-task-',
-                            ))
-                          TextButton.icon(
-                            onPressed:
-                                _attachmentBusy ||
-                                    !ref
-                                        .watch(
-                                          attachmentUploadCoordinatorProvider,
-                                        )
-                                        .canSubmit(
-                                          AttachmentUploadCoordinator.taskKey(
-                                            _accountId,
-                                            _draft.taskListId,
-                                            (_observedTask?.id ??
-                                                widget.task!.id),
-                                          ),
-                                        )
-                                ? null
-                                : _uploadTaskAttachment,
-                            icon: const Icon(Icons.add),
-                            label: Text(context.l10n.attachments),
-                          ),
-                        if (ref
-                                .watch(attachmentUploadCoordinatorProvider)
-                                .retryAfter(
-                                  AttachmentUploadCoordinator.taskKey(
-                                    _accountId,
-                                    _draft.taskListId,
-                                    (_observedTask?.id ?? widget.task!.id),
-                                  ),
-                                ) !=
-                            null)
-                          Text(context.l10n.attachmentUploadRateLimited),
-                        if (ref
-                            .watch(attachmentUploadCoordinatorProvider)
-                            .needsReconciliation(
-                              AttachmentUploadCoordinator.taskKey(
-                                _accountId,
-                                _draft.taskListId,
-                                (_observedTask?.id ?? widget.task!.id),
-                              ),
-                            )) ...[
-                          Text(
-                            ref
-                                        .watch(
-                                          attachmentUploadCoordinatorProvider,
-                                        )
-                                        .confirmedId(
-                                          AttachmentUploadCoordinator.taskKey(
-                                            _accountId,
-                                            _draft.taskListId,
-                                            (_observedTask?.id ??
-                                                widget.task!.id),
-                                          ),
-                                        ) ==
-                                    null
-                                ? context.l10n.attachmentUploadUnresolved
-                                : context.l10n.completed,
-                          ),
-                          TextButton(
-                            onPressed: _attachmentBusy
-                                ? null
-                                : _reconcileTaskUpload,
-                            child: Text(context.l10n.refresh),
-                          ),
-                          if (ref
-                              .watch(attachmentUploadCoordinatorProvider)
-                              .hasResumableSession(
-                                AttachmentUploadCoordinator.taskKey(
-                                  _accountId,
-                                  _draft.taskListId,
-                                  (_observedTask?.id ?? widget.task!.id),
-                                ),
-                              ))
-                            TextButton(
-                              onPressed: _attachmentBusy
-                                  ? null
-                                  : _cancelTaskUpload,
-                              child: Text(context.l10n.cancel),
-                            ),
-                          if (ref
-                              .watch(attachmentUploadCoordinatorProvider)
-                              .canResolveManually(
-                                AttachmentUploadCoordinator.taskKey(
-                                  _accountId,
-                                  _draft.taskListId,
-                                  (_observedTask?.id ?? widget.task!.id),
-                                ),
-                              )) ...[
-                            TextButton(
-                              onPressed: _attachmentBusy
-                                  ? null
-                                  : () => _resolveTaskUpload(exists: true),
-                              child: Text(context.l10n.completed),
-                            ),
-                            TextButton(
-                              onPressed: _attachmentBusy
-                                  ? null
-                                  : () => _resolveTaskUpload(exists: false),
-                              child: Text(context.l10n.retry),
-                            ),
-                          ],
-                        ],
-                        if (_attachmentsFuture case final future?)
-                          FutureBuilder<List<MicrosoftTodoAttachmentDto>>(
-                            future: future,
-                            builder: (context, snapshot) {
-                              if (snapshot.hasError) {
-                                return Text(context.l10n.attachmentsNotLoaded);
-                              }
-                              if (!snapshot.hasData) {
-                                return const LinearProgressIndicator();
-                              }
-                              if (snapshot.data!.isEmpty) {
-                                return Text(context.l10n.noneValue);
-                              }
-                              return Column(
-                                children: [
-                                  for (final attachment in snapshot.data!)
-                                    ListTile(
-                                      leading: const Icon(Icons.attach_file),
-                                      title: Text(attachment.name),
-                                      subtitle: attachment.size == null
-                                          ? null
-                                          : Text('${attachment.size} B'),
-                                      trailing:
-                                          canWrite &&
-                                              !widget.task!.pendingDelete &&
-                                              !(_observedTask?.id ??
-                                                      widget.task!.id)
-                                                  .startsWith('local-task-')
-                                          ? IconButton(
-                                              tooltip: context.l10n.delete,
-                                              onPressed: _attachmentBusy
-                                                  ? null
-                                                  : () => _deleteTaskAttachment(
-                                                      attachment,
-                                                    ),
-                                              icon: const Icon(
-                                                Icons.delete_outline,
-                                              ),
-                                            )
-                                          : null,
-                                      onTap: attachment.isFile
-                                          ? () => _downloadTaskAttachment(
-                                              attachment,
-                                            )
-                                          : null,
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                      ],
+                      capabilities.supportsCategories)
+                    AndroidMicrosoftCategories(
+                      accountId: _accountId,
+                      values: _draft.categories,
+                      onChanged: canWrite
+                          ? (values) => setState(() {
+                              _draft = _draft.copyWith(categories: values);
+                            })
+                          : null,
                     ),
                 ],
               ),
-              AndroidEditorGroup(children: [..._taskDestinationRows()]),
-              if (_showValidation &&
-                  _draft.scheduleIssueFor(capabilities) !=
-                      TaskScheduleIssue.none)
-                Padding(
-                  key: _timingFeedbackKey,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    _draft.scheduleIssueFor(capabilities) ==
-                            TaskScheduleIssue.dueBeforeStart
-                        ? context.l10n.taskDueBeforeStart
-                        : context.l10n.taskStartDueTimeModeMismatch,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              AndroidEditorGroup(
-                title: context.l10n.dueGroup,
-                children: [
-                  if (capabilities.supportsDueTime ||
-                      capabilities.supportsStartDateTime)
-                    SwitchListTile(
-                      title: Text(context.l10n.allDay),
-                      value: _scheduledAllDay,
-                      onChanged: !canWrite
-                          ? null
-                          : (allDay) => setState(() {
-                              _undatedAllDay = allDay;
-                              _draft = _draft.copyWith(
-                                microsoftDueTime: allDay
-                                    ? null
-                                    : _draft.dueDate == null
-                                    ? null
-                                    : _draft.microsoftDueTime ?? '09:00',
-                                microsoftStartTime: allDay
-                                    ? null
-                                    : _draft.microsoftStartDate == null
-                                    ? null
-                                    : _draft.microsoftStartTime ?? '09:00',
-                              );
-                            }),
-                    ),
-                  if (capabilities.supportsDueDate)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.event),
-                      title: Text(context.l10n.dueDate),
-                      subtitle: Text(_draft.dueDate ?? context.l10n.noDate),
-                      trailing: _draft.dueDate == null
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: !canWrite
-                                  ? null
-                                  : () => _clearScheduledDate(due: true),
-                            ),
-                      enabled: canWrite,
-                      onTap: canWrite ? _pickDue : null,
-                    ),
-                  if (capabilities.supportsDueTime &&
-                      _draft.dueDate != null &&
-                      !_scheduledAllDay)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.schedule),
-                      title: Text(context.l10n.dueTime),
-                      subtitle: Text(
-                        _draft.microsoftDueTime ?? context.l10n.allDay,
-                      ),
-                      enabled: canWrite,
-                      onTap: canWrite ? _pickDueTime : null,
-                    ),
-                  if (_draft.dueDate != null && _draft.microsoftDueTime != null)
-                    ListTile(
-                      leading: const Icon(Icons.public),
-                      title: Text(context.l10n.selectTimeZone),
-                      subtitle: Text(
-                        _draft.microsoftDueTimeZone ??
-                            ref.read(localTimeZoneProvider),
-                      ),
-                      onTap: !canWrite
-                          ? null
-                          : () async {
-                              final zone = await showAndroidTimeZonePicker(
-                                context,
-                                _draft.microsoftDueTimeZone,
-                              );
-                              if (zone != null && mounted) {
-                                setState(
-                                  () => _draft = _draft.copyWith(
-                                    microsoftDueTimeZone: zone,
-                                  ),
-                                );
-                              }
-                            },
-                    ),
-                ],
-              ),
-              AndroidEditorGroup(
-                title: context.l10n.startGroup,
-                children: [
-                  if (capabilities.supportsStartDateTime)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.play_arrow_outlined),
-                      title: Text(context.l10n.startDate),
-                      subtitle: Text(
-                        _draft.microsoftStartDate ?? context.l10n.noDate,
-                      ),
-                      trailing: _draft.microsoftStartDate == null
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: !canWrite
-                                  ? null
-                                  : () => _clearScheduledDate(due: false),
-                            ),
-                      enabled: canWrite,
-                      onTap: canWrite ? _pickStartDate : null,
-                    ),
-                  if (capabilities.supportsStartDateTime &&
-                      _draft.microsoftStartDate != null &&
-                      !_scheduledAllDay)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.schedule),
-                      title: Text(context.l10n.startTime),
-                      subtitle: Text(
-                        _draft.microsoftStartTime ?? context.l10n.allDay,
-                      ),
-                      enabled: canWrite,
-                      onTap: canWrite ? _pickStartTime : null,
-                    ),
-                  if (_draft.microsoftStartDate != null &&
-                      _draft.microsoftStartTime != null)
-                    ListTile(
-                      leading: const Icon(Icons.public),
-                      title: Text(context.l10n.selectTimeZone),
-                      subtitle: Text(
-                        _draft.microsoftStartTimeZone ??
-                            ref.read(localTimeZoneProvider),
-                      ),
-                      onTap: !canWrite
-                          ? null
-                          : () async {
-                              final zone = await showAndroidTimeZonePicker(
-                                context,
-                                _draft.microsoftStartTimeZone,
-                              );
-                              if (zone != null && mounted) {
-                                setState(
-                                  () => _draft = _draft.copyWith(
-                                    microsoftStartTimeZone: zone,
-                                  ),
-                                );
-                              }
-                            },
-                    ),
-                ],
-              ),
-              AndroidEditorGroup(
-                children: [
-                  TextField(
-                    controller: _notes,
-                    enabled:
-                        canWrite &&
-                        !(widget.task?.googleAssignment.isFromDocument ??
-                            false),
-                    minLines: 3,
-                    maxLines: 8,
-                    decoration: InputDecoration(labelText: context.l10n.notes),
-                    onChanged: (v) =>
-                        setState(() => _draft = _draft.copyWith(notes: v)),
+            AndroidEditorGroup(
+              children: [
+                if (widget.task != null &&
+                    capabilities.supportsTaskHierarchy) ...[
+                  const Divider(height: 32),
+                  AndroidTaskHierarchy(
+                    task: observed!,
+                    capabilities: capabilities,
+                    canWrite: canWrite,
+                    onOpen: _canNavigateHierarchy ? _openHierarchyTask : null,
+                    runWrite: _runHierarchyWrite,
                   ),
                 ],
-              ),
-              if (capabilities.supportsTaskStatus ||
-                  capabilities.supportsPercentComplete ||
-                  capabilities.supportsCompletedDateTime)
-                AndroidEditorGroup(
-                  title: context.l10n.statusSection,
-                  expanded: _draft.hasDetailedProgress,
-                  key: const ValueKey('android-task-status'),
-                  children: [
-                    if (capabilities.supportsTaskStatus)
-                      DropdownButtonFormField<String?>(
-                        isExpanded: true,
-                        initialValue: _draft.taskStatus,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.taskStatus,
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: null,
-                            child: Text(context.l10n.repeatNone),
-                          ),
-                          DropdownMenuItem(
-                            value: 'NEEDS-ACTION',
-                            child: Text(context.l10n.taskStatusNeedsAction),
-                          ),
-                          DropdownMenuItem(
-                            value: 'IN-PROCESS',
-                            child: Text(context.l10n.taskStatusInProcess),
-                          ),
-                          DropdownMenuItem(
-                            value: 'COMPLETED',
-                            child: Text(context.l10n.taskStatusCompleted),
-                          ),
-                          DropdownMenuItem(
-                            value: 'CANCELLED',
-                            child: Text(context.l10n.taskStatusCancelled),
-                          ),
-                        ],
-                        onChanged: !canWrite
-                            ? null
-                            : (value) => _setTaskStatus(value),
-                      ),
-                    if (capabilities.supportsPercentComplete)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.l10n.completionPercent(
-                              _draft.percentComplete,
-                            ),
-                          ),
-                          Slider(
-                            value: _draft.percentComplete.toDouble(),
-                            max: 100,
-                            divisions: 100,
-                            onChanged: !canWrite
-                                ? null
-                                : (v) => _setTaskProgress(v.round()),
-                          ),
-                        ],
-                      ),
-                    if (capabilities.supportsCompletedDateTime &&
-                        (_draft.taskStatus == 'COMPLETED' ||
-                            _draft.percentComplete == 100 ||
-                            _draft.completedDate != null)) ...[
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.event_available_outlined),
-                        title: Text(context.l10n.completionDate),
-                        subtitle: Text(
-                          _draft.completedDate ?? context.l10n.noDate,
-                        ),
-                        trailing: _draft.completedDate == null
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: canWrite
-                                    ? _clearCompletionDate
-                                    : null,
-                              ),
-                        enabled: canWrite,
-                        onTap: canWrite ? _pickCompletionDate : null,
-                      ),
-                      if (_draft.completedDate != null)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.schedule),
-                          title: Text(context.l10n.completed),
-                          subtitle: Text(
-                            _draft.completedTime ?? context.l10n.noDate,
-                          ),
-                          enabled: canWrite,
-                          onTap: canWrite ? _pickCompletionTime : null,
-                        ),
-                    ],
-                  ],
-                ),
-              if (capabilities.supportsIcalPriority)
-                AndroidEditorGroup(
-                  title: context.l10n.priority,
-                  expanded: _draft.icalPriority != 0,
-                  key: const ValueKey('android-task-priority'),
-                  children: [
-                    if (capabilities.supportsIcalPriority)
-                      DropdownButtonFormField<int>(
-                        isExpanded: true,
-                        key: ValueKey(
-                          'android-task-priority-band-${_draft.icalPriority}',
-                        ),
-                        initialValue: _draft.icalPriority == 0
-                            ? 0
-                            : _draft.icalPriority <= 4
-                            ? 1
-                            : _draft.icalPriority == 5
-                            ? 5
-                            : 9,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.priority,
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 0,
-                            child: Text(context.l10n.priorityNone),
-                          ),
-                          DropdownMenuItem(
-                            value: 1,
-                            child: Text(context.l10n.priorityHighValue(1)),
-                          ),
-                          DropdownMenuItem(
-                            value: 5,
-                            child: Text(context.l10n.priorityMediumValue(5)),
-                          ),
-                          DropdownMenuItem(
-                            value: 9,
-                            child: Text(context.l10n.priorityLowValue(9)),
-                          ),
-                        ],
-                        onChanged: canWrite
-                            ? (value) => setState(
-                                () => _draft = _draft.copyWith(
-                                  icalPriority: value,
-                                ),
-                              )
-                            : null,
-                      ),
-                    if (capabilities.supportsIcalPriority)
-                      DropdownButtonFormField<int>(
-                        isExpanded: true,
-                        initialValue: _draft.icalPriority,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.priority,
-                        ),
-                        items: [
-                          for (var value = 0; value <= 9; value++)
-                            DropdownMenuItem(
-                              value: value,
-                              child: Text(value == 0 ? '0 · —' : '$value'),
-                            ),
-                        ],
-                        onChanged: !canWrite
-                            ? null
-                            : (value) => setState(
-                                () => _draft = _draft.copyWith(
-                                  icalPriority: value,
-                                ),
-                              ),
-                      ),
-                  ],
-                ),
-              AndroidEditorGroup(
-                children: [
-                  if (capabilities.supportsLocation) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _location,
-                      enabled: canWrite,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.location,
-                      ),
-                      onChanged: (v) =>
-                          setState(() => _draft = _draft.copyWith(location: v)),
-                    ),
-                  ],
-                  if (capabilities.supportsLocation) _savedLocationAction(),
-                  if (capabilities.supportsUrl) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: _urlFieldKey,
-                      controller: _url,
-                      focusNode: _urlFocus,
-                      readOnly:
-                          !canWrite ||
-                          (storedLinks != null && links == null) ||
-                          links?.url?.isDerived == true,
-                      keyboardType: TextInputType.url,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.taskUrl,
-                        errorText:
-                            _showValidation &&
-                                !_draft.hasValidTaskUrlFor(capabilities)
-                            ? context.l10n.invalidTaskUrl
-                            : null,
-                      ),
-                      onChanged: (value) => setState(
-                        () => _draft = _draft.copyWith(taskUrl: value),
-                      ),
-                    ),
-                  ],
+              ],
+            ),
+            AndroidEditorGroup(
+              title: context.l10n.advancedSection,
+              children: [
+                if (widget.task != null && capabilities.supportsTaskReparenting)
+                  OutlinedButton.icon(
+                    onPressed: saving || !capabilities.canUpdateTasks
+                        ? null
+                        : _moveToTop,
+                    icon: const Icon(Icons.vertical_align_top),
+                    label: Text(context.l10n.moveToTop),
+                  ),
+                if (widget.task != null && capabilities.supportsDuplicate)
+                  OutlinedButton.icon(
+                    onPressed: saving || !capabilities.canCreateTasks
+                        ? null
+                        : _duplicate,
+                    icon: const Icon(Icons.copy_outlined),
+                    label: Text(context.l10n.duplicateTask),
+                  ),
+                if (widget.task != null)
+                  OutlinedButton.icon(
+                    onPressed: saving ? null : _export,
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: Text(context.l10n.export),
+                  ),
+              ],
+            ),
+            AndroidEditorGroup(
+              children: [
+                if (widget.task != null && capabilities.canDeleteTasks) ...[
+                  const SizedBox(height: 24),
+                  OutlinedButton.icon(
+                    onPressed: saving ? null : _delete,
+                    icon: const Icon(Icons.delete_outline),
+                    label: Text(context.l10n.deleteTask),
+                  ),
                 ],
-              ),
-              if (capabilities.supportsClassification ||
-                  capabilities.supportsPinning ||
-                  capabilities.supportsSubtaskVisibility)
-                AndroidEditorGroup(
-                  title: context.l10n.organizationSection,
-                  expanded:
-                      _draft.classification != 'PUBLIC' ||
-                      _draft.pinned ||
-                      _draft.hideSubtasks ||
-                      _draft.hideCompletedSubtasks,
-                  key: const ValueKey('android-task-ical-organization'),
-                  children: [
-                    if (capabilities.supportsClassification)
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: _draft.classification,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.classification,
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'PUBLIC',
-                            child: Text(context.l10n.classificationPublic),
-                          ),
-                          DropdownMenuItem(
-                            value: 'CONFIDENTIAL',
-                            child: Text(
-                              context.l10n.classificationConfidential,
-                            ),
-                          ),
-                          DropdownMenuItem(
-                            value: 'PRIVATE',
-                            child: Text(context.l10n.classificationPrivate),
-                          ),
-                        ],
-                        onChanged:
-                            !canWrite || !capabilities.canUpdateClassification
-                            ? null
-                            : (value) => setState(
-                                () => _draft = _draft.copyWith(
-                                  classification: value,
-                                ),
-                              ),
-                      ),
-                    if (capabilities.supportsPinning)
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(context.l10n.pinTask),
-                        value: _draft.pinned,
-                        onChanged: !canWrite
-                            ? null
-                            : (value) => setState(
-                                () => _draft = _draft.copyWith(pinned: value),
-                              ),
-                      ),
-                    if (capabilities.supportsSubtaskVisibility) ...[
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(context.l10n.hideSubtasks),
-                        value: _draft.hideSubtasks,
-                        onChanged: !canWrite
-                            ? null
-                            : (value) => setState(
-                                () => _draft = _draft.copyWith(
-                                  hideSubtasks: value,
-                                ),
-                              ),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(context.l10n.hideClosedSubtasks),
-                        value: _draft.hideCompletedSubtasks,
-                        onChanged: !canWrite
-                            ? null
-                            : (value) => setState(
-                                () => _draft = _draft.copyWith(
-                                  hideCompletedSubtasks: value,
-                                ),
-                              ),
-                      ),
-                    ],
-                  ],
-                ),
-              if (capabilities.supportsMultipleReminders)
-                AndroidEditorGroup(
-                  title: context.l10n.reminderGroup,
-                  expanded: _draft.alarms.isNotEmpty,
-                  key: const ValueKey('android-task-reminders'),
-                  children: [
-                    if (capabilities.supportsMultipleReminders) ...[
-                      const Divider(height: 32),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.notifications_outlined),
-                        title: Text(context.l10n.reminderGroup),
-                        trailing: IconButton(
-                          tooltip: context.l10n.addReminder,
-                          onPressed: canWrite ? _addAlarm : null,
-                          icon: const Icon(Icons.add),
-                        ),
-                      ),
-                      if (_draft.alarms.isEmpty) Text(context.l10n.noReminders),
-                      for (var index = 0; index < _draft.alarms.length; index++)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(_alarmLabel(_draft.alarms[index])),
-                          subtitle: !_canEditAlarm(_draft.alarms[index])
-                              ? Text(context.l10n.unsupportedReminder)
-                              : _draft.alarms[index].action.isEmpty ||
-                                    _draft.alarms[index].action == 'DISPLAY'
-                              ? null
-                              : Text(_draft.alarms[index].action),
-                          onTap: canWrite && _canEditAlarm(_draft.alarms[index])
-                              ? () => _addAlarm(index: index)
-                              : null,
-                          trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: !canWrite
-                                ? null
-                                : () => setState(
-                                    () => _draft = _draft.copyWith(
-                                      alarms: [
-                                        for (
-                                          var i = 0;
-                                          i < _draft.alarms.length;
-                                          i++
-                                        )
-                                          if (i != index) _draft.alarms[i],
-                                      ],
-                                    ),
-                                  ),
-                          ),
-                        ),
-                    ],
-                  ],
-                ),
-              if (capabilities.supportsAdvancedRecurrence &&
-                  (_draft.dueDate != null || _draft.microsoftStartDate != null))
-                AndroidEditorGroup(
-                  children: [
-                    if (capabilities.supportsRecurrence &&
-                        (!capabilities.supportsAdvancedRecurrence ||
-                            _draft.dueDate != null ||
-                            _draft.microsoftStartDate != null)) ...[
-                      const SizedBox(height: 12),
-                      if (capabilities.supportsAdvancedRecurrence)
-                        ListTile(
-                          key: const ValueKey(
-                            'android-task-advanced-recurrence',
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.repeat),
-                          title: Text(context.l10n.repeat),
-                          subtitle: Text(
-                            _taskRecurrence().isSupported
-                                ? recurrenceRuleSummary(
-                                    context,
-                                    _taskRecurrence(),
-                                    timeZone: _recurrenceReference?.timeZone,
-                                  )
-                                : context.l10n.unsupportedRecurrencePreserved,
-                          ),
-                          trailing: Icon(
-                            _taskRecurrence().isSupported
-                                ? Icons.chevron_right
-                                : Icons.lock_outline,
-                          ),
-                          enabled: canWrite && _taskRecurrence().isSupported,
-                          onTap: canWrite && _taskRecurrence().isSupported
-                              ? _editAdvancedRecurrence
-                              : null,
-                        )
-                      else
-                        DropdownButtonFormField<RecurrenceFrequency>(
-                          isExpanded: true,
-                          initialValue: _recurrenceFrequency,
-                          decoration: InputDecoration(
-                            labelText: context.l10n.repeat,
-                          ),
-                          items: [
-                            for (final frequency in RecurrenceFrequency.values)
-                              DropdownMenuItem(
-                                value: frequency,
-                                child: Text(
-                                  _recurrenceLabel(context, frequency),
-                                ),
-                              ),
-                          ],
-                          onChanged: canWrite ? _setRecurrence : null,
-                        ),
-                    ],
-                  ],
-                ),
-              if (capabilities.supportsReminderDateTime &&
-                  !capabilities.supportsMultipleReminders)
-                AndroidEditorGroup(
-                  title: context.l10n.reminderGroup,
-                  children: [
-                    if (!_draft.microsoftReminderEnabled)
-                      ListTile(
-                        leading: const Icon(Icons.add_alarm_outlined),
-                        title: Text(context.l10n.addReminder),
-                        onTap: canWrite
-                            ? () => _setReminderEnabled(true)
-                            : null,
-                      ),
-                    if (capabilities.supportsReminderDateTime &&
-                        !capabilities.supportsMultipleReminders &&
-                        _draft.microsoftReminderEnabled) ...[
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.event_outlined),
-                        title: Text(context.l10n.reminderDate),
-                        subtitle: Text(
-                          _draft.microsoftReminderDate ?? context.l10n.noDate,
-                        ),
-                        enabled: canWrite,
-                        onTap: canWrite ? _pickReminderDate : null,
-                      ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.alarm_outlined),
-                        title: Text(context.l10n.reminderTime),
-                        subtitle: Text(
-                          _draft.microsoftReminderTime ?? context.l10n.noDate,
-                        ),
-                        enabled: canWrite,
-                        onTap: canWrite ? _pickReminderTime : null,
-                      ),
-                    ],
-                    if (capabilities.supportsReminderDateTime &&
-                        !capabilities.supportsMultipleReminders &&
-                        _draft.microsoftReminderEnabled)
-                      ListTile(
-                        leading: const Icon(Icons.public),
-                        title: Text(context.l10n.selectTimeZone),
-                        subtitle: Text(
-                          _draft.microsoftReminderTimeZone ??
-                              ref.read(localTimeZoneProvider),
-                        ),
-                        onTap: !canWrite
-                            ? null
-                            : () async {
-                                final zone = await showAndroidTimeZonePicker(
-                                  context,
-                                  _draft.microsoftReminderTimeZone,
-                                );
-                                if (zone != null && mounted) {
-                                  setState(
-                                    () => _draft = _draft.copyWith(
-                                      microsoftReminderTimeZone: zone,
-                                    ),
-                                  );
-                                }
-                              },
-                      ),
-                    if (_draft.microsoftReminderEnabled)
-                      TextButton.icon(
-                        onPressed: canWrite
-                            ? () => _setReminderEnabled(false)
-                            : null,
-                        icon: const Icon(Icons.remove_circle_outline),
-                        label: Text(context.l10n.removeReminder),
-                      ),
-                  ],
-                ),
-              if (capabilities.supportsRecurrence &&
-                  !capabilities.supportsAdvancedRecurrence)
-                AndroidEditorGroup(
-                  children: [
-                    if (capabilities.supportsRecurrence &&
-                        (!capabilities.supportsAdvancedRecurrence ||
-                            _draft.dueDate != null ||
-                            _draft.microsoftStartDate != null)) ...[
-                      const SizedBox(height: 12),
-                      if (capabilities.supportsAdvancedRecurrence)
-                        ListTile(
-                          key: const ValueKey(
-                            'android-task-advanced-recurrence',
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.repeat),
-                          title: Text(context.l10n.repeat),
-                          subtitle: Text(
-                            _taskRecurrence().isSupported
-                                ? recurrenceRuleSummary(
-                                    context,
-                                    _taskRecurrence(),
-                                    timeZone: _recurrenceReference?.timeZone,
-                                  )
-                                : context.l10n.unsupportedRecurrencePreserved,
-                          ),
-                          trailing: Icon(
-                            _taskRecurrence().isSupported
-                                ? Icons.chevron_right
-                                : Icons.lock_outline,
-                          ),
-                          enabled: canWrite && _taskRecurrence().isSupported,
-                          onTap: canWrite && _taskRecurrence().isSupported
-                              ? _editAdvancedRecurrence
-                              : null,
-                        )
-                      else
-                        DropdownButtonFormField<RecurrenceFrequency>(
-                          isExpanded: true,
-                          initialValue: _recurrenceFrequency,
-                          decoration: InputDecoration(
-                            labelText: context.l10n.repeat,
-                          ),
-                          items: [
-                            for (final frequency in RecurrenceFrequency.values)
-                              DropdownMenuItem(
-                                value: frequency,
-                                child: Text(
-                                  _recurrenceLabel(context, frequency),
-                                ),
-                              ),
-                          ],
-                          onChanged: canWrite ? _setRecurrence : null,
-                        ),
-                    ],
-                  ],
-                ),
-              if ((capabilities.supportsImportance &&
-                      !capabilities.supportsIcalPriority) ||
-                  capabilities.supportsCategories)
-                AndroidEditorGroup(
-                  title: context.l10n.organizationSection,
-                  expanded:
-                      _draft.importance != 'normal' ||
-                      _draft.categories.isNotEmpty,
-                  key: const ValueKey('android-task-provider-organization'),
-                  children: [
-                    if (capabilities.supportsImportance &&
-                        !capabilities.supportsIcalPriority)
-                      DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        initialValue: _draft.importance,
-                        decoration: InputDecoration(
-                          labelText: context.l10n.importance,
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'low',
-                            child: Text(context.l10n.importanceLow),
-                          ),
-                          DropdownMenuItem(
-                            value: 'normal',
-                            child: Text(context.l10n.importanceNormal),
-                          ),
-                          DropdownMenuItem(
-                            value: 'high',
-                            child: Text(context.l10n.importanceHigh),
-                          ),
-                        ],
-                        onChanged: !canWrite
-                            ? null
-                            : (v) => setState(
-                                () => _draft = _draft.copyWith(importance: v),
-                              ),
-                      ),
-                    if (capabilities.supportsCategories)
-                      AndroidCategoryEditor(
-                        suggestions:
-                            ref
-                                .watch(
-                                  _androidTaskCategorySuggestionsProvider(
-                                    _accountId,
-                                  ),
-                                )
-                                .valueOrNull ??
-                            const [],
-                        values: _draft.categories,
-                        onChanged: canWrite
-                            ? (values) => setState(() {
-                                _draft = _draft.copyWith(categories: values);
-                                _categories.text = values.join(', ');
-                              })
-                            : null,
-                      ),
-                    if (_provider == BusyProvider.microsoft &&
-                        capabilities.supportsCategories)
-                      _microsoftCategories(canWrite),
-                  ],
-                ),
-              AndroidEditorGroup(
-                children: [
-                  if (widget.task != null &&
-                      capabilities.supportsTaskHierarchy) ...[
-                    const Divider(height: 32),
-                    StreamBuilder<TaskHierarchySnapshot>(
-                      stream: ref
-                          .read(tasksRepositoryForAccountProvider(_accountId))
-                          .watchTaskHierarchy(
-                            _draft.taskListId,
-                            (_observedTask?.id ?? widget.task!.id),
-                          ),
-                      builder: (context, snapshot) => _taskHierarchySection(
-                        snapshot.data ??
-                            const TaskHierarchySnapshot(
-                              parent: null,
-                              subtasks: [],
-                            ),
-                        capabilities,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              AndroidEditorGroup(
-                title: context.l10n.advancedSection,
-                children: [
-                  if (widget.task != null &&
-                      capabilities.supportsTaskReparenting)
-                    OutlinedButton.icon(
-                      onPressed: _saving || !capabilities.canUpdateTasks
-                          ? null
-                          : _moveToTop,
-                      icon: const Icon(Icons.vertical_align_top),
-                      label: Text(context.l10n.moveToTop),
-                    ),
-                  if (widget.task != null && capabilities.supportsDuplicate)
-                    OutlinedButton.icon(
-                      onPressed: _saving || !capabilities.canCreateTasks
-                          ? null
-                          : _duplicate,
-                      icon: const Icon(Icons.copy_outlined),
-                      label: Text(context.l10n.duplicateTask),
-                    ),
-                  if (widget.task != null)
-                    OutlinedButton.icon(
-                      onPressed: _saving ? null : _export,
-                      icon: const Icon(Icons.file_download_outlined),
-                      label: Text(context.l10n.export),
-                    ),
-                ],
-              ),
-              AndroidEditorGroup(
-                children: [
-                  if (widget.task != null && capabilities.canDeleteTasks) ...[
-                    const SizedBox(height: 24),
-                    OutlinedButton.icon(
-                      onPressed: _saving ? null : _delete,
-                      icon: const Icon(Icons.delete_outline),
-                      label: Text(context.l10n.deleteTask),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 40),
-            ],
-          ),
+              ],
+            ),
+            const SizedBox(height: 40),
+          ],
         ),
       ),
     );
@@ -2206,7 +1554,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         creationRecurrence: (provider: provider, rule: _taskRecurrence()),
       );
     });
-    await _persistRecovery();
+    await recovery.flush();
   }
 
   Future<void> _clearScheduledDate({required bool due}) async {
@@ -2314,80 +1662,6 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     }
   }
 
-  Widget _taskHierarchySection(
-    TaskHierarchySnapshot hierarchy,
-    TaskCollectionCapabilities capabilities,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        context.l10n.subtasks,
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      if (hierarchy.parent case final parent?)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.account_tree_outlined),
-          title: Text(parent.title),
-          subtitle: Text(context.l10n.parent),
-          onTap: _canNavigateHierarchy
-              ? () => _openHierarchyTask(parent)
-              : null,
-        ),
-      for (final subtask in hierarchy.subtasks)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: IconButton(
-            onPressed: _canWrite && capabilities.canUpdateTasks
-                ? () => _toggleSubtask(subtask)
-                : null,
-            icon: AndroidTaskCompletionIcon(completed: subtask.completed),
-          ),
-          title: Text(subtask.title),
-          trailing: subtask.kind == TaskSubtaskKind.checklistItem
-              ? PopupMenuButton<String>(
-                  key: ValueKey('android-checklist-actions-${subtask.id}'),
-                  enabled: _canWrite && capabilities.canUpdateTasks,
-                  onSelected: (action) {
-                    if (action == 'edit') {
-                      unawaited(_editChecklistSubtask(subtask));
-                    }
-                    if (action == 'delete') {
-                      unawaited(_deleteChecklistSubtask(subtask));
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Text(context.l10n.rename),
-                    ),
-                    if (capabilities.canDeleteTasks)
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Text(context.l10n.delete),
-                      ),
-                  ],
-                )
-              : subtask.hasChildren
-              ? const Icon(Icons.account_tree_outlined)
-              : null,
-          onTap: !_canNavigateHierarchy || subtask.task == null
-              ? null
-              : () => _openHierarchyTask(subtask.task!),
-        ),
-      OutlinedButton.icon(
-        onPressed:
-            _canWrite &&
-                capabilities.canCreateTasks &&
-                !(widget.task?.googleAssignment.isAssigned ?? false)
-            ? _createSubtask
-            : null,
-        icon: const Icon(Icons.add_task),
-        label: Text(context.l10n.createSubtask),
-      ),
-    ],
-  );
-
   bool _matchesTask(TaskEntity task) {
     final existing = _observedTask ?? widget.task;
     return mounted &&
@@ -2413,7 +1687,6 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   }
 
   void _rebindMovedTask(TaskEntity task) {
-    final oldRecoveryKey = _recoveryKey;
     final observed = _observedTask ?? widget.task!;
     final observedMetadata = observed.providerMetadataJson == null
         ? <String, Object?>{}
@@ -2449,352 +1722,27 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         taskListId: task.taskListId,
         taskId: task.id,
       );
-      _recoverySourceKey ??= oldRecoveryKey;
     });
-    unawaited(_persistRecovery());
+    unawaited(recovery.flush());
   }
 
-  Future<void> _returnToEditor(_AndroidTaskEditorState target) async {
-    if (!_canNavigateHierarchy) {
-      return;
-    }
-    final editors = [..._hierarchyAncestors, this];
-    final existingIndex = editors.indexOf(target);
-    if (existingIndex < 0) {
-      return;
-    }
-    final closing = editors.skip(existingIndex + 1).toList().reversed;
-    if (closing.any((editor) => editor._saving || !editor._recoveryLoaded)) {
-      return;
-    }
-    setState(() => _hierarchyNavigationPending = true);
+  void _setNavigationPending(bool value) =>
+      setState(() => _hierarchyNavigationPending = value);
+
+  Future<void> _runHierarchyWrite(
+    Future<void> Function(TasksRepository repository) write,
+  ) async {
+    if (!mounted || !_canWrite) return;
+    setState(() => saving = true);
     try {
-      for (final editor in closing) {
-        if (editor._hasPendingEdits && !await editor._confirmDiscardChanges()) {
-          return;
-        }
-        if (!mounted || !editor.mounted || !target.mounted) {
-          return;
-        }
-      }
-      for (final editor in closing) {
-        await editor._clearRecovery(finalCleanup: true);
-        if (!mounted || !editor.mounted || !target.mounted) {
-          return;
-        }
-        editor.setState(() => editor._allowPop = true);
-      }
-      if (!mounted || !target.mounted) {
-        return;
-      }
-      final targetRoute = ModalRoute.of(target.context);
-      Navigator.of(context).popUntil((route) => route == targetRoute);
+      await write(ref.read(tasksRepositoryForAccountProvider(_accountId)));
     } finally {
-      if (mounted) {
-        setState(() => _hierarchyNavigationPending = false);
-      }
+      if (mounted) setState(() => saving = false);
     }
   }
 
-  Future<void> _openHierarchyTask(TaskEntity task) async {
-    if (!_canNavigateHierarchy) {
-      return;
-    }
-    final editors = [..._hierarchyAncestors, this];
-    final existing = editors
-        .where((editor) => editor._matchesTask(task))
-        .firstOrNull;
-    if (existing != null) {
-      await _returnToEditor(existing);
-      return;
-    }
-    final sessions = _taskEditorNavigator(Navigator.of(context));
-    final active = await _findTaskEditor(sessions, task);
-    if (!mounted || !_canNavigateHierarchy) {
-      return;
-    }
-    if (active != null) {
-      await _revealTaskEditor(sessions, active);
-      return;
-    }
-    setState(() => _hierarchyNavigationPending = true);
-    final opening = _TaskEditorOpen(++sessions.generation)..task = task;
-    for (final id in task.identityIds) {
-      sessions.openings[_taskEditorKey(task.accountId, task.taskListId, id)] =
-          opening;
-    }
-    try {
-      final result = Navigator.of(context).push<AndroidTaskEditorResult>(
-        MaterialPageRoute<AndroidTaskEditorResult>(
-          fullscreenDialog: true,
-          builder: (_) => _TaskHierarchyEditors(
-            editors: editors,
-            child: AndroidTaskEditor(
-              accountId: _accountId,
-              provider: _provider,
-              task: task,
-              accountLabel: widget.accountLabel,
-              listLabel: _taskListLabel(task.taskListId),
-              onMutationStarted: widget.onMutationStarted,
-              onMutationCommitted: widget.onMutationCommitted,
-              onMutationFailed: widget.onMutationFailed,
-            ),
-          ),
-        ),
-      );
-      opening.result = result;
-      await result;
-    } finally {
-      sessions.openings.removeWhere(
-        (_, candidate) => identical(candidate, opening),
-      );
-      if (mounted) {
-        setState(() => _hierarchyNavigationPending = false);
-      }
-    }
-  }
-
-  Future<void> _toggleSubtask(TaskSubtaskEntity subtask) async {
-    if (!_canWrite) {
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      final repository = ref.read(
-        tasksRepositoryForAccountProvider(_accountId),
-      );
-      if (subtask.kind == TaskSubtaskKind.checklistItem) {
-        await repository.patchChecklistSubtask(
-          taskListId: _draft.taskListId,
-          parentTaskId: (_observedTask?.id ?? widget.task!.id),
-          checklistItemId: subtask.id,
-          observedItem: subtask.checklistItem,
-          completed: !subtask.completed,
-        );
-      } else {
-        await repository.patchTask(
-          _draft.taskListId,
-          subtask.id,
-          TaskPatchInput.completion(
-            !subtask.completed,
-            includeCompletedTimestamp: false,
-            observedOccurrenceKey: subtask.task?.occurrenceKey,
-          ),
-        );
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is TaskOccurrenceChangedException
-                  ? context.l10n.taskDraftConflict
-                  : '$error',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
-  Future<void> _editChecklistSubtask(TaskSubtaskEntity subtask) async {
-    if (!_canWrite) {
-      return;
-    }
-    final controller = TextEditingController(text: subtask.title);
-    var busy = false;
-    String? error;
-    final route = DialogRoute<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          Future<void> save() async {
-            if (busy) {
-              return;
-            }
-            final title = controller.text.trim();
-            if (title.isEmpty) {
-              setDialogState(() => error = context.l10n.invalidCollectionValue);
-              return;
-            }
-            setDialogState(() {
-              busy = true;
-              error = null;
-            });
-            setState(() => _saving = true);
-            try {
-              await ref
-                  .read(tasksRepositoryForAccountProvider(_accountId))
-                  .patchChecklistSubtask(
-                    taskListId: _draft.taskListId,
-                    parentTaskId: _observedTask?.id ?? widget.task!.id,
-                    checklistItemId: subtask.id,
-                    observedItem: subtask.checklistItem,
-                    title: title,
-                  );
-              if (dialogContext.mounted) {
-                Navigator.pop(dialogContext);
-              }
-            } on Object catch (failure) {
-              if (dialogContext.mounted) {
-                setDialogState(() {
-                  busy = false;
-                  error = '$failure';
-                });
-              }
-            } finally {
-              if (mounted) {
-                setState(() => _saving = false);
-              }
-            }
-          }
-
-          return PopScope<void>(
-            canPop: !busy,
-            child: AlertDialog(
-              title: Text(context.l10n.rename),
-              content: TextField(
-                key: const ValueKey('android-checklist-title'),
-                controller: controller,
-                autofocus: true,
-                enabled: !busy,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: context.l10n.title,
-                  errorText: error,
-                ),
-                onSubmitted: (_) => unawaited(save()),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: busy ? null : () => Navigator.pop(dialogContext),
-                  child: Text(context.l10n.cancel),
-                ),
-                FilledButton(
-                  onPressed: busy ? null : save,
-                  child: Text(context.l10n.save),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-    await Navigator.of(context, rootNavigator: true).push(route);
-    await route.completed;
-    controller.dispose();
-  }
-
-  Future<void> _deleteChecklistSubtask(TaskSubtaskEntity subtask) async {
-    if (!_canWrite) {
-      return;
-    }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(context.l10n.delete),
-        content: Text(context.l10n.deleteTaskConfirmation(subtask.title)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted || !_canWrite) {
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(tasksRepositoryForAccountProvider(_accountId))
-          .deleteChecklistSubtask(
-            taskListId: _draft.taskListId,
-            parentTaskId: _observedTask?.id ?? widget.task!.id,
-            checklistItemId: subtask.id,
-            observedItem: subtask.checklistItem,
-          );
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
-  Future<void> _createSubtask() async {
-    if (!_canWrite) {
-      return;
-    }
-    if (widget.task?.googleAssignment.isAssigned ?? false) {
-      return;
-    }
-    final controller = TextEditingController();
-    final route = DialogRoute<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(context.l10n.createSubtask),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(labelText: context.l10n.title),
-          onSubmitted: (value) {
-            if (value.trim().isNotEmpty) {
-              Navigator.pop(dialogContext, value);
-            }
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                Navigator.pop(dialogContext, controller.text);
-              }
-            },
-            child: Text(context.l10n.create),
-          ),
-        ],
-      ),
-    );
-    final title = await Navigator.of(context, rootNavigator: true).push(route);
-    await route.completed;
-    controller.dispose();
-    if (title == null || !mounted || !_canWrite) {
-      return;
-    }
-    try {
-      await ref
-          .read(tasksRepositoryForAccountProvider(_accountId))
-          .createSubtask(
-            taskListId: _draft.taskListId,
-            parentTaskId: (_observedTask?.id ?? widget.task!.id),
-            title: title,
-          );
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
-      }
-    }
+  void _openHierarchyTask(TaskEntity task) {
+    unawaited(_editorNavigator!.openChild(this, task));
   }
 
   Future<void> _pickDueTime() async {
@@ -3107,7 +2055,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
             ({int amount, String unit, TimeOfDay? time, Duration? original})
           >(
             context: context,
-            builder: (_) => _AndroidRelativeAlarmDialog(
+            builder: (_) => AndroidRelativeAlarmDialog(
               allDay: allDay,
               initialOffset: initialAlarm?.relativeOffset,
             ),
@@ -3164,82 +2112,6 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
 
   String _alarmLabel(IcalTaskAlarm alarm) => taskAlarmLabel(context, alarm);
 
-  Widget _microsoftCategories(bool canWrite) {
-    final catalog = ref.watch(microsoftMasterCategoriesProvider(_accountId));
-    return catalog.when(
-      loading: () => const LinearProgressIndicator(),
-      error: (_, _) => TextButton(
-        onPressed: () async {
-          _consentCancellation?.cancel();
-          final consent = AuthorizationCancellation();
-          _consentCancellation = consent;
-          try {
-            try {
-              await ref
-                  .read(microsoftCategoryAuthorizationProvider)
-                  ?.authorizeCategoryAccess(_accountId, cancellation: consent);
-              if (!mounted || consent.isCancelled) {
-                return;
-              }
-              if (mounted) {
-                ref.invalidate(microsoftMasterCategoriesProvider(_accountId));
-              }
-            } on Object {
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(context.l10n.outlookCategoriesUnavailable),
-                  ),
-                );
-              }
-            }
-          } finally {
-            consent.cancel();
-            if (identical(_consentCancellation, consent)) {
-              _consentCancellation = null;
-            }
-          }
-        },
-        child: Text(context.l10n.loadOutlookCategories),
-      ),
-      data: (categories) => Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          for (final category in categories)
-            FilterChip(
-              label: Text(category.displayName),
-              avatar: microsoftCategorySwatchArgb(category.color) == null
-                  ? null
-                  : CircleAvatar(
-                      backgroundColor: Color(
-                        microsoftCategorySwatchArgb(category.color)!,
-                      ),
-                      radius: 7,
-                    ),
-              selected: _draft.categories.contains(category.displayName),
-              onSelected: !canWrite
-                  ? null
-                  : (selected) {
-                      final values = [..._draft.categories];
-                      if (selected) {
-                        if (!values.contains(category.displayName)) {
-                          values.add(category.displayName);
-                        }
-                      } else {
-                        values.remove(category.displayName);
-                      }
-                      setState(() {
-                        _categories.text = values.join(', ');
-                        _draft = _draft.copyWith(categories: values);
-                      });
-                    },
-            ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _save() async {
     if (!_canWrite || _attachmentsKey.currentState?.finishLink() == false) {
       return;
@@ -3267,7 +2139,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       await _commitDraftMovement();
       return;
     }
-    setState(() => _saving = true);
+    setState(() => saving = true);
     final existing = widget.task;
     final pendingResult = existing == null
         ? null
@@ -3295,14 +2167,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         occurrenceKey: pendingResult?.occurrenceKey,
       );
       widget.onMutationCommitted?.call(result);
-      if (mounted) {
-        await _clearRecovery(finalCleanup: true);
-        if (!mounted) {
-          return;
-        }
-        setState(() => _allowPop = true);
-        Navigator.pop(context, result);
-      }
+      await finishMutation(result);
     } on Object catch (error) {
       if (pendingResult != null && !mutationPersisted) {
         widget.onMutationFailed?.call();
@@ -3323,7 +2188,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       }
     } finally {
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => saving = false);
       }
     }
   }
@@ -3341,13 +2206,10 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
   }
 
   Future<void> _useLatestTask() async {
-    if (!_canWrite ||
-        !await _confirmDiscardChanges() ||
-        !mounted ||
-        !_canWrite) {
+    if (!_canWrite || !await confirmDiscard() || !mounted || !_canWrite) {
       return;
     }
-    setState(() => _saving = true);
+    setState(() => saving = true);
     try {
       final latest = await ref
           .read(tasksRepositoryForAccountProvider(_accountId))
@@ -3367,6 +2229,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         );
         return;
       }
+      if (!await discardDraft(close: false) || !mounted) return;
       setState(() {
         _observedTask = latest;
         _recoveryComparisonTask = null;
@@ -3383,7 +2246,6 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         _recurrenceFrequency = _taskRecurrence().frequency;
         _syncControllersFromDraft();
       });
-      await _clearRecovery();
     } on Object catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -3391,7 +2253,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       }
     } finally {
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => saving = false);
       }
     }
   }
@@ -3425,7 +2287,6 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     _notes.text = _draft.notes;
     _location.text = _draft.location;
     _url.text = _draft.taskUrl;
-    _categories.text = _draft.categories.join(', ');
   }
 
   void _syncDraftFromControllers() {
@@ -3434,14 +2295,6 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       notes: _notes.text,
       location: _location.text,
       taskUrl: _url.text,
-      // Keep category values containing commas when their display is unchanged.
-      categories: _categories.text == _draft.categories.join(', ')
-          ? _draft.categories
-          : _categories.text
-                .split(',')
-                .map((e) => e.trim())
-                .where((e) => e.isNotEmpty)
-                .toList(),
     );
   }
 
@@ -3467,7 +2320,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
 
   Future<void> _revealInvalidField(GlobalKey key, FocusNode? focus) async {
     final generation = ++_validationGeneration;
-    bool active() => mounted && !_saving && generation == _validationGeneration;
+    bool active() => mounted && !saving && generation == _validationGeneration;
     await WidgetsBinding.instance.endOfFrame;
     if (!active() || !_formScroll.hasClients) {
       return;
@@ -3714,7 +2567,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     if (confirmed != true || !mounted || !_canWrite) {
       return;
     }
-    setState(() => _saving = true);
+    setState(() => saving = true);
     final result = AndroidTaskEditorResult(
       action: AndroidTaskEditorAction.deleted,
       accountId: _accountId,
@@ -3734,14 +2587,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
           );
       mutationPersisted = true;
       widget.onMutationCommitted?.call(result);
-      if (mounted) {
-        await _clearRecovery(finalCleanup: true);
-        if (!mounted) {
-          return;
-        }
-        setState(() => _allowPop = true);
-        Navigator.pop(context, result);
-      }
+      await finishMutation(result);
     } on Object catch (error) {
       if (!mutationPersisted) {
         widget.onMutationFailed?.call();
@@ -3752,7 +2598,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       }
     } finally {
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => saving = false);
       }
     }
   }
@@ -3761,7 +2607,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     if (!_canWrite) {
       return;
     }
-    setState(() => _saving = true);
+    setState(() => saving = true);
     try {
       final repository = ref.read(
         tasksRepositoryForAccountProvider(_accountId),
@@ -3798,7 +2644,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       if (!allowed ||
           !mounted ||
           !_capabilities.canCreateTasks ||
-          !_recoveryLoaded ||
+          !recovery.ready ||
           _hierarchyNavigationPending ||
           taskId != (_observedTask?.id ?? widget.task!.id)) {
         return;
@@ -3829,7 +2675,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       }
     } finally {
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => saving = false);
       }
     }
   }
@@ -3840,7 +2686,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       return;
     }
     final saveEdits = _hasDraftEdits;
-    setState(() => _saving = true);
+    setState(() => saving = true);
     final result = AndroidTaskEditorResult(
       action: AndroidTaskEditorAction.moved,
       accountId: _accountId,
@@ -3858,7 +2704,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       if (saveEdits) {
         await _persistTaskDraft();
         patchPersisted = true;
-        await _persistRecovery();
+        await recovery.flush();
       }
       await repository.moveTask(
         TaskMoveInput(
@@ -3876,17 +2722,12 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
         previousTaskListId: result.previousTaskListId,
       );
       widget.onMutationCommitted?.call(committedResult);
-      await _clearRecovery(finalCleanup: true);
-      if (!mounted) {
-        return;
-      }
-      setState(() => _allowPop = true);
-      Navigator.pop(context, committedResult);
+      await finishMutation(committedResult);
     } on Object catch (error) {
       if (!mutationPersisted) {
         widget.onMutationFailed?.call();
       }
-      await _persistRecovery();
+      await recovery.flush();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -3900,7 +2741,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       }
     } finally {
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => saving = false);
       }
     }
   }
@@ -3909,7 +2750,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     if (!_canWrite) {
       return;
     }
-    setState(() => _saving = true);
+    setState(() => saving = true);
     try {
       await ref
           .read(tasksRepositoryForAccountProvider(_accountId))
@@ -3930,261 +2771,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       }
     } finally {
       if (mounted) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
-  Future<void> _uploadTaskAttachment() async {
-    final task = widget.task;
-    if (task == null ||
-        task.pendingDelete ||
-        task.id.startsWith('local-task-')) {
-      return;
-    }
-    final document = await BusyMaxAndroidPlatform.instance.openDocument(
-      mimeTypes: const ['*/*'],
-      maximumBytes: 25 * 1024 * 1024,
-    );
-    if (document == null || !mounted) {
-      return;
-    }
-    final name = safeAttachmentFileName(document.name ?? '');
-    if (name == null) {
-      _attachmentError(const FormatException('Invalid attachment name.'));
-      return;
-    }
-    setState(() => _attachmentBusy = true);
-    try {
-      final client = ref.read(
-        microsoftTodoApiClientForAccountProvider(_accountId),
-      );
-      if (client is! MicrosoftTodoAttachmentsApiClient) {
-        throw StateError('Microsoft task attachments are unavailable.');
-      }
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .uploadTask(
-            client: client as MicrosoftTodoAttachmentsApiClient,
-            accountId: _accountId,
-            taskListId: task.taskListId,
-            taskId: task.id,
-            name: name,
-            contentType: document.mimeType ?? 'application/octet-stream',
-            bytes: document.bytes,
-          );
-      _reloadTaskAttachments();
-    } on Object catch (error) {
-      _reloadTaskAttachments();
-      _attachmentError(error);
-    } finally {
-      if (mounted) {
-        setState(() => _attachmentBusy = false);
-      }
-    }
-  }
-
-  Future<void> _reconcileTaskUpload() async {
-    final task = widget.task;
-    if (task == null) {
-      return;
-    }
-    setState(() => _attachmentBusy = true);
-    try {
-      final client = ref.read(
-        microsoftTodoApiClientForAccountProvider(_accountId),
-      );
-      if (client is! MicrosoftTodoAttachmentsApiClient) {
-        return;
-      }
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .reconcileTask(
-            client: client as MicrosoftTodoAttachmentsApiClient,
-            accountId: _accountId,
-            taskListId: task.taskListId,
-            taskId: task.id,
-          );
-      _reloadTaskAttachments();
-    } on Object catch (error) {
-      _attachmentError(error);
-    } finally {
-      if (mounted) {
-        setState(() => _attachmentBusy = false);
-      }
-    }
-  }
-
-  Future<void> _cancelTaskUpload() async {
-    final task = widget.task;
-    if (task == null) {
-      return;
-    }
-    setState(() => _attachmentBusy = true);
-    try {
-      final client = ref.read(
-        microsoftTodoApiClientForAccountProvider(_accountId),
-      );
-      if (client is! MicrosoftTodoAttachmentsApiClient) {
-        return;
-      }
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .cancelTask(
-            client: client as MicrosoftTodoAttachmentsApiClient,
-            accountId: _accountId,
-            taskListId: task.taskListId,
-            taskId: task.id,
-          );
-      _reloadTaskAttachments();
-    } on Object catch (error) {
-      _attachmentError(error);
-    } finally {
-      if (mounted) {
-        setState(() => _attachmentBusy = false);
-      }
-    }
-  }
-
-  Future<void> _resolveTaskUpload({required bool exists}) async {
-    final task = widget.task;
-    if (task == null) {
-      return;
-    }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(exists ? context.l10n.completed : context.l10n.retry),
-        content: Text(context.l10n.attachmentUploadUnresolved),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(exists ? context.l10n.completed : context.l10n.retry),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) {
-      return;
-    }
-    ref
-        .read(attachmentUploadCoordinatorProvider)
-        .resolveUncertainManually(
-          AttachmentUploadCoordinator.taskKey(
-            _accountId,
-            task.taskListId,
-            task.id,
-          ),
-          exists: exists,
-        );
-    _reloadTaskAttachments();
-  }
-
-  Future<void> _deleteTaskAttachment(
-    MicrosoftTodoAttachmentDto attachment,
-  ) async {
-    final task = widget.task;
-    if (task == null ||
-        task.pendingDelete ||
-        task.id.startsWith('local-task-')) {
-      return;
-    }
-    setState(() => _attachmentBusy = true);
-    try {
-      final client = ref.read(
-        microsoftTodoApiClientForAccountProvider(_accountId),
-      );
-      if (client is! MicrosoftTodoAttachmentsApiClient) {
-        throw StateError('Microsoft task attachments are unavailable.');
-      }
-      await (client as MicrosoftTodoAttachmentsApiClient).deleteTaskAttachment(
-        taskListId: task.taskListId,
-        taskId: task.id,
-        attachmentId: attachment.id,
-      );
-      ref
-          .read(attachmentUploadCoordinatorProvider)
-          .attachmentRemoved(
-            AttachmentUploadCoordinator.taskKey(
-              _accountId,
-              task.taskListId,
-              task.id,
-            ),
-            attachment.id,
-          );
-      _reloadTaskAttachments();
-    } on Object catch (error) {
-      _attachmentError(error);
-    } finally {
-      if (mounted) {
-        setState(() => _attachmentBusy = false);
-      }
-    }
-  }
-
-  void _reloadTaskAttachments() {
-    final task = widget.task;
-    if (task == null) {
-      return;
-    }
-    final key = (
-      accountId: _accountId,
-      taskListId: task.taskListId,
-      taskId: task.id,
-    );
-    ref.invalidate(microsoftTaskAttachmentsProvider(key));
-    final future = ref.read(microsoftTaskAttachmentsProvider(key).future);
-    if (mounted) {
-      setState(() {
-        _attachmentsFuture = future;
-      });
-    }
-  }
-
-  void _attachmentError(Object error) {
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.exportFailed('$error'))),
-    );
-  }
-
-  Future<void> _downloadTaskAttachment(
-    MicrosoftTodoAttachmentDto attachment,
-  ) async {
-    final task = widget.task;
-    final name = safeAttachmentFileName(attachment.name);
-    if (task == null || !attachment.isFile || name == null) {
-      return;
-    }
-    try {
-      final client = ref.read(
-        microsoftTodoApiClientForAccountProvider(_accountId),
-      );
-      if (client is! MicrosoftTodoAttachmentsApiClient) {
-        throw StateError('Microsoft task attachments are unavailable.');
-      }
-      final bytes = await (client as MicrosoftTodoAttachmentsApiClient)
-          .downloadTaskAttachment(
-            taskListId: task.taskListId,
-            taskId: task.id,
-            attachmentId: attachment.id,
-          );
-      await BusyMaxAndroidPlatform.instance.createDocument(
-        suggestedName: name,
-        mimeType: attachment.contentType ?? 'application/octet-stream',
-        bytes: Uint8List.fromList(bytes),
-      );
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.exportFailed('$error'))),
-        );
+        setState(() => saving = false);
       }
     }
   }
@@ -4233,494 +2820,76 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
     }
   }
 
-  Future<void> _requestClose() async {
-    if (_saving) {
-      return;
-    }
-    if (!_hasPendingEdits || await _confirmDiscardChanges()) {
-      if (!mounted) {
-        return;
-      }
-      await _clearRecovery(finalCleanup: true);
-      if (!mounted) {
-        return;
-      }
-      setState(() => _allowPop = true);
-      Navigator.pop(context);
-    }
+  @override
+  String get discardMessage => context.l10n.discardChangesConfirmation;
+
+  @override
+  Future<AndroidDraftCandidate?> loadDraft(AndroidDraftReader read) async {
+    final task = widget.task;
+    final accountId = _accountId;
+    final draft = await findAndroidTaskDraft(
+      read: read,
+      currentKey: recoveryKey,
+      accountId: accountId,
+      initialListId: _initialDraft.taskListId,
+      task: task,
+      allowLegacyCreation: widget.initialDue == null,
+      readTask: (listId, taskId) async {
+        if (!mounted) return null;
+        return ref
+            .read(tasksRepositoryForAccountProvider(accountId))
+            .readTask(listId, taskId);
+      },
+    );
+    if (draft == null || !mounted || accountId != _accountId) return null;
+    final receipts = CreationReceiptStore(ref.read(databaseProvider));
+    return decodeAndroidDraft(() async {
+      final form = await readAndroidTaskRecovery(
+        key: draft.key,
+        raw: draft.raw,
+        map: draft.data,
+        task: task,
+        initial: _draft,
+        accountId: accountId,
+        provider: _provider,
+        localTimeZone: ref.read(localTimeZoneProvider),
+        hasCommitted: (id) => receipts.hasCommitted(CreationKind.task, id),
+        now: DateTime.now(),
+      );
+      if (form == null) return ObsoleteDraft(draft.key);
+      return DraftToRestore(
+        draft.key,
+        () => _restoreForm(form),
+        conflict: form.conflict,
+      );
+    });
   }
 
-  Future<bool> _confirmDiscardChanges() async =>
-      await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(context.l10n.discardChanges),
-          content: Text(context.l10n.discardChangesConfirmation),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(context.l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(context.l10n.discardChangesAction),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-
-  Future<void> _restoreRecovery() async {
-    try {
-      final storage = ref.read(secureStorageProvider);
-      String? raw;
-      String? recoverySourceKey;
-      final keys = <String>{_recoveryKey};
-      final task = widget.task;
-      if (task != null) {
-        for (final listId in [task.taskListId, ...task.previousTaskListIds]) {
-          for (final identity in task.identityIds) {
-            keys.add(_taskRecoveryKey(_accountId, listId, identity));
-          }
-        }
-        // Existing v2 records used an account/task key. Their payload still
-        // has the list scope, so only a verified scope may claim that record.
-        for (final identity in task.identityIds) {
-          keys.add('busymax.android.task-draft.$_accountId.$identity');
-        }
-      } else if (widget.initialDue == null) {
-        keys.add(
-          'busymax.android.task-draft.$_accountId.'
-          'new-${_initialDraft.taskListId}',
-        );
-      }
-      for (final key in keys) {
-        final candidate = await storage.read(key: key);
-        if (candidate == null) {
-          continue;
-        }
-        final Object? value;
-        try {
-          value = jsonDecode(candidate);
-        } on FormatException {
-          continue;
-        }
-        if (value is! Map) {
-          continue;
-        }
-        final listId = value['taskListId'];
-        final scopeMatches = task == null
-            ? listId == _initialDraft.taskListId
-            : listId == task.taskListId ||
-                  task.previousTaskListIds.contains(listId);
-        if (value['accountId'] != _accountId ||
-            !scopeMatches ||
-            (task != null &&
-                value['taskId'] != null &&
-                !task.matchesIdentity(value['taskId'].toString()))) {
-          // Another list may legitimately contain the same provider ID. It
-          // keeps both its draft and ownership of its original recovery key.
-          continue;
-        }
-        if (task != null && listId != task.taskListId && listId is String) {
-          final source = await ref
-              .read(tasksRepositoryForAccountProvider(_accountId))
-              .readTask(listId, value['taskId']?.toString() ?? task.id);
-          if (source != null) {
-            continue;
-          }
-        }
-        if (candidate.isNotEmpty) {
-          raw = candidate;
-          recoverySourceKey = key;
-          break;
-        }
-      }
-      if (raw == null) {
-        return;
-      }
-      final value = jsonDecode(raw);
-      if (value is! Map) {
-        return;
-      }
-      final map = value.cast<String, Object?>();
-      final savedAt = DateTime.tryParse(map['savedAt']?.toString() ?? '');
-      if (savedAt == null ||
-          DateTime.now().difference(savedAt).abs() > const Duration(days: 14) ||
-          map['v'] != 2 ||
-          map['accountId'] != _accountId ||
-          (widget.task == null &&
-              map['taskListId'] != _initialDraft.taskListId) ||
-          (widget.task != null &&
-              map['taskId'] != null &&
-              !widget.task!.matchesIdentity(map['taskId'].toString()))) {
-        await _clearRecovery(sourceKey: recoverySourceKey);
-        return;
-      }
-      final creationId = task == null
-          ? recoverAndroidCreationId(map['creationId'], recoverySourceKey!, raw)
-          : null;
-      if (creationId != null &&
-          await CreationReceiptStore(ref.read(databaseProvider))
-              .hasCommitted(CreationKind.task, creationId)) {
-        await storage.delete(key: recoverySourceKey!);
-        return;
-      }
-      TaskEntity? recoveredObserved;
-      final rawObserved = map['observedTask'];
-      final recoveryBaselineUnavailable =
-          widget.task != null && rawObserved is! Map;
-      final recoveryOriginalBaseTitle = map['baseTitle'] as String?;
-      if (widget.task != null && rawObserved is Map) {
-        recoveredObserved = TaskEntity.fromDraftBaselineJson(
-          rawObserved.cast<String, Object?>(),
-        );
-        if (recoveredObserved.accountId != _accountId ||
-            !widget.task!.matchesIdentity(recoveredObserved.id)) {
-          await _clearRecovery(sourceKey: recoverySourceKey);
-          return;
-        }
-      }
-      final rawComparison = map['originalObservedTask'];
-      final recoveryComparisonTask = rawComparison is Map
-          ? TaskEntity.fromDraftBaselineJson(
-              rawComparison.cast<String, Object?>(),
-            )
-          : recoveredObserved;
-      final currentValues = _recoveryValues(_draft);
-      final baselineValues = recoveredObserved == null
-          ? {...currentValues, 'title': map['baseTitle']}
-          : _recoveryValues(
-              TaskDetailsDraft.fromTask(
-                recoveredObserved,
-                ref.read(localTimeZoneProvider),
-              ),
-            );
-      final restoredValues = <String, Object?>{...currentValues};
-      for (final key in currentValues.keys) {
-        if (map.containsKey(key) &&
-            jsonEncode(map[key]) != jsonEncode(baselineValues[key])) {
-          restoredValues[key] = map[key];
-        }
-      }
-      // These fields belong to the recovered editor session. An existing
-      // task's fresh draft has no value for them, even when it has attachments.
-      for (final key in const [
-        'icalAttachments',
-        'attachmentsBaseline',
-        'taskAssignment',
-        'taskParticipants',
-        'pendingAttachmentLink',
-      ]) {
-        if (map.containsKey(key)) restoredValues[key] = map[key];
-      }
-      if (recoveredObserved != null && widget.task != null) {
-        final original = recoveredObserved.toDraftBaselineJson();
-        final composed = widget.task!.toDraftBaselineJson();
-        for (final field in ['rawJson', 'etag', 'updatedUtc']) {
-          composed[field] = original[field];
-        }
-        const groups = <String, List<String>>{
-          'title': ['title'],
-          'notes': ['notes', 'bodyContent', 'bodyContentType'],
-          'dueDate': ['dueUtc', 'microsoftDueDateTime', 'microsoftDueTimeZone'],
-          'dueTime': ['dueUtc', 'microsoftDueDateTime', 'microsoftDueTimeZone'],
-          'dueTimeZone': [
-            'dueUtc',
-            'microsoftDueDateTime',
-            'microsoftDueTimeZone',
-          ],
-          'startDate': ['microsoftStartDateTime', 'microsoftStartTimeZone'],
-          'startTime': ['microsoftStartDateTime', 'microsoftStartTimeZone'],
-          'startTimeZone': ['microsoftStartDateTime', 'microsoftStartTimeZone'],
-          'reminderEnabled': [
-            'microsoftIsReminderOn',
-            'microsoftReminderDateTime',
-            'microsoftReminderTimeZone',
-          ],
-          'reminderDate': [
-            'microsoftIsReminderOn',
-            'microsoftReminderDateTime',
-            'microsoftReminderTimeZone',
-          ],
-          'reminderTime': [
-            'microsoftIsReminderOn',
-            'microsoftReminderDateTime',
-            'microsoftReminderTimeZone',
-          ],
-          'reminderTimeZone': [
-            'microsoftIsReminderOn',
-            'microsoftReminderDateTime',
-            'microsoftReminderTimeZone',
-          ],
-          'recurrenceJson': ['recurrenceJson'],
-          'importance': ['importance'],
-          'categories': ['categoriesJson'],
-          'icalPriority': ['icalPriority'],
-          'percentComplete': [
-            'percentComplete',
-            'providerStatus',
-            'status',
-            'completedUtc',
-          ],
-          'taskStatus': [
-            'percentComplete',
-            'providerStatus',
-            'status',
-            'completedUtc',
-          ],
-          'completedDate': [
-            'percentComplete',
-            'providerStatus',
-            'status',
-            'completedUtc',
-          ],
-          'completedTime': [
-            'percentComplete',
-            'providerStatus',
-            'status',
-            'completedUtc',
-          ],
-          'location': ['taskLocation', 'locationLatitude', 'locationLongitude'],
-          'taskUrl': ['taskUrl'],
-          'classification': ['taskClassification'],
-          'pinned': ['taskPinned'],
-          'hideSubtasks': ['taskHideSubtasks'],
-          'hideCompletedSubtasks': ['taskHideCompletedSubtasks'],
-          'alarms': ['taskAlarmsJson'],
-        };
-        for (final entry in groups.entries) {
-          if (map.containsKey(entry.key) &&
-              jsonEncode(map[entry.key]) !=
-                  jsonEncode(baselineValues[entry.key])) {
-            for (final field in entry.value) {
-              composed[field] = original[field];
-            }
-          }
-        }
-        recoveredObserved = TaskEntity.fromDraftBaselineJson(composed);
-      }
-      final recoveredConcurrentState =
-          widget.task != null &&
-          (map['baseTitle'] != _initialDraft.title ||
-              map['taskListId'] != _initialDraft.taskListId ||
-              (recoveredObserved != null &&
-                  jsonEncode(baselineValues) != jsonEncode(currentValues)));
-      final values = widget.task == null ? map : restoredValues;
-      final alarms = <IcalTaskAlarm>[];
-      for (final rawAlarm in values['alarms'] as List? ?? const []) {
-        if (rawAlarm is Map) {
-          alarms.add(IcalTaskAlarm.fromJson(rawAlarm.cast<String, Object?>()));
-        }
-      }
-      final recoveredAccountId = widget.task == null
-          ? map['destinationAccountId']?.toString() ?? widget.accountId
-          : _accountId;
-      final recoveredProvider = widget.task == null
-          ? BusyProvider.values
-                    .where((p) => p.name == map['destinationProvider'])
-                    .firstOrNull ??
-                widget.provider
-          : _provider;
-      var recovered = _draft.copyWith(
-        taskListId: widget.task == null
-            ? map['destinationTaskListId']?.toString() ??
-                  _initialDraft.taskListId
-            : _draft.taskListId,
-        observedTask: recoveredObserved ?? _observedTask,
-        title: values['title']?.toString() ?? _draft.title,
-        notes: values['notes']?.toString() ?? _draft.notes,
-        dueDate: values['dueDate'],
-        microsoftDueTime: values['dueTime'],
-        microsoftDueTimeZone: values['dueTimeZone']?.toString(),
-        microsoftStartDate: values['startDate'],
-        microsoftStartTime: values['startTime'],
-        microsoftStartTimeZone: values['startTimeZone']?.toString(),
-        microsoftReminderEnabled:
-            values['reminderEnabled'] as bool? ??
-            _draft.microsoftReminderEnabled,
-        microsoftReminderDate: values['reminderDate'],
-        microsoftReminderTime: values['reminderTime'],
-        microsoftReminderTimeZone: values['reminderTimeZone']?.toString(),
-        recurrenceJson: values['recurrenceJson'],
-        importance: values['importance']?.toString(),
-        categories: (values['categories'] as List? ?? const [])
-            .map((value) => value.toString())
-            .toList(),
-        icalPriority: values['icalPriority'] as int?,
-        percentComplete: values['percentComplete'] as int?,
-        taskStatus: values['taskStatus'],
-        completedDate: values['completedDate'],
-        completedTime: values['completedTime'],
-        location: values['location']?.toString(),
-        taskUrl: values['taskUrl']?.toString(),
-        attachments: DavRawPropertyValue.listFromJson(
-          values['icalAttachments'],
-        ),
-        attachmentsBaseline: values['attachmentsBaseline'] as String?,
-        assignment: DavTaskAssignmentDraft.fromJson(values['taskAssignment']),
-        participants: DavParticipantsDraft.fromJson(values['taskParticipants']),
-        classification: values['classification']?.toString(),
-        pinned: values['pinned'] as bool?,
-        hideSubtasks: values['hideSubtasks'] as bool?,
-        hideCompletedSubtasks: values['hideCompletedSubtasks'] as bool?,
-        alarms: alarms,
-      );
-      final rawPendingLink = values['pendingAttachmentLink'];
-      final DavPendingAttachmentLink? recoveredPendingLink =
-          rawPendingLink is Map && rawPendingLink['text'] is String
-          ? (
-              index: rawPendingLink['index'] as int?,
-              text: rawPendingLink['text'] as String,
-            )
-          : null;
-      RecurrenceRule? creationRule;
-      final rawCreationRecurrence = map['creationRecurrence'];
-      if (widget.task == null && rawCreationRecurrence is Map) {
-        final raw = rawCreationRecurrence;
-        final creation = raw.cast<String, Object?>();
-        final provider = BusyProvider.values
-            .where((value) => value.name == creation['provider'])
-            .firstOrNull;
-        final base =
-            DateTime.tryParse(recovered.dueDate ?? '') ?? DateTime.now();
-        creationRule = RecurrenceRule.fromJson(
-          creation['rule']?.toString(),
-          baseDate: base,
-        );
-        if (provider != recoveredProvider || !creationRule.isSupported) {
-          await _clearRecovery(sourceKey: recoverySourceKey);
-          return;
-        }
-        recovered = recovered.copyWith(
-          creationRecurrence: (provider: provider!, rule: creationRule),
-        );
-      }
-      if (!mounted) {
-        return;
-      }
-      final pendingMoveDestinationId =
-          map['pendingMoveDestinationId'] as String?;
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) {
-        return;
-      }
-      final recover = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(context.l10n.discardChanges),
-          content: Text(
-            recoveredConcurrentState
-                ? context.l10n.taskDraftConflict
-                : context.l10n.discardChangesConfirmation,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(context.l10n.discardChangesAction),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(context.l10n.nextcloudRestore),
-            ),
-          ],
-        ),
-      );
-      if (recover != true) {
-        await _clearRecovery(sourceKey: recoverySourceKey);
-        return;
-      }
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _creationId = creationId;
-        _creationAccountId = recoveredAccountId;
-        _creationProvider = recoveredProvider;
-        _recoverySourceKey = recoverySourceKey;
-        _recoveryBaselineUnavailable = recoveryBaselineUnavailable;
-        _recoveryOriginalBaseTitle = recoveryOriginalBaseTitle;
-        _recoveryComparisonTask = recoveryComparisonTask;
-        _observedTask = recoveredObserved ?? _observedTask;
-        _pendingAttachmentLink = recoveredPendingLink;
-        _pendingMoveDestinationId = pendingMoveDestinationId;
-        if (_pendingMoveDestinationId == recovered.taskListId) {
-          _pendingMoveDestinationId = null;
-        }
-        _draft = recovered;
-        _undatedAllDay = map['scheduledAllDay'] as bool? ?? true;
-        _recurrenceFrequency =
-            creationRule?.frequency ?? _taskRecurrence().frequency;
-        _syncControllersFromDraft();
-      });
-    } on Object {
-      // A malformed/locked recovery entry must never block the editor.
-    } finally {
-      if (mounted) {
-        setState(() => _recoveryLoaded = true);
-      } else {
-        _recoveryLoaded = true;
-      }
-    }
+  void _restoreForm(RecoveredAndroidTask form) {
+    _creationId = form.creationId;
+    _creationAccountId = form.accountId;
+    _creationProvider = form.provider;
+    _recoveryBaselineUnavailable = form.baselineUnavailable;
+    _recoveryOriginalBaseTitle = form.baseTitle;
+    _recoveryComparisonTask = form.comparison;
+    _observedTask = form.draft.observedTask ?? _observedTask;
+    _pendingAttachmentLink = form.pendingLink;
+    _pendingMoveDestinationId = form.moveDestination;
+    _draft = form.draft;
+    _undatedAllDay = form.allDay;
+    _recurrenceFrequency =
+        _draft.creationRecurrence?.rule.frequency ??
+        _taskRecurrence().frequency;
+    _syncControllersFromDraft();
   }
 
-  Map<String, Object?> _recoveryValues(TaskDetailsDraft draft) => {
-    'title': draft.title,
-    'notes': draft.notes,
-    'dueDate': draft.dueDate,
-    'dueTime': draft.microsoftDueTime,
-    'dueTimeZone': draft.microsoftDueTimeZone,
-    'startDate': draft.microsoftStartDate,
-    'startTime': draft.microsoftStartTime,
-    'startTimeZone': draft.microsoftStartTimeZone,
-    'reminderEnabled': draft.microsoftReminderEnabled,
-    'reminderDate': draft.microsoftReminderDate,
-    'reminderTime': draft.microsoftReminderTime,
-    'reminderTimeZone': draft.microsoftReminderTimeZone,
-    'recurrenceJson': draft.recurrenceJson,
-    'importance': draft.importance,
-    'categories': draft.categories,
-    'icalPriority': draft.icalPriority,
-    'percentComplete': draft.percentComplete,
-    'taskStatus': draft.taskStatus,
-    'completedDate': draft.completedDate,
-    'completedTime': draft.completedTime,
-    'location': draft.location,
-    'taskUrl': draft.taskUrl,
-    if (draft.attachments case final attachments?)
-      'icalAttachments': [for (final item in attachments) item.toJson()],
-    if (draft.attachmentsBaseline case final baseline?)
-      'attachmentsBaseline': baseline,
-    if (draft.participants case final participants?)
-      'taskParticipants': participants.toJson(),
-    if (draft.assignment case final assignment?)
-      'taskAssignment': assignment.toJson(),
-    if (_pendingAttachmentLink case final pending?)
-      'pendingAttachmentLink': {'index': pending.index, 'text': pending.text},
-    'classification': draft.classification,
-    'pinned': draft.pinned,
-    'hideSubtasks': draft.hideSubtasks,
-    'hideCompletedSubtasks': draft.hideCompletedSubtasks,
-    'alarms': [for (final alarm in draft.alarms) alarm.toJson()],
-  };
-
-  Future<void> _persistRecovery() async {
-    if (!_recoveryLoaded ||
-        !_hasPendingEdits ||
-        _allowPop ||
-        _recoveryWritesBlocked) {
-      return;
-    }
+  @override
+  Map<String, Object?> draftSnapshot() {
     final creationRecurrence = _draft.creationRecurrence;
-    final recoveryKey = _recoveryKey;
-    final recoverySourceKey = _recoverySourceKey;
-    final payload = jsonEncode({
+    return <String, Object?>{
       'v': 2,
       if (_creationId != null) 'creationId': _creationId,
       'scheduledAllDay': _scheduledAllDay,
-      'savedAt': DateTime.now().toIso8601String(),
       'baseTitle': _recoveryBaselineUnavailable
           ? _recoveryOriginalBaseTitle ?? _initialDraft.title
           : _observedTask?.title ?? _initialDraft.title,
@@ -4735,7 +2904,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       },
       if (_pendingMoveDestinationId != null)
         'pendingMoveDestinationId': _pendingMoveDestinationId,
-      ..._recoveryValues(_draft),
+      ...androidTaskDraftValues(_draft, pendingLink: _pendingAttachmentLink),
       if (creationRecurrence != null)
         'creationRecurrence': {
           'provider': creationRecurrence.provider.name,
@@ -4746,181 +2915,7 @@ class _AndroidTaskEditorState extends ConsumerState<AndroidTaskEditor> {
       if (_recoveryComparisonTask != null)
         'originalObservedTask': _recoveryComparisonTask!.toDraftBaselineJson(),
       if (widget.task != null) 'taskId': _observedTask?.id ?? widget.task!.id,
-    });
-    await _enqueueRecovery(() async {
-      if (_recoveryWritesBlocked) {
-        return;
-      }
-      await ref
-          .read(secureStorageProvider)
-          .write(key: recoveryKey, value: payload);
-      if (recoverySourceKey != null && recoverySourceKey != recoveryKey) {
-        await ref.read(secureStorageProvider).delete(key: recoverySourceKey);
-      }
-    });
-  }
-
-  Future<void> _clearRecovery({bool finalCleanup = false, String? sourceKey}) {
-    final recoveryKey = _recoveryKey;
-    final recoverySourceKey = sourceKey ?? _recoverySourceKey;
-    if (finalCleanup) {
-      _recoveryWritesBlocked = true;
-      _recoveryTimer?.cancel();
-    }
-    return _enqueueRecovery(() async {
-      await ref.read(secureStorageProvider).delete(key: recoveryKey);
-      if (recoverySourceKey != null && recoverySourceKey != recoveryKey) {
-        await ref.read(secureStorageProvider).delete(key: recoverySourceKey);
-      }
-    });
-  }
-
-  Future<void> _enqueueRecovery(Future<void> Function() operation) {
-    final result = _recoveryIo.then((_) => operation());
-    _recoveryIo = result.catchError((_) {});
-    return result.catchError((_) {});
-  }
-}
-
-class _AndroidRelativeAlarmDialog extends StatefulWidget {
-  const _AndroidRelativeAlarmDialog({required this.allDay, this.initialOffset});
-
-  final bool allDay;
-  final Duration? initialOffset;
-
-  @override
-  State<_AndroidRelativeAlarmDialog> createState() =>
-      _AndroidRelativeAlarmDialogState();
-}
-
-class _AndroidRelativeAlarmDialogState
-    extends State<_AndroidRelativeAlarmDialog> {
-  final _amount = TextEditingController(text: '10');
-  late String _unit = widget.allDay ? 'days' : 'minutes';
-  TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
-  bool _edited = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final offset = widget.initialOffset;
-    if (offset == null) {
-      return;
-    }
-    if (widget.allDay) {
-      final value = IcalAllDayAlarmOffset.fromDuration(offset);
-      _amount.text = '${value.amount}';
-      _unit = value.unit == IcalAllDayAlarmUnit.weeks ? 'weeks' : 'days';
-      _time = TimeOfDay(hour: value.hour, minute: value.minute);
-    } else {
-      final minutes = offset.inMinutes.abs();
-      if (offset.inMicroseconds.abs() % Duration.microsecondsPerMinute != 0) {
-        _unit = 'seconds';
-        _amount.text = '${offset.inSeconds.abs()}';
-      } else if (minutes % (7 * 1440) == 0 && minutes > 0) {
-        _unit = 'weeks';
-        _amount.text = '${minutes ~/ (7 * 1440)}';
-      } else if (minutes % 1440 == 0 && minutes > 0) {
-        _unit = 'days';
-        _amount.text = '${minutes ~/ 1440}';
-      } else if (minutes % 60 == 0 && minutes > 0) {
-        _unit = 'hours';
-        _amount.text = '${minutes ~/ 60}';
-      } else {
-        _unit = 'minutes';
-        _amount.text = '$minutes';
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _amount.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final units = widget.allDay
-        ? const ['days', 'weeks']
-        : const ['seconds', 'minutes', 'hours', 'days', 'weeks'];
-    return AlertDialog(
-      title: Text(context.l10n.addReminder),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _amount,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(labelText: context.l10n.reminderAmount),
-            onChanged: (_) => setState(() => _edited = true),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: _unit,
-            decoration: InputDecoration(labelText: context.l10n.reminderUnit),
-            items: [
-              for (final unit in units)
-                DropdownMenuItem(
-                  value: unit,
-                  child: Text(switch (unit) {
-                    'weeks' => context.l10n.reminderUnitWeeks,
-                    'days' => context.l10n.reminderUnitDays,
-                    'hours' => context.l10n.reminderUnitHours,
-                    'seconds' => context.l10n.reminderUnitSeconds,
-                    _ => context.l10n.reminderUnitMinutes,
-                  }),
-                ),
-            ],
-            onChanged: (value) => setState(() {
-              _unit = value ?? _unit;
-              _edited = true;
-            }),
-          ),
-          if (widget.allDay)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.schedule),
-              title: Text(context.l10n.reminderTimeOfDay),
-              subtitle: Text(_time.format(context)),
-              onTap: () async {
-                final value = await showTimePicker(
-                  context: context,
-                  initialTime: _time,
-                );
-                if (value != null) {
-                  setState(() {
-                    _time = value;
-                    _edited = true;
-                  });
-                }
-              },
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: switch (int.tryParse(_amount.text)) {
-            final value? when value >= 0 && value <= 3600 =>
-              () => Navigator.pop(context, (
-                amount: value,
-                unit: _unit,
-                time: widget.allDay ? _time : null,
-                original: _edited ? null : widget.initialOffset,
-              )),
-            _ => null,
-          },
-          child: Text(context.l10n.save),
-        ),
-      ],
-    );
+    };
   }
 }
 

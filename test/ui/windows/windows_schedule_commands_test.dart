@@ -1,48 +1,102 @@
 import 'dart:async';
-
-import 'package:busymax/src/features/sync/sync_request.dart';
-import 'package:busymax/src/features/sync/domain_sync_schedule.dart';
-
 import 'dart:convert';
 
-import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
-
-import 'package:flutter/services.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_toolbar.dart';
-import 'package:busymax/src/schedule/schedule_scope.dart';
-import 'package:busymax/src/platform/common/desktop_services.dart';
-import 'package:busymax/src/ui/common/flutter_material.dart' as material;
-import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
 import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
-import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
-import 'package:busymax/src/journal/presentation/journal_pane.dart';
-import 'package:busymax/src/journal/journal_repository.dart';
-import 'package:busymax/src/ui/windows/windows_journal_page.dart';
+import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
+import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_toolbar.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
+import 'package:busymax/src/features/sync/domain_sync_schedule.dart';
+import 'package:busymax/src/features/sync/sync_request.dart';
 import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
 import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
+import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
+import 'package:busymax/src/journal/journal_repository.dart';
+import 'package:busymax/src/journal/presentation/journal_pane.dart';
+import 'package:busymax/src/platform/common/desktop_services.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/schedule/schedule_commands.dart';
+import 'package:busymax/src/schedule/schedule_filters.dart';
+import 'package:busymax/src/schedule/schedule_item.dart';
+import 'package:busymax/src/schedule/schedule_range.dart';
 import 'package:busymax/src/schedule/schedule_repository.dart';
+import 'package:busymax/src/schedule/schedule_scope.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
+import 'package:busymax/src/ui/common/flutter_material.dart' as material;
+import 'package:busymax/src/ui/windows/windows_journal_page.dart';
 import 'package:busymax/src/ui/windows/windows_schedule_day_week_view.dart';
 import 'package:busymax/src/ui/windows/windows_schedule_page.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../test_localized_app.dart';
-import '../../support/recording_notification_backend.dart';
-import '../../support/memory_settings_store.dart';
 import '../../support/local_journal_fixture.dart';
+import '../../support/memory_settings_store.dart';
+import '../../support/recording_notification_backend.dart';
+import '../../test_localized_app.dart';
 
 void main() {
+  testWidgets(
+    'Windows search reads only the settled query and keeps task lists',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      final calendar = CalendarRepository(database: db);
+      await _seed(db, calendar);
+      final schedule = _CountingSchedule(db);
+      final lists = _CountingTaskLists(database: db, accountId: 'account');
+      await _mount(
+        tester,
+        db,
+        calendar,
+        schedule: schedule,
+        taskLists: (_) => lists,
+      );
+      await tester.pumpAndSettle();
+      final label = AppLocalizations.of(
+        tester.element(find.byType(WindowsSchedulePage)),
+      ).windowsSearch;
+      final field = find.byWidgetPredicate(
+        (w) => w is TextBox && w.placeholder == label,
+      );
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      final initialReads = lists.reads;
+      expect(initialReads, greaterThan(0));
+      schedule.queries.clear();
+      await tester.enterText(field, 'tar');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(field, 'target');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Target event'), findsOneWidget);
+      expect(schedule.queries, ['target']);
+      await tester.enterText(field, 'unrelated');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('Target event'), findsNothing);
+      expect(schedule.queries, ['target', 'unrelated']);
+      expect(lists.reads, initialReads);
+
+      schedule.queries.clear();
+      await tester.enterText(field, 'cancelled');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(field).controller!.text, isEmpty);
+      expect(schedule.queries, ['']);
+      expect(lists.reads, initialReads);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('read-only journal uses the Schedule Fluent details actions', (
     tester,
   ) async {
@@ -611,6 +665,8 @@ void main() {
           if (linux && filter == 'hidden') {
             await tester.sendKeyEvent(LogicalKeyboardKey.escape);
             await tester.pumpAndSettle();
+            // The planner schedules its final cell measurements on the next turn.
+            await tester.pump(Duration.zero);
             expect(find.text('Target event'), findsNothing);
             expect(
               (await db.select(db.calendarSources).getSingle()).selected,
@@ -832,10 +888,44 @@ Future<void> _waitForDetails(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+class _CountingSchedule extends ScheduleRepository {
+  _CountingSchedule(super.database);
+  final queries = <String>[];
+
+  @override
+  Future<List<ScheduleItem>> listItems({
+    required ScheduleRange range,
+    ScheduleFilters filters = const ScheduleFilters(),
+  }) {
+    queries.add(filters.query);
+    return super.listItems(range: range, filters: filters);
+  }
+}
+
+class _CountingTaskLists extends TaskListsRepository {
+  _CountingTaskLists({required super.database, required super.accountId});
+  int reads = 0;
+
+  @override
+  Stream<List<TaskListEntity>> watchTaskLists() =>
+      super.watchTaskLists().map((lists) {
+        reads++;
+        return lists;
+      });
+
+  @override
+  Future<List<TaskListEntity>> listTaskLists() {
+    reads++;
+    return super.listTaskLists();
+  }
+}
+
 Future<ProviderContainer> _mount(
   WidgetTester tester,
   AppDatabase db,
   CalendarRepository calendar, {
+  ScheduleRepository? schedule,
+  TaskListsRepository Function(String)? taskLists,
   ScheduleWorkspaceCommand? command,
   bool linux = false,
   ManualSyncRunner? refresh,
@@ -872,9 +962,13 @@ Future<ProviderContainer> _mount(
         AccountsRepository(database: db),
       ),
       calendarRepositoryProvider.overrideWithValue(calendar),
-      scheduleRepositoryProvider.overrideWithValue(ScheduleRepository(db)),
+      scheduleRepositoryProvider.overrideWithValue(
+        schedule ?? ScheduleRepository(db),
+      ),
       taskListsRepositoryForAccountProvider.overrideWith(
-        (ref, id) => TaskListsRepository(database: db, accountId: id),
+        (ref, id) =>
+            taskLists?.call(id) ??
+            TaskListsRepository(database: db, accountId: id),
       ),
       tasksRepositoryForAccountProvider.overrideWith(
         (ref, id) => TasksRepository(database: db, accountId: id),

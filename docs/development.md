@@ -248,9 +248,10 @@ flutter test
 dart run tool/check_platform_boundaries.dart
 ```
 
-The platform-boundary checker prevents shared or Windows code from reaching
-Linux-only UI and services, and prevents shared business or Linux code from
-depending on Fluent UI.
+The platform-boundary checker covers platform-specific dependencies, library
+cycles, migration isolation, and imports from core logic into the UI. See
+[Shared architecture](development/architecture.md) for ownership and the
+remaining refactoring priorities.
 
 Normal `flutter test` skips credential-gated provider tests. See
 [Live-provider tests](#live-provider-tests) for their setup and safety requirements.

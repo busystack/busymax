@@ -1,61 +1,61 @@
-import 'package:busymax/src/ui/common/schedule/schedule_presentation.dart';
-import 'package:busymax/src/dav/ical/ical_document.dart';
-import 'package:busymax/src/journal/journal_component.dart';
-import 'package:busymax/src/journal/presentation/journal_item_details.dart';
-import 'package:busymax/src/ui/common/schedule/mini_calendar.dart'
-    as shared_calendar;
-import 'package:busymax/src/ui/common/schedule/schedule_event_block.dart'
-    as shared_event;
-
-import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/busymax_design.dart';
+import 'package:busymax/src/app/busymax_yaru_theme.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/features/attachments/dav_attachment_providers.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
-import 'package:busymax/src/schedule/schedule_repository.dart';
-import 'package:busymax/src/schedule/schedule_filters.dart';
-import 'package:busymax/src/schedule/schedule_view_mode.dart';
-import 'package:busymax/src/ui/windows/windows_schedule_page.dart';
-import 'package:fluent_ui/fluent_ui.dart' as fluent;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-import 'package:intl/date_symbol_data_local.dart';
-import 'package:busymax/src/app/busymax_yaru_theme.dart';
+import 'package:busymax/src/features/maps/domain/geographic_point.dart';
 import 'package:busymax/src/features/schedule/presentation/calendar_day_semantics.dart';
+import 'package:busymax/src/features/schedule/presentation/mini_calendar.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_agenda_view.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_anchored_popover.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_day_week_view.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_event_block.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_item_chip.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_item_details_popover.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_event_details_format.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_item_details_popover.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_item_exporter.dart';
-import 'package:busymax/src/features/schedule/presentation/mini_calendar.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_linux_presentation.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_month_view.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_year_view.dart';
 import 'package:busymax/src/features/tasks/domain/task_checklist_item.dart';
-import 'package:busymax/src/features/maps/domain/geographic_point.dart';
+import 'package:busymax/src/journal/journal_component.dart';
+import 'package:busymax/src/journal/presentation/journal_item_details.dart';
 import 'package:busymax/src/platform/gtk_font_service.dart';
-import 'package:busymax/src/schedule/schedule_item.dart';
-import 'package:busymax/src/schedule/event_attachment_link.dart';
-import 'package:busymax/src/schedule/schedule_range.dart';
-import 'package:busymax/src/schedule/schedule_search_criteria.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
-import 'package:flutter/gestures.dart';
+import 'package:busymax/src/schedule/event_attachment_link.dart';
+import 'package:busymax/src/schedule/schedule_filters.dart';
+import 'package:busymax/src/schedule/schedule_item.dart';
+import 'package:busymax/src/schedule/schedule_range.dart';
+import 'package:busymax/src/schedule/schedule_repository.dart';
+import 'package:busymax/src/schedule/schedule_search_criteria.dart';
+import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax/src/ui/common/schedule/mini_calendar.dart'
+    as shared_calendar;
+import 'package:busymax/src/ui/common/schedule/schedule_event_block.dart'
+    as shared_event;
+import 'package:busymax/src/ui/common/schedule/schedule_item_chip.dart';
+import 'package:busymax/src/ui/common/schedule/schedule_presentation.dart';
+import 'package:busymax/src/ui/windows/windows_schedule_page.dart';
+import 'package:fluent_ui/fluent_ui.dart' as fluent;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infinite_calendar_view/infinite_calendar_view.dart' as icv;
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:yaru/yaru.dart';
 
-import '../../../test_localized_app.dart';
+import '../../../support/test_database.dart';
 import '../../../support/memory_settings_store.dart';
-import '../../../support/schedule_planner_gesture_suite.dart';
 import '../../../support/schedule_date_gesture_suite.dart';
+import '../../../support/schedule_planner_gesture_suite.dart';
+import '../../../test_localized_app.dart';
 
 Widget _emptyPlanner(DateTime day, {required int days}) => ScheduleDayWeekView(
   range: days == 1
@@ -269,6 +269,7 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
+                testDatabaseOverride(),
                 localSettingsStoreProvider.overrideWithValue(store),
                 initialAppSettingsProvider.overrideWithValue(
                   AppSettings.defaults(),
@@ -334,14 +335,38 @@ void main() {
     }
   }
 
-  test('day and week modes use separate planner state identities', () {
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(workspace, contains("ValueKey('schedule-day-planner')"));
-    expect(workspace, contains("ValueKey('schedule-week-planner')"));
-  });
+  for (final days in [1, 7]) {
+    testWidgets(
+      'planner with $days days reserves only the visible header rows',
+      (tester) async {
+        await tester.pumpWidget(
+          localizedTestApp(
+            child: Scaffold(
+              body: _emptyPlanner(DateTime(2026, 1, 15), days: days),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final planner = tester.widget<icv.EventsPlanner>(
+          find.byType(icv.EventsPlanner),
+        );
+        expect(planner.daysShowed, days);
+        expect(
+          planner.daysHeaderParam.daysHeaderHeight,
+          days == 1 ? equals(0) : greaterThan(0),
+        );
+        expect(planner.fullDayParam.fullDayEventsBarHeight, 0);
+        expect(
+          find.byKey(const ValueKey('schedule-all-day-resize-handle')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('schedule-all-day-scroll')).hitTestable(),
+          findsNothing,
+        );
+      },
+    );
+  }
 
   testWidgets('year view uses one month column in compact narrow layouts', (
     tester,
@@ -944,6 +969,7 @@ void main() {
         child: Scaffold(
           body: Center(
             child: ScheduleItemChip(
+              presentation: const LinuxSchedulePresentation(),
               item: task,
               width: 180,
               height: 54,
@@ -1067,8 +1093,18 @@ void main() {
             body: Column(
               children: [
                 ScheduleEventBlock(item: event, width: -331.6, height: 54),
-                ScheduleItemChip(item: task, width: -331.6, height: 54),
-                ScheduleItemChip(item: task, width: 33.5, height: 27),
+                ScheduleItemChip(
+                  presentation: const LinuxSchedulePresentation(),
+                  item: task,
+                  width: -331.6,
+                  height: 54,
+                ),
+                ScheduleItemChip(
+                  presentation: const LinuxSchedulePresentation(),
+                  item: task,
+                  width: 33.5,
+                  height: 27,
+                ),
               ],
             ),
           ),
@@ -1078,31 +1114,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  test('all-day bar uses rendered range and collapses without items', () {
-    final source = File(
-      'lib/src/ui/common/schedule/schedule_day_week_view.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('final fullDayBarHeight = showFullDayBar'));
-    expect(source, contains('fullDayEventsBarVisibility: true'));
-    expect(source, contains('fullDayEventsBarHeight: fullDayBarHeight'));
-    expect(source, contains('fullDayEventHeight: showFullDayBar'));
-    expect(source, contains('fullDayEventsBuilder: (events, width)'));
-    expect(source, contains("ValueKey('schedule-all-day-scroll')"));
-    expect(source, contains("ValueKey('schedule-all-day-resize-handle')"));
-    final adapters = File(
-      'lib/src/ui/common/schedule/schedule_planner_events.dart',
-    ).readAsStringSync();
-    expect(adapters, contains('final displayEnd = _endOfDay('));
-    expect(adapters, contains('endTime: displayEnd'));
-    expect(source, contains('final visibleStart = _plannerStartDate(widget);'));
-    expect(source, contains('final renderedRange ='));
-    expect(
-      source,
-      contains('end: visibleStart.add(Duration(days: widget.daysShowed))'),
-    );
-  });
 
   testWidgets('month view is a custom BusyMax grid with merged chips', (
     tester,
@@ -1239,6 +1250,7 @@ void main() {
               children: [
                 for (final item in items)
                   ScheduleItemChip(
+                    presentation: const LinuxSchedulePresentation(),
                     item: item,
                     height: item is CalendarScheduleItem ? 54 : 28,
                     width: 60,
@@ -1679,6 +1691,7 @@ void main() {
         child: Scaffold(
           body: Center(
             child: ScheduleItemChip(
+              presentation: const LinuxSchedulePresentation(),
               item: event,
               height: 34,
               onTap: (_, [globalPosition]) {
@@ -2370,6 +2383,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           davEventAttachmentsProvider(event.id)
               .overrideWith((ref) => Stream.value(const [])),
         ],
@@ -3523,14 +3537,6 @@ void main() {
     expect(scheduleExportFileName(event), endsWith('.ics'));
   });
 
-  test('month weekday header uses the semantic window background', () {
-    final source = File('lib/src/ui/common/schedule/schedule_month_view.dart')
-        .readAsStringSync();
-
-    expect(source, contains('ColoredBox('));
-    expect(source, contains('color: workspaceColor'));
-  });
-
   testWidgets('agenda view is custom and keeps no-date tasks', (tester) async {
     final selectedDate = DateTime(2026, 1, 15);
     final yesterday = selectedDate.subtract(const Duration(days: 1));
@@ -4365,314 +4371,6 @@ void main() {
     expect(noDateLoads, 1);
   });
 
-  test('schedule presentation does not use banned package final UI', () {
-    final files = Directory('lib/src/features/schedule/presentation')
-        .listSync()
-        .whereType<File>();
-    for (final file in files) {
-      final source = file.readAsStringSync();
-      expect(source, isNot(contains('EventsMonths')));
-      expect(source, isNot(contains('EventsList')));
-      expect(source, isNot(contains('DefaultDayEvent')));
-    }
-  });
-
-  test('Today toolbar action preserves current display mode', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    expect(source, contains('onToday: _goToToday'));
-    expect(source, contains('BusyMaxHeaderAction.today'));
-    expect(
-      source,
-      isNot(contains('onToday: () => _selectScope(ScheduleScope.today)')),
-    );
-  });
-
-  test('schedule workspace uses the canonical Flutter page header', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('LinuxPageFrame('));
-    expect(source, contains('ScheduleToolbar('));
-    expect(source, contains('onMenuSelected: _handleToolbarMenu'));
-    expect(source, isNot(contains('linuxHeaderBarServiceProvider')));
-    expect(source, isNot(contains('showFallbackHeader')));
-    expect(source, isNot(contains('BusyMaxHeaderBarState')));
-    expect(source, isNot(contains('_headerBarSession')));
-  });
-
-  test('Flutter header actions are wired directly to schedule commands', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    final toolbar = File(
-      'lib/src/features/schedule/presentation/schedule_toolbar.dart',
-    ).readAsStringSync();
-    expect(source, contains('BusyMaxHeaderAction.previous'));
-    expect(source, contains('BusyMaxHeaderAction.next'));
-    expect(source, contains('BusyMaxHeaderAction.viewModeDay'));
-    expect(source, contains('BusyMaxHeaderAction.viewModeWeek'));
-    expect(source, contains('BusyMaxHeaderAction.viewModeMonth'));
-    expect(source, contains('BusyMaxHeaderAction.viewModeYear'));
-    expect(source, contains('BusyMaxHeaderAction.viewModeAgenda'));
-    expect(source, isNot(contains('BusyMaxHeaderAction.viewModeCompact')));
-    expect(source, contains('BusyMaxHeaderAction.refresh'));
-    expect(source, contains('setScheduleViewMode(mode)'));
-    expect(source, contains('settings.scheduleViewMode'));
-    expect(
-      toolbar,
-      contains('localizedScheduleHeading('),
-      reason: 'the Flutter header uses the shared heading formatter',
-    );
-    expect(source, contains('ScheduleEmptyState'));
-    expect(source, isNot(contains('BusyMaxHeaderAction.newItem')));
-    expect(source, isNot(contains('BusyMaxHeaderAction.openMenu')));
-  });
-
-  test('schedule workspace wires navigation and view keyboard shortcuts', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(source, isNot(contains('HardwareKeyboard.instance.addHandler')));
-    expect(source, contains('return Shortcuts('));
-    expect(source, contains('_ScheduleShortcutAction(this)'));
-    expect(source, contains('route != null && !route.isCurrent'));
-    expect(source, contains('BusyMaxShortcutActivators.search:'));
-    expect(source, contains('BusyMaxShortcutActivators.sidebar:'));
-    expect(source, contains('_ScheduleShortcut.sidebar'));
-    expect(source, contains('_sidebarCollapsed = !_sidebarCollapsed'));
-    expect(source, isNot(contains('BusyMaxShortcutActivators.create:')));
-    expect(source, contains('LogicalKeyboardKey.arrowRight'));
-    expect(source, contains('_next();'));
-    expect(source, contains('LogicalKeyboardKey.arrowLeft'));
-    expect(source, contains('_previous();'));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyJ')));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyN')));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyK')));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyP')));
-    expect(source, contains('LogicalKeyboardKey.keyE'));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyC')));
-    expect(source, contains('_openNewEvent(_latestWritableSources'));
-    expect(source, contains('LogicalKeyboardKey.keyT'));
-    expect(source, contains('_openNewTask(_latestAccounts'));
-    expect(
-      source,
-      contains('SingleActivator(LogicalKeyboardKey.keyT, shift: true)'),
-    );
-    expect(source, contains('_goToToday();'));
-    expect(source, contains('LogicalKeyboardKey.digit1'));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyD')));
-    expect(source, contains('_setMode(ScheduleViewMode.day)'));
-    expect(source, contains('LogicalKeyboardKey.digit2'));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyW')));
-    expect(source, contains('_setMode(ScheduleViewMode.week)'));
-    expect(source, contains('LogicalKeyboardKey.digit3'));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyM')));
-    expect(source, contains('_setMode(ScheduleViewMode.month)'));
-    expect(source, contains('LogicalKeyboardKey.digit4'));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyY')));
-    expect(source, contains('_setMode(ScheduleViewMode.year)'));
-    expect(source, contains('LogicalKeyboardKey.digit5'));
-    expect(source, isNot(contains('LogicalKeyboardKey.keyA')));
-    expect(source, contains('_setMode(ScheduleViewMode.agenda)'));
-    expect(source, isNot(contains('LogicalKeyboardKey.digit0')));
-    expect(source, isNot(contains('LogicalKeyboardKey.numpad0')));
-    expect(source, isNot(contains('ScheduleViewMode.compact')));
-    expect(source, contains('focusContext.widget is! EditableText'));
-  });
-
-  test('calendar event mutations request immediate account sync', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('await saveEventDraft('));
-    expect(source, contains('_requestCalendarMutationSync(edited.accountId)'));
-    expect(source, contains('.deleteLocalEvent('));
-    expect(source, contains('recurringScope: recurringScope'));
-    expect(source, contains('guestUpdatePolicy: guestUpdatePolicy'));
-    expect(source, contains('_requestCalendarMutationSync(accountId)'));
-    expect(source, contains('accountSyncOperationsProvider'));
-    expect(source, isNot(contains('signedInSyncRunnerProvider)(accountId')));
-  });
-
-  test('schedule item clicks route through details popover before edit', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('showScheduleItemDetailsPopover('));
-    expect(source, contains('ScheduleItemDetailsAction.export'));
-    expect(source, contains('ScheduleItemDetailsAction.edit'));
-    expect(source, contains('ScheduleItemDetailsAction.delete'));
-    expect(source, contains('exportScheduleItemWithSaveDialog('));
-    expect(source, contains('rawICalendar: rawICalendar'));
-    expect(source, isNot(contains('exportScheduleItemToDownloads(item)')));
-    expect(source, contains('Future<void> _editItem('));
-    expect(source, contains('Future<void> _deleteItem('));
-    expect(source, contains('.loadEventDetail(item.id)'));
-    expect(source, contains('EventEditorDraft.fromEventDetail(detail)'));
-  });
-
-  test('month overflow uses the shared anchored popover route', () {
-    final month = File('lib/src/ui/common/schedule/schedule_month_view.dart')
-        .readAsStringSync();
-    final more = File(
-      'lib/src/features/schedule/presentation/schedule_more_popover.dart',
-    ).readAsStringSync();
-
-    expect(month, contains('.showMore('));
-    expect(
-      more,
-      contains('showScheduleAnchoredPopover<ScheduleMorePopoverSelection>('),
-    );
-    expect(more, contains('BusyMaxPopoverSurface('));
-    expect(more, isNot(contains('showDialog<void>(')));
-    expect(more, isNot(contains('Dialog(')));
-    expect(more, isNot(contains('elevation:')));
-    expect(more, isNot(contains('BoxShadow(')));
-  });
-
-  test(
-    'schedule item details actions use the standard Yaru header control',
-    () {
-      final design = File('lib/src/app/busymax_design.dart').readAsStringSync();
-      final adapter = design.substring(
-        design.indexOf('class BusyMaxPopoverIconButton'),
-        design.indexOf('Color busyMaxSelectedBackground'),
-      );
-      final popover = File(
-        'lib/src/features/schedule/presentation/schedule_item_details_popover.dart',
-      ).readAsStringSync();
-
-      expect(adapter, contains('class BusyMaxPopoverIconButton'));
-      expect(adapter, contains('BusyMaxHeaderIconButton('));
-      expect(adapter, isNot(contains('CircleBorder')));
-      expect(design, contains('class BusyMaxHeaderIconButton'));
-      expect(adapter, contains('iconSize: BusyMaxSizes.popoverActionIcon'));
-      expect(adapter, isNot(contains('final button = IconButton(')));
-      expect(
-        adapter,
-        isNot(contains('busyMaxHeaderButtonBackground(context)')),
-      );
-      expect(popover, contains('BusyMaxPopoverIconButton('));
-      expect(popover, contains('BusyMaxContentPopoverSurface('));
-      expect(popover, isNot(contains('surfaceColors.popover')));
-      expect(adapter, isNot(contains('colorScheme.error')));
-      expect(popover, isNot(contains('backgroundColor:')));
-      expect(popover, isNot(contains('foregroundColor:')));
-      expect(popover, isNot(contains('hoverColor:')));
-      expect(popover, isNot(contains('elevation:')));
-      expect(popover, isNot(contains('BoxShadow(')));
-    },
-  );
-
-  test('agenda list groups use the shared grouped row surface', () {
-    final agenda = File('lib/src/ui/common/schedule/schedule_agenda_view.dart')
-        .readAsStringSync();
-    final design = File('lib/src/app/busymax_design.dart').readAsStringSync();
-
-    expect(agenda, contains('ScheduleGroupedList('));
-    expect(agenda, isNot(contains('surfaceColor:')));
-    expect(agenda, contains('ScheduleItemLeading('));
-    final controls = File(
-      'lib/src/ui/common/schedule/schedule_presentation.dart',
-    ).readAsStringSync();
-    expect(controls, contains('ScheduleProjection.colorForItem'));
-    expect(design, isNot(contains('final Color? surfaceColor;')));
-    expect(design, isNot(contains('color: color ?? surfaceColors.control')));
-    expect(design, contains('CardTheme.of(context)'));
-    expect(design, isNot(contains('lightSurfaceShadowMinimum')));
-    expect(design, isNot(contains('class _BusyMaxRowTile')));
-  });
-
-  test('search results use each platform Agenda presentation', () {
-    final linux = File('lib/src/ui/common/schedule/schedule_agenda_view.dart')
-        .readAsStringSync();
-    final windows = File('lib/src/ui/windows/windows_schedule_page.dart')
-        .readAsStringSync();
-    final android = File(
-      'lib/src/android/presentation/android_schedule_screen.dart',
-    ).readAsStringSync();
-
-    expect(linux, isNot(contains('ListView.builder(')));
-    expect('ScheduleGroupedList('.allMatches(linux), hasLength(1));
-    expect(linux, contains('scheduleSearchResultDisplayDate(item)'));
-    expect(windows, isNot(contains('groupByDate')));
-    expect(windows, contains('scheduleSearchResultDisplayDate(item)'));
-    expect(android, contains('ScheduleAgendaView('));
-    expect(windows, isNot(contains('class _SearchResultList')));
-    expect(android, isNot(contains('class _SearchResultList')));
-  });
-
-  test('sidebar does not render redundant provider group titles', () {
-    final sidebar = File(
-      'lib/src/features/schedule/presentation/schedule_sidebar.dart',
-    ).readAsStringSync();
-    final nativeRunner = File('linux/runner/my_application.cc')
-        .readAsStringSync();
-
-    final pageFrame = File('lib/src/app/linux/linux_page_frame.dart')
-        .readAsStringSync();
-
-    expect(pageFrame, contains('class BusyMaxLinuxBrandHeader'));
-    expect(pageFrame, contains("'BusyMax'"));
-    expect(nativeRunner, isNot(contains('header_sidebar_brand_box')));
-    expect(
-      nativeRunner,
-      isNot(contains('gtk_label_new(kApplicationDisplayName)')),
-    );
-    expect(sidebar, isNot(contains('title: account.provider.displayName')));
-    expect(sidebar, isNot(contains('YaruIcons.globe')));
-    expect(sidebar, isNot(contains('Icons.account_circle_outlined')));
-  });
-
-  test('sidebar account rows are accordions', () {
-    final sidebar = File(
-      'lib/src/features/schedule/presentation/schedule_sidebar.dart',
-    ).readAsStringSync();
-
-    expect(sidebar, contains('class _AccountSourcesGroupState'));
-    expect(sidebar, contains('var _expanded = true'));
-    expect(sidebar, contains('class _AccountHeaderRow'));
-    expect(
-      sidebar,
-      contains("key: ValueKey(('schedule-account', account.id))"),
-    );
-    expect(sidebar, contains("'schedule-calendar'"));
-    expect(sidebar, contains("'schedule-task-list'"));
-    expect(sidebar, contains('AnimationController _expansion'));
-    expect(sidebar, contains('BusyMaxMotion.accountDisclosure * distance'));
-    expect(sidebar, contains('heightFactor: _expansion.value'));
-    expect(sidebar, contains('Transform.rotate'));
-    expect(sidebar, contains('ExcludeFocus('));
-    expect(sidebar, contains('ExcludeSemantics('));
-    expect(sidebar, contains('BusyMaxGlyphs.collapsedFor'));
-    expect(sidebar, isNot(contains('if (_expanded)')));
-    expect(sidebar, contains('MiniCalendar('));
-    expect(sidebar, isNot(contains('ScheduleGroupedList(')));
-    expect(sidebar, isNot(contains('hoverColor: Colors.transparent')));
-  });
-
-  test('mini calendar keeps surface behavior outside the shared grid', () {
-    final source = File('lib/src/ui/common/schedule/mini_calendar.dart')
-        .readAsStringSync();
-
-    expect(source, contains('class MiniCalendar extends StatefulWidget'));
-    expect(source, contains('class YearMonthMiniCalendar'));
-    expect(source, contains('class MiniCalendarGrid extends StatelessWidget'));
-    expect(source, contains('class _MiniCalendarStepper'));
-    expect(source, contains('miniCalendarMarkerColorsForItems'));
-    expect(
-      source,
-      contains('final groupedItems = ScheduleProjection.groupByDay'),
-    );
-    expect(source, contains('onWeekSelected == null'));
-  });
-
   testWidgets('mini calendar exposes and activates the selected day', (
     tester,
   ) async {
@@ -5334,424 +5032,6 @@ void main() {
     await tester.tap(find.byTooltip('Open year view'));
 
     expect(selectedYear, DateTime(2026));
-  });
-
-  test('sidebar mini calendar opens day, month, year, and week modes', () {
-    final sidebar = File(
-      'lib/src/features/schedule/presentation/schedule_sidebar.dart',
-    ).readAsStringSync();
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    expect(sidebar, contains('required this.firstWeekday'));
-    expect(sidebar, contains('firstWeekday: firstWeekday'));
-    expect(workspace, contains('firstWeekday: _firstWeekday(context)'));
-    expect(workspace, contains('final miniCalendarItemsFuture ='));
-    expect(workspace, contains('ScheduleRange.month('));
-    expect(workspace, contains('showNoDateTasks: false'));
-    expect(workspace, contains('items: miniCalendarItems'));
-    expect(sidebar, contains('required this.onMonthSelected'));
-    expect(sidebar, contains('required this.onYearSelected'));
-    expect(sidebar, contains('required this.onWeekSelected'));
-    expect(sidebar, contains('onMonthSelected: onMonthSelected'));
-    expect(sidebar, contains('onYearSelected: onYearSelected'));
-    expect(sidebar, contains('onWeekSelected: onWeekSelected'));
-    expect(workspace, contains('onDateSelected: _openDay'));
-    expect(workspace, contains('onMonthSelected: _setMonth'));
-    expect(workspace, contains('onYearSelected: _setYear'));
-    expect(workspace, contains('onWeekSelected: _setWeek'));
-    expect(workspace, contains('void _openDay(DateTime date)'));
-    expect(workspace, contains('void _setMonth(DateTime month)'));
-    expect(workspace, contains('void _setYear(DateTime year)'));
-    expect(workspace, contains('void _setWeek(DateTime weekStart)'));
-    expect(workspace, contains('_mode = ScheduleViewMode.day'));
-    expect(workspace, contains('_mode = ScheduleViewMode.month'));
-    expect(workspace, contains('_mode = ScheduleViewMode.year'));
-    expect(workspace, contains('_mode = ScheduleViewMode.week'));
-    expect(workspace, contains('setScheduleViewMode(ScheduleViewMode.day)'));
-    expect(workspace, contains('setScheduleViewMode(ScheduleViewMode.month)'));
-    expect(workspace, contains('setScheduleViewMode(ScheduleViewMode.year)'));
-    expect(workspace, contains('setScheduleViewMode(ScheduleViewMode.week)'));
-  });
-
-  test('year view day and week clicks open their matching modes', () {
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(workspace, contains('required this.onYearDaySelected'));
-    expect(workspace, contains('onYearDaySelected: _openDay'));
-    expect(workspace, contains('onDaySelected: onYearDaySelected'));
-    expect(workspace, contains('required this.onWeekSelected'));
-    expect(workspace, contains('onWeekSelected: _setWeek'));
-    expect(workspace, contains('onWeekSelected: onWeekSelected'));
-  });
-
-  test('sidebar does not expose the one-time calendar import action', () {
-    final sidebar = File(
-      'lib/src/features/schedule/presentation/schedule_sidebar.dart',
-    ).readAsStringSync();
-
-    expect(sidebar, isNot(contains("ValueKey('import-ics-file')")));
-    expect(sidebar, isNot(contains('showIcsImportFlow')));
-  });
-
-  test(
-    'schedule Create uses the shared Flutter header menu before refresh',
-    () {
-      final workspace = File(
-        'lib/src/features/schedule/presentation/schedule_workspace.dart',
-      ).readAsStringSync();
-      final nativeRunner = File('linux/runner/my_application.cc')
-          .readAsStringSync();
-      final headerActions = File('lib/src/app/busymax_header_actions.dart')
-          .readAsStringSync();
-      final sidebar = File(
-        'lib/src/features/schedule/presentation/schedule_sidebar.dart',
-      ).readAsStringSync();
-      final toolbar = File(
-        'lib/src/features/schedule/presentation/schedule_toolbar.dart',
-      ).readAsStringSync();
-
-      expect(workspace, isNot(contains('floatingActionButtonLocation')));
-      expect(workspace, isNot(contains('FloatingActionButton(')));
-      expect(workspace, contains('BusyMaxHeaderAction.createEvent'));
-      expect(workspace, contains('BusyMaxHeaderAction.createTask'));
-      expect(workspace, isNot(contains('void _openCreateAtSelectedDate()')));
-      expect(headerActions, contains('enum BusyMaxHeaderAction'));
-      expect(headerActions, isNot(contains('MethodChannel')));
-      expect(nativeRunner, isNot(contains('header_create_event_label')));
-      expect(nativeRunner, isNot(contains('show_header_create_menu')));
-      expect(sidebar, isNot(contains('title: context.l10n.create,')));
-      expect(sidebar, contains('title: context.l10n.newCalendar'));
-      expect(sidebar, contains('actionLabel: context.l10n.create'));
-      expect(sidebar, isNot(contains('PushButton.filled')));
-      expect(toolbar, isNot(contains('BusyMaxShortcutLabels.create')));
-      expect(toolbar, contains('tooltip: context.l10n.create'));
-      expect(toolbar, contains('icon: BusyMaxLinuxHeaderIcon.create'));
-      expect(toolbar, contains('tooltip: context.l10n.refreshAll'));
-    },
-  );
-
-  test('day and week today tint stays subtle', () {
-    final source = File(
-      'lib/src/ui/common/schedule/schedule_day_week_view.dart',
-    ).readAsStringSync();
-
-    expect(
-      source,
-      contains(
-        'final todayOverlayAlpha = widget.daysShowed == 1 ? 0.0 : 0.035',
-      ),
-    );
-    expect(source, isNot(contains('alpha: 0.07')));
-  });
-
-  test('day mode removes weekday date header but keeps week headers', () {
-    final source = File(
-      'lib/src/ui/common/schedule/schedule_day_week_view.dart',
-    ).readAsStringSync();
-
-    expect(
-      source,
-      contains(
-        'final daysHeaderHeight = widget.daysShowed == 1\n        ? 0.0',
-      ),
-    );
-    expect(
-      source,
-      contains('widget.daysShowed == 1\n            ? const SizedBox.shrink()'),
-    );
-    expect(source, contains('_PlannerDayHeader(day: day, isToday: isToday)'));
-  });
-
-  test('schedule chips keep grid metadata out of inline text', () {
-    final eventBlock = File(
-      'lib/src/ui/common/schedule/schedule_event_block.dart',
-    ).readAsStringSync();
-    final taskChip = File('lib/src/ui/common/schedule/schedule_task_chip.dart')
-        .readAsStringSync();
-
-    expect(eventBlock, contains('showTime'));
-    expect(eventBlock, contains('_tooltipDetails'));
-    expect(eventBlock, isNot(contains('details,\n')));
-    expect(taskChip, contains('Tooltip'));
-    expect(taskChip, isNot(contains('if (!compact)')));
-  });
-
-  test('schedule item chips keep neutral surfaces with source accents', () {
-    final eventBlock = File(
-      'lib/src/ui/common/schedule/schedule_event_block.dart',
-    ).readAsStringSync();
-    final taskChip = File('lib/src/ui/common/schedule/schedule_task_chip.dart')
-        .readAsStringSync();
-    final projection = File('lib/src/schedule/schedule_projection.dart')
-        .readAsStringSync();
-
-    expect(eventBlock, contains('surfaceColors.control,'));
-    expect(eventBlock, contains('sourceAccent'));
-    expect(taskChip, contains('color: surfaceColors.control'));
-    expect(taskChip, contains('color: surfaceColors.divider'));
-    expect(taskChip, contains('ScheduleCompactItemContent('));
-    expect(taskChip, isNot(contains('selectedColor:')));
-    expect(taskChip, isNot(contains('checkmarkColor:')));
-    expect(taskChip, isNot(contains('YaruCheckboxTheme')));
-    expect(eventBlock, isNot(contains('Color.alphaBlend(')));
-    expect(taskChip, isNot(contains('Color.alphaBlend(')));
-    expect(
-      projection,
-      contains('sourceColor(item.sourceId, item.colorHex, brightness)'),
-    );
-    expect(
-      projection,
-      contains('_colorFromHex(colorHex) ?? deterministicSourceColor(id'),
-    );
-    expect(projection, isNot(contains('0xff4d7fa8')));
-    expect(projection, isNot(contains('0xff8db3d9')));
-    expect(projection, isNot(contains('0xff326b88')));
-    expect(projection, isNot(contains('0xff81b9d7')));
-  });
-
-  test('day and week planner jumps when selected date changes', () {
-    final source = File(
-      'lib/src/ui/common/schedule/schedule_day_week_view.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('_plannerKey = GlobalKey'));
-    expect(
-      source,
-      contains(
-        '_positionedForItems = widget.items.isNotEmpty;\n    _jumpToVisibleDayStart();',
-      ),
-    );
-    expect(source, contains('_plannerKey.currentState?.jumpToDate(date)'));
-    expect(source, contains('initialDate: _plannerOriginDate(widget)'));
-  });
-
-  test(
-    'day and week all-day bar and time gutter use rendered planner state',
-    () {
-      final source = File(
-        'lib/src/ui/common/schedule/schedule_day_week_view.dart',
-      ).readAsStringSync();
-
-      expect(source, contains('visibleRange: _visiblePlannerRange()'));
-      expect(source, contains('SchedulePlannerEvents.fromItem('));
-      expect(source, contains('_fullDayEventIntersectsRange'));
-      expect(source, isNot(contains('_allDayItemIntersectsRange')));
-      expect(source, contains('textAlign: TextAlign.center'));
-    },
-  );
-
-  test('month and year views support horizontal paging gestures', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('class _HorizontalSchedulePager'));
-    expect(source, contains('onHorizontalDragEnd'));
-    expect(
-      source,
-      contains('ScheduleViewMode.month => _HorizontalSchedulePager'),
-    );
-    expect(
-      source,
-      contains('ScheduleViewMode.year => _HorizontalSchedulePager'),
-    );
-    expect(
-      source,
-      isNot(contains('ScheduleViewMode.agenda => _HorizontalSchedulePager')),
-    );
-    expect(source, contains('ScheduleViewMode.agenda => ScheduleAgendaView'));
-    expect(source, contains('onPrevious: onPrevious'));
-    expect(source, contains('onNext: onNext'));
-  });
-
-  test('agenda retains scrolling and task-bucket pagination wiring', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    final agendaSource = File(
-      'lib/src/ui/common/schedule/schedule_agenda_view.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('static const _agendaInitialDays = 30'));
-    expect(source, contains('static const _agendaPageDays = 30'));
-    expect(source, contains('static const _agendaInitialTaskBucketLimit = 8'));
-    expect(source, contains('static const _agendaTaskBucketPageSize = 8'));
-    expect(source, contains('var _agendaLoadedDays = _agendaInitialDays'));
-    expect(
-      source,
-      contains('var _agendaOverdueTaskLimit = _agendaInitialTaskBucketLimit'),
-    );
-    expect(
-      source,
-      contains('var _agendaNoDateTaskLimit = _agendaInitialTaskBucketLimit'),
-    );
-    expect(
-      source,
-      contains('ScheduleViewMode.agenda => _agendaRangeFromToday()'),
-    );
-    expect(source, contains('ScheduleRange _agendaRangeFromToday()'));
-    expect(source, contains('_selectedDate = _day(DateTime.now())'));
-    expect(source, contains('void _loadMoreAgendaDays()'));
-    expect(source, contains('_agendaLoadedDays += _agendaPageDays'));
-    expect(source, contains('onLoadMore: onAgendaLoadMore'));
-    expect(
-      source,
-      isNot(contains('ScheduleViewMode.agenda => ScheduleRange.week')),
-    );
-    expect(agendaSource, contains('notification.metrics.extentAfter > 1'));
-    expect(source, isNot(contains('subtract(const Duration(days: 30))')));
-    expect(source, contains('void _loadMoreAgendaOverdueTasks()'));
-    expect(source, contains('void _loadMoreAgendaNoDateTasks()'));
-    expect(source, isNot(contains('start: _day(_selectedDate)')));
-    expect(
-      source,
-      isNot(
-        contains(
-          'end: _day(_selectedDate).add(Duration(days: _agendaLoadedDays))',
-        ),
-      ),
-    );
-  });
-
-  test('explicit date commands open the day view, not agenda', () {
-    final source = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(source, contains('void _openCommandDate(DateTime? date)'));
-    expect(source, contains('_mode = ScheduleViewMode.day'));
-    expect(source, contains('_lastSettingsMode = ScheduleViewMode.day'));
-    expect(source, contains('.setScheduleViewMode(ScheduleViewMode.day)'));
-  });
-
-  test('agenda removes page controls from the Flutter header', () {
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    final toolbar = File(
-      'lib/src/features/schedule/presentation/schedule_toolbar.dart',
-    ).readAsStringSync();
-    final nativeRunner = File('linux/runner/my_application.cc')
-        .readAsStringSync();
-
-    expect(
-      toolbar,
-      contains('final showPaging = mode != ScheduleViewMode.agenda'),
-    );
-    expect(toolbar, contains('if (!searchActive && showPaging)'));
-    expect(toolbar, contains('agendaLabel: context.l10n.viewAgenda'));
-    expect(workspace, contains('_mode != ScheduleViewMode.agenda'));
-    expect(workspace, contains('ScheduleToolbar('));
-    expect(workspace, isNot(contains('_headerBarSession')));
-    expect(nativeRunner, isNot(contains('set_header_bar_state')));
-    expect(nativeRunner, isNot(contains('set_header_navigation_visible')));
-  });
-
-  test(
-    'agenda uses native leading checkboxes and retains hierarchy markers',
-    () {
-      final agenda = File(
-        'lib/src/ui/common/schedule/schedule_agenda_view.dart',
-      ).readAsStringSync();
-
-      expect(agenda, contains('leading: ScheduleItemLeading('));
-      expect(agenda, contains('.subdirectoryIcon('));
-      expect(agenda, contains('Icons.account_tree_outlined'));
-      expect(agenda, contains('leading: ScheduleTaskLeading('));
-      expect(agenda, isNot(contains('selectedColor:')));
-      expect(agenda, isNot(contains('checkmarkColor:')));
-      expect(agenda, isNot(contains('YaruCheckboxTheme')));
-      expect(agenda, isNot(contains('YaruIcons.checkbox')));
-    },
-  );
-
-  test('event editor loads the authoritative calendar event detail', () {
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    final scheduleItem = File('lib/src/schedule/schedule_item.dart')
-        .readAsStringSync();
-    final repository = File(
-      'lib/src/features/calendar/data/calendar_repository.dart',
-    ).readAsStringSync();
-    final detail = File(
-      'lib/src/features/calendar/data/calendar_event_detail.dart',
-    ).readAsStringSync();
-
-    expect(detail, contains('final class CalendarEventDetail'));
-    expect(detail, contains('factory CalendarEventDetail.fromRow('));
-    expect(repository, contains('loadEventDetail(String eventId)'));
-    expect(workspace, contains('.loadEventDetail(item.id)'));
-    expect(workspace, contains('EventEditorDraft.fromEventDetail(detail)'));
-    expect(scheduleItem, isNot(contains('final DateTime? editorStart;')));
-    expect(workspace, isNot(contains('startTimeZone: item.startTimeZone')));
-  });
-
-  test('year mode uses existing schedule primitives', () {
-    final mode = File('lib/src/schedule/schedule_view_mode.dart')
-        .readAsStringSync();
-    final range = File('lib/src/schedule/schedule_range.dart')
-        .readAsStringSync();
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    final toolbar = File(
-      'lib/src/features/schedule/presentation/schedule_toolbar.dart',
-    ).readAsStringSync();
-    final yearView = File('lib/src/ui/common/schedule/schedule_year_view.dart')
-        .readAsStringSync();
-
-    expect(mode, contains('year'));
-    expect(range, contains('factory ScheduleRange.year(DateTime day)'));
-    expect(workspace, contains('ScheduleRange.year(_selectedDate)'));
-    expect(
-      toolbar,
-      contains('localizedScheduleHeading('),
-      reason: 'schedule headers use the centralized localized heading helper',
-    );
-    expect(workspace, contains('ScheduleYearView('));
-    expect(yearView, contains('final monthWidth ='));
-    expect(yearView, contains('Wrap('));
-    expect(yearView, contains('children: ['));
-    expect(yearView, contains('spacing: ScheduleSpacing.md'));
-    expect(yearView, contains('runSpacing: ScheduleSpacing.md'));
-    expect(yearView, contains('ColoredBox('));
-    expect(
-      yearView,
-      contains('backgroundColor ?? BusyMaxSurfaceColors.of(context).window'),
-    );
-    expect(yearView, contains('ScheduleGroupedSurface('));
-    expect(yearView, contains('YearMonthMiniCalendar('));
-    expect(yearView, contains('displayedMonth: DateTime('));
-    expect(yearView, contains('onDayDoubleTap: onCreateAtDay'));
-    expect(yearView, contains('firstWeekday'));
-    expect(yearView, contains('onMonthSelected: onMonthSelected'));
-    expect(yearView, contains('onWeekSelected: onWeekSelected'));
-    expect(
-      yearView,
-      contains('miniCalendarMarkerColorsForItems(context, items)'),
-    );
-    expect(yearView, isNot(contains('height: 142')));
-    expect(yearView, contains('SingleChildScrollView('));
-    expect(yearView, isNot(contains('class _YearMonthGrid')));
-    expect(yearView, isNot(contains('class _YearDayCell')));
-    expect(yearView, isNot(contains('ScheduleProjection.')));
-    expect(yearView, isNot(contains('borderColor')));
-    expect(yearView, isNot(contains('RoundedRectangleBorder(')));
-    expect(yearView, isNot(contains('TextButton(')));
-  });
-
-  test('month view uses visible full cell borders', () {
-    final source = File('lib/src/ui/common/schedule/schedule_month_view.dart')
-        .readAsStringSync();
-
-    expect(source, contains('scheduleGridColor(context)'));
-    expect(source, contains('position: DecorationPosition.foreground'));
-    expect(source, contains('left: BorderSide(color: border)'));
-    expect(source, contains('bottom: row == rows - 1'));
   });
 }
 

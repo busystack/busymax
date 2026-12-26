@@ -10,6 +10,7 @@ import '../../../l10n/l10n.dart';
 import '../../../l10n/localized_formatters.dart';
 import '../../../schedule/schedule_item.dart';
 import '../../../schedule/schedule_projection.dart';
+import 'schedule_item_style.dart';
 import '../../../features/schedule/presentation/calendar_day_semantics.dart';
 
 const _miniCalendarHeaderControlExtent = 28.0;
@@ -459,7 +460,7 @@ Map<DateTime, List<Color>> miniCalendarMarkerColorsForItems(
     for (final entry in groupedItems.entries)
       entry.key: [
         for (final item in entry.value.take(3))
-          ScheduleProjection.colorForItem(item, brightness),
+          ScheduleItemStyle.colorForItem(item, brightness),
       ],
   };
 }

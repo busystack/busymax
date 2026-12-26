@@ -28,6 +28,7 @@ const _desktopOnlyPackages = <String>[
 Iterable<String> _dependencies(String source) sync* {
   final parsed = parseString(content: source, throwIfDiagnostics: false);
   for (final directive in parsed.unit.directives) {
+    if (directive is PartOfDirective) continue;
     if (directive is UriBasedDirective) {
       if (directive.uri.stringValue case final String uri) yield uri;
     }
@@ -59,6 +60,7 @@ List<String> findPlatformBoundaryViolations(Directory root) {
     return ['BusyMax lib directory not found at ${lib.path}.'];
   }
   final failures = <String>[];
+  final dependencies = <String, Set<String>>{};
   final dartFiles = lib
       .listSync(recursive: true)
       .whereType<File>()
@@ -82,7 +84,22 @@ List<String> findPlatformBoundaryViolations(Directory root) {
         !isLinux &&
         !relative.contains('/presentation/');
 
+    final local = dependencies[relative] = {};
     for (final import in _dependencies(source)) {
+      final target = _resolveLocalImport(root, file, import);
+      _checkLayerImport(
+        relative,
+        target == null
+            ? import
+            : _relative(root.absolute.path, target.absolute.path),
+        failures,
+      );
+      if (target != null) {
+        local.add(_relative(root.absolute.path, target.absolute.path));
+      }
+      if (import.startsWith('package:libadwaita/')) {
+        failures.add('$relative imports unsupported Linux package $import');
+      }
       if ((isWindows || isCommonPlatform) &&
           _linuxOnlyPackages.any(import.startsWith)) {
         failures.add('$relative imports Linux-only $import');
@@ -97,11 +114,46 @@ List<String> findPlatformBoundaryViolations(Directory root) {
     }
   }
 
+  _checkLibraryDependencies(dependencies, failures);
   _checkWindowsReachability(root, failures);
   _checkAndroidReachability(root, failures);
   _checkNativePluginIsolation(root, failures);
   failures.sort();
   return failures;
+}
+
+void _checkLayerImport(String source, String target, List<String> failures) {
+  final featureLogic =
+      source.startsWith('lib/src/features/') &&
+      (source.contains('/domain/') ||
+          source.contains('/data/') ||
+          source.contains('/application/'));
+  final journalLogic =
+      source.startsWith('lib/src/journal/') &&
+      !source.contains('/presentation/');
+  final core =
+      featureLogic ||
+      journalLogic ||
+      source == 'lib/src/schedule/schedule_projection.dart';
+  final providerModule =
+      source.startsWith('lib/src/app/providers/') ||
+      source.endsWith('_providers.dart');
+  if ((core || providerModule) && target == 'lib/src/app/app_bootstrap.dart') {
+    failures.add('$source must import individual providers instead of $target');
+  }
+  if (!core) return;
+  if (target.startsWith('lib/src/ui/') ||
+      target.contains('/presentation/') ||
+      target.startsWith('lib/src/android/') ||
+      target == 'dart:ui' ||
+      const {
+        'package:flutter/widgets.dart',
+        'package:flutter/material.dart',
+        'package:flutter/cupertino.dart',
+        'package:flutter/rendering.dart',
+      }.contains(target)) {
+    failures.add('$source depends on UI code $target');
+  }
 }
 
 void _checkAndroidReachability(Directory root, List<String> failures) {
@@ -257,4 +309,50 @@ String _relative(String root, String path) {
   return normalizedPath.startsWith(prefix)
       ? normalizedPath.substring(prefix.length)
       : normalizedPath;
+}
+
+/// Check the graph of libraries and parts, independent of import syntax.
+/// A part-of directive names its owner and is not a dependency back to it.
+void _checkLibraryDependencies(
+  Map<String, Set<String>> graph,
+  List<String> failures,
+) {
+  final visited = <String>{};
+  final path = <String>{};
+  void visit(String file) {
+    // Flutter generates a mutual import between the locale base and each subclass.
+    if (file.startsWith('lib/l10n/generated/')) return;
+    if (path.contains(file)) {
+      final cycle = [...path.skipWhile((entry) => entry != file), file];
+      failures.add('Circular dependency: ${cycle.join(" -> ")}');
+      return;
+    }
+    if (!visited.add(file)) return;
+    path.add(file);
+    for (final dependency in graph[file] ?? const <String>{}) {
+      visit(dependency);
+    }
+    path.remove(file);
+  }
+
+  for (final file in graph.keys) {
+    visit(file);
+  }
+
+  // Upgrades may read iCalendar data but must run without constructing the
+  // current DAV store, mutations, or an interactive editor.
+  final pending = ['lib/src/db/app_database.dart'];
+  final seen = <String>{};
+  while (pending.isNotEmpty) {
+    final file = pending.removeLast();
+    if (!seen.add(file)) continue;
+    if (file.startsWith('lib/src/dav/storage/') ||
+        file.startsWith('lib/src/dav/mutation/') ||
+        file.endsWith('/event_editor_draft.dart') ||
+        file.contains('/presentation/')) {
+      failures.add('Database upgrade graph reaches $file');
+      continue;
+    }
+    pending.addAll(graph[file] ?? const <String>{});
+  }
 }

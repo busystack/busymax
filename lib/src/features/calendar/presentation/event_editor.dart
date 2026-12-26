@@ -34,7 +34,7 @@ import '../../../calendar_providers/calendar_provider_capabilities.dart';
 import '../../../microsoft_calendar/microsoft_calendar_models.dart';
 import '../../../l10n/nextcloud_collection_error_description.dart';
 import '../../../l10n/l10n.dart';
-import '../../../schedule/schedule_projection.dart';
+import '../../../ui/common/schedule/schedule_item_style.dart';
 
 import 'package:busymax/src/providers/busy_provider.dart';
 
@@ -47,6 +47,7 @@ import '../../recurrence/presentation/recurrence_editor.dart';
 import '../../tasks/presentation/desktop_date_time_fields.dart';
 import '../../maps/domain/location_result.dart';
 import '../data/calendar_repository.dart';
+import '../application/event_edit_move.dart';
 import '../domain/event_move_policy.dart';
 import 'event_description_editor.dart';
 import '../domain/event_editor_draft.dart';
@@ -183,7 +184,7 @@ Future<void> _completeEventEditorSave(
     }
     return;
   }
-  final move = _eventMoveContext(
+  final move = eventEditMove(
     initialDraft: initialDraft,
     draft: draft,
     sources: sources,
@@ -237,11 +238,11 @@ Future<void> _completeEventEditorSave(
 }
 
 BusyProvider? _guestDeliveryProvider(
-  _EventMoveContext? move,
+  EventEditMove? move,
   EventEditorDraft draft,
   List<CalendarSourceEntity> sources,
 ) {
-  final destination = _providerForDraft(draft, sources);
+  final destination = eventEditorSource(draft, sources)?.provider;
   if (destination == BusyProvider.google ||
       destination == BusyProvider.microsoft ||
       destination == BusyProvider.nextcloud) {
@@ -251,44 +252,6 @@ BusyProvider? _guestDeliveryProvider(
   return source == BusyProvider.google || source == BusyProvider.microsoft
       ? source
       : null;
-}
-
-_EventMoveContext? _eventMoveContext({
-  required EventEditorDraft initialDraft,
-  required EventEditorDraft draft,
-  required List<CalendarSourceEntity> sources,
-}) {
-  if (initialDraft.eventId == null) return null;
-  CalendarSourceEntity? source;
-  CalendarSourceEntity? destination;
-  for (final candidate in sources) {
-    if (candidate.id == initialDraft.sourceId) source = candidate;
-    if (candidate.id == draft.sourceId) destination = candidate;
-  }
-  if (source == null || destination == null) return null;
-  final strategy = calendarEventMoveStrategy(
-    sourceAccountId: source.accountId,
-    sourceId: source.id,
-    sourceProviderCalendarId: source.providerCalendarId,
-    sourceProvider: source.provider,
-    sourceDavCollectionId: source.davCollectionId,
-    sourceDavSchedulingPrincipal: source.davSchedulingPrincipal,
-    destinationAccountId: destination.accountId,
-    destinationId: destination.id,
-    destinationProviderCalendarId: destination.providerCalendarId,
-    destinationProvider: destination.provider,
-    destinationDavCollectionId: destination.davCollectionId,
-    destinationDavSchedulingPrincipal: destination.davSchedulingPrincipal,
-    eventType: initialDraft.eventType,
-    recurring: initialDraft.providerRecurringEventId != null,
-    recurringScope: draft.recurringMutationScope,
-  );
-  if (strategy == CalendarEventMoveStrategy.none) return null;
-  return _EventMoveContext(
-    source: source,
-    destination: destination,
-    strategy: strategy,
-  );
 }
 
 String _calendarMoveLabel(
@@ -303,18 +266,6 @@ String _calendarMoveLabel(
   return '${source.provider.displayName} · ${source.summary}';
 }
 
-class _EventMoveContext {
-  const _EventMoveContext({
-    required this.source,
-    required this.destination,
-    required this.strategy,
-  });
-
-  final CalendarSourceEntity source;
-  final CalendarSourceEntity destination;
-  final CalendarEventMoveStrategy strategy;
-}
-
 Future<void> _completeEventEditorDelete(
   BuildContext context, {
   required String eventId,
@@ -323,11 +274,10 @@ Future<void> _completeEventEditorDelete(
   required List<CalendarSourceEntity> sources,
 }) async {
   var guestUpdatePolicy = CalendarGuestUpdatePolicy.send;
-  final provider = _providerForDraft(initialDraft, sources);
+  final source = eventEditorSource(initialDraft, sources);
+  final provider = source?.provider;
   final implicitMeeting =
-      sources.any(
-        (s) => s.id == initialDraft.sourceId && s.usesImplicitScheduling,
-      ) &&
+      source?.usesImplicitScheduling == true &&
       initialDraft.attendees.isNotEmpty;
   if (implicitMeeting ||
       (provider != null &&
@@ -350,16 +300,6 @@ Future<void> _completeEventEditorDelete(
       guestUpdatePolicy: guestUpdatePolicy,
     ),
   );
-}
-
-BusyProvider? _providerForDraft(
-  EventEditorDraft draft,
-  List<CalendarSourceEntity> sources,
-) {
-  for (final source in sources) {
-    if (source.id == draft.sourceId) return source.provider;
-  }
-  return null;
 }
 
 bool _hasExternalGuests(
@@ -429,7 +369,8 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     }
     return [
       for (final source in widget.sources)
-        if (!source.pendingCreate || source.id == widget.initialDraft.sourceId)
+        if (!source.pendingCreate ||
+            matchesEventSource(source, widget.initialDraft))
           source,
     ];
   }
@@ -468,13 +409,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     final title = widget.initialDraft.eventId == null
         ? l10n.newEvent
         : l10n.editEvent;
-    CalendarSourceEntity? currentSource;
-    for (final source in _selectableSources) {
-      if (source.id == _draft.sourceId) {
-        currentSource = source;
-        break;
-      }
-    }
+    final currentSource = eventEditorSource(_draft, _selectableSources);
     if (currentSource == null) {
       return BusyMaxModalEditorScaffold(
         title: title,
@@ -810,7 +745,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
               BusyMaxPushButton.standard(
                 onPressed: () => showLinuxNextcloudSchedulingDialog(
                   context,
-                  accountId: currentSource!.accountId,
+                  accountId: currentSource.accountId,
                   collectionId: currentSource.davCollectionId!,
                   draft: _draft,
                 ),
@@ -822,7 +757,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                               widget.accounts
                                   .where(
                                     (account) =>
-                                        account.id == currentSource!.accountId,
+                                        account.id == currentSource.accountId,
                                   )
                                   .firstOrNull
                                   ?.tenantId,
@@ -835,7 +770,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
                 onPressed: () => showLinuxCloudAvailabilityDialog(
                   context,
                   draft: _draft,
-                  calendarTimeZone: currentSource?.timeZone,
+                  calendarTimeZone: currentSource.timeZone,
                 ),
                 child: Text(l10n.nextcloudGuestAvailability),
               ),
@@ -1051,7 +986,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
 
   List<Widget> _recurringScopeRows(BusyProvider provider) {
     final l10n = context.l10n;
-    final source = _sourceForId(_draft.sourceId);
+    final source = eventEditorSource(_draft, _selectableSources);
     final supportsFollowing =
         source != null &&
         _supportsRecurringScope(
@@ -1289,7 +1224,10 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       );
       return;
     }
-    final currentProvider = _providerForDraft(_draft, _selectableSources);
+    final currentProvider = eventEditorSource(
+      _draft,
+      _selectableSources,
+    )?.provider;
     Object? adjustedRecurrence;
     var clearRecurrence = false;
     if (_draft.recurrence != null &&
@@ -1379,13 +1317,6 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     });
   }
 
-  CalendarSourceEntity? _sourceForId(String sourceId) {
-    for (final source in _selectableSources) {
-      if (source.id == sourceId) return source;
-    }
-    return null;
-  }
-
   bool _isMovingTo(CalendarSourceEntity? destination) {
     if (destination == null || widget.initialDraft.eventId == null) {
       return false;
@@ -1414,7 +1345,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
     }
     if (scope == RecurringEventMutationScope.singleOccurrence) return true;
     if (scope == RecurringEventMutationScope.thisAndFuture) return false;
-    final move = _eventMoveContext(
+    final move = eventEditMove(
       initialDraft: widget.initialDraft,
       draft: draft.copyWith(recurringMutationScope: scope),
       sources: _selectableSources,
@@ -1824,7 +1755,8 @@ class _EventEditorState extends ConsumerState<EventEditor> {
   Widget _categoriesRow() {
     final l10n = context.l10n;
     final isMicrosoft =
-        _providerForDraft(_draft, widget.sources) == BusyProvider.microsoft;
+        eventEditorSource(_draft, widget.sources)?.provider ==
+        BusyProvider.microsoft;
     var hasProviderScope = false;
     if (isMicrosoft) {
       try {
@@ -2389,7 +2321,7 @@ Color _calendarSourceColor(BuildContext context, CalendarSourceEntity source) {
           colorId: source.colorId,
         ),
       ) ??
-      ScheduleProjection.deterministicSourceColor(
+      ScheduleItemStyle.deterministicSourceColor(
         source.id,
         Theme.of(context).colorScheme.brightness,
       );

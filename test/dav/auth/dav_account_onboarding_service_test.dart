@@ -81,17 +81,19 @@ void main() {
       await persistence.readCurrentCredential(result.accountId),
       isA<CalDavSecretRecord>(),
     );
-    await service.replaceCalDavPassword(
-      accountId: result.accountId,
+    await service.connectCalDav(
+      reconnectingAccountId: result.accountId,
+      serverUrl: 'https://other.example.test/',
+      username: 'different',
       password: ' new password ',
     );
     expect(await persistence.generation(result.accountId), 2);
-    expect(
-      (await persistence.readCurrentCredential(
-        result.accountId,
-      ) as CalDavSecretRecord).password,
-      ' new password ',
-    );
+    final replacement = await persistence.readCurrentCredential(
+      result.accountId,
+    ) as CalDavSecretRecord;
+    expect(replacement.password, ' new password ');
+    expect(replacement.username, 'user');
+    expect(replacement.serviceAuthority.host, 'example.test');
     expect(await database.select(database.accounts).get(), hasLength(1));
     await service.removeAccount(result.accountId);
     expect(revocations, 0);
@@ -584,8 +586,8 @@ void main() {
       ),
     );
     expect((await secrets.readCredential(id))!.toJson(), saved);
-    await service.reconnectNextcloud(
-      accountId: id,
+    await service.connectNextcloud(
+      reconnectingAccountId: id,
       enteredServer: 'cloud.example.test',
     );
     expect((await secrets.readCredential(id))!.toJson(), isNot(saved));
@@ -1620,13 +1622,15 @@ void main() {
           ),
         );
 
-    await service.replaceAppleAppSpecificPassword(
-      accountId: accountId,
+    await service.connectAppleICloud(
+      reconnectingAccountId: accountId,
+      email: 'different@example.test',
       appSpecificPassword: '  new-password-with-hyphens  ',
     );
 
     final replacement =
         await secrets.readCredential(accountId) as AppleICloudSecretRecord;
+    expect(replacement.username, 'person@example.test');
     expect(replacement.appSpecificPassword, 'new-password-with-hyphens');
     final pending = await database.select(database.pendingOps).getSingle();
     expect(pending.state, 'pending');

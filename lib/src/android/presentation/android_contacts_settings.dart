@@ -1,23 +1,21 @@
-import '../../contacts/dav_contacts_enrollment.dart';
-import '../android_local_network_access.dart';
-import 'android_editor_group.dart';
-import '../../contacts/busymax_contacts_controller.dart'
-    show BusyMaxContactSourceSetting;
-import 'android_nextcloud_certificate_dialog.dart';
-import '../../ui/common/nextcloud_certificate_review.dart';
-import '../../l10n/l10n.dart';
-import '../../l10n/contacts_error_description.dart';
-
 import 'dart:async';
 
+import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:busystack_contacts/busystack_contacts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../app/app_bootstrap.dart';
+import '../../contacts/busymax_contacts_controller.dart'
+    show BusyMaxContactSourceSetting;
+import '../../contacts/dav_contacts_enrollment.dart';
+import '../../l10n/contacts_error_description.dart';
+import '../../l10n/l10n.dart';
 import '../../providers/busy_provider.dart';
-
-import 'package:busymax/src/ui/common/flutter_material.dart';
+import '../../ui/common/nextcloud_certificate_review.dart';
+import '../android_local_network_access.dart';
+import 'android_editor_group.dart';
+import 'android_nextcloud_certificate_dialog.dart';
 
 final _androidLinkedContactsProvider = FutureProvider.autoDispose
     .family<Set<String>, String>((ref, accountId) async {
@@ -62,7 +60,6 @@ class _AndroidContactsSettingsState
     extends ConsumerState<AndroidContactsSettings> {
   bool _pending = false;
   final _servers = <String, Future<Uri?>>{};
-  final _nextcloud = <String, Future<bool>>{};
   String? _error;
   Future<void> _run(Future<void> Function() action) async {
     if (_pending) {
@@ -437,9 +434,8 @@ class _AndroidContactsSettingsState
                 );
               }),
               FutureBuilder<bool>(
-                future: _nextcloud.putIfAbsent(
-                  account.id,
-                  () => controller.isIndependentNextcloud(account.id),
+                future: ref.watch(
+                  independentNextcloudContactProvider(account.id).future,
                 ),
                 builder: (context, snapshot) => snapshot.data == true
                     ? _action(context.l10n.privateServerCertificates, () async {

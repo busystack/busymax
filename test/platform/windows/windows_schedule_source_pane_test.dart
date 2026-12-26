@@ -20,6 +20,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/test_database.dart';
 import '../../support/memory_settings_store.dart';
 import '../../support/local_journal_fixture.dart';
 
@@ -622,6 +623,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),
           networkConnectivityMonitorProvider.overrideWithValue(monitor),
         ],
@@ -686,7 +688,7 @@ Future<void> _pumpPane(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        if (database != null) databaseProvider.overrideWithValue(database),
+        testDatabaseOverride(database),
         if (calendarRepository != null)
           calendarRepositoryProvider.overrideWithValue(calendarRepository),
         localSettingsStoreProvider.overrideWithValue(store),

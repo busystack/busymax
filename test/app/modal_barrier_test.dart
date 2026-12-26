@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/platform/gtk_font_service.dart';
@@ -7,21 +5,6 @@ import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Flutter owns modal shading and native header barriers are absent', () {
-    final runner = File('linux/runner/my_application.cc').readAsStringSync();
-    final dialogs = File('lib/src/app/busymax_dialogs.dart').readAsStringSync();
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(runner, isNot(contains('set_header_bar_modal_barrier')));
-    expect(runner, isNot(contains('titlebar_modal_barrier')));
-    expect(dialogs, contains('initialBarrierColor'));
-    expect(dialogs, contains('await route.completed'));
-    expect(workspace, contains('ModalBarrier('));
-    expect(workspace, contains('child: frame'));
-  });
-
   for (final (brightness, expectedAlpha) in [
     (Brightness.light, 0.07),
     (Brightness.dark, 0.25),

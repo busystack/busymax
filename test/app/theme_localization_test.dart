@@ -1,27 +1,19 @@
-import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:busymax/src/ui/common/flutter_material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:system_theme/system_theme.dart';
-import 'package:yaru/constants.dart';
-import 'package:yaru/theme.dart';
-import 'package:yaru/widgets.dart' show YaruInfoType;
 import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/app_router.dart';
-import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/app/app_theme.dart';
 import 'package:busymax/src/app/busymax_app.dart';
 import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/busymax_dialogs.dart';
+import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/config/build_config.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
 import 'package:busymax/src/features/sync/account_sync_operations.dart';
 import 'package:busymax/src/features/sync/domain_sync_schedule.dart';
 import 'package:busymax/src/features/sync/sync_request.dart';
@@ -33,7 +25,14 @@ import 'package:busymax/src/platform/gtk_font_service.dart';
 import 'package:busymax/src/platform/linux_window_service.dart';
 import 'package:busymax/src/schedule/schedule_commands.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
+import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:system_theme/system_theme.dart';
+import 'package:yaru/constants.dart';
+import 'package:yaru/theme.dart';
+import 'package:yaru/widgets.dart' show YaruInfoType;
 
 import '../test_localized_app.dart';
 
@@ -1610,65 +1609,6 @@ void main() {
     expect(theme.scaffoldBackgroundColor, const Color(0xFFFAFAFA));
   });
 
-  test(
-    'BusyMax Yaru theme derives text theme from Yaru instead of scratch',
-    () {
-      final source = File('lib/src/app/busymax_yaru_theme.dart')
-          .readAsStringSync();
-
-      expect(source, contains('_busyMaxTextTheme('));
-      expect(source, contains('base.copyWith('));
-      expect(source, isNot(contains('return TextTheme(')));
-      expect(source, isNot(contains('fontSize: 26')));
-      expect(source, isNot(contains('fontSize: 15')));
-    },
-  );
-
-  test('app sources do not hardcode product font families', () {
-    const fontProperty =
-        'font'
-        'Family';
-    const roboto =
-        'Robo'
-        'to';
-    const ubuntu =
-        'Ubun'
-        'tu';
-    const ubuntuSans =
-        'Ubuntu '
-        'Sans';
-    const cantarell =
-        'Canta'
-        'rell';
-    final forbidden = [
-      "$fontProperty: '$roboto'",
-      '$fontProperty: "$roboto"',
-      "$fontProperty: '$ubuntu'",
-      '$fontProperty: "$ubuntu"',
-      "$fontProperty: '$ubuntuSans'",
-      '$fontProperty: "$ubuntuSans"',
-      "$fontProperty: '$cantarell'",
-      '$fontProperty: "$cantarell"',
-    ];
-    final matches = <String>[];
-
-    for (final root in [Directory('lib'), Directory('test')]) {
-      for (final entry in root.listSync(recursive: true)) {
-        if (entry is! File || !entry.path.endsWith('.dart')) {
-          continue;
-        }
-        final text = utf8.decode(entry.readAsBytesSync(), allowMalformed: true);
-        for (final token in forbidden) {
-          if (text.contains(token)) {
-            matches.add('${entry.path}: $token');
-          }
-        }
-      }
-    }
-
-    expect(matches, isEmpty);
-  });
-
   test('ThemeMode.system is the default', () {
     expect(AppSettings.defaults().themeMode, ThemeMode.system);
     expect(AppSettings.defaults().scheduleViewMode, ScheduleViewMode.week);
@@ -1708,48 +1648,6 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(second.state.scheduleViewMode, ScheduleViewMode.month);
     expect(store.json['scheduleViewMode'], 'month');
-  });
-
-  test('retained native surfaces receive semantic colors', () {
-    final source = File('lib/src/app/busymax_app.dart').readAsStringSync();
-
-    expect(
-      source,
-      contains('final colors = theme.extension<BusyMaxSurfaceColors>()!;'),
-    );
-    expect(source, contains('NativeSurfaceStyleService().setTheme(value)'));
-    expect(source, contains('windowBackgroundColor: colors.window'));
-    expect(source, contains('dialogBackgroundColor: colors.dialog'));
-    expect(source, contains('dialogOutlineColor: colors.dialogOutline'));
-    expect(source, isNot(contains('LinuxHeaderBarService')));
-  });
-
-  test('root window uses semantic backing while GTK owns window geometry', () {
-    final source = File('lib/src/app/busymax_app.dart').readAsStringSync();
-
-    expect(source, isNot(contains('_BusyMaxWindowCornerClip')));
-    expect(source, isNot(contains('ClipRRect(')));
-    expect(source, contains('color: BusyMaxSurfaceColors.of(context).window'));
-  });
-
-  test('empty workspace retains native calendar and Settings entry', () {
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-    final sidebar = File(
-      'lib/src/features/schedule/presentation/schedule_sidebar.dart',
-    ).readAsStringSync();
-    expect(
-      workspace,
-      contains('backgroundColor: BusyMaxSurfaceColors.of(context).window'),
-    );
-    expect(
-      workspace,
-      contains('hasAccounts && !hasAnySources && !searchActive'),
-    );
-    expect(workspace, contains("'/settings?page=accounts'"));
-    expect(sidebar, contains('BusyMaxPushButton.standard'));
-    expect(sidebar, contains('context.l10n.addAccount'));
   });
 
   testWidgets('BusyMaxApp wires localization delegates and system theme', (

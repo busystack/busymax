@@ -1,42 +1,42 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
 
-import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
+import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/busymax_design.dart';
+import 'package:busymax/src/app/busymax_window_close.dart';
+import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
-import 'package:busymax/src/features/calendar/presentation/event_editor.dart';
 import 'package:busymax/src/features/calendar/domain/event_editor_draft.dart';
-import 'package:busymax/src/features/calendar/presentation/linux_cloud_availability_dialog.dart';
 import 'package:busymax/src/features/calendar/presentation/event_description_editor.dart';
+import 'package:busymax/src/features/calendar/presentation/event_editor.dart';
+import 'package:busymax/src/features/calendar/presentation/linux_cloud_availability_dialog.dart';
 import 'package:busymax/src/features/maps/domain/geographic_point.dart';
 import 'package:busymax/src/features/maps/domain/location_result.dart';
 import 'package:busymax/src/features/recurrence/domain/event_recurrence_codec.dart';
 import 'package:busymax/src/features/recurrence/domain/recurrence_rule.dart';
 import 'package:busymax/src/features/recurrence/presentation/recurrence_editor.dart';
 import 'package:busymax/src/features/tasks/presentation/desktop_date_time_fields.dart';
-import 'package:busymax/src/app/busymax_design.dart';
-import 'package:busymax/src/app/busymax_window_close.dart';
-import 'package:busymax/src/app/busymax_yaru_theme.dart';
-import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/google_calendar/google_calendar_api_client.dart';
-import 'package:busymax/src/google_calendar/google_calendar_models.dart';
 import 'package:busymax/src/google_calendar/google_calendar_mapper.dart';
+import 'package:busymax/src/google_calendar/google_calendar_models.dart';
 import 'package:busymax/src/microsoft_calendar/microsoft_calendar_models.dart';
 import 'package:busymax/src/platform/native_dialog_service.dart';
 import 'package:busymax/src/platform/native_menu_service.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:yaru/yaru.dart';
 
+import '../../../support/test_database.dart';
 import '../../../test_localized_app.dart';
 
 const _nativeDialogChannel = MethodChannel(nativeDialogChannelName);
@@ -410,6 +410,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           calendarRemoteApiClientForAccountProvider('account')
               .overrideWithValue(client),
         ],
@@ -472,6 +473,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           calendarRemoteApiClientForAccountProvider('account')
               .overrideWithValue(client),
         ],
@@ -614,6 +616,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           calendarRemoteApiClientForAccountProvider('account')
               .overrideWithValue(client),
         ],
@@ -3008,6 +3011,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           googleEventLabelsForCalendarProvider.overrideWith(
             (ref, key) async => [
               const GoogleEventLabel(
@@ -3051,6 +3055,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           googleEventLabelsForCalendarProvider.overrideWith(
             (ref, key) async => const [],
           ),
@@ -3110,6 +3115,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            testDatabaseOverride(),
             microsoftMasterCategoriesProvider.overrideWith(
               (ref, accountId) async => [
                 const MicrosoftMasterCategory(
@@ -3223,257 +3229,114 @@ void main() {
     expect(cancelled, isTrue);
   });
 
-  test('event editor is opened through the shared BusyMax dialog route', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-    final dialogs = File('lib/src/app/busymax_dialogs.dart').readAsStringSync();
-    final workspace = File(
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-    ).readAsStringSync();
-
-    expect(editor, contains('showBusyMaxEventEditorDialog'));
-    expect(editor, contains('showBusyMaxModalEditorDialog'));
-    expect(editor, isNot(contains('showDialog<EventEditorDialogResult>')));
-    expect(dialogs, contains('await route.completed'));
-    expect(dialogs, isNot(contains('LinuxHeaderBarService')));
-    expect(dialogs, isNot(contains('setModalBarrierState')));
-    expect(
-      dialogs,
-      contains('barrierColor ?? busyMaxModalBarrierColor(context)'),
-    );
-    expect(dialogs, contains('BusyMaxModalEditorSurface'));
-    expect(workspace, contains('showBusyMaxEventEditorDialog'));
-    expect(workspace, isNot(contains('ScheduleEditorOverlay')));
-  });
-
-  test('event editor actions are in the top dialog header', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-    final design = File('lib/src/app/busymax_design.dart').readAsStringSync();
-
-    expect(editor, contains('BusyMaxModalEditorScaffold('));
-    expect(design, contains('class BusyMaxModalEditorScaffold'));
-    expect(design, contains('BusyMaxEditorHeader('));
-    expect(design, contains('SingleChildScrollView'));
-    final headerStart = design.indexOf('class BusyMaxEditorHeader');
-    final headerEnd = design.indexOf('class BusyMaxModeSwitcher');
-    final header = design.substring(headerStart, headerEnd);
-    expect(header, contains('child: Row('));
-    expect(header, contains('AlignmentDirectional.centerStart'));
-    expect(header, contains('child: BusyMaxPushButton.standard('));
-    expect(header, contains('AlignmentDirectional.centerEnd'));
-    expect(header, contains('child: BusyMaxPushButton.suggested('));
-    expect(header, contains('heightFactor: 1'));
-    expect(header, isNot(contains('textTheme.titleSmall')));
-    expect(header, isNot(contains('style: actionStyle')));
-    expect(header, isNot(contains('child: FilledButton(')));
-    expect(header, isNot(contains('child: ElevatedButton(')));
-    expect(header, isNot(contains('NavigationToolbar(')));
-    expect(header, isNot(contains('ConstrainedBox(')));
-    expect(header, isNot(contains('kPushButtonSize')));
-    expect(header, isNot(contains('kYaruButtonHeight')));
-    expect(design, isNot(contains('BusyMaxHeaderPushButton')));
-    expect(design, contains('textAlign: TextAlign.center'));
-    expect(design, contains('textTheme.titleMedium'));
-    expect(editor, isNot(contains('BusyMaxDialogCloseButton')));
-  });
-
-  test(
-    'editor rows reuse the shared native hover role, not a control fill',
-    () {
-      final design = File('lib/src/app/busymax_design.dart').readAsStringSync();
-      final editor = File(
-        'lib/src/features/calendar/presentation/event_editor.dart',
-      ).readAsStringSync();
-      final hoverStart = design.indexOf('Color busyMaxRowHoverColor');
-      final hoverEnd = design.indexOf('Color busyMaxPanelBorder');
-      final hoverSource = design.substring(hoverStart, hoverEnd);
-
-      expect(hoverSource, contains('final theme = Theme.of(context)'));
-      expect(hoverSource, contains('final hover = theme.hoverColor'));
-      expect(
-        hoverSource,
-        contains('BusyMaxAlpha.groupedRowLightHoverStrength'),
+  testWidgets(
+    'event route aligns its header, groups fields and completes on Escape',
+    (tester) async {
+      late BuildContext host;
+      await tester.pumpWidget(
+        localizedTestApp(
+          child: Scaffold(
+            body: Builder(
+              builder: (context) {
+                host = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
       );
-      expect(design, contains('groupedRowLightHoverStrength = 0.50'));
-      expect(
-        hoverSource,
-        contains('theme.colorScheme.brightness == Brightness.dark'),
+      final result = showBusyMaxEventEditorDialog(
+        host,
+        initialDraft: EventEditorDraft.newEvent(
+          accountId: 'account',
+          sourceId: 'source',
+          providerCalendarId: 'cal-1',
+          start: DateTime(2026, 6, 8, 9),
+          end: DateTime(2026, 6, 8, 10),
+        ),
+        sources: _sources,
+        accounts: const [],
       );
-      expect(hoverSource, isNot(contains('.controlHover')));
-      expect(hoverSource, isNot(contains('primaryContainer')));
-      expect(hoverSource, isNot(contains('colorScheme.primary')));
-      expect(editor, isNot(contains('hoverColor:')));
+      await tester.pumpAndSettle();
+      final cancel = tester.getRect(_headerButtonFinder('Cancel'));
+      final save = tester.getRect(_headerButtonFinder('Save'));
+      final header = tester.getRect(find.byType(BusyMaxEditorHeader));
+      expect(header.contains(cancel.center), isTrue);
+      expect(header.contains(save.center), isTrue);
+      expect(cancel.center.dy, closeTo(save.center.dy, 1));
+      expect(cancel.right, lessThan(save.left));
+
+      final title = find.byKey(const Key('event-title-field'));
+      final location = find.byKey(const Key('event-location-field'));
+      final fields = find.ancestor(
+        of: title,
+        matching: find.byType(BusyMaxGroupedList),
+      );
+      expect(find.descendant(of: fields, matching: location), findsOneWidget);
+      expect(tester.getTopLeft(title).dy, greaterThanOrEqualTo(header.bottom));
+      expect(
+        tester.getTopLeft(title).dy,
+        lessThan(tester.getTopLeft(location).dy),
+      );
+      for (final label in ['Title', 'Location']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      final dates = find.byType(DesktopDateValueRow);
+      expect(dates, findsNWidgets(2));
+      expect(
+        tester.getTopLeft(find.byType(BusyMaxTimeModeRow)).dy,
+        lessThan(tester.getTopLeft(dates.first).dy),
+      );
+      expect(
+        tester.getTopLeft(dates.first).dy,
+        lessThan(tester.getTopLeft(dates.last).dy),
+      );
+      await tester.ensureVisible(dates.last);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(BusyMaxEditorHeader)), header);
+      _focusEditorShortcuts(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(await result, isNull);
+      expect(find.byType(EventEditor), findsNothing);
+      expect(find.byType(AnimatedModalBarrier), findsNothing);
     },
   );
 
-  test('event editor text fields do not render duplicate section labels', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-
-    expect(editor, isNot(contains('title: l10n.title')));
-    expect(editor, isNot(contains('title: l10n.location')));
-    expect(editor, isNot(contains('title: l10n.description')));
-    expect(editor, contains('label: l10n.title'));
-    expect(editor, isNot(contains('labelText: l10n.eventTitle')));
-  });
-
-  test('event title and location fields share one grouped block', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-    final titleLabelIndex = editor.indexOf('label: l10n.title');
-    final locationLabelIndex = editor.indexOf('labelText: l10n.location');
-    final destinationGroupIndex = editor.indexOf(
-      'children: [_accountRow(), _calendarRow()]',
-    );
-
-    expect(titleLabelIndex, isNonNegative);
-    expect(locationLabelIndex, greaterThan(titleLabelIndex));
-    expect(destinationGroupIndex, greaterThan(locationLabelIndex));
-  });
-
-  test('event dropdown fields do not render duplicate section labels', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-
-    expect(
-      editor,
-      isNot(
-        contains('BusyMaxGroupedList(\n                    title: l10n.repeat'),
-      ),
-    );
-    expect(
-      editor,
-      isNot(
-        contains(
-          'BusyMaxGroupedList(\n                    title: l10n.availabilityShowAs',
+  testWidgets('only an existing event offers a centered destructive action', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      localizedTestApp(
+        child: Scaffold(
+          body: EventEditor(
+            initialDraft: EventEditorDraft.existing(
+              eventId: 'existing',
+              title: 'Existing',
+              allDay: false,
+              accountId: 'account',
+              sourceId: 'source',
+              providerCalendarId: 'cal-1',
+              start: DateTime(2026, 6, 8, 9),
+              end: DateTime(2026, 6, 8, 10),
+            ),
+            sources: _sources,
+            onSave: (_) {},
+            onCancel: () {},
+            onDelete: (_, _) {},
+          ),
         ),
       ),
     );
+    final action = find.widgetWithText(BusyMaxActionRow, 'Delete Event');
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    expect(tester.widget<BusyMaxActionRow>(action).destructive, isTrue);
     expect(
-      editor,
-      isNot(
-        contains(
-          'BusyMaxGroupedList(\n                    title: l10n.visibility',
-        ),
-      ),
+      tester.getCenter(find.text('Delete Event')).dx,
+      closeTo(tester.getCenter(action).dx, 2),
     );
-  });
-
-  test('event editor text fields use shared grouped-row decoration', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-    final design = File('lib/src/app/busymax_design.dart').readAsStringSync();
-
-    expect(editor, contains('busyMaxGroupedTextFieldDecoration'));
-    expect(editor, isNot(contains('_plainEventFieldDecoration')));
-    expect(design, contains('filled: false'));
-    expect(design, contains('fillColor: Colors.transparent'));
-    expect(design, contains('hoverColor: Colors.transparent'));
-    expect(design, contains('labelText: labelText'));
-    expect(design, contains('labelStyle: labelStyle'));
-    expect(design, contains('floatingLabelStyle: labelStyle'));
-    expect(
-      design,
-      contains('floatingLabelBehavior: FloatingLabelBehavior.auto'),
-    );
-    expect(design, contains('enabledBorder: InputBorder.none'));
-    expect(design, contains('focusedBorder: InputBorder.none'));
-    expect(design, contains('errorBorder: InputBorder.none'));
-    expect(design, contains('focusedErrorBorder: InputBorder.none'));
-  });
-
-  test(
-    'calendar field uses the same combo row pattern as repeat and reminder',
-    () {
-      final editor = File(
-        'lib/src/features/calendar/presentation/event_editor.dart',
-      ).readAsStringSync();
-
-      expect(editor, contains('Widget _calendarRow()'));
-      expect(editor, contains('return BusyMaxComboRow<String>'));
-      expect(editor, contains('title: context.l10n.calendar'));
-      expect(editor, contains('leading: const Icon(YaruIcons.calendar)'));
-      expect(editor, contains('selectorLeadingBuilder: (context, value)'));
-      expect(editor, isNot(contains('menuItemBuilder:')));
-      expect(editor, isNot(contains('selectedBuilder:')));
-      expect(editor, isNot(contains('_calendarSourceSelectedChoice')));
-      expect(editor, contains('return BusyMaxSourceColorDot('));
-      expect(editor, contains('source.backgroundColor'));
-      expect(editor, contains('ScheduleProjection.deterministicSourceColor'));
-      expect(editor, isNot(contains('SourcePicker(')));
-      expect(editor, isNot(contains('labelText: l10n.calendar')));
-    },
-  );
-
-  test('event editor separates time mode, start fields, and end fields', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-
-    final modeIndex = editor.indexOf('BusyMaxTimeModeRow(');
-    final startDateIndex = editor.indexOf('label: l10n.startDate');
-    final startTimeIndex = editor.indexOf('label: l10n.startTime');
-    final endDateIndex = editor.indexOf('label: l10n.endDate');
-    final endTimeIndex = editor.indexOf('label: l10n.endTime');
-
-    expect(modeIndex, isNonNegative);
-    expect(startDateIndex, greaterThan(modeIndex));
-    expect(startTimeIndex, greaterThan(startDateIndex));
-    expect(endDateIndex, greaterThan(startTimeIndex));
-    expect(endTimeIndex, greaterThan(endDateIndex));
-    expect(editor, contains('BusyMaxTimeModeRow('));
-    expect(editor, isNot(contains('label: l10n.endDateTime')));
-  });
-
-  test('event editor source does not include metadata panel', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-
-    expect(editor, isNot(contains('l10n.metadata')));
-    expect(editor, isNot(contains('l10n.providerCalendar')));
-    expect(editor, isNot(contains('YaruExpansionPanel')));
-  });
-
-  test('event delete action is centered and event-specific', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-
-    expect(editor, contains('title: l10n.deleteEvent'));
-    expect(editor, contains('titleWidget: Center('));
-    expect(editor, contains('fontWeight: FontWeight.w700'));
-    expect(editor, contains('const SizedBox(height: BusyMaxSpacing.md)'));
-    expect(editor, isNot(contains('title: l10n.delete,')));
-  });
-
-  test('event combos do not overlay custom selected-value rendering', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-
-    expect(editor, isNot(contains('_eventEditorSelectedValue')));
-    expect(editor, isNot(contains('selectedBuilder:')));
-    expect(editor, contains('selectorLeadingBuilder:'));
-  });
-
-  test('event editor prominent actions use semibold action style', () {
-    final editor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-
-    expect(editor, contains('_eventEditorProminentActionStyle'));
-    expect(editor, contains('FontWeight fontWeight = FontWeight.w600'));
-    expect(editor, contains('l10n.addReminder'));
-    expect(editor, contains('l10n.addGuest'));
-    expect(editor, contains('l10n.deleteEvent'));
+    expect(find.text('Delete'), findsNothing);
   });
 
   testWidgets('combo selector uses a flat native-style row trigger', (

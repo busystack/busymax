@@ -1,89 +1,79 @@
-import '../../features/sync/sync_request.dart';
-import '../../features/sync/sync_activity_icon.dart';
-import 'windows_sync_feedback.dart';
-import 'windows_journal_page.dart';
-import '../../journal/presentation/journal_pane.dart';
-import '../../journal/presentation/journal_desktop_files.dart';
-import '../../journal/presentation/journal_item_details.dart';
-import '../../journal/journal_repository.dart';
-import '../../features/people/presentation/dav_item_people_details.dart';
-import '../../features/attachments/presentation/dav_attachments_section.dart';
-import '../../schedule/schedule_sidebar_sources.dart'
-    show scheduleJournalSourcesProvider;
-import '../../dav/storage/dav_collection_capabilities.dart';
-
-import 'package:busymax/src/l10n/time_format_scope.dart';
-
-import 'windows_dav_attachments_section.dart';
-
-import 'package:busymax/src/l10n/week_preferences_scope.dart';
-
 import 'dart:async';
-
-import '../../l10n/nextcloud_collection_error_description.dart';
-
-import '../../providers/busy_provider.dart';
-
 import 'dart:math' as math;
 
+import 'package:busymax/src/l10n/week_preferences_scope.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../../l10n/l10n.dart';
 import '../../app/app_bootstrap.dart';
 import '../../app/busymax_shortcuts.dart';
 import '../../app/common/busymax_design_values.dart';
 import '../../app/common/busymax_motion_widgets.dart';
-import '../../app/common/busymax_mutation_list.dart';
 import '../../calendar_providers/calendar_mutation.dart';
+import '../../dav/storage/dav_collection_capabilities.dart';
 import '../../features/accounts/data/accounts_repository.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../features/calendar/data/calendar_repository.dart';
 import '../../features/calendar/domain/event_editor_draft.dart';
-import '../../features/calendar/presentation/google_status_event_labels.dart';
-import '../../features/schedule/presentation/schedule_item_exporter.dart';
-import '../../features/schedule/presentation/cloud_calendar_series_export.dart';
-import '../../features/task_lists/data/task_lists_repository.dart';
-import '../../schedule/schedule_creation_destinations.dart';
-import '../../schedule/schedule_agenda_query.dart';
-import '../../schedule/schedule_filters.dart';
-import '../../schedule/schedule_commands.dart';
-import '../../schedule/schedule_projection.dart';
-import '../../schedule/schedule_item.dart';
-import '../../features/maps/application/external_location_launcher.dart';
-import '../../features/schedule/application/saved_schedule_location.dart';
-import '../../schedule/schedule_event_rescheduling.dart';
 import '../../features/calendar/domain/event_timing_policy.dart';
+import '../../features/calendar/presentation/google_status_event_labels.dart';
+import '../../features/maps/application/external_location_launcher.dart';
+import '../../features/people/presentation/dav_item_people_details.dart';
 import '../../features/recurrence/presentation/recurrence_summary.dart';
-import '../../features/tasks/data/tasks_repository.dart';
+import '../../features/schedule/application/saved_schedule_location.dart';
+import '../../features/schedule/application/schedule_export.dart';
+import '../../features/schedule/presentation/schedule_event_details_format.dart';
+import '../../features/schedule/presentation/schedule_item_exporter.dart';
+import '../../features/sync/sync_activity_icon.dart';
+import '../../features/sync/sync_request.dart';
+import '../../features/task_lists/data/task_lists_repository.dart';
 import '../../features/tasks/domain/task_mutation_result.dart';
-import '../common/schedule/schedule_interactions.dart';
-import '../common/schedule/schedule_preview_label.dart';
-import 'windows_schedule_day_week_view.dart';
-import '../common/schedule/schedule_presentation.dart';
-import 'windows_schedule_presentation.dart';
-import '../common/schedule/schedule_live_item.dart';
-import 'windows_event_attachments_dialog.dart';
-import '../../schedule/schedule_range.dart';
+import '../../journal/journal_repository.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
+import '../../journal/presentation/journal_item_details.dart';
+import '../../journal/presentation/journal_pane.dart';
+import '../../l10n/l10n.dart';
+import '../../l10n/localized_formatters.dart';
+import '../../l10n/nextcloud_collection_error_description.dart';
+import '../../providers/busy_provider.dart';
+import '../../schedule/schedule_agenda_query.dart';
+import '../../schedule/schedule_commands.dart';
+import '../../schedule/schedule_creation_destinations.dart';
+import '../../schedule/schedule_event_rescheduling.dart';
+import '../../schedule/schedule_filters.dart';
+import '../../schedule/schedule_item.dart';
 import '../../schedule/schedule_navigation_intent.dart';
+import '../../schedule/schedule_projection.dart';
+import '../../schedule/schedule_query.dart';
+import '../../schedule/schedule_range.dart';
+import '../../schedule/schedule_search_criteria.dart';
+import '../../schedule/schedule_sidebar_sources.dart'
+    show scheduleJournalSourcesProvider;
 import '../../schedule/schedule_source_visibility.dart';
 import '../../schedule/schedule_view_mode.dart';
+import '../../schedule/schedule_task_mutations.dart';
 import '../../schedule/task_list_mutation_intent.dart';
 import '../common/busymax_glyph.dart';
 import 'windows_busymax_glyphs.dart';
 import 'windows_calendar_activation_flows.dart';
+import 'windows_dav_attachments_section.dart';
+import 'windows_event_attachments_dialog.dart';
 import 'windows_event_editor_dialog.dart';
 import 'windows_guest_update_dialog.dart';
-import 'windows_schedule_source_pane.dart';
+import 'windows_journal_page.dart';
 import 'windows_schedule_search_pane.dart';
-import '../../schedule/schedule_search_criteria.dart';
-import '../../features/schedule/presentation/schedule_search_result_text.dart';
-import '../../features/schedule/presentation/schedule_event_details_format.dart';
+import 'windows_schedule_source_pane.dart';
+import 'windows_schedule_views.dart';
+import 'windows_sync_feedback.dart';
 import 'windows_task_details_dialog.dart';
 import 'windows_task_editor_dialog.dart';
+
+export 'windows_schedule_views.dart'
+    show WindowsScheduleMonthView, WindowsScheduleYearView;
 
 class WindowsSchedulePage extends ConsumerStatefulWidget {
   const WindowsSchedulePage({super.key, this.externalLocationLauncher});
@@ -131,15 +121,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   late ScheduleViewMode _mode;
   var _agendaDays = 30;
   var _agendaTaskLimit = 100;
-  var _refreshRevision = 0;
-  String? _taskListsKey;
-  Future<List<TaskListEntity>>? _taskListsFuture;
-  String? _lastTaskListsKey;
-  List<TaskListEntity>? _lastTaskLists;
-  Object? _normalItemsKey;
-  Future<List<ScheduleItem>>? _normalItemsFuture;
-  Object? _searchItemsKey;
-  Future<List<ScheduleItem>>? _searchItemsFuture;
   var _sourcePaneCollapsed = false;
   var _accountInventoryResolved = false;
   var _sourcePaneTransitionGeneration = 0;
@@ -151,9 +132,12 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   ScheduleTaskListKey? _creationTaskList;
   var _navigationGeneration = 0;
   ScheduleNavigationIntent? _navigationIntent;
-  var _taskMutationGeneration = 0;
-  TaskListMutationIntent? _taskMutationIntent;
-  final _pendingTaskCompletions = <String>{};
+  late final _mutations = ScheduleTaskMutations(
+    repositoryFor: (id) => ref.read(tasksRepositoryForAccountProvider(id)),
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   @override
   void initState() {
@@ -162,7 +146,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     _searchFocusNode.addListener(_searchFocusChanged);
     ref.listenManual(scheduleDataRevisionProvider, (previous, next) {
       if (!next.hasValue || !mounted) return;
-      _reload();
       unawaited(_revealPendingCommand());
     });
     ref.listenManual(scheduleWorkspaceCommandProvider, (previous, command) {
@@ -222,8 +205,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     _initialSearchCriteria = _initialSearchCriteria?.copyWith(
       firstWeekday: firstWeekday,
     );
-    _normalItemsKey = null;
-    _searchItemsKey = null;
   }
 
   Future<void> _revealPendingCommand() async {
@@ -280,15 +261,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   }
 
   void _reload() {
-    setState(() {
-      _refreshRevision += 1;
-      _taskListsKey = null;
-      _taskListsFuture = null;
-      _normalItemsKey = null;
-      _normalItemsFuture = null;
-      _searchItemsKey = null;
-      _searchItemsFuture = null;
-    });
+    if (!mounted) return;
+    ref.invalidate(scheduleTaskListsForAccountProvider);
+    ref.invalidate(schedulePageProvider);
   }
 
   @override
@@ -315,66 +290,47 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       );
     }
     final accounts = accountsState.valueOrNull ?? const <AccountEntity>[];
-    final accountIds = [for (final account in accounts) account.id];
-    return StreamBuilder<List<CalendarSourceEntity>>(
-      stream: ref
-          .watch(calendarRepositoryProvider)
-          .watchSourcesForAccounts(accountIds),
-      builder: (context, sourcesSnapshot) {
-        if (sourcesSnapshot.connectionState == ConnectionState.waiting &&
-            !sourcesSnapshot.hasData) {
-          return const ScaffoldPage(content: Center(child: ProgressRing()));
-        }
-        if (sourcesSnapshot.hasError && !sourcesSnapshot.hasData) {
-          return ScaffoldPage(
-            content: Center(
-              child: InfoBar(
-                title: Text(AppLocalizations.of(context).scheduleUnavailable),
-                severity: InfoBarSeverity.error,
-              ),
-            ),
-          );
-        }
-        final sources = sourcesSnapshot.data ?? const <CalendarSourceEntity>[];
-        return FutureBuilder<List<TaskListEntity>>(
-          future: _taskListsFor(accounts),
-          builder: (context, listsSnapshot) {
-            final inventoryComplete =
-                listsSnapshot.connectionState == ConnectionState.done;
-            if (inventoryComplete && listsSnapshot.hasData) {
-              _lastTaskListsKey = _taskListsKey;
-              _lastTaskLists = listsSnapshot.data;
-            }
-            final taskLists = _lastTaskListsKey == _taskListsKey
-                ? _lastTaskLists
-                : null;
-            if (taskLists == null && !inventoryComplete) {
-              return const ScaffoldPage(content: Center(child: ProgressRing()));
-            }
-            if (taskLists == null) {
-              _latestVisibility = null;
-              return ScaffoldPage(content: _scheduleLoadError(context));
-            }
-            final settings = ref.watch(appSettingsControllerProvider);
-            final visibility = ScheduleSourceVisibility.fromSources(
-              calendarSources: sources,
-              taskLists: taskLists,
-              journals:
-                  ref.watch(scheduleJournalSourcesProvider).valueOrNull ??
-                  const [],
-              settings: settings,
-            );
-            return _buildPage(
-              context,
-              accounts: accounts,
-              sources: sources,
-              taskLists: taskLists,
-              visibility: visibility,
-              taskListsUnavailable: inventoryComplete && listsSnapshot.hasError,
-            );
-          },
-        );
-      },
+    final sourcesSnapshot = ref.watch(scheduleCalendarSourcesProvider);
+    if (sourcesSnapshot.isLoading && !sourcesSnapshot.hasValue) {
+      return const ScaffoldPage(content: Center(child: ProgressRing()));
+    }
+    if (sourcesSnapshot.hasError && !sourcesSnapshot.hasValue) {
+      return ScaffoldPage(
+        content: Center(
+          child: InfoBar(
+            title: Text(AppLocalizations.of(context).scheduleUnavailable),
+            severity: InfoBarSeverity.error,
+          ),
+        ),
+      );
+    }
+    final sources =
+        sourcesSnapshot.valueOrNull ?? const <CalendarSourceEntity>[];
+    final listsSnapshot = ref.watch(scheduleTaskListsProvider);
+    final inventoryComplete = !listsSnapshot.isLoading;
+    final taskLists = listsSnapshot.valueOrNull;
+    if (taskLists == null && !inventoryComplete) {
+      return const ScaffoldPage(content: Center(child: ProgressRing()));
+    }
+    if (taskLists == null) {
+      _latestVisibility = null;
+      return ScaffoldPage(content: _scheduleLoadError(context));
+    }
+    final settings = ref.watch(appSettingsControllerProvider);
+    final visibility = ScheduleSourceVisibility.fromSources(
+      calendarSources: sources,
+      taskLists: taskLists,
+      journals:
+          ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const [],
+      settings: settings,
+    );
+    return _buildPage(
+      context,
+      accounts: accounts,
+      sources: sources,
+      taskLists: taskLists,
+      visibility: visibility,
+      taskListsUnavailable: inventoryComplete && listsSnapshot.hasError,
     );
   }
 
@@ -451,7 +407,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     final presentationDate = _selectedDate;
     final presentationFirstWeekday = _firstWeekday;
     final presentationNavigationIntent = _navigationIntent;
-    final presentationMutationIntent = _taskMutationIntent;
+    final presentationMutationIntent = _mutations.current;
     final searchCriteria = _searchCriteria;
     final searchQuery = _query;
     final coverageRange = _searchActive
@@ -476,11 +432,13 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
         : true;
     final presentation = _searchActive && effectiveSearch != null
         ? _buildSearchPresentation(
-            future: _searchItemsFor(
-              range: range,
-              accounts: accounts,
-              criteria: effectiveSearch,
-              query: searchQuery,
+            future: ref.watch(
+              schedulePageProvider(
+                ScheduleQuery(
+                  effectiveSearch.range ?? range,
+                  effectiveSearch.filters(searchQuery),
+                ),
+              ).future,
             ),
             criteria: effectiveSearch,
             hiddenAccountIds: visibility.hiddenAccountIds,
@@ -846,9 +804,8 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                                     _searchDebounce = Timer(
                                       const Duration(milliseconds: 250),
                                       () {
-                                        if (!mounted) return;
-                                        _query = value;
-                                        _reload();
+                                        if (!mounted || _query == value) return;
+                                        setState(() => _query = value);
                                       },
                                     );
                                   },
@@ -927,14 +884,14 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   }
 
   Widget _buildSearchPresentation({
-    required Future<List<ScheduleItem>> future,
+    required Future<ScheduleAgendaPage> future,
     required ScheduleSearchCriteria criteria,
     required String query,
     required String locale,
     required bool? coverageComplete,
     required Set<String> hiddenAccountIds,
     required TaskListMutationIntent? mutationIntent,
-  }) => FutureBuilder<List<ScheduleItem>>(
+  }) => FutureBuilder<ScheduleAgendaPage>(
     key: const ValueKey('windows-search-presentation'),
     future: future,
     builder: (context, snapshot) {
@@ -948,10 +905,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       return Column(
         children: [
           Expanded(
-            child: _AgendaList(
+            child: WindowsScheduleAgendaList(
               key: const ValueKey('windows-search-results'),
               items: [
-                for (final item in snapshot.data ?? const <ScheduleItem>[])
+                for (final item
+                    in snapshot.data?.items ?? const <ScheduleItem>[])
                   if (!hiddenAccountIds.contains(item.accountId)) item,
               ],
               locale: locale,
@@ -960,10 +918,10 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
               searchCriteria: criteria,
               searchQuery: query,
               taskMutationIntent: mutationIntent,
-              onTaskMutationConsumed: _consumeTaskMutation,
+              onTaskMutationConsumed: _mutations.consume,
               emptyBuilder: (context) => coverageComplete != true
                   ? const SizedBox.shrink()
-                  : _WindowsScheduleEmptyState(
+                  : WindowsScheduleEmptyState(
                       searching: true,
                       noVisibleSources: !criteria.hasSources,
                     ),
@@ -1002,7 +960,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
           Expanded(
             child: BusyMaxKeyedCrossfade(
               transitionKey: mode,
-              child: _ScheduleModeView(
+              child: WindowsScheduleModeView(
                 firstWeekday: firstWeekday,
                 mode: mode,
                 selectedDate: selectedDate,
@@ -1019,7 +977,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                 onVisibleDateChanged: _selectDate,
                 navigationIntent: navigationIntent,
                 taskMutationIntent: mutationIntent,
-                onTaskMutationConsumed: _consumeTaskMutation,
+                onTaskMutationConsumed: _mutations.consume,
                 onEmptySlot: (start) => unawaited(_createEvent(start: start)),
                 onRangeCreated: writableCalendarSources(sources).isEmpty
                     ? null
@@ -1164,37 +1122,10 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   }
 
   Future<void> _setTaskCompleted(TaskScheduleItem item, bool completed) async {
-    final taskKey = '${item.accountId}\u0000${item.sourceId}\u0000${item.id}';
-    if (!item.capabilities.canEdit || !_pendingTaskCompletions.add(taskKey)) {
-      return;
-    }
-    final intent = TaskListMutationIntent(
-      presentation: TaskListMutationPresentation.completion,
-      accountId: item.accountId,
-      taskListId: item.sourceId,
-      taskId: item.id,
-      completed: completed,
-      occurrenceKey: item.occurrenceKey,
-      generation: ++_taskMutationGeneration,
-    );
-    setState(() => _taskMutationIntent = intent);
     try {
-      await ref
-          .read(tasksRepositoryForAccountProvider(item.accountId))
-          .patchTask(
-            item.sourceId,
-            item.id,
-            TaskPatchInput.completion(
-              completed,
-              observedOccurrenceKey: item.occurrenceKey,
-            ),
-          );
-      if (mounted) _reload();
+      if (await _mutations.setCompleted(item, completed) && mounted) _reload();
     } on Object {
       if (!mounted) return;
-      if (_taskMutationIntent?.generation == intent.generation) {
-        setState(() => _taskMutationIntent = null);
-      }
       await displayInfoBar(
         context,
         builder: (context, close) => InfoBar(
@@ -1202,8 +1133,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
           severity: InfoBarSeverity.error,
         ),
       );
-    } finally {
-      _pendingTaskCompletions.remove(taskKey);
     }
   }
 
@@ -1217,66 +1146,19 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       initialTaskListId: _creationTaskList?.taskListId,
     );
     if (result != null && mounted) {
-      setState(() {
-        _taskMutationIntent = TaskListMutationIntent(
-          presentation: TaskListMutationPresentation.insertion,
-          accountId: result.accountId,
-          taskListId: result.taskListId,
-          taskId: result.taskId,
-          generation: ++_taskMutationGeneration,
-        );
-      });
+      _mutations.begin(
+        presentation: TaskListMutationPresentation.insertion,
+        accountId: result.accountId,
+        taskListId: result.taskListId,
+        taskId: result.taskId,
+      );
       _reload();
     }
   }
 
-  void _consumeTaskMutation(TaskListMutationIntent intent) {
-    if (!mounted) return;
-    if (_taskMutationIntent?.generation == intent.generation) {
-      setState(() => _taskMutationIntent = null);
-    }
-  }
-
-  void _beginDetailsMutation(TaskMutationResult result) {
-    if (!mounted) return;
-    final presentation = switch (result.kind) {
-      TaskMutationKind.deleted ||
-      TaskMutationKind.moved => TaskListMutationPresentation.removal,
-      TaskMutationKind.duplicated => TaskListMutationPresentation.insertion,
-      _ => TaskListMutationPresentation.completion,
-    };
-    final taskId = result.createdTaskId ?? result.taskId;
-    final current = _taskMutationIntent;
-    if (current?.presentation == presentation &&
-        current?.accountId == result.accountId &&
-        current?.taskListId == result.taskListId &&
-        current?.taskId == taskId &&
-        current?.occurrenceKey == result.occurrenceKey &&
-        current?.checklistItemId == result.checklistItemId &&
-        current?.completed == result.completed) {
-      return;
-    }
-    setState(() {
-      _taskMutationIntent = TaskListMutationIntent(
-        presentation: presentation,
-        accountId: result.accountId,
-        taskListId: result.taskListId,
-        taskId: taskId,
-        checklistItemId: result.checklistItemId,
-        completed: result.completed,
-        occurrenceKey: result.occurrenceKey,
-        generation: ++_taskMutationGeneration,
-      );
-    });
-  }
-
   void _commitDetailsMutation(TaskMutationResult result) {
-    _beginDetailsMutation(result);
+    _mutations.fromEditor(result);
     if (mounted) _reload();
-  }
-
-  void _failDetailsMutation() {
-    if (mounted) setState(() => _taskMutationIntent = null);
   }
 
   void _initializeSearch() {
@@ -1351,17 +1233,18 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
 
   void _dismissSearch() {
     if (!_searchActive) return;
-    _searchActive = false;
-    _sourcePaneCollapsed = _sourcePaneBeforeSearch ?? _sourcePaneCollapsed;
-    _sourcePaneBeforeSearch = null;
-    _searchCriteria = null;
-    _initialSearchCriteria = null;
     _searchDebounce?.cancel();
     _searchController.clear();
-    _query = '';
+    setState(() {
+      _searchActive = false;
+      _sourcePaneCollapsed = _sourcePaneBeforeSearch ?? _sourcePaneCollapsed;
+      _sourcePaneBeforeSearch = null;
+      _searchCriteria = null;
+      _initialSearchCriteria = null;
+      _query = '';
+    });
     _searchFocusNode.unfocus();
     _workspaceFocusNode.requestFocus();
-    _reload();
   }
 
   void _invokeUnmodifiedShortcut(VoidCallback callback) {
@@ -1376,26 +1259,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     callback();
   }
 
-  Future<List<TaskListEntity>> _taskListsFor(List<AccountEntity> accounts) {
-    final key =
-        accounts
-            .where((account) => account.isTaskCapable)
-            .map((account) => account.id)
-            .toList()
-          ..sort();
-    final encodedKey = key.join('\u0000');
-    if (_taskListsKey != encodedKey || _taskListsFuture == null) {
-      _taskListsKey = encodedKey;
-      _taskListsFuture = Future.wait([
-        for (final accountId in key)
-          ref
-              .read(taskListsRepositoryForAccountProvider(accountId))
-              .listTaskLists(),
-      ]).then((groups) => [for (final group in groups) ...group]);
-    }
-    return _taskListsFuture!;
-  }
-
   Future<List<ScheduleItem>> _normalItemsFor({
     required ScheduleRange range,
     required List<AccountEntity> accounts,
@@ -1403,32 +1266,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     required ScheduleViewMode mode,
     required int agendaTaskLimit,
   }) {
-    final calendarIds = visibility.visibleCalendarSourceIds.toList()..sort();
-    final journalIds = visibility.visibleJournalSourceIds.toList()..sort();
-    final taskKeys =
-        visibility.visibleTaskListKeys
-            .map((key) => '${key.accountId}/${key.taskListId}')
-            .toList()
-          ..sort();
-    final accountIds = [for (final account in accounts) account.id]..sort();
-    final normalKey = [
-      _refreshRevision,
-      if (mode == ScheduleViewMode.agenda) agendaTaskLimit,
-      mode.name,
-      range.start.toIso8601String(),
-      range.end.toIso8601String(),
-      accountIds.join(','),
-      calendarIds.join(','),
-      journalIds.join(','),
-      taskKeys.join(','),
-    ].join('|');
-    if (_normalItemsKey == normalKey && _normalItemsFuture != null) {
-      return _normalItemsFuture!;
-    }
-    _normalItemsKey = normalKey;
     final filters = ScheduleFilters(
       query: '',
-      accountIds: accountIds.toSet(),
+      accountIds: {for (final account in accounts) account.id},
       sourceIds: visibility.visibleCalendarSourceIds,
       taskListKeys: visibility.visibleTaskListKeys,
       journalSourceIds: visibility.visibleJournalSourceIds,
@@ -1441,79 +1281,17 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       taskCompletion: ScheduleTaskCompletion.all,
       showNoDateTasks: mode == ScheduleViewMode.agenda,
     );
-    _normalItemsFuture = _loadItems(
-      range,
-      filters,
-      mode: mode,
-      agendaTaskLimit: agendaTaskLimit,
+    return ref.watch(
+      _windowsScheduleItemsProvider(
+        ScheduleQuery(
+          range,
+          filters,
+          agenda: mode == ScheduleViewMode.agenda
+              ? (overdue: agendaTaskLimit, noDate: agendaTaskLimit)
+              : null,
+        ),
+      ).future,
     );
-    return _normalItemsFuture!;
-  }
-
-  Future<List<ScheduleItem>> _searchItemsFor({
-    required ScheduleRange range,
-    required List<AccountEntity> accounts,
-    required ScheduleSearchCriteria criteria,
-    required String query,
-  }) {
-    final accountIds = [for (final account in accounts) account.id]..sort();
-    final key = (
-      _refreshRevision,
-      range.start,
-      range.end,
-      accountIds.join(','),
-      criteria,
-      query,
-    );
-    if (_searchItemsKey == key && _searchItemsFuture != null) {
-      return _searchItemsFuture!;
-    }
-    _searchItemsKey = key;
-    _searchItemsFuture = ref
-        .read(scheduleRepositoryProvider)
-        .listItems(
-          range: criteria.range ?? range,
-          filters: criteria.filters(query),
-        );
-    return _searchItemsFuture!;
-  }
-
-  Future<List<ScheduleItem>> _loadItems(
-    ScheduleRange range,
-    ScheduleFilters filters, {
-    required ScheduleViewMode mode,
-    required int agendaTaskLimit,
-  }) async {
-    final repository = ref.read(scheduleRepositoryProvider);
-    final items = mode == ScheduleViewMode.agenda
-        ? (await queryScheduleAgenda(
-            repository,
-            range: range,
-            sourceIds: filters.sourceIds,
-            taskListKeys: filters.taskListKeys,
-            journalSourceIds: filters.journalSourceIds,
-            accountIds: filters.accountIds,
-            overdueLimit: agendaTaskLimit,
-            noDateLimit: agendaTaskLimit,
-          )).items
-        : await repository.listItems(range: range, filters: filters);
-    final unique = <String, ScheduleItem>{};
-    for (final item in items) {
-      unique['${item.kind.name}/${item.accountId}/${item.sourceId}/${item.id}'] =
-          item;
-    }
-    final result = unique.values.toList()
-      ..sort((left, right) {
-        final leftStart = left.start;
-        final rightStart = right.start;
-        if (leftStart == null && rightStart != null) return 1;
-        if (leftStart != null && rightStart == null) return -1;
-        final dateOrder = leftStart?.compareTo(rightStart!) ?? 0;
-        return dateOrder != 0
-            ? dateOrder
-            : left.title.toLowerCase().compareTo(right.title.toLowerCase());
-      });
-    return result;
   }
 
   ScheduleRange _rangeForMode() => switch (_mode) {
@@ -1528,7 +1306,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     ),
     ScheduleViewMode.year => ScheduleRange.year(_selectedDate),
     ScheduleViewMode.agenda => ScheduleRange(
-      start: _dateOnly(_selectedDate),
+      start: ScheduleProjection.day(_selectedDate),
       end: DateTime(
         _selectedDate.year,
         _selectedDate.month,
@@ -1543,9 +1321,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     ScheduleRange range,
   ) => switch (_mode) {
     ScheduleViewMode.day => DateFormat.yMMMMEEEEd(locale).format(_selectedDate),
-    ScheduleViewMode.week =>
-      '${DateFormat.yMMMd(locale).format(range.start)} – '
-          '${DateFormat.yMMMd(locale).format(range.end.subtract(const Duration(days: 1)))}',
+    ScheduleViewMode.week => localizedScheduleRangeLabel(locale, range),
     ScheduleViewMode.month => DateFormat.yMMMM(locale).format(_selectedDate),
     ScheduleViewMode.year => DateFormat.y(locale).format(_selectedDate),
     ScheduleViewMode.agenda => l10n.viewAgenda,
@@ -1554,8 +1330,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   void _selectDate(DateTime date) {
     setState(() {
       _navigationIntent = null;
-      _selectedDate = _dateOnly(date);
-      _normalItemsKey = null;
+      _selectedDate = ScheduleProjection.day(date);
     });
   }
 
@@ -1568,8 +1343,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     if (_mode == ScheduleViewMode.agenda) return;
     final next = adjacentScheduleDate(_selectedDate, _mode, direction);
     setState(() {
-      _selectedDate = _dateOnly(next);
-      _normalItemsKey = null;
+      _selectedDate = ScheduleProjection.day(next);
       _navigationIntent = ScheduleNavigationIntent(
         cause: ScheduleNavigationCause.adjacentPeriod,
         target: _selectedDate,
@@ -1584,7 +1358,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     setState(() {
       _navigationIntent = null;
       _mode = mode;
-      _normalItemsKey = null;
     });
     unawaited(
       ref
@@ -1597,7 +1370,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     setState(() {
       _agendaDays += 30;
       _agendaTaskLimit += 100;
-      _normalItemsKey = null;
     });
   }
 
@@ -1749,7 +1521,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     final time = switch (item) {
       CalendarScheduleItem() => scheduleEventIntervalLabel(context, item),
       JournalScheduleItem() => journalItemDateLabel(context, item),
-      TaskScheduleItem() => _itemDateLabel(context, item, locale),
+      TaskScheduleItem() => windowsItemDateLabel(context, item, locale),
     };
     final attachments = journal?.attachments;
     final detailsTitle = journal?.title ?? item.title;
@@ -2228,9 +2000,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
         currentContext,
         ref,
         item,
-        onTaskMutationStarted: _beginDetailsMutation,
+        onTaskMutationStarted: _mutations.fromEditor,
         onTaskMutationCommitted: _commitDetailsMutation,
-        onTaskMutationFailed: _failDetailsMutation,
+        onTaskMutationFailed: _mutations.clear,
       );
     } else {
       return;
@@ -2290,69 +2062,33 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   Future<void> _export(ScheduleItem item) async {
     final l10n = AppLocalizations.of(context);
     try {
-      String? rawICalendar;
-      if (item is CalendarScheduleItem) {
-        final repository = ref.read(calendarRepositoryProvider);
-        final detail = await repository.loadEventDetail(item.id);
-        if (!mounted) return;
-        final recurring = detail?.hasRecurrenceForExport == true;
-        final series =
-            recurring &&
-                canExportAuthoritativeEventSeries(
-                  provider: item.provider,
-                  providerEventId: item.providerEventId,
-                  davCollectionId: detail?.davCollectionId,
-                )
-            ? await showDialog<bool>(
-                context: context,
-                builder: (dialogContext) => ContentDialog(
-                  title: Text(l10n.export),
-                  actions: [
-                    Button(
-                      onPressed: () => Navigator.pop(dialogContext, false),
-                      child: Text(l10n.singleOccurrence),
+      final raw = await ref
+          .read(scheduleExportProvider)
+          .prepare(
+            item,
+            chooseSeries: () async => !mounted
+                ? null
+                : showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => ContentDialog(
+                      title: Text(l10n.export),
+                      actions: [
+                        Button(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: Text(l10n.singleOccurrence),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                          child: Text(l10n.entireSeries),
+                        ),
+                      ],
                     ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      child: Text(l10n.entireSeries),
-                    ),
-                  ],
-                ),
-              )
-            : false;
-        if (series == null) return;
-        if (series && item.provider == BusyProvider.google) {
-          rawICalendar = await exportGoogleEventSeries(
-            client: ref.read(
-              googleCalendarApiClientForAccountProvider(item.accountId),
-            ),
-            calendarId: item.providerCalendarId,
-            eventId: item.providerEventId!,
-            nowUtc: DateTime.now().toUtc(),
+                  ),
           );
-        } else if (series && item.provider == BusyProvider.microsoft) {
-          rawICalendar = await exportMicrosoftEventSeries(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(item.accountId),
-            ),
-            calendarId: item.providerCalendarId,
-            eventId: item.providerEventId!,
-            nowUtc: DateTime.now().toUtc(),
-          );
-        } else if (series || !recurring || item.provider.isDav) {
-          rawICalendar = await repository.nativeEventExport(
-            item.id,
-            singleOccurrence: recurring && !series,
-          );
-        }
-      } else if (item is TaskScheduleItem && item.provider.isDav) {
-        rawICalendar = await ref
-            .read(tasksRepositoryForAccountProvider(item.accountId))
-            .nativeTaskExport(item.sourceId, item.id);
-      }
-      final file = await exportScheduleItemWithSaveDialog(
-        item,
-        rawICalendar: rawICalendar,
+      if (raw == null || !mounted) return;
+      final file = await exportICalendarWithSaveDialog(
+        suggestedName: scheduleExportFileName(item),
+        calendarData: raw,
       );
       if (file == null || !mounted) return;
       await showDialog<void>(
@@ -2502,13 +2238,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
               )
               .request();
         case TaskScheduleItem():
-          await ref
-              .read(tasksRepositoryForAccountProvider(item.accountId))
-              .deleteTask(
-                item.sourceId,
-                item.id,
-                confirmedAssignedSourceDeletion: item.isAssigned,
-              );
+          await _mutations.delete(item);
       }
       if (mounted) _reload();
     } on Object catch (_) {
@@ -2566,801 +2296,6 @@ class _ViewModeMenu extends StatelessWidget {
   }
 }
 
-class _ScheduleModeView extends StatelessWidget {
-  const _ScheduleModeView({
-    required this.mode,
-    required this.firstWeekday,
-    required this.selectedDate,
-    required this.range,
-    required this.items,
-    this.coverageComplete = true,
-    required this.locale,
-    required this.onOpen,
-    required this.onSelectDate,
-    required this.onLoadMoreAgenda,
-    required this.onVisibleDateChanged,
-    required this.onEmptySlot,
-    required this.onRangeCreated,
-    required this.onReschedule,
-    required this.onTaskCompletionChanged,
-    required this.dayStartMinute,
-    required this.dayEndMinute,
-    this.navigationIntent,
-    this.taskMutationIntent,
-    this.onTaskMutationConsumed,
-  });
-
-  final ScheduleViewMode mode;
-  final int firstWeekday;
-  final DateTime selectedDate;
-  final ScheduleRange range;
-  final List<ScheduleItem> items;
-  final bool? coverageComplete;
-  final String locale;
-  final ValueChanged<ScheduleItem> onOpen;
-  final ValueChanged<DateTime> onSelectDate;
-  final VoidCallback onLoadMoreAgenda;
-  final ValueChanged<DateTime> onVisibleDateChanged;
-  final ValueChanged<DateTime> onEmptySlot;
-  final ValueChanged<ScheduleInterval>? onRangeCreated;
-  final ScheduleRescheduleCallback onReschedule;
-  final void Function(TaskScheduleItem, bool) onTaskCompletionChanged;
-  final int dayStartMinute;
-  final int dayEndMinute;
-  final ScheduleNavigationIntent? navigationIntent;
-  final TaskListMutationIntent? taskMutationIntent;
-  final ValueChanged<TaskListMutationIntent>? onTaskMutationConsumed;
-
-  @override
-  Widget build(BuildContext context) {
-    final view = switch (mode) {
-      ScheduleViewMode.day ||
-      ScheduleViewMode.week => WindowsScheduleDayWeekView(
-        key: ValueKey('windows-${mode.name}-planner'),
-        initialDate: mode == ScheduleViewMode.day ? selectedDate : range.start,
-        daysShowed: mode == ScheduleViewMode.day ? 1 : 7,
-        items: items,
-        onOpen: onOpen,
-        onSelectDate: onSelectDate,
-        onVisibleDateChanged: onVisibleDateChanged,
-        onEmptySlot: onEmptySlot,
-        onRangeCreated: onRangeCreated,
-        onReschedule: onReschedule,
-        onTaskCompletionChanged: onTaskCompletionChanged,
-        dayStartMinute: dayStartMinute,
-        dayEndMinute: dayEndMinute,
-        navigationIntent: navigationIntent,
-      ),
-      ScheduleViewMode.month => WindowsScheduleMonthView(
-        firstWeekday: firstWeekday,
-        onReschedule: onReschedule,
-        selectedDate: selectedDate,
-        range: range,
-        items: items,
-        locale: locale,
-        onOpen: onOpen,
-        onSelectDate: onSelectDate,
-        onTaskCompletionChanged: onTaskCompletionChanged,
-      ),
-      ScheduleViewMode.year => WindowsScheduleYearView(
-        firstWeekday: firstWeekday,
-        selectedDate: selectedDate,
-        items: items,
-        locale: locale,
-        onSelectDate: onSelectDate,
-      ),
-      ScheduleViewMode.agenda => _AgendaList(
-        items: items,
-        emptyBuilder: coverageComplete != true
-            ? (_) => const SizedBox.shrink()
-            : null,
-        locale: locale,
-        onOpen: onOpen,
-        onLoadMore: onLoadMoreAgenda,
-        onTaskCompletionChanged: onTaskCompletionChanged,
-        taskMutationIntent: taskMutationIntent,
-        onTaskMutationConsumed: onTaskMutationConsumed,
-      ),
-    };
-    final intent = navigationIntent;
-    if (mode == ScheduleViewMode.month || mode == ScheduleViewMode.year) {
-      final adjacent = intent?.cause == ScheduleNavigationCause.adjacentPeriod
-          ? intent
-          : null;
-      return BusyMaxDirectionalSwitcher(
-        generation: adjacent?.generation ?? 0,
-        direction: adjacent?.direction ?? 0,
-        child: view,
-      );
-    }
-    return view;
-  }
-}
-
-class _AgendaList extends StatelessWidget {
-  const _AgendaList({
-    super.key,
-    this.searchCriteria,
-    this.searchQuery = '',
-    required this.items,
-    required this.locale,
-    required this.onOpen,
-    this.onLoadMore,
-    this.onTaskCompletionChanged,
-    this.taskMutationIntent,
-    this.onTaskMutationConsumed,
-    this.emptyBuilder,
-  });
-
-  final ScheduleSearchCriteria? searchCriteria;
-  final String searchQuery;
-  final List<ScheduleItem> items;
-  final String locale;
-  final ValueChanged<ScheduleItem> onOpen;
-  final VoidCallback? onLoadMore;
-  final void Function(TaskScheduleItem, bool)? onTaskCompletionChanged;
-  final TaskListMutationIntent? taskMutationIntent;
-  final ValueChanged<TaskListMutationIntent>? onTaskMutationConsumed;
-  final WidgetBuilder? emptyBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    final agendaItems = searchCriteria == null
-        ? items
-        : (List<ScheduleItem>.of(items)
-            ..sort(compareScheduleSearchResultPresentation));
-    return BusyMaxMutationList<ScheduleItem>(
-      items: agendaItems,
-      mutation: taskMutationIntent,
-      identityOf: (item) => item is TaskScheduleItem
-          ? '${item.accountId}\u0000${item.sourceId}\u0000${item.id}'
-          : 'event\u0000${item.accountId}\u0000${item.sourceId}\u0000${item.id}',
-      mutationApplied: (item, mutation) =>
-          item is! TaskScheduleItem ||
-          mutation.completionSettled(
-            currentCompleted: item.completed,
-            currentOccurrenceKey: item.occurrenceKey,
-          ),
-      onMutationConsumed: onTaskMutationConsumed,
-      emptyBuilder:
-          emptyBuilder ??
-          (context) =>
-              Center(child: Text(AppLocalizations.of(context).noScheduleItems)),
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 24),
-      footer: onLoadMore == null
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Button(
-                onPressed: onLoadMore,
-                child: Text(AppLocalizations.of(context).windowsAgendaLoadMore),
-              ),
-            ),
-      itemBuilder: (context, item, index) {
-        final displayDate = searchCriteria == null
-            ? item.start
-            : scheduleSearchResultDisplayDate(item);
-        final day = displayDate == null ? null : _dateOnly(displayDate);
-        final previousDisplayDate = index == 0 || index > agendaItems.length
-            ? null
-            : searchCriteria == null
-            ? agendaItems[index - 1].start
-            : scheduleSearchResultDisplayDate(agendaItems[index - 1]);
-        final previousDay = previousDisplayDate == null
-            ? null
-            : _dateOnly(previousDisplayDate);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (index == 0 || day != previousDay)
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(4, 14, 4, 6),
-                child: Text(
-                  day == null
-                      ? AppLocalizations.of(context).noDate
-                      : DateFormat.yMMMMEEEEd(locale).format(day),
-                  style: FluentTheme.of(context).typography.subtitle,
-                ),
-              ),
-            _ScheduleItemCard(
-              item: item,
-              searchCriteria: searchCriteria,
-              searchQuery: searchQuery,
-              locale: locale,
-              animateCompletion: _animatesTaskCompletion(item),
-              completedOverride: item is TaskScheduleItem
-                  ? _displayedCompletion(item)
-                  : null,
-              onCompletion:
-                  item is TaskScheduleItem &&
-                      item.capabilities.canEdit &&
-                      onTaskCompletionChanged != null
-                  ? (value) => onTaskCompletionChanged!(item, value)
-                  : null,
-              onPressed: () => onOpen(item),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  bool _animatesTaskCompletion(ScheduleItem item) {
-    final intent = taskMutationIntent;
-    return item is TaskScheduleItem &&
-        intent?.presentation == TaskListMutationPresentation.completion &&
-        intent?.taskKey ==
-            '${item.accountId}\u0000${item.sourceId}\u0000${item.id}' &&
-        intent?.completed != null &&
-        intent!.completionAppliesTo(item.occurrenceKey);
-  }
-
-  bool _displayedCompletion(TaskScheduleItem task) {
-    final intent = taskMutationIntent;
-    if (intent?.presentation == TaskListMutationPresentation.completion &&
-        intent?.taskKey ==
-            '${task.accountId}\u0000${task.sourceId}\u0000${task.id}' &&
-        intent?.completed != null &&
-        intent!.completionAppliesTo(task.occurrenceKey)) {
-      return intent.completed!;
-    }
-    return task.completed;
-  }
-}
-
-class WindowsScheduleMonthView extends StatelessWidget {
-  const WindowsScheduleMonthView({
-    super.key,
-    required this.selectedDate,
-    required this.firstWeekday,
-    required this.onReschedule,
-    required this.range,
-    required this.items,
-    required this.locale,
-    required this.onOpen,
-    required this.onSelectDate,
-    this.onTaskCompletionChanged,
-  });
-
-  final DateTime selectedDate;
-  final int firstWeekday;
-  final ScheduleRescheduleCallback onReschedule;
-  final ScheduleRange range;
-  final List<ScheduleItem> items;
-  final String locale;
-  final ValueChanged<ScheduleItem> onOpen;
-  final ValueChanged<DateTime> onSelectDate;
-  final void Function(TaskScheduleItem, bool)? onTaskCompletionChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final days = <DateTime>[];
-    var cursor = range.start;
-    while (cursor.isBefore(range.end)) {
-      days.add(cursor);
-      cursor = DateTime(cursor.year, cursor.month, cursor.day + 1);
-    }
-    return ScheduleInteractionRegion(
-      onReschedule: onReschedule,
-      previewColor: FluentTheme.of(context).accentColor
-          .defaultBrushFor(FluentTheme.of(context).brightness),
-      previewBuilder: (context, interval, allDay) => Text(
-        schedulePreviewLabel(context, interval, allDay),
-        style: FluentTheme.of(context).typography.caption,
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
-            child: Row(
-              children: [
-                for (var index = 0; index < 7; index += 1)
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        DateFormat.E(locale).format(
-                          DateTime(2026, 1, 5 + firstWeekday - 1 + index),
-                        ),
-                        style: FluentTheme.of(context).typography.caption,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final scale = MediaQuery.textScalerOf(context).scale(1);
-                final contentWidth =
-                    (constraints.maxWidth - 32) / DateTime.daysPerWeek - 12;
-                final rowHeight =
-                    ScheduleCompactItemContent.heightForWidth(
-                      const WindowsSchedulePresentation(),
-                      contentWidth,
-                      18 * scale,
-                    ) +
-                    ScheduleSpacing.xs;
-                final headingHeight = 32.0 * scale;
-                final cellHeight = math.max(
-                  headingHeight + rowHeight + 10,
-                  (constraints.maxHeight - 16) / (days.length / 7),
-                );
-                return GridView.builder(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 16),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 7,
-                    mainAxisExtent: cellHeight,
-                  ),
-                  itemCount: days.length,
-                  itemBuilder: (context, index) {
-                    final day = days[index];
-                    final dayItems = items
-                        .where((item) => _itemOccursOn(item, day))
-                        .toList();
-                    final capacity = math.max(
-                      0,
-                      ((cellHeight - headingHeight - 10) / rowHeight).floor(),
-                    );
-                    final visibleCount = dayItems.length > capacity
-                        ? math.max(0, capacity - 1)
-                        : capacity;
-                    return ScheduleDateTarget(
-                      date: day,
-                      child: Card(
-                        padding: const EdgeInsets.all(4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              height: headingHeight,
-                              child: HyperlinkButton(
-                                onPressed: () => onSelectDate(day),
-                                child: Text(
-                                  '${day.day}',
-                                  style: day.month == selectedDate.month
-                                      ? null
-                                      : TextStyle(
-                                          color: FluentTheme.of(context)
-                                              .inactiveColor,
-                                        ),
-                                ),
-                              ),
-                            ),
-                            for (final item in dayItems.take(visibleCount))
-                              SizedBox(
-                                height: rowHeight,
-                                child: ScheduleEventInteraction(
-                                  key: ValueKey(
-                                    'windows-month-${item.accountId}-${item.sourceId}-${item.id}-$day',
-                                  ),
-                                  item: item,
-                                  representedDate: day,
-                                  dateOnly: true,
-                                  child: _CompactScheduleItem(
-                                    item: item,
-                                    locale: locale,
-                                    onCompletion:
-                                        item is TaskScheduleItem &&
-                                            item.capabilities.canEdit &&
-                                            onTaskCompletionChanged != null
-                                        ? (value) => onTaskCompletionChanged!(
-                                            item,
-                                            value,
-                                          )
-                                        : null,
-                                    onPressed: () => onOpen(item),
-                                  ),
-                                ),
-                              ),
-                            if (dayItems.length > visibleCount)
-                              SizedBox(
-                                height: rowHeight,
-                                child: Tooltip(
-                                  message:
-                                      '${DateFormat.yMMMMEEEEd(locale).format(day)} · ${AppLocalizations.of(context).scheduleItemCount(dayItems.length)}',
-                                  child: Button(
-                                    key: ValueKey(
-                                      'month-overflow-${day.year}-${day.month}-${day.day}',
-                                    ),
-                                    onPressed: () =>
-                                        _showDayItems(context, day, dayItems),
-                                    child: Text(
-                                      '+${dayItems.length - visibleCount}',
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showDayItems(
-    BuildContext context,
-    DateTime day,
-    List<ScheduleItem> dayItems,
-  ) => showDialog<void>(
-    context: context,
-    builder: (dialogContext) => ContentDialog(
-      title: Text(DateFormat.yMMMMEEEEd(locale).format(day)),
-      content: SizedBox(
-        height: math.min(420, MediaQuery.sizeOf(context).height * .55),
-        child: ListView(
-          children: [
-            for (final original in dayItems)
-              ScheduleLiveItem(
-                item: original,
-                builder: (context, item) => _CompactScheduleItem(
-                  item: item,
-                  locale: locale,
-                  onCompletion:
-                      item is TaskScheduleItem &&
-                          onTaskCompletionChanged != null
-                      ? (value) => onTaskCompletionChanged!(item, value)
-                      : null,
-                  onPressed: () {
-                    Navigator.pop(dialogContext);
-                    onOpen(item);
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        Button(
-          onPressed: () {
-            Navigator.pop(dialogContext);
-            onSelectDate(day);
-          },
-          child: Text(AppLocalizations.of(context).viewDay),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: Text(AppLocalizations.of(context).close),
-        ),
-      ],
-    ),
-  );
-}
-
-class WindowsScheduleYearView extends StatelessWidget {
-  const WindowsScheduleYearView({
-    super.key,
-    required this.selectedDate,
-    required this.firstWeekday,
-    required this.items,
-    required this.locale,
-    required this.onSelectDate,
-  });
-
-  final DateTime selectedDate;
-  final int firstWeekday;
-  final List<ScheduleItem> items;
-  final String locale;
-  final ValueChanged<DateTime> onSelectDate;
-
-  @override
-  Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    return LayoutBuilder(
-      builder: (context, constraints) => GridView.builder(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: math.max(
-            1,
-            ((constraints.maxWidth - 40) / (260 * scale)).floor(),
-          ),
-          mainAxisExtent: 300 * scale,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-        ),
-        itemCount: 12,
-        itemBuilder: (context, index) {
-          final month = DateTime(selectedDate.year, index + 1);
-          final offset = (month.weekday - firstWeekday) % DateTime.daysPerWeek;
-          final dayCount = DateTime(month.year, month.month + 1, 0).day;
-          return Card(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              children: [
-                Text(
-                  DateFormat.MMMM(locale).format(month),
-                  style: FluentTheme.of(context).typography.subtitle,
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    for (var weekday = 0; weekday < 7; weekday++)
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            DateFormat.E(locale).format(
-                              DateTime(2026, 1, 5 + firstWeekday - 1 + weekday),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: FluentTheme.of(context).typography.caption,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, grid) => GridView.builder(
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 7,
-                        mainAxisExtent: grid.maxHeight / 6,
-                      ),
-                      itemCount: 42,
-                      itemBuilder: (context, cell) {
-                        final number = cell - offset + 1;
-                        if (number < 1 || number > dayCount) {
-                          return const SizedBox.shrink();
-                        }
-                        final day = DateTime(month.year, month.month, number);
-                        final dayItems = items
-                            .where((item) => _itemOccursOn(item, day))
-                            .toList();
-                        final selected = _dateOnly(selectedDate) == day;
-                        final today = _dateOnly(DateTime.now()) == day;
-                        return Tooltip(
-                          message:
-                              '${DateFormat.yMMMMEEEEd(locale).format(day)} · ${AppLocalizations.of(context).scheduleItemCount(dayItems.length)}',
-                          child: Button(
-                            key: ValueKey(
-                              'year-day-${day.year}-${day.month}-${day.day}',
-                            ),
-                            style: ButtonStyle(
-                              padding: WidgetStateProperty.all(EdgeInsets.zero),
-                            ),
-                            onPressed: () => onSelectDate(day),
-                            child: Container(
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                border: selected || today
-                                    ? Border.all(
-                                        color: FluentTheme.of(context)
-                                            .accentColor
-                                            .defaultBrushFor(
-                                              FluentTheme.of(context)
-                                                  .brightness,
-                                            ),
-                                        width: selected ? 2 : 1,
-                                      )
-                                    : null,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text('$number'),
-                                  SizedBox(
-                                    height: 5,
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        for (final item in dayItems.take(3))
-                                          Container(
-                                            width: 4,
-                                            height: 4,
-                                            margin: const EdgeInsets.symmetric(
-                                              horizontal: 1,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: _compactItemColor(
-                                                context,
-                                                item,
-                                              ),
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-Color _compactItemColor(BuildContext context, ScheduleItem item) =>
-    item is TaskScheduleItem
-    ? ScheduleProjection.deterministicSourceColor(
-        '${item.accountId}/${item.sourceId}',
-        FluentTheme.of(context).brightness,
-      )
-    : ScheduleProjection.colorForItem(item, FluentTheme.of(context).brightness);
-
-class _CompactScheduleItem extends StatelessWidget {
-  const _CompactScheduleItem({
-    required this.item,
-    required this.locale,
-    required this.onPressed,
-    this.onCompletion,
-  });
-
-  final ScheduleItem item;
-  final String locale;
-  final VoidCallback onPressed;
-  final ValueChanged<bool>? onCompletion;
-
-  @override
-  Widget build(BuildContext context) {
-    final start = item.start;
-    final time = item.allDay || start == null
-        ? null
-        : BusyMaxTimeFormatScope.of(context).format(start);
-    final label = time == null ? item.title : '$time ${item.title}';
-    return Tooltip(
-      message: [
-        label,
-        item.accountEmail ?? item.accountDisplayName,
-        item.sourceName,
-      ].whereType<String>().join(' · '),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 3),
-        child: Button(
-          onPressed: onPressed,
-          style: const ButtonStyle(
-            padding: WidgetStatePropertyAll(
-              EdgeInsets.all(ScheduleSpacing.xxs),
-            ),
-          ),
-          child: ScheduleCompactItemContent(
-            item: item,
-            presentation: const WindowsSchedulePresentation(),
-            titleStyle: FluentTheme.of(context).typography.caption,
-            onCompleted: onCompletion,
-            subtitle: time,
-            subtitleStyle: FluentTheme.of(context).typography.caption,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WindowsScheduleEmptyState extends StatelessWidget {
-  const _WindowsScheduleEmptyState({
-    required this.searching,
-    required this.noVisibleSources,
-  });
-
-  final bool searching;
-  final bool noVisibleSources;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(windowsBusyMaxGlyph(BusyMaxGlyph.calendar), size: 40),
-          const SizedBox(height: 12),
-          Text(
-            searching
-                ? noVisibleSources
-                      ? l10n.searchNoSources
-                      : l10n.scheduleNoMatchingItems
-                : noVisibleSources
-                ? l10n.scheduleNoSources
-                : l10n.noScheduleItems,
-            style: FluentTheme.of(context).typography.subtitle,
-          ),
-          if (searching) ...[
-            const SizedBox(height: 4),
-            Text(l10n.scheduleNoSearchResultsDescription),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ScheduleItemCard extends StatelessWidget {
-  const _ScheduleItemCard({
-    this.searchCriteria,
-    this.searchQuery = '',
-    required this.item,
-    required this.locale,
-    required this.onPressed,
-    this.animateCompletion = false,
-    this.completedOverride,
-    this.onCompletion,
-  });
-
-  final ScheduleSearchCriteria? searchCriteria;
-  final String searchQuery;
-  final ScheduleItem item;
-  final String locale;
-  final VoidCallback onPressed;
-  final bool animateCompletion;
-  final bool? completedOverride;
-  final ValueChanged<bool>? onCompletion;
-
-  @override
-  Widget build(BuildContext context) {
-    final task = item is TaskScheduleItem ? item as TaskScheduleItem : null;
-    final completed = completedOverride ?? task?.completed == true;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        child: ListTile(
-          leading: ScheduleItemLeading(
-            item: item,
-            completed: completed,
-            onCompleted: onCompletion,
-            presentation: const WindowsSchedulePresentation(),
-          ),
-          title: AnimatedDefaultTextStyle(
-            duration:
-                MediaQuery.disableAnimationsOf(context) || !animateCompletion
-                ? Duration.zero
-                : BusyMaxMotion.taskCompletion,
-            curve: BusyMaxMotion.presentationCurve,
-            style:
-                (FluentTheme.of(context).typography.body ?? const TextStyle())
-                    .copyWith(
-                      decoration: completed ? TextDecoration.lineThrough : null,
-                      color: completed
-                          ? FluentTheme.of(context).inactiveColor
-                          : null,
-                    ),
-            child: Text(
-              item is JournalScheduleItem && item.title.isEmpty
-                  ? AppLocalizations.of(context).untitledJournal
-                  : item.title,
-            ),
-          ),
-          subtitle: Text(
-            searchCriteria != null
-                ? scheduleSearchResultText(
-                    context,
-                    item,
-                    searchCriteria!,
-                    searchQuery,
-                  )
-                : [
-                    _itemDateLabel(context, item, locale),
-                    ?item.sourceName,
-                  ].where((value) => value.isNotEmpty).join(' · '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onPressed: onPressed,
-        ),
-      ),
-    );
-  }
-}
-
 BusyMaxGlyph _modeGlyph(ScheduleViewMode mode) => switch (mode) {
   ScheduleViewMode.day => BusyMaxGlyph.today,
   ScheduleViewMode.week => BusyMaxGlyph.calendar,
@@ -3378,33 +2313,25 @@ String _modeLabel(AppLocalizations l10n, ScheduleViewMode mode) =>
       ScheduleViewMode.agenda => l10n.viewAgenda,
     };
 
-String _itemDateLabel(BuildContext context, ScheduleItem item, String locale) {
-  final start = item.start;
-  if (start == null) return '';
-  return item.allDay
-      ? DateFormat.yMMMd(locale).format(start)
-      : formatClockDateTime(
-          context,
-          start,
-          DateFormat.yMMMd(locale).format(start),
-        );
-}
-
-DateTime _dateOnly(DateTime value) =>
-    DateTime(value.year, value.month, value.day);
-
-bool _sameDay(DateTime left, DateTime right) =>
-    left.year == right.year &&
-    left.month == right.month &&
-    left.day == right.day;
-
-bool _itemOccursOn(ScheduleItem item, DateTime day) {
-  final start = item.start;
-  if (start == null) return false;
-  if (item is! CalendarScheduleItem) return _sameDay(start, day);
-  final dayStart = _dateOnly(day);
-  final dayEnd = DateTime(dayStart.year, dayStart.month, dayStart.day + 1);
-  final end = item.end ?? start;
-  if (end.isAtSameMomentAs(start)) return _sameDay(start, day);
-  return start.isBefore(dayEnd) && end.isAfter(dayStart);
-}
+// Windows displays the three agenda buckets in a single sorted list.
+final _windowsScheduleItemsProvider = FutureProvider.autoDispose
+    .family<List<ScheduleItem>, ScheduleQuery>((ref, query) async {
+      final items = (await ref.watch(schedulePageProvider(query).future)).items;
+      final unique =
+          <(ScheduleItemKind, String, String, String), ScheduleItem>{};
+      for (final item in items) {
+        unique[(item.kind, item.accountId, item.sourceId, item.id)] = item;
+      }
+      final result = unique.values.toList()
+        ..sort((left, right) {
+          final leftStart = left.start;
+          final rightStart = right.start;
+          if (leftStart == null && rightStart != null) return 1;
+          if (leftStart != null && rightStart == null) return -1;
+          final dateOrder = leftStart?.compareTo(rightStart!) ?? 0;
+          return dateOrder != 0
+              ? dateOrder
+              : left.title.toLowerCase().compareTo(right.title.toLowerCase());
+        });
+      return result;
+    });

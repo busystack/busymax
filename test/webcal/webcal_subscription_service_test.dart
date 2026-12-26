@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/dav/ical/ical_document.dart';
 import 'package:busymax/src/journal/journal_subscription_repository.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:busymax/src/schedule/schedule_filters.dart';
@@ -83,6 +84,83 @@ END:VJOURNAL
         .write(const CalendarSourcesCompanion(selected: Value(false)));
     expect(await listJournalSubscriptions(database), isEmpty);
   });
+
+  for (final count in [100, 1000]) {
+    test(
+      'WebCal groups $count journals with shared zones and detached entries',
+      () async {
+        final uri = Uri.parse('https://calendar.example.test/journals.ics');
+        final notes = List.generate(
+          count,
+          (i) =>
+              '''BEGIN:VJOURNAL
+UID:note-$i
+DTSTAMP:20260829T000000Z
+DTSTART;VALUE=DATE:20260830
+SUMMARY:Note $i
+END:VJOURNAL''',
+        ).join('\n');
+        final feed = _calendar('''X-WR-CALNAME:Notes
+BEGIN:VTIMEZONE
+TZID:Test/Zone
+BEGIN:STANDARD
+DTSTART:19700101T000000
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0100
+END:STANDARD
+END:VTIMEZONE
+$notes
+BEGIN:VJOURNAL
+UID:series
+DTSTAMP:20260829T000000Z
+DTSTART;VALUE=DATE:20260829
+RRULE:FREQ=DAILY;COUNT=2
+SUMMARY:Daily
+END:VJOURNAL
+BEGIN:VJOURNAL
+UID:series
+DTSTAMP:20260829T000000Z
+RECURRENCE-ID;VALUE=DATE:20260830
+DTSTART;VALUE=DATE:20260830
+SUMMARY:Exception
+END:VJOURNAL
+BEGIN:VJOURNAL
+UID:invalid
+DTSTART:invalid-date
+SUMMARY:Broken
+END:VJOURNAL''');
+        transport.responses.add(_response(uri: uri, body: utf8.encode(feed)));
+        await service.addSubscription(
+          subscriptionUrl: uri.toString(),
+          localName: 'Notes',
+        );
+        final entries = await listJournalSubscriptions(database);
+        expect(entries, hasLength(count + 2));
+        IcalComponent zone(JournalSubscriptionEntry entry) =>
+            entry.recurrenceSet.root.componentsNamed('VTIMEZONE').single;
+        expect(zone(entries.first), same(zone(entries.last)));
+        expect(
+          entries.last.recurrenceSet,
+          same(entries[entries.length - 2].recurrenceSet),
+        );
+        final exported = entries.last.resource();
+        expect(exported, contains('X-WR-CALNAME:Notes'));
+        expect(exported, contains('SUMMARY:Exception'));
+        expect(exported, contains('SUMMARY:Daily'));
+        expect(exported, isNot(contains('UID:note-')));
+        final result = await ScheduleRepository(database).listItems(
+          range: ScheduleRange.day(DateTime(2026, 8, 30)),
+          filters: const ScheduleFilters(
+            includeJournals: true,
+            includeTasks: false,
+            includeCalendarEvents: false,
+          ),
+        );
+        expect(result, hasLength(count + 1));
+        expect(result.map((item) => item.title), contains('Exception'));
+      },
+    );
+  }
 
   test(
     'add stores a redacted read-only snapshot with stable identities',

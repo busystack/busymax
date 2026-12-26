@@ -238,8 +238,8 @@ class _TaskListsWithFailure extends TaskListsRepository {
   var fail = true;
 
   @override
-  Future<List<TaskListEntity>> listTaskLists() async {
+  Stream<List<TaskListEntity>> watchTaskLists() async* {
     if (fail) throw StateError('Synthetic task-list read failure');
-    return super.listTaskLists();
+    yield* super.watchTaskLists();
   }
 }

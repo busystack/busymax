@@ -179,3 +179,29 @@ abstract interface class JournalEditorLayout {
   );
   Widget informationRow(String label, String value);
 }
+
+Widget journalAction(
+  JournalControls ui,
+  String label,
+  VoidCallback? action, {
+  JournalActionIcon? icon,
+  JournalSecondaryAction? remove,
+  String? subtitle,
+  bool destructive = false,
+}) => ui is JournalEditorLayout
+    ? (ui as JournalEditorLayout).actionRow(
+        label,
+        action,
+        icon: icon,
+        remove: remove,
+        subtitle: subtitle,
+        destructive: destructive,
+      )
+    : Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ui.button(label, action),
+          if (subtitle != null) Text(subtitle),
+          if (remove != null) ui.button(remove.label, remove.run),
+        ],
+      );

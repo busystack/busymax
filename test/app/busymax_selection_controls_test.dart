@@ -2,10 +2,11 @@ import 'dart:ui' as ui;
 
 import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/busymax_yaru_theme.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_task_chip.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_linux_presentation.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/schedule/schedule_item.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax/src/ui/common/schedule/schedule_item_chip.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -653,13 +654,14 @@ void main() {
             theme: _theme(Brightness.light),
             child: Scaffold(
               body: Center(
-                child: ScheduleTaskChip(
+                child: ScheduleItemChip(
+                  presentation: const LinuxSchedulePresentation(),
                   item: item,
                   width: 180,
                   height: height,
                   compact: compact,
                   onTap: (_, [_]) => rowActivations += 1,
-                  onCompletionChanged: (value) {
+                  onTaskCompletionChanged: (value) {
                     completionChanges += 1;
                     lastCompletion = value;
                   },
@@ -671,7 +673,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(tester.getSize(find.byType(ScheduleTaskChip)).height, height);
+        expect(tester.getSize(find.byType(ScheduleItemChip)).height, height);
         expect(find.byType(YaruCheckbox), findsOneWidget);
         expect(find.byType(BusyMaxYaruFocusBorder), findsOneWidget);
 

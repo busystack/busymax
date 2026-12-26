@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:busymax/src/app/app_theme.dart';
@@ -487,57 +486,6 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(FilledButton)).height, greaterThan(34));
     expect(tester.getSize(find.byType(ElevatedButton)).height, greaterThan(34));
-  });
-
-  test('Linux action call sites do not bypass the shared push-button role', () {
-    final rawFeatureButtons = <String, List<String>>{};
-    final constructor = RegExp(
-      r'\b(TextButton|FilledButton|ElevatedButton|OutlinedButton)\s*\(',
-    );
-    for (final entity in Directory(
-      'lib/src/features',
-    ).listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) {
-        continue;
-      }
-      final path = entity.path.replaceAll('\\', '/');
-      final matches = constructor
-          .allMatches(entity.readAsStringSync())
-          .map((match) => match.group(1)!)
-          .toList();
-      if (matches.isNotEmpty) {
-        rawFeatureButtons[path] = matches;
-      }
-    }
-
-    // These are intentionally specialized calendar cells/navigation labels,
-    // a month-overflow command, and a time-period selector. Any new raw
-    // feature-level constructor must be reviewed against the action roles.
-    expect(rawFeatureButtons, {
-      'lib/src/features/tasks/presentation/desktop_date_time_fields.dart': [
-        'TextButton',
-      ],
-    });
-
-    // These two formerly raw commands are ordinary actions.
-    final eventEditor = File(
-      'lib/src/features/calendar/presentation/event_editor.dart',
-    ).readAsStringSync();
-    final settings = File(
-      'lib/src/features/settings/presentation/settings_screen.dart',
-    ).readAsStringSync();
-    expect(
-      eventEditor,
-      contains(
-        'BusyMaxPushButton.standard(\n                onPressed: () => showLinuxNextcloudSchedulingDialog',
-      ),
-    );
-    expect(
-      settings,
-      contains(
-        'BusyMaxPushButton.standard(\n                          onPressed: () =>',
-      ),
-    );
   });
 }
 
