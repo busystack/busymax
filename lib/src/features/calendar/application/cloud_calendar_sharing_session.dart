@@ -27,6 +27,30 @@ final class CloudCalendarSharingSession extends ChangeNotifier {
       service?.hasUnresolvedOutcome == false &&
       service?.isRateLimited == false;
 
+  /// Compare the service inputs, not the identity of freshly mapped rows.
+  Future<void> syncSources(List<CalendarSourceEntity> sources) async {
+    final selected = source;
+    final next =
+        sources.where((s) => s.id == selected?.id).firstOrNull ??
+        sources.firstOrNull;
+    if (_selection(selected) != _selection(next)) await select(next);
+  }
+
+  Record? _selection(CalendarSourceEntity? s) => s == null
+      ? null
+      : (
+          s.id,
+          s.accountId,
+          s.provider,
+          s.providerCalendarId,
+          s.summary,
+          s.readOnly,
+          s.accessRole,
+          s.isDeleted,
+          s.pendingCreate,
+          s.primaryCalendar,
+        );
+
   Future<void> select(CalendarSourceEntity? source) async {
     final generation = ++_generation;
     _cooldownTimer?.cancel();

@@ -1,23 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
-import 'package:busymax/src/app/busymax_design.dart';
-import 'package:busymax/src/features/calendar/data/cloud_calendar_sharing_service.dart';
 import 'package:busymax/src/android/presentation/android_cloud_calendar_sharing_content.dart';
-import 'package:busymax/src/core/http/request_dispatch_exception.dart';
+import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/core/auth/oauth_models.dart';
-import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
+import 'package:busymax/src/core/http/request_dispatch_exception.dart';
+import 'package:busymax/src/features/calendar/application/cloud_calendar_sharing_session.dart';
+import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
+import 'package:busymax/src/features/calendar/data/cloud_calendar_sharing_service.dart';
 import 'package:busymax/src/features/calendar/presentation/cloud_calendar_sharing_content.dart'
     as linux;
+import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
 import 'package:busymax/src/google_calendar/google_calendar_api_client.dart';
 import 'package:busymax/src/google_calendar/google_calendar_errors.dart';
 import 'package:busymax/src/microsoft_calendar/microsoft_calendar_api_client.dart';
 import 'package:busymax/src/microsoft_calendar/microsoft_calendar_errors.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -35,6 +36,62 @@ void main() {
     readOnly: false,
     isDeleted: false,
     accessRole: 'owner',
+  );
+
+  test(
+    'sharing follows same-ID changes and ignores the previous request',
+    () async {
+      final pending = Completer<http.Response>();
+      final started = Completer<void>();
+      var created = 0;
+      final session = CloudCalendarSharingSession((source) {
+        created++;
+        return CloudCalendarSharingService(
+          source: source,
+          google: GoogleCalendarApiClient(
+            httpClient: MockClient((request) async {
+              if (!started.isCompleted) {
+                started.complete();
+                return pending.future;
+              }
+              return http.Response('{"items":[]}', 200);
+            }),
+            baseUri: Uri.parse('https://www.googleapis.com'),
+            authorizationHeaderProvider: () async => 'Bearer token',
+          ),
+        );
+      });
+      addTearDown(session.dispose);
+      CalendarSourceEntity updated({bool readOnly = false}) =>
+          CalendarSourceEntity(
+            id: googleSource.id,
+            accountId: googleSource.accountId,
+            provider: googleSource.provider,
+            providerCalendarId: googleSource.providerCalendarId,
+            summary: 'Renamed',
+            selected: true,
+            hidden: false,
+            readOnly: readOnly,
+            isDeleted: false,
+            accessRole: 'owner',
+          );
+      final old = session.syncSources([googleSource]);
+      await started.future;
+      await session.syncSources([updated()]);
+      expect(session.service?.source.summary, 'Renamed');
+      expect(session.canMutate, isTrue);
+      await session.syncSources([updated()]);
+      expect(created, 2);
+      await session.syncSources([updated(readOnly: true)]);
+      expect(session.canMutate, isFalse);
+      expect(session.service, isNull);
+      pending.complete(http.Response('{"items":[]}', 200));
+      await old;
+      expect(session.snapshot, isNull);
+      expect(session.source?.readOnly, isTrue);
+      await session.syncSources([]);
+      expect(session.source, isNull);
+    },
   );
 
   test('only actual manageable source roles expose cloud sharing', () {
