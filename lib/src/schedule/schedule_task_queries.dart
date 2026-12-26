@@ -24,16 +24,7 @@ extension _ScheduleTaskQueries on ScheduleRepository {
             ),
           ])
           ..where(_database.tasks.accountId.isIn(accountIds))
-          ..where(_database.tasks.pendingDelete.equals(false))
-          ..where(_database.tasks.serverMissing.equals(false))
-          ..where(
-            _database.tasks.deleted.isNull() |
-                _database.tasks.deleted.equals(false),
-          )
-          ..where(
-            _database.tasks.hidden.isNull() |
-                _database.tasks.hidden.equals(false),
-          )
+          ..where(_visibleTaskRow(_database.tasks, completion))
           ..where(
             _database.taskLists.id.isNull() |
                 (_database.taskLists.serverMissing.equals(false) &
@@ -47,14 +38,6 @@ extension _ScheduleTaskQueries on ScheduleRepository {
           );
     if (filters.taskListFilterActive) {
       query.where(_taskListFilter(filters.taskListKeys));
-    }
-    switch (completion) {
-      case ScheduleTaskCompletion.open:
-        query.where(_taskIncomplete());
-      case ScheduleTaskCompletion.completed:
-        query.where(_database.tasks.status.equals('completed'));
-      case ScheduleTaskCompletion.all:
-        break;
     }
     return query;
   }
@@ -79,7 +62,11 @@ extension _ScheduleTaskQueries on ScheduleRepository {
     );
     if (!ignoreDateRange && !filters.useTaskDueDate) {
       final inRange = _taskScheduledInRange(range) | _nativeDavDate();
-      query.where(filters.showNoDateTasks ? inRange | _taskNoDate() : inRange);
+      query.where(
+        filters.showNoDateTasks
+            ? inRange | _taskNoDate(_database.tasks)
+            : inRange,
+      );
     }
     final rows = (await query.get())
         .where((row) => isVisibleTaskProjection(row.readTable(_database.tasks)))
@@ -163,9 +150,13 @@ extension _ScheduleTaskQueries on ScheduleRepository {
         .where((entry) => entry.value.isDav)
         .map((entry) => entry.key)
         .toList();
+    final microsoftAccounts = [
+      for (final entry in context.providers.entries)
+        if (entry.value == BusyProvider.microsoft) entry.key,
+    ];
     final dav = tasks.accountId.isIn(davAccounts);
     final databaseFilter = before == null
-        ? _taskNoDate()
+        ? _taskNoDate(_database.tasks)
         : _taskDeadlineBefore(before) | _nativeDavDate();
     bool matches(Task task) {
       final provider = context.providers[task.accountId]!;
@@ -220,7 +211,7 @@ extension _ScheduleTaskQueries on ScheduleRepository {
       OrderingTerm.asc(_database.taskTitleOrder),
       OrderingTerm.asc(tasks.id),
     ];
-    final runs = <({Expression<bool> filter, List<OrderingTerm>? order})>[
+    final runs = <_AgendaRun>[
       (
         filter: timed.not() & needsProjection.not(),
         order: [
@@ -237,8 +228,7 @@ extension _ScheduleTaskQueries on ScheduleRepository {
       ),
     ];
     Expression<bool> projected = needsProjection | timed;
-    if (before != null &&
-        context.providers.containsValue(BusyProvider.microsoft)) {
+    if (before != null && microsoftAccounts.isNotEmpty) {
       final due = _microsoftAgendaInstant(
         tasks.microsoftDueDateTime,
         tasks.microsoftDueTimeZone,
@@ -249,10 +239,7 @@ extension _ScheduleTaskQueries on ScheduleRepository {
       );
       final ordered =
           needsProjection.not() &
-          tasks.accountId.isIn([
-            for (final entry in context.providers.entries)
-              if (entry.value == BusyProvider.microsoft) entry.key,
-          ]) &
+          tasks.accountId.isIn(microsoftAccounts) &
           due.isNotNull() &
           (tasks.microsoftStartDateTime.isNull() | start.isNotNull());
       runs.add((
@@ -267,10 +254,31 @@ extension _ScheduleTaskQueries on ScheduleRepository {
     // Named time zones, DAV temporals and unresolved parents still need the
     // exact provider projection. Keep at most one batch and a bounded heap.
     runs.add((filter: projected, order: null));
+    final hasParent = _hasMatchingAgendaParent(
+      googleAccounts: [
+        for (final entry in context.providers.entries)
+          if (entry.value == BusyProvider.google) entry.key,
+      ],
+      microsoftAccounts: microsoftAccounts,
+      completion: filters.taskCompletion,
+      before: before,
+    );
+    final roots = [
+      for (final run in runs)
+        (
+          filter: hasParent == null ? run.filter : run.filter & hasParent.not(),
+          order: run.order,
+        ),
+    ];
     final cycles = _AgendaPrefix(pageSize + 1);
-    Future<List<_AgendaCandidate>> siblings(Task? parent, int count) async {
+    final emitted = <String>{};
+    Future<List<_AgendaCandidate>> siblings(
+      Task? parent,
+      int count,
+      List<_AgendaRun> queries,
+    ) async {
       final best = _AgendaPrefix(count);
-      for (final run in runs) {
+      for (final run in queries) {
         final ordered = run.order != null;
         final batchSize = ordered ? count : 100;
         var accepted = 0;
@@ -304,7 +312,11 @@ extension _ScheduleTaskQueries on ScheduleRepository {
           if (batch.isEmpty) break;
           final rows = batch.where((row) {
             final task = row.readTable(tasks);
-            return isVisibleTaskProjection(task) && matches(task);
+            return !emitted.contains(
+                  _taskKey(task.accountId, task.taskListId, task.id),
+                ) &&
+                isVisibleTaskProjection(task) &&
+                matches(task);
           }).toList();
           final hierarchy = await _taskHierarchy(rows);
           for (final row in rows) {
@@ -348,7 +360,6 @@ extension _ScheduleTaskQueries on ScheduleRepository {
     }
 
     final items = <TaskScheduleItem>[];
-    final emitted = <String>{};
     Future<void> emit(List<_AgendaCandidate> candidates) async {
       for (final candidate in candidates) {
         if (items.length > pageSize) return;
@@ -358,17 +369,81 @@ extension _ScheduleTaskQueries on ScheduleRepository {
         }
         items.add(candidate.item);
         if (candidate.hasChildren && items.length <= pageSize) {
-          await emit(await siblings(task, pageSize + 1 - items.length));
+          await emit(await siblings(task, pageSize + 1 - items.length, runs));
         }
       }
     }
 
-    await emit(await siblings(null, pageSize + 1));
+    await emit(await siblings(null, pageSize + 1, roots));
+    // A cycle has no root. Only after exhausting the rooted trees can any
+    // deferred, unvisited children belong on this page.
+    if (hasParent != null && items.length <= pageSize) {
+      await siblings(null, pageSize + 1, [(filter: hasParent, order: null)]);
+    }
     await emit(cycles.ordered);
     return ScheduleTaskBucketPage(
       items: items.take(pageSize).toList(),
       hasMore: items.length > pageSize,
     );
+  }
+
+  // Exclude children before LIMIT when the parent can be resolved exactly
+  // by the scoped primary key. DAV UIDs and provider-specific date/time
+  // conversion still go through the full hierarchy and projection checks.
+  Expression<bool>? _hasMatchingAgendaParent({
+    required List<String> googleAccounts,
+    required List<String> microsoftAccounts,
+    required ScheduleTaskCompletion completion,
+    required DateTime? before,
+  }) {
+    if (googleAccounts.isEmpty && microsoftAccounts.isEmpty) return null;
+    final task = _database.tasks;
+    final parent = task.createAlias('agenda_parent');
+    // The outer row already establishes list visibility and selection.
+    final lookup = _database.selectOnly(parent)
+      ..addColumns([parent.id])
+      ..where(parent.accountId.equalsExp(task.accountId))
+      ..where(parent.taskListId.equalsExp(task.taskListId))
+      ..where(parent.id.equalsExp(task.parent))
+      ..where(
+        _visibleTaskRow(
+          parent,
+          before == null ? completion : ScheduleTaskCompletion.open,
+        ),
+      )
+      ..where(parent.recurrenceIdKey.isNull());
+    if (before == null) {
+      lookup.where(_taskNoDate(parent));
+    } else {
+      // Only suppress a root when the provider deadline is unambiguous.
+      // Invalid dates and named zones stay on the Dart projection path.
+      Expression<bool> earlierDay(Expression<String> day) =>
+          day.isSmallerThanValue(_dateKey(before)) &
+          FunctionCallExpression<String>('date', [
+            day,
+            const Constant('+0 days'),
+          ]).equalsExp(day);
+
+      Expression<bool> overdue =
+          parent.accountId.isIn(googleAccounts) &
+          earlierDay(parent.dueUtc.substr(1, 10));
+      if (microsoftAccounts.isNotEmpty) {
+        final due = _microsoftAgendaInstant(
+          parent.microsoftDueDateTime,
+          parent.microsoftDueTimeZone,
+        );
+        overdue =
+            overdue |
+            (parent.accountId.isIn(microsoftAccounts) &
+                (earlierDay(parent.microsoftDueDateTime) |
+                    due.isSmallerThanValue(before.microsecondsSinceEpoch)));
+      }
+      lookup.where(overdue);
+    }
+    return task.accountId.isIn([...googleAccounts, ...microsoftAccounts]) &
+        task.parent.isNotNull() &
+        task.parent.equals('').not() &
+        existsQuery(lookup);
   }
 
   TaskScheduleItem _taskItemFromRow(
@@ -527,10 +602,7 @@ extension _ScheduleTaskQueries on ScheduleRepository {
         ..where(
           tasks.accountId.isIn(accounts) &
               (tasks.parent.isIn(ids) | tasks.parentUid.isIn(ids)) &
-              tasks.pendingDelete.equals(false) &
-              tasks.serverMissing.equals(false) &
-              (tasks.deleted.isNull() | tasks.deleted.equals(false)) &
-              (tasks.hidden.isNull() | tasks.hidden.equals(false)),
+              _visibleTaskRow(tasks),
         );
       for (final row in await children.get()) {
         hierarchy.markParent(
@@ -544,10 +616,25 @@ extension _ScheduleTaskQueries on ScheduleRepository {
     return hierarchy;
   }
 
-  Expression<bool> _taskIncomplete() {
-    return _database.tasks.status.isNull() |
-        (_database.tasks.status.equals('completed').not() &
-            _database.tasks.status.equals('cancelled').not());
+  Expression<bool> _visibleTaskRow(
+    $TasksTable tasks, [
+    ScheduleTaskCompletion completion = ScheduleTaskCompletion.all,
+  ]) {
+    final visible =
+        tasks.pendingDelete.equals(false) &
+        tasks.serverMissing.equals(false) &
+        (tasks.deleted.isNull() | tasks.deleted.equals(false)) &
+        (tasks.hidden.isNull() | tasks.hidden.equals(false));
+    return switch (completion) {
+      ScheduleTaskCompletion.all => visible,
+      ScheduleTaskCompletion.completed =>
+        visible & tasks.status.equals('completed'),
+      ScheduleTaskCompletion.open =>
+        visible &
+            (tasks.status.isNull() |
+                (tasks.status.equals('completed').not() &
+                    tasks.status.lower().equals('cancelled').not())),
+    };
   }
 
   Expression<bool> _taskListFilter(Set<ScheduleTaskListKey> taskListKeys) {
@@ -561,11 +648,10 @@ extension _ScheduleTaskQueries on ScheduleRepository {
     return matches;
   }
 
-  Expression<bool> _taskNoDate() {
-    return _database.tasks.dueUtc.isNull() &
-        _database.tasks.microsoftStartDateTime.isNull() &
-        _database.tasks.microsoftDueDateTime.isNull();
-  }
+  Expression<bool> _taskNoDate($TasksTable tasks) =>
+      tasks.dueUtc.isNull() &
+      tasks.microsoftStartDateTime.isNull() &
+      tasks.microsoftDueDateTime.isNull();
 
   // A native DTSTART can differ from the legacy due_utc column. Leave
   // those rows and resolved instants to the iCalendar projection. Plain
@@ -631,6 +717,8 @@ Expression<int> _microsoftAgendaInstant(
     END)
   """);
 }
+
+typedef _AgendaRun = ({Expression<bool> filter, List<OrderingTerm>? order});
 
 typedef _AgendaCandidate = ({
   Task task,

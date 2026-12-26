@@ -2303,6 +2303,124 @@ void main() {
     },
   );
 
+  for (final provider in [BusyProvider.google, BusyProvider.microsoft]) {
+    test(
+      '${provider.name} agenda bounds reads when a thousand children precede their parents',
+      () async {
+        final reads = _AgendaReads();
+        final db = AppDatabase.memoryForTests(interceptor: reads);
+        addTearDown(db.close);
+        await _insertScheduleAccount(db, provider: provider);
+        await _insertTaskList(db);
+        await db.transaction(() async {
+          for (var i = 0; i < 100; i++) {
+            await _insertTask(
+              db,
+              id: 'root-$i',
+              title: 'Root $i',
+              dueUtc: '2025-12-01',
+              microsoftDue: provider == BusyProvider.microsoft
+                  ? '2025-12-01T00:00:00.0000000'
+                  : null,
+            );
+            for (var j = 0; j < 10; j++) {
+              await _insertTask(
+                db,
+                id: '$i-$j',
+                title: 'Task $j',
+                parent: 'root-$i',
+                dueUtc: '2025-01-01',
+                microsoftDue: provider == BusyProvider.microsoft
+                    ? '2025-01-01T00:00:00.0000000'
+                    : null,
+              );
+            }
+          }
+        });
+        final repo = ScheduleRepository(db);
+        final full = await repo.listAllTasks();
+        for (final limit in [3, 8]) {
+          reads.rows = 0;
+          reads.selects = 0;
+          final page = await repo.listOverdueTasks(
+            before: DateTime(2026),
+            limit: limit,
+            filters: ScheduleFilters(
+              taskListFilterActive: true,
+              taskListKeys: {
+                const ScheduleTaskListKey(
+                  accountId: 'account',
+                  taskListId: 'inbox',
+                ),
+              },
+            ),
+          );
+          expect(
+            page.items.map((item) => item.id),
+            full.take(limit).map((item) => item.id),
+          );
+          expect(page.hasMore, isTrue);
+          expect(reads.selects, lessThan(15));
+          expect(reads.rows, lessThan(40));
+        }
+      },
+    );
+  }
+
+  test(
+    'agenda keeps children when a parent is outside the visible bucket',
+    () async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      await _insertScheduleAccount(db, provider: BusyProvider.google);
+      await _insertTaskList(db);
+      const due = '2025-01-01';
+      for (final id in [
+        'hidden',
+        'deleted',
+        'missing',
+        'completed',
+        'later',
+        'undated',
+      ]) {
+        await _insertTask(
+          db,
+          id: id,
+          title: id,
+          hidden: id == 'hidden',
+          deleted: id == 'deleted',
+          serverMissing: id == 'missing',
+          dueUtc: switch (id) {
+            'later' => '2026-01-01',
+            'undated' => null,
+            _ => due,
+          },
+        );
+        await _insertTask(
+          db,
+          id: 'child-$id',
+          title: id,
+          parent: id,
+          dueUtc: due,
+        );
+      }
+      await (db.update(db.tasks)..where((t) => t.id.equals('completed'))).write(
+        const TasksCompanion(status: Value('completed')),
+      );
+      final page = await ScheduleRepository(db)
+          .listOverdueTasks(before: DateTime(2026), limit: 6);
+      expect(page.items.map((item) => item.id), [
+        'child-completed',
+        'child-deleted',
+        'child-hidden',
+        'child-later',
+        'child-missing',
+        'child-undated',
+      ]);
+      expect(page.hasMore, isFalse);
+    },
+  );
+
   test('agenda reads a bounded prefix of timed Microsoft tasks', () async {
     final reads = _AgendaReads();
     final db = AppDatabase(NativeDatabase.memory().interceptWith(reads));
@@ -2855,6 +2973,7 @@ Future<void> _insertTask(
   required String id,
   required String title,
   String? dueUtc,
+  String? microsoftDue,
   bool serverMissing = false,
   bool? deleted,
   bool? hidden,
@@ -2870,6 +2989,8 @@ Future<void> _insertTask(
           title: title,
           status: const Value('needsAction'),
           dueUtc: Value(dueUtc),
+          microsoftDueDateTime: Value(microsoftDue),
+          microsoftDueTimeZone: Value(microsoftDue == null ? null : 'UTC'),
           serverMissing: Value(serverMissing),
           deleted: Value(deleted),
           hidden: Value(hidden),
@@ -2893,6 +3014,7 @@ const _now = '2026-01-01T00:00:00.000Z';
 
 class _AgendaReads extends QueryInterceptor {
   int rows = 0;
+  int selects = 0;
 
   @override
   Future<List<Map<String, Object?>>> runSelect(
@@ -2901,6 +3023,7 @@ class _AgendaReads extends QueryInterceptor {
     List<Object?> args,
   ) async {
     final results = await executor.runSelect(sql, args);
+    selects++;
     rows += results.length;
     return results;
   }
