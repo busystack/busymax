@@ -315,6 +315,7 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         detached = true
+        cancelDocument()
         EngineOwnedAccountGateRegistry.releaseOwned(engineId)
         activePlugins.remove(this)
         syncScopes = emptyList()
@@ -351,7 +352,10 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     }
 
     override fun onDetachedFromActivityForConfigChanges() = detachActivity()
-    override fun onDetachedFromActivity() = detachActivity()
+    override fun onDetachedFromActivity() {
+        detachActivity()
+        cancelDocument()
+    }
 
     private fun detachActivity() {
         activityListenerLifecycle.detach()
@@ -810,9 +814,30 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
         return true
     }
 
+    internal fun launchDocument(request: PendingDocument, launch: (Int) -> Unit) {
+        if (pendingDocument != null) {
+            request.result.error("android/document-in-progress", "A document picker is already open.", null)
+            return
+        }
+        pendingDocument = request
+        try {
+            launch(request.requestCode)
+        } catch (error: Exception) {
+            // A synchronous result may have already completed this request.
+            if (pendingDocument !== request) return
+            pendingDocument = null
+            request.result.error("android/document-failed", "The document picker could not be opened.", safeError(error))
+        }
+    }
+
+    private fun cancelDocument() {
+        val pending = pendingDocument ?: return
+        pendingDocument = null
+        pending.result.error("android/activity-unavailable", "The document picker was closed.", null)
+    }
+
     private fun openDocument(call: MethodCall, result: MethodChannel.Result) {
         val host = requireDocumentActivity(result) ?: return
-        if (pendingDocument != null) return result.error("android/document-in-progress", "A document picker is already open.", null)
         val types = stringList(call.argument<List<*>>("mimeTypes")).ifEmpty { listOf("text/calendar") }
         val max = (call.argument<Number>("maximumBytes")?.toLong() ?: MAX_IMPORT_BYTES).coerceIn(1, MAX_IMPORT_BYTES)
         val attachments = call.argument<Boolean>("attachmentSelection") == true
@@ -824,8 +849,9 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
             if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-        pendingDocument = PendingDocument.Open(result, max, attachments)
-        host.startActivityForResult(intent, OPEN_DOCUMENT_REQUEST)
+        launchDocument(PendingDocument.Open(result, max, attachments)) { code ->
+            host.startActivityForResult(intent, code)
+        }
     }
 
     private fun finishOpenDocument(uri: Uri, pending: PendingDocument.Open) {
@@ -871,15 +897,16 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
 
     private fun createDocument(call: MethodCall, result: MethodChannel.Result) {
         val host = requireDocumentActivity(result) ?: return
-        if (pendingDocument != null) return result.error("android/document-in-progress", "A document picker is already open.", null)
         val bytes = call.argument<ByteArray>("bytes") ?: return result.error("android/invalid-arguments", "Export bytes are required.", null)
         if (bytes.size > MAX_EXPORT_BYTES) return result.error("android/export-too-large", "Export exceeds the size limit.", null)
-        pendingDocument = PendingDocument.Create(result, bytes)
-        host.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() } ?: "text/calendar"
             putExtra(Intent.EXTRA_TITLE, safeFileName(call.argument<String>("suggestedName").orEmpty(), "busymax.ics"))
             addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }, CREATE_DOCUMENT_REQUEST)
+        }
+        launchDocument(PendingDocument.Create(result, bytes)) { code ->
+            host.startActivityForResult(intent, code)
+        }
     }
 
     private fun finishCreateDocument(uri: Uri, pending: PendingDocument.Create) {
@@ -891,7 +918,6 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
 
     private fun exportDocumentTree(call: MethodCall, result: MethodChannel.Result) {
         val host = requireDocumentActivity(result) ?: return
-        if (pendingDocument != null) return result.error("android/document-in-progress", "A document picker is already open.", null)
         val raw = call.argument<List<*>>("resources") ?: emptyList<Any>()
         if (raw.size > MAX_EXPORT_RESOURCES) return result.error("android/export-too-large", "Export contains too many resources.", null)
         var total = 0L
@@ -902,10 +928,13 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
             ExportResource(safeFileName(map["name"]?.toString().orEmpty(), "resource-${index + 1}.ics"), bytes)
         }
         if (total > MAX_TREE_EXPORT_BYTES) return result.error("android/export-too-large", "Export exceeds the size limit.", null)
-        pendingDocument = PendingDocument.Tree(result, safeFileName(call.argument<String>("folderName").orEmpty(), "BusyMax export"), resources)
-        host.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+        val folder = safeFileName(call.argument<String>("folderName").orEmpty(), "BusyMax export")
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-        }, OPEN_TREE_REQUEST)
+        }
+        launchDocument(PendingDocument.Tree(result, folder, resources)) { code ->
+            host.startActivityForResult(intent, code)
+        }
     }
 
     private fun finishTreeExport(uri: Uri, pending: PendingDocument.Tree) {
@@ -1038,8 +1067,8 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     private fun postError(result: MethodChannel.Result, code: String, message: String, error: Throwable?) { main.post { result.error(code, message, error?.let(::safeError)) } }
 
     private data class PendingInteractive(val provider: String, val result: MethodChannel.Result, val requestCode: Int, val authorizationAttemptId: String?)
-    private data class ExportResource(val name: String, val bytes: ByteArray)
-    private sealed class PendingDocument(val result: MethodChannel.Result, val requestCode: Int) {
+    internal data class ExportResource(val name: String, val bytes: ByteArray)
+    internal sealed class PendingDocument(val result: MethodChannel.Result, val requestCode: Int) {
         class Open(
             result: MethodChannel.Result,
             val maximumBytes: Long,
