@@ -242,7 +242,8 @@ class LocalReleaseTest(unittest.TestCase):
         workspace = self.root / 'workspace'
         options = argparse.Namespace(source=self.source, workspace=workspace, google_oauth=self.credentials,
                                      local_config=None, revision='a'*40, version='0.4.0', flutter=self.root/'flutter',
-                                     test_jobs=4, idle_timeout=600, step_timeout=3600, grace=5)
+                                     test_jobs=4, min_test_space_mib=10**12 if failure == 'space' else None,
+                                     idle_timeout=600, step_timeout=3600, grace=5)
         seen = []
         def runner(args, cwd, **kwargs):
             seen.append([str(a) for a in args])
@@ -280,6 +281,12 @@ class LocalReleaseTest(unittest.TestCase):
                 configuration = Path(str(args[-1]).split('=',1)[1])
                 self.assertEqual(configuration.stat().st_mode & 0o777, 0o600)
                 self.assertFalse(configuration.is_relative_to(workspace / 'busymax'))
+                for relative in ('linux/flutter/ephemeral/generated_config.cmake', 'build/linux/x64/release/build.ninja'):
+                    path = Path(cwd) / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('DART_DEFINES=fixture')
+                if failure == 'compile':
+                    raise release.ReleaseError('Compilation failed.')
                 self.bundle(workspace/'busymax/build/linux/x64/release/bundle')
             if args[:2] == ['snapcraft', 'pack'] and failure != 'snap':
                 self.assertFalse((Path(cwd) / '.git').exists())
@@ -303,6 +310,11 @@ class LocalReleaseTest(unittest.TestCase):
                 artifact = release.build(options); self.assertTrue(artifact.exists())
         return workspace, seen
 
+    def test_insufficient_disk_fails_before_flutter_test(self):
+        workspace, seen = self.mocked_build('space')
+        self.assertFalse(any(cmd[1:2] == ['test'] for cmd in seen))
+        self.assertIn('Insufficient Flutter test scratch space', (workspace / 'build.log').read_text())
+
     def test_successful_pipeline_has_checksum_and_safe_manifest(self):
         workspace, seen = self.mocked_build()
         manifest = json.loads((workspace/'artifacts/manifest.json').read_text())
@@ -310,6 +322,10 @@ class LocalReleaseTest(unittest.TestCase):
         self.assertEqual(manifest['revision'], 'a'*40)
         self.assertTrue(list((workspace/'artifacts').glob('*.sha256')))
         self.assertFalse(list(workspace.glob('.oauth-*')))
+        self.assertFalse((workspace / 'busymax/linux/flutter/ephemeral/generated_config.cmake').exists())
+        self.assertFalse((workspace / 'busymax/build/linux/x64/release/build.ninja').exists())
+        gtk = next(cmd for cmd in seen if 'dbus-run-session' in cmd)
+        self.assertLess(gtk.index('xvfb-run'), gtk.index('dbus-run-session'))
         self.assertNotIn(self.installed['client_secret'], json.dumps(manifest))
         self.assertEqual(manifest['dependencies']['busystack_dav']['revision'], 'b' * 40)
         self.assertEqual(sum('tool/verify_shared_dependencies.py' in cmd for cmd in seen), 2)
@@ -343,12 +359,14 @@ class LocalReleaseTest(unittest.TestCase):
                 shutil.rmtree(workspace)
 
     def test_failed_build_never_emits_success_manifest(self):
-        for failure in ['dependency','stale','snap','runtime','tamper','untracked']:
+        for failure in ['dependency','stale','compile','snap','runtime','tamper','untracked']:
             with self.subTest(failure=failure):
                 workspace, _ = self.mocked_build(failure)
                 self.assertFalse((workspace/'artifacts/manifest.json').exists())
                 self.assertIn('Failed after', (workspace / 'build.log').read_text())
                 self.assertFalse(list(workspace.glob('.oauth-*')))
+                self.assertFalse((workspace / 'busymax/linux/flutter/ephemeral/generated_config.cmake').exists())
+                self.assertFalse((workspace / 'busymax/build/linux/x64/release/build.ninja').exists())
                 shutil.rmtree(workspace)  # Only this test's own temporary fixture.
 
     def test_interrupted_manifest_publication_retains_failure_only(self):

@@ -54,7 +54,7 @@ bundled Dart **3.14.0**, Snapcraft **9.3.0**, snapd, VM-capable LXD,
 [Linux build dependencies](development.md). Prepare the official Linux debug
 and release engine caches before running the builder. It checks the installed
 SDK before use and never attempts repair. The default executable is
-`$HOME/flutter/bin/flutter`. Pass `--flutter` explicitly for an approved
+`$HOME/flutter-sdk/bin/flutter`. Pass `--flutter` explicitly for an approved
 installation elsewhere. The builder puts its bin directory first on PATH.
 
 Start with a clean checkout on `release/vVERSION` or `main` containing the
@@ -67,7 +67,7 @@ repository use the ignored `dist/` directory.
 tool/release/build_snap_local.sh \
   --version 0.5.1 \
   --revision "$(git rev-parse HEAD)" \
-  --flutter "$HOME/flutter/bin/flutter" \
+  --flutter "$HOME/flutter-sdk/bin/flutter" \
   --google-oauth /path/to/google-desktop-download-directory \
   --local-config config/release.local.json \
   --workspace "$PWD/dist/snap-0.5.1-$(git rev-parse --short HEAD)"
@@ -79,7 +79,15 @@ Each build gets a detached checkout, private home, Pub cache and scratch
 directory. `TMPDIR`, `TMP` and `TEMP` point at the workspace scratch directory.
 Only the origin fetch and host Snap/LXD clients use the host home. The
 builder ignores inherited build defines, SDK mirrors and development overrides.
-Protect the entire retained workspace. Compiler intermediates and binaries may
+On a full temporary filesystem Flutter 3.50.1 can lose the pending compilation
+request while copying a listener kernel. In a controlled run this left the
+runner and compiler idle at 163 tests even after the workers released space.
+The builder checks capacity immediately before testing and limits concurrent
+copies. The check cannot guarantee space against competing writers.
+
+The builder removes the generated CMake and Ninja command files containing
+encoded defines after compilation, including on failure. Protect the entire
+retained workspace. Compiler intermediates and binaries may
 contain embedded installed-app configuration even after the temporary JSON
 has been removed.
 
@@ -96,13 +104,21 @@ A compiler waiting with no test workers may be waiting for another request.
 | `--idle-timeout` | 600 s | Allow quiet compilation and VM provisioning well beyond the observed multi-minute generation step. Heartbeats never reset this timer. |
 | `--step-timeout` | 3600 s | Bound each command even when a stuck tool keeps printing. This allows a full suite or cold LXD build on a slow host. |
 | `--grace` | 5 s | Allow orderly shutdown, final output and short-lived helpers to finish before escalation. Also bound a blocked output pipe. |
+| `--min-test-space-mib` | 192 × (jobs + 2) MiB | Reserve capacity for one kernel per suite plus compiler output and test cache. The largest observed kernel was 157 MiB rounded up. |
 
-All four accept positive integers. Increase time budgets explicitly on slower
+All five accept positive integers. Increase time budgets explicitly on slower
 machines. A timeout fails the run. SIGINT, SIGHUP or SIGTERM triggers cleanup
 of the current command and its descendants, including detached processes
 adopted by the Linux supervisor. On failure, preserve the workspace and check
 its log. Use a fresh path to retry. An uncatchable kill or power loss can leave
 temporary data or a tagged VM behind. Verify ownership before manual cleanup.
+
+If Snapcraft reports an incompatible base with incomplete setup, inspect
+the named core24 base in the Snapcraft execution log. Its LXD status can say
+`FINISHED` even when `/etc/craft-instance.conf` says `setup: false`. Preserve
+the failed build log. Have the host operator check for other users and move
+only the confirmed incomplete, stopped cache aside so Snapcraft can provision
+a fresh one. Never edit the setup flag or prune unrelated instances.
 
 ### Qualification and evidence
 

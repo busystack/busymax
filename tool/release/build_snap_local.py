@@ -619,6 +619,13 @@ def qualify(options, source, workspace, log):
     step([dart, 'format', '--output=none', '--set-exit-if-changed', '.'], 'Checking source formatting')
     step([flutter, 'analyze', '--no-pub'], 'Analyzing source')
     step([dart, 'run', 'tool/check_platform_boundaries.dart'], 'Checking platform boundaries')
+    # Flutter 3.50 copies a kernel per suite before completing the compilation
+    # request. ENOSPC here leaves the queue waiting, even after workers exit.
+    scratch = Path(build_env['TMPDIR'])
+    minimum = options.min_test_space_mib or 192 * (options.test_jobs + 2)
+    available = shutil.disk_usage(scratch).free >> 20
+    require(available >= minimum,
+            f'Insufficient Flutter test scratch space: {available} MiB available, {minimum} MiB required.')
     step([flutter, 'test', '--no-pub', '--reporter', 'expanded', '--concurrency', str(options.test_jobs)],
          'Running Flutter regression tests')
     step(['python3', '-m', 'unittest', 'discover', '-s', 'test/tool', '-p', '*_test.py'], 'Running tool regression tests')
@@ -626,7 +633,7 @@ def qualify(options, source, workspace, log):
          'Testing upstream integrity checks')
     step(['bash', 'tool/release/check_linux_native.sh'], 'Running native Linux checks')
     step(['env', f'XDG_CONFIG_HOME={root / "build/linux/native-tests/gtk-config"}',
-          'dbus-run-session', '--', 'xvfb-run', '-a',
+          'xvfb-run', '-a', 'dbus-run-session', '--',
           flutter, 'test', '--no-pub', 'integration_test/gtk_header_icons_integration_test.dart', '-d', 'linux'],
          'Verifying Flutter native GTK header integration')
     reader = 'build/linux/registration-reader-tests'
@@ -641,8 +648,15 @@ def qualify(options, source, workspace, log):
             os.chmod(defines, 0o600)
             json.dump(configuration, stream)
         step([dart, 'run', 'tool/check_desktop_oauth_config.dart', '--config', defines], 'Validating production configuration')
-        step([flutter, 'build', 'linux', '--no-pub', '--release', '-t', 'lib/main_linux.dart',
-              f'--dart-define-from-file={defines}'], 'Compiling configured Linux application')
+        try:
+            step([flutter, 'build', 'linux', '--no-pub', '--release', '-t', 'lib/main_linux.dart',
+                  f'--dart-define-from-file={defines}'], 'Compiling configured Linux application')
+        finally:
+            # Both generated command files embed the entire Base64 DART_DEFINES.
+            # Neither is needed by the dump recipe or any post-build check.
+            with ignore_interrupts():
+                (root / 'linux/flutter/ephemeral/generated_config.cmake').unlink(missing_ok=True)
+                (bundle.parent / 'build.ninja').unlink(missing_ok=True)
     step(integrity, 'Verifying official SDK and dependencies after compilation')
     require(json.loads(step(verify_shared, 'Rechecking shared Git releases after compilation', capture=True)) == dependencies,
             'Resolved shared Git revisions changed during compilation.')
@@ -723,8 +737,10 @@ def main():
     parser.add_argument('--workspace', type=Path, required=True)
     parser.add_argument('--google-oauth', type=Path, required=True, help='External Desktop JSON file or a directory containing exactly one JSON')
     parser.add_argument('--local-config', type=Path, help='Ignored local Microsoft public settings JSON')
-    parser.add_argument('--flutter', type=Path, default=Path.home() / 'flutter/bin/flutter')
+    parser.add_argument('--flutter', type=Path, default=Path.home() / 'flutter-sdk/bin/flutter')
     parser.add_argument('--test-jobs', type=positive, default=4, help='Concurrent Flutter test suites (default 4)')
+    parser.add_argument('--min-test-space-mib', type=positive,
+                        help='Free workspace MiB required for test kernels (default 192 per suite plus two copies)')
     parser.add_argument('--idle-timeout', type=positive, default=600, help='Maximum seconds without child output')
     parser.add_argument('--step-timeout', type=positive, default=3600, help='Maximum seconds per command')
     parser.add_argument('--grace', type=positive, default=5, help='Seconds for descendant shutdown and pipe draining')
