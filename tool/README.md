@@ -27,11 +27,14 @@ supported runtime without downgrading it.
 ## Linux and Snap
 
 - `release/build_snap_local.sh --version VERSION --revision SHA --google-oauth FILE_OR_DIRECTORY --local-config config/release.local.json --workspace NEW_DIRECTORY`
-  is the supported official local production command. It builds in an isolated checkout with a dedicated Pub cache at the pinned revisions, validates exact SDK/source/version/configuration,
+  is the supported official local production command. It uses `$HOME/flutter/bin/flutter`
+  by default or an explicit approved `--flutter` path. It isolates the checkout,
+  home, temporary files and Pub cache, validates SDK, revisions and configuration,
   runs regression/native checks, builds a fresh bundle, packages with Snapcraft LXD,
   checks a fresh strict installation and writes a candidate manifest/checksum.
-  It never installs on the owner's desktop or uploads. Credentials are temporary,
-  restricted and excluded from Git and package payloads. See [local release](../docs/beta_snap_release.md).
+  It never installs on the owner's desktop or uploads. The downloaded
+  credential file stays outside Git and the Snap. Treat the retained workspace
+  and compiled client configuration as private. See [local release](../docs/beta_snap_release.md).
 - `release/check_linux_native.sh` shares the existing Linux native checks between
   CI and the local release command.
 - `release/verify_snap_runtime.sh SNAP EVIDENCE_JSON` checks a new tagged Ubuntu

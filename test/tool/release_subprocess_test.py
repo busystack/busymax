@@ -72,7 +72,7 @@ try:
     with release.release_signals():
         result = release.run([sys.executable, '-u', 'child.py'], Path.cwd(),
                              log=Path('build.log'), redactions=[{SECRET!r}],
-                             label='fixture step', progress_interval=0.1)
+                             label='fixture step', progress_interval=0.1, grace=0.7)
     Path('result.json').write_text(json.dumps(result))
 except release.ReleaseError as error:
     print(str(error), file=sys.stderr)
@@ -237,6 +237,42 @@ sys.exit(19)
         self.assertIn('failure evidence', self.log.read_text())
         self.assert_stopped(int((self.root / 'orphan.pid').read_text()))
         self.assertFalse((self.root / 'result.json').exists())
+
+    def test_no_output_closed_stdout_and_chatty_forever_are_bounded(self):
+        for code, reason in [
+            ('import time; time.sleep(60)', 'output idle'),
+            ('import os,time; os.close(1); os.close(2); time.sleep(60)', 'output idle'),
+            ('import time\nwhile True: print("still here", flush=True); time.sleep(.02)', 'elapsed time'),
+        ]:
+            with self.subTest(code=code), contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(release.ReleaseError, reason):
+                release.run([sys.executable, '-c', code], self.root, log=self.log,
+                            idle_timeout=.35, step_timeout=.75, progress_interval=.1, grace=.25)
+            self.assertIn('temp-free=', self.log.read_text())
+            self.assertIn('Stopped', self.log.read_text())
+            self.assertNotIn('Finished', self.log.read_text())
+
+    def test_detached_descendant_with_or_without_pipe_cannot_survive_parent(self):
+        for detached in (False, True):
+            with self.subTest(detached=detached):
+                process = self.launch(f"""
+import subprocess, sys
+from pathlib import Path
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'],
+    start_new_session=True, stdout=subprocess.DEVNULL if {detached} else None, stderr=subprocess.STDOUT)
+Path('orphan.pid').write_text(str(child.pid))
+""")
+                terminal, _ = process.communicate(timeout=6)
+                self.assertEqual(process.returncode, 1, terminal.decode())
+                self.assertIn('descendant', terminal.decode())
+                self.assert_stopped(int((self.root / 'orphan.pid').read_text()))
+
+    def test_streaming_only_discards_capture_and_keeps_final_bytes(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = release.run([sys.executable, '-c', 'print("x"*300000 + "final marker")'],
+                                 self.root, log=self.log, capture=False)
+        self.assertEqual(result, '')
+        self.assertIn('final marker', self.log.read_text())
 
     def test_log_write_failure_stops_command(self):
         pidfile = self.root / 'pid'

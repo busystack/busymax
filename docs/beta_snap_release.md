@@ -48,60 +48,96 @@ server-side credential. See [Google's OAuth overview](https://developers.google.
 
 ## One supported build command
 
-Prerequisites: Linux amd64, Flutter **3.50.1** and its bundled Dart **3.14.0**,
-Snapcraft **9.2.2**, snapd, configured LXD, `squashfs-tools`, and the Linux native
-build/test dependencies listed in [Development](development.md). The runtime
-verifier creates a new tagged Ubuntu 24.04 VM; the host needs VM-capable LXD.
-The source checkout must be clean on `release/vVERSION` or `main`, match the
-explicit revision, and incorporate fetched `origin/main`.
+Use Linux amd64, system Python 3.11+ with PyYAML, Flutter **3.50.1** with
+bundled Dart **3.14.0**, Snapcraft **9.3.0**, snapd, VM-capable LXD,
+`squashfs-tools`, `dbus-run-session`, Xvfb and the
+[Linux build dependencies](development.md). Prepare the official Linux debug
+and release engine caches before running the builder. It checks the installed
+SDK before use and never attempts repair. The default executable is
+`$HOME/flutter/bin/flutter`. Pass `--flutter` explicitly for an approved
+installation elsewhere. The builder puts its bin directory first on PATH.
+
+Start with a clean checkout on `release/vVERSION` or `main` containing the
+fetched main commit. Use a new, private workspace on a local disk with room
+for the checkout, Pub cache, test kernels, native builds and package inspection.
+Avoid a shared memory-backed temporary directory. If building inside the
+repository use the ignored `dist/` directory.
 
 ```bash
 tool/release/build_snap_local.sh \
   --version 0.5.1 \
   --revision "$(git rev-parse HEAD)" \
+  --flutter "$HOME/flutter/bin/flutter" \
   --google-oauth /path/to/google-desktop-download-directory \
   --local-config config/release.local.json \
-  --workspace /path/to/new-release-workspace
+  --workspace "$PWD/dist/snap-0.5.1-$(git rev-parse --short HEAD)"
 ```
 
-Use a new workspace for each build. It contains an isolated BusyMax checkout and
-a dedicated Pub cache. The builder verifies the resolved package roots and Git
-commits against the committed lockfile and records those revisions in release
-evidence. Failed workspaces are retained for inspection.
+### Isolation and progress
 
-Command output is redacted incrementally, flushed to the terminal and
-`build.log`, and includes expanded Flutter test names. Each step records its
-command, PID, elapsed time and exit status. Every 30 seconds, diagnostics report
-the time since the last output and the owned processes' CPU time, memory,
-wait state and command lines. These heartbeats do not impose test deadlines.
-Use `tail -f /path/to/release-workspace/build.log` to inspect a running build.
-Ctrl-C or SIGTERM stops the command's owned process session, gives it five
-seconds to terminate, then kills remaining processes and retains the workspace.
+Each build gets a detached checkout, private home, Pub cache and scratch
+directory. `TMPDIR`, `TMP` and `TEMP` point at the workspace scratch directory.
+Only the origin fetch and host Snap/LXD clients use the host home. The
+builder ignores inherited build defines, SDK mirrors and development overrides.
+Protect the entire retained workspace. Compiler intermediates and binaries may
+contain embedded installed-app configuration even after the temporary JSON
+has been removed.
 
-The command checks all five version files before compiling; it never rewrites
-them. v0.4.3 uses Android code **11**. It restores hosted packages from pub.dev
-into a fresh workspace cache with the lockfile enforced and verifies the
-Flutter SDK, Linux engine artifacts, and resolved packages before running the
-release checks. It
-generates/rechecks localization and Drift,
-runs formatting, analysis, platform boundaries, full Flutter/tool/native tests,
-and compiles a fresh configured bundle. It rechecks upstream integrity after
-compilation and verifies the actual managed Google
-configuration in `libapp.so`, runs canonical Snapcraft packaging with
-`--use-lxd`. Its output stays inside the checkout during the LXD pack step,
-then the exact package moves to `artifacts/`. The command checks version,
-strict confinement, launchers and
-assets. An old bundle cannot enter the new checkout. The recipe remains
-`base: core24`, `grade: devel`, `confinement: strict`.
+Follow `tail -f WORKSPACE/build.log` for redacted command output, expanded
+test names, exit codes and elapsed times. Every 30 seconds the log reports
+time since child output, available scratch space, process names, CPU time,
+memory and wait channels. A wait channel alone cannot diagnose a deadlock.
+Check the last completed test, available space and process activity together.
+A compiler waiting with no test workers may be waiting for another request.
 
-It then checks ELF resolution, X11/Wayland startup, restart and confined network
-access in a fresh Ubuntu 24.04 VM. Runtime failures stop the build. A successful
-command prints the exact Snap path last and writes its SHA-256 file, redacted
-build log, runtime evidence and `artifacts/manifest.json`. The manifest records
-`status: candidate` and `release_ready: false` until interactive/provider
-acceptance is completed. Compilation and packing alone never establish release
-readiness. Failed builds emit no success manifest. Nothing is installed on the
-owner's desktop or uploaded automatically.
+| Option | Default | Purpose |
+| --- | ---: | --- |
+| `--test-jobs` | 4 | Limit concurrent Flutter suites and their per-suite kernel copies on many-core hosts. All suites still run. |
+| `--idle-timeout` | 600 s | Allow quiet compilation and VM provisioning well beyond the observed multi-minute generation step. Heartbeats never reset this timer. |
+| `--step-timeout` | 3600 s | Bound each command even when a stuck tool keeps printing. This allows a full suite or cold LXD build on a slow host. |
+| `--grace` | 5 s | Allow orderly shutdown, final output and short-lived helpers to finish before escalation. Also bound a blocked output pipe. |
+
+All four accept positive integers. Increase time budgets explicitly on slower
+machines. A timeout fails the run. SIGINT, SIGHUP or SIGTERM triggers cleanup
+of the current command and its descendants, including detached processes
+adopted by the Linux supervisor. On failure, preserve the workspace and check
+its log. Use a fresh path to retry. An uncatchable kill or power loss can leave
+temporary data or a tagged VM behind. Verify ownership before manual cleanup.
+
+### Qualification and evidence
+
+The builder checks the five version files in the isolated revision and compares
+the Android code against main (0.5.1 uses 13). It rejects tracked credential
+files, the downloaded secret in tracked content, and shared path overrides.
+`flutter pub get --enforce-lockfile` uses pub.dev and performs localization
+generation for this project's `generate: true`. It checks package roots,
+hosted archive identities and the shared Git origins, version tags, commits
+and clean trees. It verifies reviewed upstream package files and the pinned
+SDK and engine binaries before qualification and again after compilation.
+
+Drift generation, clean generated sources and locks, formatting, analysis,
+platform boundaries, the complete Flutter regression suite, Python tool and
+integrity tests, Linux native checks, GTK integration and registration-reader
+CTest must pass. Live provider tests require separate credentials and remain
+part of [provider qualification](development.md#live-provider-tests).
+
+The configured Linux release bundle must be fresh and contain the intended
+registration values in `libapp.so`. Snapcraft packs the canonical recipe in
+LXD from a separate project with only its bundle and required packaging inputs.
+The output must be exactly one amd64 Snap. The builder unpacks it and checks
+version, core24, devel grade, strict confinement, launcher, autostart, desktop
+assets, AppStream and the bundled application. It compares the digest before
+inspection, inside a fresh Ubuntu 24.04 VM and after runtime verification.
+The VM checks ELF dependencies, X11 startup and restart, native Wayland surface
+submission and confined network access. Cleanup verifies a unique ownership
+tag and must succeed before runtime evidence is issued.
+
+Only a fully successful run writes `artifacts/manifest.json` and prints the
+exact Snap path last. The manifest includes the revision, lockfile hash,
+shared revisions, package SHA-256 and runtime evidence. It remains a
+`candidate` with `release_ready: false` pending interactive acceptance. A
+Snap left by a failed build is unqualified. The builder never installs on the
+owner's desktop or uploads anything.
 
 ## Inspect, verify and test upgrade
 

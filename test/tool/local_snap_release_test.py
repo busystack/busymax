@@ -39,7 +39,8 @@ class LocalReleaseTest(unittest.TestCase):
 
     def source_files(self):
         for name in ['pubspec.yaml', 'snap/snapcraft.yaml', 'snap/local/busymax-launch',
-                     'linux/io.busystack.busymax.metainfo.xml',
+                     'linux/io.busystack.busymax.metainfo.xml', 'linux/io.busystack.busymax.desktop',
+                     'assets/branding/busymax-logo.svg',
                      'windows/runner/Runner.rc', 'android/app/build.gradle.kts',
                      'tool/check_release_pull_request.py', 'pubspec.lock']:
             target = self.source / name
@@ -116,14 +117,25 @@ class LocalReleaseTest(unittest.TestCase):
             if args[1] == 'ls-files': return 'client_secret_download.json'
             return self.source_runner(args, cwd, **kwargs)
         with patch.object(release, 'run', side_effect=runner):
-            with self.assertRaises(release.ReleaseError): release.source_gate(self.source, 'a'*40, '0.4.0')
+            with self.assertRaisesRegex(release.ReleaseError, 'tracked by Git'):
+                release.checkout_gate(self.source, '0.5.1', b'fixture-secret', 12, runner)
+
+    def test_tracked_secret_and_override_and_old_code_rejected_in_exact_checkout(self):
+        self.source_files()
+        for name in ('pubspec_overrides.yaml', 'release.local.json', 'busymax-oauth.json', 'newline\nfile'):
+            (self.source / name).write_bytes(b'private-value')
+            with self.subTest(name=name), self.assertRaisesRegex(release.ReleaseError, 'tracked'):
+                release.checkout_gate(self.source, '0.5.1', b'private-value', 12, lambda *a, **k: name + '\0')
+        with self.assertRaisesRegex(release.ReleaseError, 'version code'):
+            release.checkout_gate(self.source, '0.5.1', b'private-value', 14, self.source_runner)
+        release.checkout_gate(self.source, '0.5.1', b'private-value', 12, self.source_runner)
 
     def test_wrong_source_version_rejected(self):
         self.source_files()
         for old in ['0.2.4', '0.3.0', '0.3.2']:
             (self.source / 'pubspec.yaml').write_text(f'version: {old}\n')
-            with patch.object(release, 'run', side_effect=self.source_runner):
-                with self.assertRaises(release.ReleaseError): release.source_gate(self.source, 'a'*40, '0.4.0')
+            with self.assertRaisesRegex(release.ReleaseError, 'metadata'):
+                release.checkout_gate(self.source, '0.5.1', b'fixture-secret', 12, self.source_runner)
 
     def test_wrong_revision_rejected(self):
         with patch.object(release, 'run', side_effect=self.source_runner):
@@ -148,7 +160,7 @@ class LocalReleaseTest(unittest.TestCase):
     def test_wrong_snapcraft_version_rejected(self):
         sdk = self.root / 'sdk/bin'; (sdk / 'cache/dart-sdk/bin').mkdir(parents=True)
         flutter = sdk / 'flutter'; flutter.touch(); (sdk / 'cache/dart-sdk/bin/dart').touch()
-        with patch.object(release, 'run', side_effect=['{}', 'snapcraft 8.0.0']):
+        with patch.object(release, 'run', side_effect=['{}', '{}', 'snapcraft 8.0.0']):
             with self.assertRaises(release.ReleaseError): release.tool_gate(self.source, flutter)
 
     def test_missing_bundle_rejected(self):
@@ -182,12 +194,12 @@ class LocalReleaseTest(unittest.TestCase):
         p = tree / 'meta/snap.yaml'; p.parent.mkdir()
         (tree / 'meta/gui').mkdir(); (tree / 'meta/gui/busymax.desktop').write_text('fixture')
         p.write_text('name: busymax\nversion: 0.4.0\nbase: core24\ngrade: devel\nconfinement: strict\n'
-                     'apps:\n  busymax:\n    command: bin/busymax-launch\n'
+                     'architectures: [amd64]\napps:\n  busymax:\n    command: bin/busymax-launch\n'
                      '    autostart: io.busystack.busymax-autostart.desktop\n')
 
     def test_packaged_metadata_verified(self):
         self.source_files()
-        snap = self.root / 'busymax.snap'; snap.touch()
+        snap = self.root / 'busymax.snap'; snap.write_bytes(b'fixture-snap')
         self.package_tree(self.root / 'inspection')
         with patch.object(release, 'run'):
             release.package_gate(snap, self.root, '0.4.0', self.config(), self.source)
@@ -199,7 +211,7 @@ class LocalReleaseTest(unittest.TestCase):
     def test_packaged_wrapper_must_be_executable_and_match_source(self):
         self.source_files()
         snap = self.root / 'busymax.snap'
-        snap.touch()
+        snap.write_bytes(b'fixture-snap')
         tree = self.root / 'inspection'
         self.package_tree(tree)
         wrapper = tree / 'bin/busymax-launch'
@@ -216,7 +228,7 @@ class LocalReleaseTest(unittest.TestCase):
                 release.package_gate(snap, self.root, '0.4.0', self.config(), self.source)
 
     def test_unexpected_output_artifacts_rejected(self):
-        snap = self.root / 'busymax.snap'; snap.touch(); (self.root / 'other.snap').touch()
+        snap = self.root / 'busymax.snap'; snap.write_bytes(b'fixture-snap'); (self.root / 'other.snap').touch()
         with self.assertRaises(release.ReleaseError): release.package_gate(snap, self.root, '0.4.0', self.config(), self.source)
 
     def test_upload_and_destructive_modes_absent(self):
@@ -229,14 +241,24 @@ class LocalReleaseTest(unittest.TestCase):
         self.source_files()
         workspace = self.root / 'workspace'
         options = argparse.Namespace(source=self.source, workspace=workspace, google_oauth=self.credentials,
-                                     local_config=None, revision='a'*40, version='0.4.0', flutter=self.root/'flutter')
+                                     local_config=None, revision='a'*40, version='0.4.0', flutter=self.root/'flutter',
+                                     test_jobs=4, idle_timeout=600, step_timeout=3600, grace=5)
         seen = []
         def runner(args, cwd, **kwargs):
             seen.append([str(a) for a in args])
             if args[0] == 'git' and args[1] == 'clone': shutil.copytree(self.source, args[-1])
-            if args[0] == 'git' and args[1] == 'ls-files': return ''
+            if args[0] == 'git' and args[1] == 'show': return 'versionCode = 12'
+            if args[0] == 'git' and args[1] == 'rev-parse': return options.revision
+            if args[0] == 'git' and args[1] == 'status' and failure == 'untracked':
+                return '?? lib/generated.dart'
             if args[1:] == ['pub', 'get', '--enforce-lockfile']:
                 self.assertEqual(kwargs['env']['PUB_HOSTED_URL'], 'https://pub.dev')
+                for key in ('TMPDIR', 'TEMP', 'TMP'):
+                    self.assertEqual(Path(kwargs['env'][key]), workspace / 'tmp')
+                self.assertEqual(Path(kwargs['env']['HOME']), workspace / 'home')
+                self.assertNotIn('DART_DEFINES', kwargs['env'])
+                self.assertNotIn('FLUTTER_STORAGE_BASE_URL', kwargs['env'])
+                self.assertEqual(kwargs['env']['PATH'].split(':')[0], str(options.flutter.parent))
                 cache = Path(kwargs['env']['PUB_CACHE'])
                 self.assertEqual(cache, workspace / 'pub-cache')
                 self.assertEqual(list(cache.iterdir()), [])
@@ -244,7 +266,8 @@ class LocalReleaseTest(unittest.TestCase):
             if 'tool/verify_shared_dependencies.py' in args:
                 if failure == 'dependency':
                     raise release.ReleaseError('Missing pinned dependency.')
-                return json.dumps({'busystack_dav': {'revision': 'b' * 40}})
+                return json.dumps({name: {'revision': 'b' * 40} for name in
+                                   ('busystack_dav', 'busystack_graph', 'busystack_contacts')})
             if 'tool/verify_upstream_packages.py' in args:
                 compiled = any(cmd[1:3] == ['build', 'linux'] for cmd in seen)
                 if failure == ('post-integrity' if compiled else 'pre-integrity'):
@@ -259,14 +282,20 @@ class LocalReleaseTest(unittest.TestCase):
                 self.assertFalse(configuration.is_relative_to(workspace / 'busymax'))
                 self.bundle(workspace/'busymax/build/linux/x64/release/bundle')
             if args[:2] == ['snapcraft', 'pack'] and failure != 'snap':
+                self.assertFalse((Path(cwd) / '.git').exists())
+                self.assertFalse((Path(cwd) / 'build/linux/x64/release/CMakeCache.txt').exists())
+                self.assertTrue((Path(cwd) / 'build/linux/x64/release/bundle/busymax').is_file())
                 (Path(cwd) / args[-1] / 'busymax_0.4.0_amd64.snap').write_bytes(b'fixture-snap')
             if args[0] == 'unsquashfs': self.package_tree(Path(args[3]))
             if 'tool/release/verify_snap_runtime.sh' in args:
                 if failure == 'runtime': raise release.ReleaseError('Runtime failure.')
-                Path(args[-1]).write_text(json.dumps({'startup_x11':True,'elf_dependencies':True,'startup_wayland':True,'restart':True,'confined_network':True,
+                if failure == 'tamper': Path(args[-2]).write_bytes(b'substituted')
+                Path(args[-1]).write_text(json.dumps({'schema': 1, 'interactive_provider_acceptance': 'pending', 'environment': 'fresh Ubuntu 24.04 LXD VM', 'startup_x11':True,'elf_dependencies':True,'startup_wayland':True,'restart':True,'confined_network':True,
                 'snap_sha256':release.hashlib.sha256(b'fixture-snap').hexdigest()}))
             return ''
-        with patch.object(release, 'source_gate'), patch.object(release, 'tool_gate', return_value=self.root/'dart'), \
+        with patch.object(release, 'source_gate', return_value=12), patch.object(release, 'checkout_gate'), \
+             patch.object(release, 'tool_gate', return_value=self.root/'dart'), \
+             patch.dict(os.environ, DART_DEFINES='injected', FLUTTER_STORAGE_BASE_URL='invalid'), \
              patch.object(release, 'run', side_effect=runner), contextlib.redirect_stdout(io.StringIO()):
             if failure:
                 with self.assertRaises(release.ReleaseError): release.build(options)
@@ -284,7 +313,7 @@ class LocalReleaseTest(unittest.TestCase):
         self.assertNotIn(self.installed['client_secret'], json.dumps(manifest))
         self.assertEqual(manifest['dependencies']['busystack_dav']['revision'], 'b' * 40)
         self.assertEqual(sum('tool/verify_shared_dependencies.py' in cmd for cmd in seen), 2)
-        self.assertTrue(any(cmd[1:] == ['test', '--no-pub', '--reporter', 'expanded'] for cmd in seen))
+        self.assertTrue(any(cmd[1:] == ['test', '--no-pub', '--reporter', 'expanded', '--concurrency', '4'] for cmd in seen))
         self.assertTrue(any(cmd[:2] == ['snapcraft','pack'] and '--use-lxd' in cmd for cmd in seen))
         packing = next(cmd for cmd in seen if cmd[:2] == ['snapcraft','pack'])
         self.assertEqual(packing[-1], 'build/snap-output')
@@ -314,12 +343,26 @@ class LocalReleaseTest(unittest.TestCase):
                 shutil.rmtree(workspace)
 
     def test_failed_build_never_emits_success_manifest(self):
-        for failure in ['dependency','stale','snap','runtime']:
+        for failure in ['dependency','stale','snap','runtime','tamper','untracked']:
             with self.subTest(failure=failure):
                 workspace, _ = self.mocked_build(failure)
                 self.assertFalse((workspace/'artifacts/manifest.json').exists())
+                self.assertIn('Failed after', (workspace / 'build.log').read_text())
                 self.assertFalse(list(workspace.glob('.oauth-*')))
                 shutil.rmtree(workspace)  # Only this test's own temporary fixture.
+
+    def test_interrupted_manifest_publication_retains_failure_only(self):
+        original = Path.rename
+        def interrupt(path, target):
+            result = original(path, target)
+            if target.name == 'manifest.json':
+                raise release.ReleaseInterrupted(2)
+            return result
+        with patch.object(Path, 'rename', interrupt), self.assertRaises(release.ReleaseInterrupted):
+            self.mocked_build()
+        workspace = self.root / 'workspace'
+        self.assertFalse((workspace / 'artifacts/manifest.json').exists())
+        self.assertIn('ReleaseInterrupted', (workspace / 'build.log').read_text())
 
     def test_optional_microsoft_and_invalid_public_settings(self):
         self.assertEqual(release.public_configuration(None), {})
