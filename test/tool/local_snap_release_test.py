@@ -190,10 +190,10 @@ class LocalReleaseTest(unittest.TestCase):
                      'share/icons/hicolor/scalable/apps/io.busystack.busymax.svg']:
             p = tree / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text('fixture')
         p = tree / 'share/metainfo/io.busystack.busymax.metainfo.xml'; p.parent.mkdir(parents=True)
-        p.write_text('<component><releases><release version="0.4.0"/></releases></component>')
+        p.write_text('<component><releases><release version="v0.4.0"/></releases></component>')
         p = tree / 'meta/snap.yaml'; p.parent.mkdir()
         (tree / 'meta/gui').mkdir(); (tree / 'meta/gui/busymax.desktop').write_text('fixture')
-        p.write_text('name: busymax\nversion: 0.4.0\nbase: core24\ngrade: devel\nconfinement: strict\n'
+        p.write_text('name: busymax\nversion: v0.4.0\nbase: core24\ngrade: devel\nconfinement: strict\n'
                      'architectures: [amd64]\napps:\n  busymax:\n    command: bin/busymax-launch\n'
                      '    autostart: io.busystack.busymax-autostart.desktop\n')
 
@@ -292,7 +292,7 @@ class LocalReleaseTest(unittest.TestCase):
                 self.assertFalse((Path(cwd) / '.git').exists())
                 self.assertFalse((Path(cwd) / 'build/linux/x64/release/CMakeCache.txt').exists())
                 self.assertTrue((Path(cwd) / 'build/linux/x64/release/bundle/busymax').is_file())
-                (Path(cwd) / args[-1] / 'busymax_0.4.0_amd64.snap').write_bytes(b'fixture-snap')
+                (Path(cwd) / args[-1] / 'busymax_v0.4.0_amd64.snap').write_bytes(b'fixture-snap')
             if args[0] == 'unsquashfs': self.package_tree(Path(args[3]))
             if 'tool/release/verify_snap_runtime.sh' in args:
                 if failure == 'runtime': raise release.ReleaseError('Runtime failure.')

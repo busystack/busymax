@@ -28,8 +28,8 @@ void main() {
       );
 
       expect(pubspecVersion, '0.5.1');
-      expect(snapVersion, pubspecVersion);
-      expect(metainfoVersion, pubspecVersion);
+      expect(snapVersion, 'v$pubspecVersion');
+      expect(metainfoVersion, 'v$pubspecVersion');
       final windowsNumber = [...pubspecVersion.split('.'), '0'].join(',');
       expect(
         windowsRunner,

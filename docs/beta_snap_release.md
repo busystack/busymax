@@ -160,11 +160,11 @@ owner's desktop or uploads anything.
 Use the exact printed path throughout. In its artifacts directory:
 
 ```bash
-sha256sum --check busymax_0.5.1_amd64.snap.sha256
-unsquashfs -cat busymax_0.5.1_amd64.snap meta/snap.yaml
+sha256sum --check busymax_v0.5.1_amd64.snap.sha256
+unsquashfs -cat busymax_v0.5.1_amd64.snap meta/snap.yaml
 ```
 
-Confirm `0.5.1`, `core24`, `devel`, `strict`, the BusyMax launcher, its autostart
+Confirm `v0.5.1`, `core24`, `devel`, `strict`, the BusyMax launcher, its autostart
 entry, desktop file, icon and AppStream history. Investigate library warnings
 using [the library investigation record](snap_runtime_libraries.md); do not add
 broad linter suppression. The VM evidence must show no unresolved runtime ELF
@@ -176,7 +176,7 @@ preferences, contacts settings, conflicts and pending offline work. Back up
 that test state. Quit BusyMax and upgrade using the exact candidate:
 
 ```bash
-sudo snap install --dangerous /absolute/path/busymax_0.5.1_amd64.snap
+sudo snap install --dangerous /absolute/path/busymax_v0.5.1_amd64.snap
 snap connections busymax
 snap run busymax
 ```
@@ -210,7 +210,7 @@ only the verified checksum. The build command never publishes:
 ```bash
 snapcraft login
 snapcraft whoami
-snapcraft upload --release=beta /absolute/path/busymax_0.5.1_amd64.snap
+snapcraft upload --release=beta /absolute/path/busymax_v0.5.1_amd64.snap
 snapcraft revisions busymax --arch amd64
 snapcraft status busymax --arch amd64
 ```

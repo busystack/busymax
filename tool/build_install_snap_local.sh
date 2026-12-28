@@ -234,8 +234,9 @@ fi
 PROJECT_NAME="$(project_value name)"
 [[ -n "$PROJECT_NAME" ]] || fail "could not read project name from pubspec.yaml"
 
-VERSION="${VERSION_ARG:-${VERSION:-$(project_value version)}}"
-[[ -n "$VERSION" ]] || fail "could not read version from pubspec.yaml"
+VERSION="${VERSION_ARG:-${VERSION:-$(snapcraft_value version)}}"
+[[ -n "$VERSION" ]] || fail "could not read version from snap/snapcraft.yaml"
+VERSION="v${VERSION#v}"
 
 SNAP_NAME="${SNAP_NAME:-$PROJECT_NAME}"
 BINARY_NAME="${BINARY_NAME:-$(cmake_value BINARY_NAME)}"

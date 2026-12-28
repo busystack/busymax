@@ -433,7 +433,7 @@ class RecipeLoader(yaml.SafeLoader):
 def check_recipe(path, version):
     recipe = yaml.load(path.read_text(), Loader=RecipeLoader)
     require(isinstance(recipe, dict) and all(recipe.get(field) == value for field, value in
-            {'name': 'busymax', 'version': version, 'base': 'core24',
+            {'name': 'busymax', 'version': f'v{version}', 'base': 'core24',
              'grade': 'devel', 'confinement': 'strict'}.items()), 'Snap metadata is inconsistent.')
     require(isinstance(recipe.get('apps'), dict) and set(recipe['apps']) == {'busymax'},
             'Unexpected Snap application.')
@@ -520,7 +520,7 @@ def package_gate(artifact, output, version, configuration, source, *, execute=No
                   'share/icons/hicolor/scalable/apps/io.busystack.busymax.svg']:
         require(regular(unpacked, asset), 'A required packaged launcher or asset is missing.')
     latest = ET.parse(unpacked / 'share/metainfo/io.busystack.busymax.metainfo.xml').find('releases/release')
-    require(latest is not None and latest.get('version') == version, 'Packaged AppStream version is inconsistent.')
+    require(latest is not None and latest.get('version') == f'v{version}', 'Packaged AppStream version is inconsistent.')
     launchers = list((unpacked / 'meta/gui').glob('*.desktop'))
     require([p.name for p in launchers] == ['busymax.desktop'] and regular(unpacked, 'meta/gui/busymax.desktop'), 'Packaged desktop launchers are inconsistent.')
     bundle_gate(unpacked, configuration, version)
@@ -664,7 +664,7 @@ def qualify(options, source, workspace, log):
     clean_checkout('Verifying source and dependency locks after compilation')
     output = workspace / 'artifacts'
     output.mkdir(mode=0o700)
-    artifact = output / f'busymax_{options.version}_amd64.snap'
+    artifact = output / f'busymax_v{options.version}_amd64.snap'
     # Keep generated CMake defines, the debug bundle, Git history and test data
     # outside Snapcraft's project mount. The dump recipe only needs these inputs.
     project = workspace / 'pack'

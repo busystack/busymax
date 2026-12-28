@@ -34,33 +34,37 @@ def capture(source: str, pattern: str, label: str) -> str:
 
 
 def validate_versions(read, version: str) -> int:
-    versions = {
-        "pubspec.yaml": capture(
-            read("pubspec.yaml"), r"^version:\s*(\d+\.\d+\.\d+)\s*$", "application version"
-        ),
-        "snap/snapcraft.yaml": capture(
-            read("snap/snapcraft.yaml"),
-            r"^version:\s*[\"']?(\d+\.\d+\.\d+)[\"']?\s*$",
-            "Snap version",
-        ),
-    }
+    release_version = f"v{version}"
     metainfo = ET.fromstring(read("linux/io.busystack.busymax.metainfo.xml"))
     release = metainfo.find("releases/release")
-    versions["AppStream latest release"] = (
-        release.get("version", "") if release is not None else ""
-    )
     runner = read("windows/runner/Runner.rc")
-    versions["Windows resource string"] = capture(
-        runner, r'^#define VERSION_AS_STRING "([^"]+)"$', "Windows resource string"
-    )
+    versions = {
+        "pubspec.yaml": (
+            capture(read("pubspec.yaml"), r"^version:\s*(\d+\.\d+\.\d+)\s*$", "application version"),
+            version,
+        ),
+        "snap/snapcraft.yaml": (
+            capture(read("snap/snapcraft.yaml"), r"^version:\s*[\"']?(v?\d+\.\d+\.\d+)[\"']?\s*$",
+                    "Snap version"),
+            release_version,
+        ),
+        "AppStream latest release": (
+            release.get("version", "") if release is not None else "",
+            release_version,
+        ),
+        "Windows resource string": (
+            capture(runner, r'^#define VERSION_AS_STRING "([^"]+)"$', "Windows resource string"),
+            version,
+        ),
+    }
     numeric = capture(
         runner, r"^#define VERSION_AS_NUMBER (\d+,\d+,\d+,\d+)$", "Windows resource version"
     )
     if numeric != version.replace(".", ",") + ",0":
         raise ValueError(f"Windows resource version {numeric} does not match {version}")
-    for label, declared in versions.items():
-        if declared != version:
-            raise ValueError(f"{label} declares {declared!r}; release PR identifies {version}")
+    for label, (declared, expected) in versions.items():
+        if declared != expected:
+            raise ValueError(f"{label} declares {declared!r}; expected {expected!r}")
     android = read("android/app/build.gradle.kts")
     if not re.search(r"^\s*versionName\s*=\s*flutter\.versionName\s*$", android, re.MULTILINE):
         raise ValueError("Android versionName must use the Flutter application version")
