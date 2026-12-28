@@ -123,7 +123,7 @@ void main() {
     await waitJournalWidget(tester, find.byTooltip('Edit journal entry'));
     expect(find.byType(JournalPane), findsNothing);
     expect(
-      find.descendant(of: detailsSheet, matching: find.text('Journal entry')),
+      find.descendant(of: detailsSheet, matching: find.text('Journal Entry')),
       findsOneWidget,
     );
     expect(

@@ -18,6 +18,7 @@ abstract final class BusyMaxShortcutActivators {
   static const search = SingleActivator(LogicalKeyboardKey.keyF, control: true);
   static const sidebar = SingleActivator(LogicalKeyboardKey.f9);
   static const dismiss = SingleActivator(LogicalKeyboardKey.escape);
+  static const newJournal = SingleActivator(LogicalKeyboardKey.keyJ);
 }
 
 abstract final class BusyMaxShortcutLabels {
@@ -31,6 +32,7 @@ abstract final class BusyMaxShortcutLabels {
   static const today = 'Shift+T';
   static const newEvent = 'E';
   static const newTask = 'T';
+  static const newJournal = 'J';
   static const dayView = '1';
   static const weekView = '2';
   static const monthView = '3';

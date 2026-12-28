@@ -43,6 +43,35 @@ import '../../support/recording_notification_backend.dart';
 import '../../test_localized_app.dart';
 
 void main() {
+  for (final linux in [true, false]) {
+    testWidgets(
+      '${linux ? 'Linux' : 'Windows'} Schedule opens the journal editor with J',
+      (tester) async {
+        final db = AppDatabase.memoryForTests();
+        addTearDown(db.close);
+        await seedLocalJournalCollection(db);
+        await _mount(
+          tester,
+          db,
+          CalendarRepository(database: db),
+          linux: linux,
+        );
+        await tester.pumpAndSettle();
+        if (!linux) _focusWorkspace(tester);
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+        final editor = find.byType(JournalPane);
+        await _until(tester, editor);
+        expect(
+          tester.widget<JournalPane>(editor).action,
+          JournalPaneAction.create,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
   testWidgets(
     'Windows search reads only the settled query and keeps task lists',
     (tester) async {
@@ -1070,8 +1099,7 @@ Finder _createMenu() => find.byWidgetPredicate(
       widget is DropDownButton &&
       widget.items.whereType<MenuFlyoutItem>().any(
         (item) =>
-            item.text is Text &&
-            (item.text as Text).data == 'New journal entry',
+            item.text is Text && (item.text as Text).data == 'Journal Entry',
       ),
 );
 

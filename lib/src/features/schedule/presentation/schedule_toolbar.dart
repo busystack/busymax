@@ -270,10 +270,11 @@ class ScheduleToolbar extends StatelessWidget {
                     ),
                     BusyMaxMenuEntry(
                       value: _ScheduleCreateAction.journal,
-                      label: context.l10n.newJournalEntry,
+                      label: context.l10n.journalEntry,
                       icon: YaruIcons.book,
                       nativeIconName: 'accessories-text-editor-symbolic',
                       enabled: onCreateJournal != null,
+                      shortcut: BusyMaxShortcutLabels.newJournal,
                     ),
                   ],
                   onSelected: (value) {

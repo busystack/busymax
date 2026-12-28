@@ -1854,7 +1854,7 @@ void main() {
           searchText: '',
         ),
         YaruIcons.book,
-        'Journal entry',
+        'Journal Entry',
       ),
     ];
     final component = JournalComponent(

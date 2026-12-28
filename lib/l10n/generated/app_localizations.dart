@@ -7105,7 +7105,7 @@ abstract class AppLocalizations {
   /// No description provided for @journalEntry.
   ///
   /// In en, this message translates to:
-  /// **'Journal entry'**
+  /// **'Journal Entry'**
   String get journalEntry;
 
   /// No description provided for @journalStatusDraft.

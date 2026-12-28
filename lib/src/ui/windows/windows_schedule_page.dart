@@ -355,6 +355,15 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                       .canAttemptCreateJournal,
             )
             .firstOrNull;
+    final createJournal = creationJournal == null
+        ? null
+        : () => unawaited(
+            showWindowsJournalDialog(
+              context,
+              JournalPaneAction.create,
+              sourceId: creationJournal.id,
+            ),
+          );
     final visibleCalendars = allCalendars
         .where(
           (source) => visibility.visibleCalendarSourceIds.contains(source.id),
@@ -527,6 +536,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                 _invokeUnmodifiedShortcut(() => unawaited(_createEvent())),
             const SingleActivator(LogicalKeyboardKey.keyT): () =>
                 _invokeUnmodifiedShortcut(() => unawaited(_createTask())),
+            if (createJournal != null)
+              BusyMaxShortcutActivators.newJournal: () =>
+                  _invokeUnmodifiedShortcut(createJournal),
             const SingleActivator(LogicalKeyboardKey.keyT, shift: true): () =>
                 _invokeUnmodifiedShortcut(() => _selectDate(DateTime.now())),
             const SingleActivator(LogicalKeyboardKey.digit1): () =>
@@ -678,6 +690,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                                 l10n.newEvent,
                                 key: const ValueKey('windows-new-event'),
                               ),
+                              trailing: const Text(
+                                BusyMaxShortcutLabels.newEvent,
+                              ),
                               onPressed: _creationCalendar == null
                                   ? null
                                   : () => unawaited(_createEvent()),
@@ -687,6 +702,9 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                                 windowsBusyMaxGlyph(BusyMaxGlyph.task),
                               ),
                               text: Text(l10n.newTask),
+                              trailing: const Text(
+                                BusyMaxShortcutLabels.newTask,
+                              ),
                               onPressed: _creationTaskList == null
                                   ? null
                                   : () => unawaited(_createTask()),
@@ -695,16 +713,11 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                               leading: Icon(
                                 windowsBusyMaxGlyph(BusyMaxGlyph.journal),
                               ),
-                              text: Text(l10n.newJournalEntry),
-                              onPressed: creationJournal == null
-                                  ? null
-                                  : () => unawaited(
-                                      showWindowsJournalDialog(
-                                        context,
-                                        JournalPaneAction.create,
-                                        sourceId: creationJournal.id,
-                                      ),
-                                    ),
+                              text: Text(l10n.journalEntry),
+                              trailing: const Text(
+                                BusyMaxShortcutLabels.newJournal,
+                              ),
+                              onPressed: createJournal,
                             ),
                           ],
                         ),

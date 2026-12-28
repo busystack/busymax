@@ -95,6 +95,7 @@ enum _ScheduleShortcut {
   next,
   newEvent,
   newTask,
+  newJournal,
   today,
   day,
   week,
@@ -134,6 +135,9 @@ const _scheduleShortcuts = <ShortcutActivator, Intent>{
   ),
   SingleActivator(LogicalKeyboardKey.keyT): _ScheduleShortcutIntent(
     _ScheduleShortcut.newTask,
+  ),
+  BusyMaxShortcutActivators.newJournal: _ScheduleShortcutIntent(
+    _ScheduleShortcut.newJournal,
   ),
   SingleActivator(LogicalKeyboardKey.keyT, shift: true):
       _ScheduleShortcutIntent(_ScheduleShortcut.today),
@@ -225,6 +229,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   var _latestWritableSources = const <CalendarSourceEntity>[];
   var _latestEligibleVisibleTaskLists = const <TaskListEntity>[];
   var _latestCanCreateTask = false;
+  var _latestCanCreateJournal = false;
   var _latestItems = const <ScheduleItem>[];
   final _itemAnchorContexts = <String, BuildContext>{};
   final _createMenuController = BusyMaxMenuController();
@@ -431,10 +436,16 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         )
         .toList();
     final canCreateTask = eligibleVisibleLists.isNotEmpty;
+    final canCreateJournal = journals.any(
+      (source) =>
+          visibility.visibleJournalSourceIds.contains(source.id) &&
+          collectionCapabilitiesFromStored(source).canAttemptCreateJournal,
+    );
     _latestAccounts = accounts;
     _latestWritableSources = writableSources;
     _latestEligibleVisibleTaskLists = eligibleVisibleLists;
     _latestCanCreateTask = canCreateTask;
+    _latestCanCreateJournal = canCreateJournal;
 
     final query = _scheduleQuery(
       range: range,
@@ -612,22 +623,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                         due: _day(_defaultSelectedDateStart()),
                       ),
                     ),
-                    onCreateJournal:
-                        journals.any(
-                          (source) =>
-                              visibility.visibleJournalSourceIds.contains(
-                                source.id,
-                              ) &&
-                              collectionCapabilitiesFromStored(source)
-                                  .canAttemptCreateJournal,
-                        )
-                        ? () => unawaited(
-                            showLinuxJournalDialog(
-                              context,
-                              JournalPaneAction.create,
-                            ),
-                          )
-                        : null,
+                    onCreateJournal: canCreateJournal ? _createJournal : null,
                     createMenuController: _createMenuController,
                     onRefresh: () => unawaited(_refreshAll()),
                     canRefresh: accounts.isNotEmpty,
@@ -1424,6 +1420,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         _canHandleScheduleShortcut() && _latestWritableSources.isNotEmpty,
       _ScheduleShortcut.newTask =>
         _canHandleScheduleShortcut() && _latestCanCreateTask,
+      _ScheduleShortcut.newJournal =>
+        _canHandleScheduleShortcut() && _latestCanCreateJournal,
       _ScheduleShortcut.today ||
       _ScheduleShortcut.day ||
       _ScheduleShortcut.week ||
@@ -1460,6 +1458,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         );
       case _ScheduleShortcut.newTask:
         unawaited(_openNewTask(_latestAccounts, due: _day(_selectedDate)));
+      case _ScheduleShortcut.newJournal:
+        _createJournal();
       case _ScheduleShortcut.today:
         _goToToday();
       case _ScheduleShortcut.day:
@@ -1473,6 +1473,10 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       case _ScheduleShortcut.agenda:
         _setMode(ScheduleViewMode.agenda);
     }
+  }
+
+  void _createJournal() {
+    unawaited(showLinuxJournalDialog(context, JournalPaneAction.create));
   }
 
   DateTime _defaultSelectedDateStart() {

@@ -166,7 +166,7 @@ Future<FlyoutListTile> _newTaskAction(WidgetTester tester) async {
           widget.items.whereType<MenuFlyoutItem>().any(
             (item) =>
                 item.text is Text &&
-                (item.text as Text).data == 'New journal entry',
+                (item.text as Text).data == 'Journal Entry',
           ),
     ),
   );
