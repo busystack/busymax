@@ -1237,6 +1237,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Calendrier et tâches';
 
   @override
+  String get aboutAppInformation => 'Informations sur l’application';
+
+  @override
   String get license => 'Licence';
 
   @override

@@ -48,7 +48,7 @@ Future<String?> showBusyMaxTimeZoneSelectionDialog(
           parentRole: BusyMaxSurfaceRole.dialog,
         ),
         dividerColor: surfaceColors.cardShade,
-        sectionHeaderColor: theme.colorScheme.onSurfaceVariant,
+        sectionHeaderColor: theme.colorScheme.onSurface,
         primaryTextColor: theme.colorScheme.onSurface,
         secondaryTextColor: surfaceColors.mutedForeground,
         hoverColor: busyMaxRowHoverColor(context),

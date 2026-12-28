@@ -176,11 +176,13 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'grouped list uses the semantic $brightness surface and Yaru rows',
+      'grouped list uses the semantic $brightness surface and GTK typography',
       (tester) async {
         final theme = BusyMaxYaruTheme.build(
           brightness: brightness,
           accentColor: const Color(0xFF3584E4),
+          gtkFontFamily: 'GTK Test Sans',
+          gtkFontSize: 13,
         );
         final colors = theme.extension<BusyMaxSurfaceColors>()!;
         await tester.pumpWidget(
@@ -188,6 +190,7 @@ void main() {
             theme: theme,
             home: Scaffold(
               body: BusyMaxGroupedList(
+                title: 'Calendars',
                 filled: true,
                 children: [
                   BusyMaxActionRow(
@@ -207,6 +210,15 @@ void main() {
           ),
         );
 
+        final heading = find.text('Calendars');
+        final headingTheme = Theme.of(tester.element(heading));
+        expect(
+          tester.widget<Text>(heading).style,
+          headingTheme.textTheme.bodyMedium!.copyWith(
+            color: headingTheme.colorScheme.onSurface,
+            fontWeight: FontWeight.bold,
+          ),
+        );
         final groupedSurface = find.byType(BusyMaxGroupedSurface);
         expect(groupedSurface, findsOneWidget);
         final materialSurface = tester.widget<Material>(

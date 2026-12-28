@@ -12,7 +12,6 @@ import '../../../webcal/webcal_subscription_service.dart';
 import '../../../webcal/webcal_uri.dart';
 import '../../sync/sync_request.dart';
 import 'collection_settings_status.dart';
-import 'settings_layout.dart';
 
 class CalendarImportCard extends StatelessWidget {
   const CalendarImportCard({super.key, required this.onImport});
@@ -23,7 +22,6 @@ class CalendarImportCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return BusyMaxGroupedList(
       title: context.l10n.calendarImport,
-      titleStyle: settingsSectionHeaderStyle(context),
       description: context.l10n.calendarImportDescription,
       filled: true,
       children: [
@@ -66,7 +64,6 @@ class CalendarSubscriptionsCard extends StatelessWidget {
       children: [
         BusyMaxGroupedList(
           title: l10n.calendarSubscriptions,
-          titleStyle: settingsSectionHeaderStyle(context),
           description: l10n.calendarSubscriptionsDescription,
           filled: true,
           children: [

@@ -379,6 +379,7 @@
   "shortcutCancelEditingDescription": "Sulje tehtävän muokkaus tai tehtävän tiedot",
   "aboutBusyMax": "Tietoja BusyMaxista",
   "aboutBusyMaxDescription": "Kalenteri ja tehtävät",
+  "aboutAppInformation": "Sovelluksen tiedot",
   "license": "Lisenssi",
   "apacheLicenseName": "Apache License 2.0",
   "website": "Verkkosivusto",

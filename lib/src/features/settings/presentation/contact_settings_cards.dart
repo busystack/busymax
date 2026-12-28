@@ -17,7 +17,6 @@ import '../../../ui/common/nextcloud_certificate_review.dart';
 import '../../../ui/linux/nextcloud_certificate_dialog.dart';
 import '../../accounts/data/accounts_repository.dart';
 import 'account_settings_feedback.dart';
-import 'settings_layout.dart';
 
 class _IndependentContactOverviewRow extends ConsumerWidget {
   const _IndependentContactOverviewRow({
@@ -180,7 +179,6 @@ class ContactsSettingsCard extends ConsumerWidget {
         contact?.enabled == true && contact?.errorCode != null;
     return BusyMaxGroupedList(
       title: l10n.contactsTitle,
-      titleStyle: settingsAccountSubsectionStyle(context),
       description: l10n.accountContactSuggestions,
       filled: true,
       children: [
@@ -343,7 +341,7 @@ class ContactsOnlySettingsCard extends ConsumerWidget {
             header: true,
             child: Text(
               account.displayName,
-              style: settingsSectionHeaderStyle(context),
+              style: busyMaxSectionHeaderStyle(context),
             ),
           ),
           const SizedBox(height: BusyMaxSpacing.xs),
@@ -445,7 +443,7 @@ class ContactsOnlySettingsCard extends ConsumerWidget {
             child: YaruExpandable(
               header: Text(
                 l10n.advancedSection,
-                style: settingsSectionHeaderStyle(context),
+                style: busyMaxSectionHeaderStyle(context),
               ),
               key: ValueKey('contact-account-advanced-${account.id}'),
               expandIconSemanticLabel: l10n.advancedSection,
@@ -487,7 +485,6 @@ class ContactsOnlySettingsCard extends ConsumerWidget {
     }
     return BusyMaxGroupedList(
       title: l10n.contactsIndependentAccounts,
-      titleStyle: settingsSectionHeaderStyle(context),
       description: l10n.contactsOnlyDescription,
       filled: true,
       children: [

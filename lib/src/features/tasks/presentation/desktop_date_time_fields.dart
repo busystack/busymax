@@ -543,10 +543,8 @@ class _DesktopDateValueDialogState extends State<_DesktopDateValueDialog> {
     VoidCallback? onPressed,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
-    final labelStyle =
-        (busyMaxSectionHeaderStyle(context) ??
-                Theme.of(context).textTheme.titleSmall)
-            ?.copyWith(color: colorScheme.onSurface);
+    final labelStyle = Theme.of(context).textTheme.titleSmall
+        ?.copyWith(color: colorScheme.onSurface);
     if (onPressed == null) {
       return Text(
         label,

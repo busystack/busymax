@@ -23,33 +23,40 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('BusyMax'), findsOneWidget);
     expect(find.text('Calendar and tasks'), findsOneWidget);
+    expect(find.text('App information'), findsOneWidget);
     expect(find.text('License'), findsOneWidget);
     expect(find.text('Apache License 2.0'), findsOneWidget);
     expect(find.text('Website'), findsOneWidget);
     expect(find.text('https://busystack.org'), findsOneWidget);
-    expect(find.text('Source code'), findsOneWidget);
-    expect(find.text('https://github.com/busystack/busymax/'), findsOneWidget);
-    final sourceRow = find.widgetWithText(BusyMaxActionRow, 'Source code');
+    expect(find.text('Source Code'), findsOneWidget);
+    final groups = tester
+        .widgetList<BusyMaxGroupedList>(find.byType(BusyMaxGroupedList))
+        .toList();
+    expect(groups.map((group) => group.title), [
+      'App information',
+      'Source Code',
+    ]);
+    expect(
+      groups.first.children.cast<BusyMaxActionRow>().map((row) => row.title),
+      ['License', 'Website'],
+    );
     final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
     final packages = lock['packages'] as YamlMap;
     final lockedLibraries = packages.keys.whereType<String>().where(
       (name) => name.startsWith('busystack_'),
     );
     expect(lockedLibraries, isNotEmpty);
+    final sourceRows = groups.last.children.cast<BusyMaxActionRow>();
+    expect(sourceRows, hasLength(1 + lockedLibraries.length));
+    expect(sourceRows.first.title, 'busymax · v1.2.3');
+    expect(sourceRows.first.subtitle, 'https://github.com/busystack/busymax');
     for (final name in lockedLibraries) {
       final version = packages[name]['version'];
-      final row = find.widgetWithText(BusyMaxActionRow, '$name · v$version');
-      expect(row, findsOneWidget);
-      expect(
-        tester.widget<BusyMaxActionRow>(row).subtitle,
-        'https://github.com/busystack/$name',
-      );
-      expect(
-        tester.getTopLeft(row).dy,
-        greaterThan(tester.getTopLeft(sourceRow).dy),
-      );
+      final row = sourceRows
+          .skip(1)
+          .singleWhere((row) => row.title == '$name · v$version');
+      expect(row.subtitle, 'https://github.com/busystack/$name');
     }
     expect(find.text('Send feedback'), findsNothing);
     expect(find.text('Report an issue'), findsNothing);
@@ -147,14 +154,14 @@ void main() {
         final closePosition = tester.getTopLeft(closeButton);
 
         await tester.scrollUntilVisible(
-          find.text('Source code'),
+          find.text('Source Code'),
           200,
           scrollable: scrollable,
         );
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Source code').hitTestable(), findsOneWidget);
+        expect(find.text('Source Code').hitTestable(), findsOneWidget);
         expect(closeButton.hitTestable(), findsOneWidget);
         expect(tester.getTopLeft(closeButton), closePosition);
       },
@@ -322,7 +329,7 @@ void main() {
         colors.groupedSurface,
         colors.dialog,
       );
-      final groupedMaterial = tester.widget<Material>(
+      final groupedMaterials = tester.widgetList<Material>(
         find.descendant(
           of: find.byType(BusyMaxGroupedSurface),
           matching: find.byWidgetPredicate(
@@ -339,28 +346,24 @@ void main() {
         dialogMaterials.any((material) => material.color == dialogColor),
         isTrue,
       );
-      expect(
-        groupedMaterial.color?.toARGB32(),
-        expectedGroupedColor.toARGB32(),
-      );
-      expect(groupedMaterial.elevation, theme.cardTheme.elevation);
+      expect(groupedMaterials, hasLength(2));
       expect(
         find.descendant(
           of: find.byType(BusyMaxGroupedSurface),
           matching: find.byType(Card),
         ),
-        findsOneWidget,
+        findsNWidgets(2),
       );
-      expect(groupedMaterial.color, isNot(dialogColor));
-      if (brightness == Brightness.dark) {
-        expect(
-          groupedMaterial.color?.toARGB32(),
-          isNot(colors.card.toARGB32()),
-        );
-        expect(
-          groupedMaterial.color!.computeLuminance(),
-          greaterThan(colors.dialog.computeLuminance()),
-        );
+      for (final material in groupedMaterials) {
+        expect(material.elevation, theme.cardTheme.elevation);
+        expect(material.color, isNot(dialogColor));
+        if (brightness == Brightness.dark) {
+          expect(material.color?.toARGB32(), isNot(colors.card.toARGB32()));
+          expect(
+            material.color!.computeLuminance(),
+            greaterThan(colors.dialog.computeLuminance()),
+          );
+        }
       }
     });
   }

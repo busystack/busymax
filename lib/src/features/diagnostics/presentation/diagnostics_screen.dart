@@ -16,16 +16,10 @@ import '../../sync/pending_op_resolution_service.dart';
 import '../../sync/sync_auth_error.dart';
 
 class DiagnosticsPanel extends ConsumerWidget {
-  const DiagnosticsPanel({
-    super.key,
-    this.scrollable = true,
-    this.accountId,
-    this.sectionHeaderStyle,
-  });
+  const DiagnosticsPanel({super.key, this.scrollable = true, this.accountId});
 
   final bool scrollable;
   final String? accountId;
-  final TextStyle? sectionHeaderStyle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,25 +30,19 @@ class DiagnosticsPanel extends ConsumerWidget {
     };
     final settings = ref.watch(appSettingsControllerProvider);
     final l10n = context.l10n;
+    final sectionHeaderStyle = busyMaxSectionHeaderStyle(context);
 
     final children = [
       Semantics(
         header: true,
-        child: Text(
-          l10n.googleTasksApi,
-          style: sectionHeaderStyle ?? busyMaxSectionHeaderStyle(context),
-        ),
+        child: Text(l10n.googleTasksApi, style: sectionHeaderStyle),
       ),
       const SizedBox(height: 8),
       SelectableText(l10n.discoveryRevision(googleTasksDiscoveryRevision)),
       const SizedBox(height: 20),
       Semantics(
         header: true,
-        child: Text(
-          l10n.implementedMethods,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
+        child: Text(l10n.implementedMethods, style: sectionHeaderStyle),
       ),
       const SizedBox(height: 8),
       YaruTileList(
@@ -74,11 +62,7 @@ class DiagnosticsPanel extends ConsumerWidget {
       const SizedBox(height: 20),
       Semantics(
         header: true,
-        child: Text(
-          l10n.blockedPendingOperations,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
+        child: Text(l10n.blockedPendingOperations, style: sectionHeaderStyle),
       ),
       const SizedBox(height: 8),
       Consumer(

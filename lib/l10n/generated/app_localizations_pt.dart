@@ -1259,6 +1259,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Calendar and tasks';
 
   @override
+  String get aboutAppInformation => 'App information';
+
+  @override
   String get license => 'License';
 
   @override
@@ -1268,7 +1271,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get website => 'Website';
 
   @override
-  String get sourceCode => 'Source code';
+  String get sourceCode => 'Source Code';
 
   @override
   String get reportAnIssue => 'Report an issue';
@@ -5646,6 +5649,9 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get aboutBusyMaxDescription => 'Calendário e tarefas';
+
+  @override
+  String get aboutAppInformation => 'Informações sobre a aplicação';
 
   @override
   String get license => 'Licença';

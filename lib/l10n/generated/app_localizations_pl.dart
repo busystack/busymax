@@ -1286,6 +1286,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Kalendarz i zadania';
 
   @override
+  String get aboutAppInformation => 'Informacje o aplikacji';
+
+  @override
   String get license => 'Licencja';
 
   @override

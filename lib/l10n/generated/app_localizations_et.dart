@@ -1220,6 +1220,9 @@ class AppLocalizationsEt extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Kalender ja ülesanded';
 
   @override
+  String get aboutAppInformation => 'Rakenduse teave';
+
+  @override
   String get license => 'Litsents';
 
   @override

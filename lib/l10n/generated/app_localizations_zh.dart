@@ -1178,6 +1178,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutBusyMaxDescription => '日历和任务';
 
   @override
+  String get aboutAppInformation => '应用信息';
+
+  @override
   String get license => '许可证';
 
   @override
@@ -5358,6 +5361,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get aboutBusyMaxDescription => '日历和任务';
 
   @override
+  String get aboutAppInformation => '应用信息';
+
+  @override
   String get license => '许可证';
 
   @override
@@ -9536,6 +9542,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get aboutBusyMaxDescription => '行事曆與待辦事項';
+
+  @override
+  String get aboutAppInformation => '應用程式資訊';
 
   @override
   String get license => '授權';

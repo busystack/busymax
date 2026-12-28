@@ -2168,6 +2168,12 @@ abstract class AppLocalizations {
   /// **'Calendar and tasks'**
   String get aboutBusyMaxDescription;
 
+  /// No description provided for @aboutAppInformation.
+  ///
+  /// In en, this message translates to:
+  /// **'App information'**
+  String get aboutAppInformation;
+
   /// No description provided for @license.
   ///
   /// In en, this message translates to:
@@ -2189,7 +2195,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourceCode.
   ///
   /// In en, this message translates to:
-  /// **'Source code'**
+  /// **'Source Code'**
   String get sourceCode;
 
   /// No description provided for @reportAnIssue.

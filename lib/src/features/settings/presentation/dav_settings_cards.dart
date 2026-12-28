@@ -21,7 +21,6 @@ import '../../sync/sync_request.dart';
 import 'account_settings_feedback.dart';
 import 'account_settings_labels.dart';
 import 'collection_settings_status.dart';
-import 'settings_layout.dart';
 
 class DavCollectionsCard extends ConsumerWidget {
   const DavCollectionsCard({
@@ -41,7 +40,6 @@ class DavCollectionsCard extends ConsumerWidget {
     final feedback = primaryAccountFeedback(context, ref, account);
     return BusyMaxGroupedList(
       title: context.l10n.collectionSettings,
-      titleStyle: settingsAccountSubsectionStyle(context),
       filled: true,
       children: [
         if (account.provider == BusyProvider.caldav ||
@@ -259,7 +257,6 @@ class DavConflictsCard extends StatelessWidget {
     final l10n = context.l10n;
     return BusyMaxGroupedList(
       title: l10n.syncConflicts,
-      titleStyle: settingsAccountSubsectionStyle(context),
       filled: true,
       children: [
         for (final conflict in conflicts) ...[

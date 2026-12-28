@@ -208,7 +208,6 @@ class AccountManagementSection extends ConsumerWidget {
         if (overview) ...[
           BusyMaxGroupedList(
             title: l10n.addAccount,
-            titleStyle: settingsAccountSubsectionStyle(context),
             filled: true,
             children: [
               BusyMaxActionRow(
@@ -265,7 +264,6 @@ class AccountManagementSection extends ConsumerWidget {
           if (accounts.isNotEmpty || subscriptions.isNotEmpty)
             BusyMaxGroupedList(
               title: l10n.connectedAccounts,
-              titleStyle: settingsAccountSubsectionStyle(context),
               filled: true,
               children: [
                 BusyMaxActionRow(
@@ -526,7 +524,7 @@ class AccountManagementSection extends ConsumerWidget {
                     key: ValueKey('account-advanced-${account.id}'),
                     header: Text(
                       l10n.advancedSection,
-                      style: settingsSectionHeaderStyle(context),
+                      style: busyMaxSectionHeaderStyle(context),
                     ),
                     expandIconSemanticLabel: l10n.advancedSection,
                     child: BusyMaxGroupedList(
@@ -769,7 +767,7 @@ class _AccountSyncStatusCard extends ConsumerWidget {
         key: ValueKey('account-sync-details-${account.id}'),
         header: Text(
           l10n.accountSyncDetails,
-          style: settingsSectionHeaderStyle(context),
+          style: busyMaxSectionHeaderStyle(context),
         ),
         expandIconSemanticLabel: l10n.accountSyncDetails,
         child: BusyMaxGroupedList(
@@ -816,7 +814,7 @@ class _AccountSettingsGroup extends StatelessWidget {
           child: Text(
             key: ValueKey('settings-account-heading-${account.id}'),
             accountProviderLabel(context, account.provider),
-            style: settingsSectionHeaderStyle(context),
+            style: busyMaxSectionHeaderStyle(context),
           ),
         ),
         const SizedBox(height: BusyMaxSpacing.xs),
@@ -1005,7 +1003,7 @@ class _RegistrationAccountCard extends ConsumerWidget {
       key: ValueKey('account-advanced-${account.id}'),
       header: Text(
         l10n.advancedSection,
-        style: settingsSectionHeaderStyle(context),
+        style: busyMaxSectionHeaderStyle(context),
       ),
       expandIconSemanticLabel: l10n.advancedSection,
       child: BusyMaxGroupedList(

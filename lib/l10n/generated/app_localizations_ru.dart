@@ -1251,6 +1251,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Календарь и задачи';
 
   @override
+  String get aboutAppInformation => 'Сведения о приложении';
+
+  @override
   String get license => 'Лицензия';
 
   @override

@@ -1207,6 +1207,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get aboutBusyMaxDescription => '캘린더와 할 일';
 
   @override
+  String get aboutAppInformation => '앱 정보';
+
+  @override
   String get license => '라이선스';
 
   @override

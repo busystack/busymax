@@ -22,7 +22,6 @@ import '../../sync/sync_activity_icon.dart';
 import '../../sync/sync_request.dart';
 import 'account_settings_feedback.dart';
 import 'collection_settings_status.dart';
-import 'settings_layout.dart';
 
 class CalendarSettingsCard extends ConsumerWidget {
   const CalendarSettingsCard({
@@ -48,7 +47,6 @@ class CalendarSettingsCard extends ConsumerWidget {
     );
     return BusyMaxGroupedList(
       title: l10n.calendars,
-      titleStyle: settingsAccountSubsectionStyle(context),
       filled: true,
       description: showsProviderVisibility ? l10n.googleVisibilityHelp : null,
       children: sources.isEmpty

@@ -1977,10 +1977,7 @@ void main() {
       find.byKey(const ValueKey('settings-account-heading-google:g')),
     );
     final calendarHeading = tester.widget<Text>(find.text('Calendars'));
-    expect(
-      accountHeading.style!.fontSize,
-      greaterThan(calendarHeading.style!.fontSize!),
-    );
+    expect(calendarHeading.style, accountHeading.style);
     final foreground = Theme.of(
       tester.element(
         find.byKey(const ValueKey('settings-account-heading-google:g')),
@@ -2086,7 +2083,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('Settings section headings use the foreground and bold weight', (
+  testWidgets('Settings section headings use the desktop body font in bold', (
     tester,
   ) async {
     final container = _container(
@@ -2102,13 +2099,19 @@ void main() {
       logicalSize: const Size(1000, 900),
       openSelectedAccount: false,
     );
-    final foreground = Theme.of(tester.element(find.text('Calendar import')))
-        .colorScheme
-        .onSurface;
-    for (final label in ['Calendar import', 'Calendar subscriptions']) {
-      final heading = tester.widget<Text>(find.text(label));
-      expect(heading.style?.fontWeight, FontWeight.bold);
-      expect(heading.style?.color, foreground);
+    final theme = Theme.of(tester.element(find.text('Add account')));
+    final sectionStyle = theme.textTheme.bodyMedium!.copyWith(
+      color: theme.colorScheme.onSurface,
+      fontWeight: FontWeight.bold,
+    );
+    for (final label in [
+      'Add account',
+      'Connected accounts',
+      'Independent contact accounts',
+      'Calendar import',
+      'Calendar subscriptions',
+    ]) {
+      expect(tester.widget<Text>(find.text(label)).style, sectionStyle);
     }
 
     await tester.tap(find.byKey(const ValueKey('account-entry-google:g')));
@@ -2116,15 +2119,13 @@ void main() {
     final providerHeading = tester.widget<Text>(
       find.byKey(const ValueKey('settings-account-heading-google:g')),
     );
-    expect(providerHeading.style?.fontWeight, FontWeight.bold);
-    expect(providerHeading.style?.color, foreground);
+    expect(providerHeading.style, sectionStyle);
     await tester.tap(
       find.byKey(const ValueKey('settings-navigation-schedule')),
     );
     await tester.pumpAndSettle();
     final scheduleHeading = tester.widget<Text>(find.text('Schedule display'));
-    expect(scheduleHeading.style?.fontWeight, FontWeight.bold);
-    expect(scheduleHeading.style?.color, foreground);
+    expect(scheduleHeading.style, sectionStyle);
   });
 
   for (final provider in [BusyProvider.caldav, BusyProvider.nextcloud]) {

@@ -401,7 +401,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         children: [
           BusyMaxGroupedList(
             title: l10n.newEventsAndTasks,
-            titleStyle: settingsSectionHeaderStyle(context),
             filled: true,
             children: [
               BusyMaxComboRow<CreationDestination?>(
@@ -430,7 +429,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           BusyMaxGroupedList(
             title: l10n.scheduleDisplaySettings,
-            titleStyle: settingsSectionHeaderStyle(context),
             description: l10n.scheduleDisplayHoursDescription,
             filled: true,
             children: [
@@ -676,7 +674,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           BusyMaxGroupedList(
             key: const ValueKey('diagnostics-full-resync-section'),
             title: l10n.sync,
-            titleStyle: settingsSectionHeaderStyle(context),
             description: l10n.forceFullResyncDescription,
             filled: true,
             children: [
@@ -710,7 +707,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           DiagnosticsPanel(
             scrollable: false,
             accountId: widget.notificationAccountId,
-            sectionHeaderStyle: settingsSectionHeaderStyle(context),
           ),
         ],
       ),
