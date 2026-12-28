@@ -2,15 +2,18 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../app/app_bootstrap.dart';
+import '../app/app_settings.dart';
+import '../app/providers/account_providers.dart';
+import '../app/providers/repository_providers.dart';
+import '../app/providers/runtime_providers.dart';
+import '../app/providers/schedule_providers.dart';
 import '../db/app_database.dart' show DavCollection;
 import '../features/accounts/data/accounts_repository.dart';
-import '../providers/busy_provider.dart';
 import '../features/calendar/data/calendar_repository.dart';
-import '../features/task_lists/data/task_lists_repository.dart';
 import '../journal/journal_repository.dart';
-import 'schedule_item.dart';
+import '../providers/busy_provider.dart';
 import 'schedule_filters.dart';
+import 'schedule_item.dart';
 import 'schedule_range.dart';
 import 'schedule_sidebar_order.dart';
 import 'schedule_source_visibility.dart';
@@ -45,13 +48,6 @@ final sidebarCalendarSourcesProvider = StreamProvider.autoDispose
       (ref, accountId) => ref
           .watch(calendarRepositoryProvider)
           .watchSourcesForAccounts([accountId]),
-    );
-
-final sidebarTaskListsProvider = StreamProvider.autoDispose
-    .family<List<TaskListEntity>, String>(
-      (ref, accountId) => ref
-          .watch(taskListsRepositoryForAccountProvider(accountId))
-          .watchTaskLists(),
     );
 
 final sidebarSubscriptionSourcesProvider =
@@ -106,7 +102,10 @@ final sidebarOrderRegistrationProvider = Provider.autoDispose<void>((ref) {
       }
     }, fireImmediately: true);
     if (!account.isSubscription) {
-      ref.listen(sidebarTaskListsProvider(account.id), (_, snapshot) {
+      ref.listen(scheduleTaskListsForAccountProvider(account.id), (
+        _,
+        snapshot,
+      ) {
         if (snapshot case AsyncData(value: final items)) {
           unawaited(
             controller.registerSidebarIds(

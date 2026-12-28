@@ -13,29 +13,36 @@ if lxc info "$instance" >/dev/null 2>&1; then
   echo 'Runtime verification instance already exists; retain it and select a fresh build.' >&2
   exit 1
 fi
-owned=false
 cleanup() {
-  if $owned; then
-    # Only the instance created and tagged by this invocation may be removed.
-    if [ "$(lxc config get "$instance" user.busymax-release-verifier)" = "$digest" ]; then
-      lxc stop "$instance" --timeout 30
-      lxc delete "$instance"
-    fi
+  trap - EXIT
+  # A failed launch can still leave a VM. Require this run's unique tag.
+  if [ "$(lxc config get "$instance" user.busymax-release-verifier)" != "$owner" ]; then
+    echo 'Unable to verify VM ownership. No deletion attempted.' >&2
+    return 1
   fi
+  lxc delete --force "$instance"
 }
+owner="$digest-$(cat /proc/sys/kernel/random/uuid)"
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 check='launch fresh Ubuntu 24.04 VM'
 lxc launch ubuntu:24.04 "$instance" --vm \
   -c limits.cpu=2 -c limits.memory=4GiB \
-  -c "user.busymax-release-verifier=$digest"
-owned=true
+  -c "user.busymax-release-verifier=$owner"
+check='wait for VM agent'
+ready=false
 for attempt in $(seq 1 90); do
-  if lxc exec "$instance" -- true 2>/dev/null; then break; fi
+  if lxc exec "$instance" -- true 2>/dev/null; then ready=true; break; fi
   sleep 2
 done
+$ready
 check='wait for cloud-init'
 lxc exec "$instance" -- cloud-init status --wait
 lxc file push "$snap_path" "$instance/tmp/busymax.snap"
+check='verify transferred package'
+printf '%s  /tmp/busymax.snap\n' "$digest" | lxc exec "$instance" -- sha256sum --check -
 check='runtime checks in VM'
 lxc exec "$instance" -- bash -s <<'CHECK'
 set -Eeuo pipefail
@@ -81,7 +88,8 @@ snap run --shell busymax -c 'test -x "$SNAP/busymax"'
 # Do not scan every unrelated library exported by the GNOME/GPU content snaps.
 check='packaged ELF dependencies'
 if ! snap run --shell busymax -c '
-  set -e
+  set -eo pipefail
+  test -s "$SNAP/lib/libapp.so"
   find "$SNAP/busymax" "$SNAP/lib" "$SNAP/usr" -type f \( -name "*.so" -o -name "*.so.*" -o -name busymax \) -print |
   while IFS= read -r file; do
     report=$(ldd "$file" 2>&1) || {
@@ -96,7 +104,8 @@ if ! snap run --shell busymax -c '
   cat /tmp/busymax-elf.txt
   exit 1
 fi
-cat /tmp/busymax-elf.txt
+grep -q '/lib/libapp.so$' /tmp/busymax-elf.txt
+grep -q '/busymax$' /tmp/busymax-elf.txt
 run_x11() {
   check="X11 startup and visible window (launch $1)"
   local status=0
@@ -175,8 +184,9 @@ for attempt in 1 2 3; do
 done
 $network_reachable
 SESSION
-cat /tmp/busymax-x11.log /tmp/busymax-wayland.log
 CHECK
+check='remove verified VM'
+cleanup
 # Evidence is only written after every command above succeeds.
 python3 - "$evidence_path" "$digest" <<'PY'
 import json, sys

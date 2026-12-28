@@ -1203,6 +1203,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aboutBusyMaxDescription => 'カレンダーとタスク';
 
   @override
+  String get aboutAppInformation => 'アプリ情報';
+
+  @override
   String get license => 'ライセンス';
 
   @override

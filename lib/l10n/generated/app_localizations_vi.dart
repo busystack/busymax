@@ -1240,6 +1240,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Lịch và công việc';
 
   @override
+  String get aboutAppInformation => 'Thông tin ứng dụng';
+
+  @override
   String get license => 'Giấy phép';
 
   @override

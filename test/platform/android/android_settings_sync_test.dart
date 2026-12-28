@@ -821,7 +821,9 @@ Future<_AndroidSettingsHarness> _pumpAndroidSettings(
         sidebarCalendarSourcesProvider.overrideWith(
           (ref, id) => Stream.value(sources),
         ),
-        sidebarTaskListsProvider.overrideWith((ref, id) => Stream.value(lists)),
+        scheduleTaskListsForAccountProvider.overrideWith(
+          (ref, id) => Stream.value(lists),
+        ),
       ],
       initialAppSettingsProvider.overrideWithValue(AppSettings.defaults()),
       localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),

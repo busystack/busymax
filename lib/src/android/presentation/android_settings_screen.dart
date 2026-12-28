@@ -1,81 +1,73 @@
-import '../../journal/presentation/journal_pane.dart';
-import 'android_journal_dialog.dart';
-import '../../dav/storage/dav_settings_repository.dart';
-import '../../journal/presentation/journal_collection_actions.dart';
-import '../../features/settings/presentation/account_sync_status.dart';
-import '../../features/settings/presentation/account_settings_feedback.dart';
-import '../../features/sync/sync_request.dart';
-import 'android_sync_feedback.dart';
-import '../../features/sync/sync_activity_icon.dart';
-import '../../l10n/ical_import_report_description.dart';
-import '../../schedule/schedule_task_list_actions.dart';
-import '../../features/auth/application/account_connection.dart';
-import '../../features/auth/application/account_removal.dart';
-import '../../webcal/webcal_uri.dart';
-import '../../schedule/schedule_creation_destinations.dart';
-import '../../schedule/schedule_projection.dart';
-import '../../features/schedule/presentation/schedule_event_details_format.dart';
-import '../../calendar_providers/calendar_mutation.dart';
-import '../../schedule/schedule_provider_links.dart';
-import 'android_nextcloud_collection_screen.dart';
-import 'android_dav_collection_export.dart';
-import '../../l10n/time_format_scope.dart';
-export '../android_local_network_access.dart'
-    show isAndroidLocalNetworkHost, requiresAndroidLocalNetworkAccess;
-import '../android_local_network_access.dart';
-import 'android_nextcloud_certificate_dialog.dart';
-import '../../ui/common/nextcloud_certificate_review.dart';
-import 'android_contacts_settings.dart';
-import '../../l10n/oauth_error_description.dart';
-
-import 'package:busymax/src/core/auth/authorization_attempt.dart';
-
-import '../../l10n/registration_description.dart';
-import 'android_registration_setup_dialog.dart';
-import '../../core/auth/oauth_registration.dart';
-
 import 'dart:async';
 import 'dart:convert';
 
-import '../../features/settings/presentation/account_collection_creation_feedback.dart';
-
-import 'package:busymax_android_platform/busymax_android_platform.dart';
+import 'package:busymax/src/core/auth/authorization_attempt.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax_android_platform/busymax_android_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/app_bootstrap.dart';
 import '../../calendar_providers/calendar_colors.dart';
-import '../../dav/dav_errors.dart';
+import '../../calendar_providers/calendar_mutation.dart';
+import '../../core/auth/oauth_registration.dart';
 import '../../dav/auth/caldav_material_dialog.dart';
+import '../../dav/dav_errors.dart';
 import '../../dav/http/dav_http_transport.dart';
 import '../../dav/mutation/dav_conflict_repository.dart';
-import '../../dav/nextcloud/nextcloud_collection_controller.dart';
-import '../../dav/nextcloud/nextcloud_sharing_service.dart';
-import '../../dav/nextcloud/nextcloud_trash_service.dart';
-import '../../dav/nextcloud/nextcloud_trash_session.dart';
-import '../../dav/nextcloud/nextcloud_federation_controller.dart';
-import '../../l10n/nextcloud_collection_error_description.dart';
+import '../../dav/storage/dav_settings_repository.dart';
 import '../../features/accounts/data/accounts_repository.dart';
 import '../../features/accounts/domain/account_collection_creation_capabilities.dart';
+import '../../features/auth/application/account_connection.dart';
+import '../../features/auth/application/account_removal.dart';
 import '../../features/calendar/data/calendar_repository.dart';
 import '../../features/calendar/data/cloud_calendar_sharing_service.dart';
 import '../../features/calendar/data/microsoft_shared_calendar_service.dart';
-import 'android_cloud_calendar_sharing_content.dart';
+import '../../features/schedule/presentation/schedule_event_details_format.dart';
+import '../../features/settings/presentation/account_collection_creation_feedback.dart';
+import '../../features/settings/presentation/account_settings_feedback.dart';
+import '../../features/settings/presentation/account_sync_status.dart';
+import '../../features/sync/sync_activity_icon.dart';
 import '../../features/sync/sync_auth_error.dart';
+import '../../features/sync/sync_request.dart';
 import '../../features/task_lists/data/task_lists_repository.dart';
 import '../../features/tasks/domain/task_capabilities.dart';
-import '../../ical/ical_import_service.dart';
-import '../../ical/ical_import_session.dart';
-import '../../ical/ical_ingestion.dart';
+import '../../journal/presentation/journal_collection_actions.dart';
+import '../../journal/presentation/journal_pane.dart';
 import '../../l10n/app_locale.dart';
 import '../../l10n/l10n.dart';
+import '../../l10n/nextcloud_collection_error_description.dart';
+import '../../l10n/oauth_error_description.dart';
+import '../../l10n/time_format_scope.dart';
 import '../../l10n/week_preferences_scope.dart';
 import '../../providers/busy_provider.dart';
+import '../../schedule/schedule_creation_destinations.dart';
+import '../../ui/common/schedule/schedule_item_style.dart';
+import '../../schedule/schedule_provider_links.dart';
+import '../../schedule/schedule_task_list_actions.dart';
+import '../../ui/common/nextcloud_certificate_review.dart';
 import '../../webcal/webcal_subscription_service.dart';
+import '../../webcal/webcal_uri.dart';
+import '../android_local_network_access.dart';
 import '../android_notifications.dart';
+import 'android_account_setup.dart';
+import 'android_cloud_calendar_sharing_content.dart';
+import 'android_contacts_settings.dart';
+import 'android_dav_collection_export.dart';
 import 'android_diagnostics_screen.dart';
+import 'android_ics_import.dart';
+import 'android_journal_dialog.dart';
+import 'android_nextcloud_certificate_dialog.dart';
+import 'android_nextcloud_collection_screen.dart';
 import 'android_nextcloud_scheduling_screen.dart';
+import 'android_nextcloud_sharing_screen.dart';
+import 'android_registration_setup_dialog.dart';
+import 'android_sync_feedback.dart';
+
+export '../android_local_network_access.dart'
+    show isAndroidLocalNetworkHost, requiresAndroidLocalNetworkAccess;
+export 'android_ics_import.dart' show showAndroidIcsImport;
+export 'android_nextcloud_sharing_screen.dart';
 
 part 'android_source_actions.dart';
 
@@ -1418,7 +1410,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
               ),
             if (account.provider == BusyProvider.google ||
                 account.provider == BusyProvider.microsoft)
-              _AndroidRegistrationCard(
+              AndroidRegistrationCard(
                 account: account,
                 onMigrate: () => _connect(account.provider, account, true),
               ),
@@ -1445,7 +1437,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
       radix: 16,
     );
     return color == null
-        ? ScheduleProjection.deterministicSourceColor(
+        ? ScheduleItemStyle.deterministicSourceColor(
             subscription.calendarSourceId,
             Theme.of(context).brightness,
           )
@@ -1459,7 +1451,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
       colorId: source.colorId,
     );
     return hex == null
-        ? ScheduleProjection.deterministicSourceColor(
+        ? ScheduleItemStyle.deterministicSourceColor(
             source.id,
             Theme.of(context).brightness,
           )
@@ -1570,91 +1562,52 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
                     .accountId;
           case BusyProvider.appleICloud:
             final service = ref.read(davAccountOnboardingServiceProvider);
-            accountId = reconnecting == null
-                ? (await service.connectAppleICloud(
-                    email: email!,
-                    appSpecificPassword: password!,
-                    cancellationToken: davCancellation,
-                  )).accountId
-                : (await service.replaceAppleAppSpecificPassword(
-                    accountId: reconnecting.id,
-                    appSpecificPassword: password!,
-                    cancellationToken: davCancellation,
-                  )).accountId;
+            accountId = (await service.connectAppleICloud(
+              reconnectingAccountId: reconnecting?.id,
+              email: email!,
+              appSpecificPassword: password!,
+              cancellationToken: davCancellation,
+            )).accountId;
           case BusyProvider.nextcloud:
             final service = ref.read(davAccountOnboardingServiceProvider);
-            accountId = reconnecting == null
-                ? (await service.connectNextcloud(
-                    reviewCanonicalServer: (entered, canonical) => mounted
-                        ? showAndroidNextcloudCanonicalServer(
-                            context,
-                            entered,
-                            canonical,
-                          )
-                        : Future.value(false),
-                    reviewCertificate: (challenge, owner) =>
-                        reviewNextcloudCertificate(
-                          challenge,
-                          owner,
-                          (data) => mounted
-                              ? showAndroidNextcloudCertificate(context, data)
-                              : Future.value(null),
-                        ),
-                    enteredServer: server!,
-                    cancellationToken: davCancellation,
-                  )).accountId
-                : (await service.reconnectNextcloud(
-                    reviewCanonicalServer: (entered, canonical) => mounted
-                        ? showAndroidNextcloudCanonicalServer(
-                            context,
-                            entered,
-                            canonical,
-                          )
-                        : Future.value(false),
-                    reviewCertificate: (challenge, owner) =>
-                        reviewNextcloudCertificate(
-                          challenge,
-                          owner,
-                          (data) => mounted
-                              ? showAndroidNextcloudCertificate(context, data)
-                              : Future.value(null),
-                        ),
-                    accountId: reconnecting.id,
-                    enteredServer: server!,
-                    cancellationToken: davCancellation,
-                  )).accountId;
+            accountId = (await service.connectNextcloud(
+              reconnectingAccountId: reconnecting?.id,
+              reviewCanonicalServer: (entered, canonical) => mounted
+                  ? showAndroidNextcloudCanonicalServer(
+                      context,
+                      entered,
+                      canonical,
+                    )
+                  : Future.value(false),
+              reviewCertificate: (challenge, owner) =>
+                  reviewNextcloudCertificate(
+                    challenge,
+                    owner,
+                    (data) => mounted
+                        ? showAndroidNextcloudCertificate(context, data)
+                        : Future.value(null),
+                  ),
+              enteredServer: server!,
+              cancellationToken: davCancellation,
+            )).accountId;
           case BusyProvider.caldav:
             final service = ref.read(davAccountOnboardingServiceProvider);
-            accountId = reconnecting == null
-                ? (await service.connectCalDav(
-                    serverUrl: server!,
-                    username: email!,
-                    password: password!,
-                    reviewCertificate: (challenge, owner) =>
-                        reviewNextcloudCertificate(
-                          challenge,
-                          owner,
-                          (data) => mounted
-                              ? showAndroidNextcloudCertificate(context, data)
-                              : Future.value(null),
-                          caldavService: true,
-                        ),
-                    cancellationToken: davCancellation,
-                  )).accountId
-                : (await service.replaceCalDavPassword(
-                    accountId: reconnecting.id,
-                    password: password!,
-                    reviewCertificate: (challenge, owner) =>
-                        reviewNextcloudCertificate(
-                          challenge,
-                          owner,
-                          (data) => mounted
-                              ? showAndroidNextcloudCertificate(context, data)
-                              : Future.value(null),
-                          caldavService: true,
-                        ),
-                    cancellationToken: davCancellation,
-                  )).accountId;
+            accountId = (await service.connectCalDav(
+              reconnectingAccountId: reconnecting?.id,
+              serverUrl: server!,
+              username: email!,
+              password: password!,
+              reviewCertificate: (challenge, owner) =>
+                  reviewNextcloudCertificate(
+                    challenge,
+                    owner,
+                    (data) => mounted
+                        ? showAndroidNextcloudCertificate(context, data)
+                        : Future.value(null),
+                    caldavService: true,
+                  ),
+              cancellationToken: davCancellation,
+            )).accountId;
           case BusyProvider.webCal:
             return;
         }
@@ -1703,7 +1656,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
   Future<(String, String)?> _appleCredentials(String? fixedEmail) {
     return showDialog<(String, String)>(
       context: context,
-      builder: (_) => _AndroidAppleCredentialsDialog(fixedEmail: fixedEmail),
+      builder: (_) => AndroidAppleCredentialsDialog(fixedEmail: fixedEmail),
     );
   }
 
@@ -2445,455 +2398,6 @@ class _AndroidTextPromptDialogState extends State<_AndroidTextPromptDialog> {
   }
 }
 
-class _AndroidAppleCredentialsDialog extends StatefulWidget {
-  const _AndroidAppleCredentialsDialog({this.fixedEmail});
-
-  final String? fixedEmail;
-
-  @override
-  State<_AndroidAppleCredentialsDialog> createState() =>
-      _AndroidAppleCredentialsDialogState();
-}
-
-class _AndroidAppleCredentialsDialogState
-    extends State<_AndroidAppleCredentialsDialog> {
-  late final TextEditingController _email = TextEditingController(
-    text: widget.fixedEmail,
-  );
-  final TextEditingController _password = TextEditingController();
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(context.l10n.connectAppleICloudTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _email,
-            enabled: widget.fixedEmail == null,
-            keyboardType: TextInputType.emailAddress,
-            decoration: InputDecoration(
-              labelText: context.l10n.appleAccountEmail,
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _password,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: context.l10n.appleAppSpecificPassword,
-              helperText: context.l10n.appleAppSpecificPasswordHelp,
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: _email.text.trim().isEmpty || _password.text.trim().isEmpty
-              ? null
-              : () => Navigator.pop(context, (
-                  _email.text.trim(),
-                  _password.text.trim(),
-                )),
-          child: Text(context.l10n.connectAccountAction),
-        ),
-      ],
-    );
-  }
-}
-
-class AndroidNextcloudSharingScreen extends ConsumerStatefulWidget {
-  const AndroidNextcloudSharingScreen({
-    super.key,
-    required this.accountId,
-    required this.collectionId,
-    required this.title,
-  });
-
-  final String accountId;
-  final String collectionId;
-  final String title;
-
-  @override
-  ConsumerState<AndroidNextcloudSharingScreen> createState() =>
-      _AndroidNextcloudSharingScreenState();
-}
-
-class _AndroidNextcloudSharingScreenState
-    extends ConsumerState<AndroidNextcloudSharingScreen> {
-  final _search = TextEditingController();
-  late final _model = NextcloudCollectionController(
-    ref.read(nextcloudSharingServiceProvider(widget.accountId)),
-    widget.collectionId,
-  );
-
-  bool get _canChange => !_model.busy && !_model.refreshPending;
-
-  @override
-  void initState() {
-    super.initState();
-    _model.addListener(_changed);
-    unawaited(_model.load());
-  }
-
-  void _changed() => setState(() {});
-
-  @override
-  void dispose() {
-    _search.dispose();
-    _model.dispose();
-    super.dispose();
-  }
-
-  Future<void> _findRecipients() async {
-    final query = _search.text.trim();
-    if (_canChange && query.isNotEmpty) await _model.search(query);
-  }
-
-  Future<void> _changeShare(
-    NextcloudShareRecipient recipient,
-    bool? writable, {
-    bool fromSearch = false,
-  }) async {
-    if (!_canChange ||
-        _model.state?.canShare != true ||
-        (fromSearch && !_model.recipients.contains(recipient))) {
-      return;
-    }
-    await _model.share(recipient, writable);
-    if (mounted && !_model.failed) _search.clear();
-  }
-
-  Future<void> _setPublished(bool value) async {
-    if (value) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(context.l10n.nextcloudPublish),
-          content: Text(context.l10n.nextcloudPublishWarning),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(context.l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(context.l10n.nextcloudPublish),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) {
-        return;
-      }
-    }
-    if (!mounted || !_canChange || _model.state?.canPublish != true) return;
-    await _model.publish(value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = _model.state;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
-      body: _model.busy && state == null
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _model.load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (_model.error case final error?)
-                    ListTile(
-                      leading: const Icon(Icons.error_outline),
-                      title: Text(context.l10n.operationFailed),
-                      subtitle: Text(
-                        localizedNextcloudCollectionError(context.l10n, error),
-                      ),
-                    ),
-                  if (_model.refreshPending)
-                    ListTile(title: Text(context.l10n.nextcloudRefreshPending)),
-                  if (state?.canPublish ?? false)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      secondary: const Icon(Icons.public),
-                      title: Text(
-                        state!.publishUrl == null
-                            ? context.l10n.nextcloudPublish
-                            : context.l10n.nextcloudUnpublish,
-                      ),
-                      subtitle: state.publishUrl == null
-                          ? null
-                          : SelectableText(state.publishUrl.toString()),
-                      value: state.publishUrl != null,
-                      onChanged: _canChange ? _setPublished : null,
-                    ),
-                  if (state?.canShare ?? false) ...[
-                    TextField(
-                      controller: _search,
-                      enabled: _canChange,
-                      onChanged: (_) => _model.clearSearch(),
-                      decoration: InputDecoration(
-                        labelText: context.l10n.nextcloudRecipientSearch,
-                        suffixIcon: IconButton(
-                          onPressed: _canChange ? _findRecipients : null,
-                          icon: const Icon(Icons.search),
-                        ),
-                      ),
-                      onSubmitted: (_) => unawaited(_findRecipients()),
-                    ),
-                    if (_model.searching) const LinearProgressIndicator(),
-                    for (final recipient in _model.recipients)
-                      ListTile(
-                        leading: Icon(
-                          recipient.group ? Icons.groups : Icons.person_outline,
-                        ),
-                        title: Text(recipient.label),
-                        trailing: PopupMenuButton<bool>(
-                          enabled: _canChange,
-                          onSelected: (value) => unawaited(
-                            _changeShare(recipient, value, fromSearch: true),
-                          ),
-                          itemBuilder: (context) => [
-                            PopupMenuItem(
-                              value: false,
-                              child: Text(context.l10n.nextcloudReadAccess),
-                            ),
-                            PopupMenuItem(
-                              value: true,
-                              child: Text(context.l10n.nextcloudWriteAccess),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                  const Divider(height: 32),
-                  for (final share
-                      in state?.shares ?? const <NextcloudCollectionShare>[])
-                    ListTile(
-                      leading: Icon(
-                        share.recipient.group
-                            ? Icons.groups
-                            : Icons.person_outline,
-                      ),
-                      title: Text(share.recipient.label),
-                      subtitle: Text(
-                        share.recipient.federated
-                            ? context.l10n.nextcloudFederationGrant
-                            : share.writable
-                            ? context.l10n.nextcloudWriteAccess
-                            : context.l10n.nextcloudReadAccess,
-                      ),
-                      trailing: PopupMenuButton<String>(
-                        enabled: _canChange && state?.canShare == true,
-                        onSelected: (value) => unawaited(
-                          _changeShare(share.recipient, switch (value) {
-                            'read' => false,
-                            'write' => true,
-                            _ => null,
-                          }),
-                        ),
-                        itemBuilder: (context) => [
-                          PopupMenuItem(
-                            value: 'read',
-                            child: Text(context.l10n.nextcloudReadAccess),
-                          ),
-                          PopupMenuItem(
-                            value: 'write',
-                            child: Text(context.l10n.nextcloudWriteAccess),
-                          ),
-                          PopupMenuItem(
-                            value: 'remove',
-                            child: Text(context.l10n.nextcloudRevokeShare),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (state != null &&
-                      state.shares.isEmpty &&
-                      _model.recipients.isEmpty)
-                    ListTile(title: Text(context.l10n.nextcloudNoRecipients)),
-                  if (_model.busy)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: LinearProgressIndicator(),
-                    ),
-                ],
-              ),
-            ),
-    );
-  }
-}
-
-class AndroidNextcloudTrashScreen extends ConsumerStatefulWidget {
-  const AndroidNextcloudTrashScreen({super.key, required this.accountId});
-
-  final String accountId;
-
-  @override
-  ConsumerState<AndroidNextcloudTrashScreen> createState() =>
-      _AndroidNextcloudTrashScreenState();
-}
-
-class _AndroidNextcloudTrashScreenState
-    extends ConsumerState<AndroidNextcloudTrashScreen> {
-  late final _session = NextcloudTrashSession(
-    ref.read(nextcloudTrashServiceProvider(widget.accountId)),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _session.addListener(_onSessionChanged);
-    unawaited(_session.load());
-  }
-
-  void _onSessionChanged() => setState(() {});
-
-  @override
-  void dispose() {
-    _session.dispose();
-    super.dispose();
-  }
-
-  Future<void> _act(NextcloudTrashItem item, {required bool permanent}) async {
-    if (permanent) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(context.l10n.nextcloudPermanentDelete),
-          content: Text(context.l10n.nextcloudPermanentDeleteWarning),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(context.l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(context.l10n.nextcloudPermanentDelete),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) {
-        return;
-      }
-    }
-    if (!mounted) return;
-    await _session.mutate(item, permanent: permanent);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = _session.listing?.items ?? const <NextcloudTrashItem>[];
-    return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.nextcloudTrash)),
-      body: RefreshIndicator(
-        onRefresh: _session.load,
-        child: ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          itemCount: items.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return Column(
-                children: [
-                  if (_session.error != null)
-                    ListTile(
-                      leading: const Icon(Icons.error_outline),
-                      title: Text(context.l10n.operationFailed),
-                      subtitle: Text(
-                        localizedNextcloudCollectionError(
-                          context.l10n,
-                          _session.error,
-                        ),
-                      ),
-                    ),
-                  if (_session.refreshPending)
-                    ListTile(title: Text(context.l10n.nextcloudRefreshPending)),
-                  if (_session.listing?.retentionSeconds case final seconds?)
-                    ListTile(
-                      title: Text(
-                        seconds == 0
-                            ? context.l10n.nextcloudTrashDisabled
-                            : context.l10n.nextcloudTrashRetention(
-                                (seconds / 86400).ceil(),
-                              ),
-                      ),
-                    ),
-                  if (!_session.busy && items.isEmpty && _session.error == null)
-                    ListTile(title: Text(context.l10n.nextcloudTrashEmpty)),
-                  if (_session.busy) const LinearProgressIndicator(),
-                ],
-              );
-            }
-            final item = items[index - 1];
-            return ListTile(
-              leading: Icon(switch (item.kind) {
-                NextcloudTrashKind.unknownObject => Icons.description_outlined,
-                NextcloudTrashKind.event => Icons.event_outlined,
-                NextcloudTrashKind.task => Icons.task_alt_outlined,
-                NextcloudTrashKind.calendar => Icons.calendar_month_outlined,
-                NextcloudTrashKind.taskList => Icons.checklist_outlined,
-                NextcloudTrashKind.mixedCollection =>
-                  Icons.folder_copy_outlined,
-              }),
-              title: Text(item.title),
-              subtitle: _session.loadingDetails(item.href)
-                  ? const LinearProgressIndicator()
-                  : item.deletedAt == null
-                  ? null
-                  : Text(item.deletedAt!),
-              trailing: PopupMenuButton<String>(
-                key: ValueKey(('nextcloud-trash-menu', item.href.toString())),
-                onSelected: (value) => unawaited(
-                  value == 'details'
-                      ? _session.details(item)
-                      : _act(item, permanent: value == 'delete'),
-                ),
-                enabled: !_session.busy,
-                itemBuilder: (context) => [
-                  if (item.isObject && !item.contentLoaded)
-                    PopupMenuItem(
-                      value: 'details',
-                      enabled: !_session.loadingDetails(item.href),
-                      child: Text(context.l10n.show),
-                    ),
-                  if (_session.canMutate && item.canRestore)
-                    PopupMenuItem(
-                      value: 'restore',
-                      child: Text(context.l10n.nextcloudRestore),
-                    ),
-                  if (_session.canMutate && item.canPermanentlyDelete)
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(context.l10n.nextcloudPermanentDelete),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 class _AndroidAccountSyncStatus extends ConsumerWidget {
   const _AndroidAccountSyncStatus({required this.account});
   final AccountEntity account;
@@ -3106,309 +2610,6 @@ IconData _providerIcon(BusyProvider provider) => switch (provider) {
 
 Color _colorFromHex(String value) =>
     Color(0xff000000 | int.parse(value.replaceFirst('#', ''), radix: 16));
-
-Future<void> showAndroidIcsImport(
-  BuildContext context,
-  WidgetRef ref, {
-  AndroidDocument? document,
-}) async {
-  try {
-    final selected =
-        document ??
-        await BusyMaxAndroidPlatform.instance.openDocument(
-          maximumBytes: icalIngestionDecodedBodyLimit,
-        );
-    if (selected == null || !context.mounted) {
-      return;
-    }
-    final service = ref.read(icalImportServiceProvider);
-    final preview = service.parsePreview(selected.bytes);
-    final destinations = await service.writableDestinations();
-    if (!context.mounted) {
-      return;
-    }
-    final session = IcalImportSession(preview, destinations);
-    final selection = await showDialog<IcalImportSelection>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(context.l10n.importIcsPreview),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  session.native
-                      ? context.l10n.nextcloudImportItems(
-                          preview.nativePreview.resources.length,
-                        )
-                      : context.l10n.importEventsFound(preview.eventCount),
-                ),
-                if (session.native) ...[
-                  Text(
-                    session.destination?.provider == BusyProvider.nextcloud
-                        ? context.l10n.nextcloudNativeImport
-                        : context.l10n.caldavNativeImport,
-                  ),
-                  if (preview.nativePreview.schedulingMethod != null)
-                    Text(context.l10n.nextcloudImportMethod),
-                ] else if (preview.fieldsThatWillBeOmitted.isNotEmpty)
-                  Text(
-                    context.l10n.importFieldsOmitted(
-                      (preview.fieldsThatWillBeOmitted.toList()..sort()).join(
-                        ', ',
-                      ),
-                    ),
-                  ),
-                if (preview.invalidEventCount > 0)
-                  Text(
-                    context.l10n.importInvalidEvents(preview.invalidEventCount),
-                  ),
-                const SizedBox(height: 16),
-                if (destinations.isEmpty)
-                  Text(context.l10n.noWritableCalendars)
-                else
-                  DropdownButtonFormField<CalendarSourceEntity>(
-                    isExpanded: true,
-                    initialValue: session.destination,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.importDestinationCalendar,
-                    ),
-                    items: [
-                      for (final source in destinations)
-                        DropdownMenuItem(
-                          value: source,
-                          child: Text(
-                            '${source.summary} · ${source.authenticatedAccountEmail ?? source.accountId}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) => setDialogState(() {
-                      session.destination = value;
-                    }),
-                  ),
-                if (session.schedulingConsentRequired)
-                  CheckboxListTile(
-                    key: const ValueKey('caldav-import-scheduling-consent'),
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(context.l10n.caldavImportSchedulingWarning),
-                    value: session.allowScheduling,
-                    onChanged: (value) => setDialogState(
-                      () => session.allowScheduling = value == true,
-                    ),
-                  ),
-                if (session.native)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(context.l10n.nextcloudImportCopies),
-                    value: session.newCopies,
-                    onChanged: (value) =>
-                        setDialogState(() => session.newCopies = value == true),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(context.l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: session.selection == null
-                  ? null
-                  : () => Navigator.pop(dialogContext, session.selection),
-              child: Text(context.l10n.importIcsConfirm),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (selection == null || !context.mounted) {
-      return;
-    }
-    final report = await service.importSelection(preview, selection);
-    if (!context.mounted) {
-      return;
-    }
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(context.l10n.importIcsComplete),
-        content: Text(localizedIcalImportReport(context.l10n, report)),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(context.l10n.close),
-          ),
-        ],
-      ),
-    );
-  } on Object catch (error) {
-    if (!context.mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.importIcsFailed('$error'))),
-    );
-  }
-}
-
-class _AndroidRegistrationCard extends ConsumerWidget {
-  const _AndroidRegistrationCard({
-    required this.account,
-    required this.onMigrate,
-  });
-  final AccountEntity account;
-  final VoidCallback onMigrate;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref
-        .watch(registrationSummariesProvider)
-        .valueOrNull?[account.id];
-    if (summary == null) {
-      return const SizedBox.shrink();
-    }
-    final l10n = context.l10n;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            Text(l10n.registrationDescription(summary)),
-            if (summary.showRetirementNotice) ...[
-              Text(
-                l10n.registrationRetirementNotice(
-                  account.provider.displayName,
-                  l10n.registrationMicrosoftApp,
-                ),
-              ),
-              Text(l10n.registrationContinue),
-            ],
-            if (account.provider == BusyProvider.microsoft)
-              TextButton(
-                onPressed: onMigrate,
-                child: Text(
-                  summary.showRetirementNotice
-                      ? l10n.registrationMigrate
-                      : l10n.registrationReplace,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class AndroidNextcloudFederationScreen extends ConsumerStatefulWidget {
-  const AndroidNextcloudFederationScreen({super.key, required this.accountId});
-  final String accountId;
-  @override
-  ConsumerState<AndroidNextcloudFederationScreen> createState() =>
-      _AndroidNextcloudFederationScreenState();
-}
-
-class _AndroidNextcloudFederationScreenState
-    extends ConsumerState<AndroidNextcloudFederationScreen> {
-  late final NextcloudFederationController model;
-  @override
-  void initState() {
-    super.initState();
-    model = NextcloudFederationController(
-      ref.read(nextcloudFederationServiceProvider(widget.accountId)),
-    )..addListener(_changed);
-    unawaited(model.load());
-  }
-
-  void _changed() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    model.removeListener(_changed);
-    model.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final enabled = !model.busy && model.error == null && !model.refreshPending;
-    return PopScope(
-      canPop: !model.busy,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.nextcloudFederationInvitations),
-          actions: [
-            IconButton(
-              tooltip: l10n.refresh,
-              onPressed: model.busy ? null : model.load,
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        body: RefreshIndicator(
-          onRefresh: model.load,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (model.busy) const LinearProgressIndicator(),
-              if (model.error != null)
-                ListTile(
-                  title: Text(
-                    localizedNextcloudCollectionError(l10n, model.error),
-                  ),
-                ),
-              if (model.refreshPending)
-                ListTile(title: Text(l10n.nextcloudRefreshPending)),
-              if (model.invitations?.isEmpty == true)
-                ListTile(title: Text(l10n.nextcloudFederationEmpty)),
-              for (final invitation in model.invitations ?? [])
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        title: Text(invitation.displayName),
-                        subtitle: Text(invitation.sharedBy),
-                      ),
-                      OverflowBar(
-                        children: [
-                          FilledButton(
-                            key: ValueKey(
-                              'nextcloud-federation-accept-${invitation.id}',
-                            ),
-                            onPressed: enabled
-                                ? () => model.respond(invitation, accept: true)
-                                : null,
-                            child: Text(l10n.acceptInvitation),
-                          ),
-                          TextButton(
-                            key: ValueKey(
-                              'nextcloud-federation-decline-${invitation.id}',
-                            ),
-                            onPressed: enabled
-                                ? () => model.respond(invitation, accept: false)
-                                : null,
-                            child: Text(l10n.declineInvitation),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 String _scheduleMinuteLabel(BuildContext context, int value) => value == 1440
     ? '24:00'

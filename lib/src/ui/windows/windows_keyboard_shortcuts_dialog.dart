@@ -52,6 +52,7 @@ Future<void> showWindowsKeyboardShortcutsDialog(BuildContext context) {
               entries: [
                 (l10n.newEvent, BusyMaxShortcutLabels.newEvent),
                 (l10n.newTask, BusyMaxShortcutLabels.newTask),
+                (l10n.newJournalEntry, BusyMaxShortcutLabels.newJournal),
                 (l10n.shortcutCancelEditing, BusyMaxShortcutLabels.dismiss),
               ],
             ),

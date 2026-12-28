@@ -143,7 +143,11 @@ Future<T?> showScheduleAnchoredPopover<T>({
     ),
   );
   try {
-    return await routeResult;
+    final result = await routeResult;
+    // Keep the anchor in the semantics tree until the modal barrier is gone.
+    // Dismissal can hide a temporarily revealed notification target.
+    await route.completed;
+    return result;
   } finally {
     if (previousFocus?.context?.mounted ?? false) {
       previousFocus!.requestFocus();

@@ -2,12 +2,14 @@ import 'package:busymax/src/features/sync/sync_request.dart';
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:busymax/src/app/app_settings.dart';
 import 'package:busymax/src/features/notifications/desktop_notification_service.dart';
 import 'package:busymax/src/features/notifications/notification_scheduler.dart';
 
 import '../../support/recording_notification_backend.dart';
+import '../../support/persistence_test_directory.dart';
 
 import 'package:busymax/src/calendar_providers/calendar_mutation.dart';
 import 'package:busymax/src/calendar_providers/calendar_provider_capabilities.dart';
@@ -28,6 +30,7 @@ import 'package:busymax/src/google_calendar/google_calendar_mapper.dart';
 import 'package:busymax/src/microsoft_calendar/microsoft_shared_calendar_address.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/schedule/schedule_repository.dart';
+import 'package:busymax/src/schedule/schedule_filters.dart';
 import 'package:busymax/src/schedule/schedule_range.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -37,6 +40,7 @@ import 'package:http/testing.dart';
 
 void main() {
   late AppDatabase database;
+  Directory? disk;
 
   setUp(() {
     database = AppDatabase(NativeDatabase.memory());
@@ -44,6 +48,8 @@ void main() {
 
   tearDown(() async {
     await database.close();
+    await disk?.delete(recursive: true);
+    disk = null;
   });
 
   test('targeted calendar recovers an expired baseline without touching its range or siblings', () async {
@@ -1518,6 +1524,87 @@ void main() {
   );
 
   test(
+    'a second expired baseline does not finalize the incomplete snapshot',
+    () async {
+      await _insertAccount(database, provider: BusyProvider.microsoft);
+      final client = _FakeCalendarClient(
+        provider: BusyProvider.microsoft,
+        calendars: const [
+          CalendarSourceDto(
+            provider: BusyProvider.microsoft,
+            providerCalendarId: 'cal-primary',
+            summary: 'Calendar',
+            primaryCalendar: true,
+          ),
+        ],
+        pages: const [
+          CalendarSyncPageDto(events: [], nextPageTokenOrUrl: 'page-two'),
+          CalendarSyncPageDto(events: [], requiresFullSync: true),
+          CalendarSyncPageDto(events: [], requiresFullSync: true),
+        ],
+      );
+      final engine = CalendarSyncEngine(
+        database: database,
+        client: client,
+        accountId: 'account',
+        nowUtc: () => DateTime.utc(2026, 7, 10),
+      );
+      await expectLater(engine.fullSync(), throwsStateError);
+      expect(client.syncCalls.map((call) => call.syncTokenOrDeltaLink), [
+        null,
+        'page-two',
+        null,
+      ]);
+      expect(await database.select(database.syncCursors).get(), isEmpty);
+    },
+  );
+
+  test(
+    'a repeating Microsoft delta page fails without advancing the checkpoint',
+    () async {
+      await _insertAccount(database, provider: BusyProvider.microsoft);
+      const checkpoint = 'https://graph.example/delta?state=one';
+      const next = 'https://graph.example/delta?page=2';
+      final client = _FakeCalendarClient(
+        provider: BusyProvider.microsoft,
+        calendars: const [
+          CalendarSourceDto(
+            provider: BusyProvider.microsoft,
+            providerCalendarId: 'cal-primary',
+            summary: 'Calendar',
+            primaryCalendar: true,
+          ),
+        ],
+        pages: const [
+          CalendarSyncPageDto(events: [], nextSyncTokenOrDeltaLink: checkpoint),
+          CalendarSyncPageDto(events: [], nextPageTokenOrUrl: next),
+          CalendarSyncPageDto(events: [], nextPageTokenOrUrl: next),
+          CalendarSyncPageDto(events: [], nextSyncTokenOrDeltaLink: 'new'),
+        ],
+      );
+      final engine = CalendarSyncEngine(
+        database: database,
+        client: client,
+        accountId: 'account',
+        nowUtc: () => DateTime.utc(2026, 7, 10),
+      );
+      await engine.incrementalSync();
+      await expectLater(engine.incrementalSync(), throwsFormatException);
+      expect(
+        (await database.select(database.syncCursors).getSingle()).cursorValue,
+        checkpoint,
+      );
+      await engine.incrementalSync();
+      expect(client.syncCalls.map((call) => call.syncTokenOrDeltaLink), [
+        null,
+        checkpoint,
+        next,
+        checkpoint,
+      ]);
+    },
+  );
+
+  test(
     'Microsoft primary sync persists and reuses the terminal delta link',
     () async {
       const source = CalendarSourceDto(
@@ -2271,6 +2358,273 @@ void main() {
   });
 
   test(
+    'day query uses the schedule index and skips unrelated cached rows',
+    () async {
+      await database.close();
+      final observer = _CalendarReadObserver();
+      database = AppDatabase(NativeDatabase.memory().interceptWith(observer));
+      const source = CalendarSourceDto(
+        provider: BusyProvider.google,
+        providerCalendarId: 'cal-1',
+        summary: 'Work',
+      );
+      await _insertAccount(database, provider: BusyProvider.google);
+      await _insertSource(database, source);
+      await _insertEvent(
+        database,
+        provider: BusyProvider.google,
+        providerCalendarId: source.providerCalendarId,
+      );
+      final first = await database.select(database.calendarEvents).getSingle();
+      final schedule = ScheduleRepository(database);
+      final visibleDay = ScheduleRange(
+        start: DateTime.utc(2026, 7, 15),
+        end: DateTime.utc(2026, 7, 16),
+      );
+      for (final total in [1000, 10000]) {
+        await database.batch((batch) {
+          for (var i = total == 1000 ? 0 : 1000; i < total; i++) {
+            batch.insert(
+              database.calendarEvents,
+              first.copyWith(
+                id: 'event-other-$i',
+                providerEventId: 'other-$i',
+                startDateTime: const Value('2026-05-15T09:00:00.000Z'),
+                endDateTime: const Value('2026-05-15T10:00:00.000Z'),
+              ),
+            );
+          }
+        });
+        observer.rows = 0;
+        final items = await schedule.listItems(range: visibleDay);
+        expect(items.single.id, first.id);
+        expect(observer.rows, 1, reason: 'with $total unrelated events');
+        expect(observer.plan, contains('idx_calendar_events_schedule'));
+      }
+      await database.batch((batch) {
+        void add(String id, String start, String? end, {bool allDay = false}) {
+          batch.insert(
+            database.calendarEvents,
+            first.copyWith(
+              id: id,
+              providerEventId: id,
+              allDay: allDay,
+              startDate: Value(allDay ? start : null),
+              endDate: Value(allDay ? end : null),
+              startDateTime: Value(allDay ? null : start),
+              endDateTime: Value(allDay ? null : end),
+            ),
+          );
+        }
+
+        add('long', '2026-05-01T12:00:00Z', '2026-08-01T12:00:00Z');
+        add('all-day', '2026-07-14', '2026-07-17', allDay: true);
+        add('offset', '2026-07-16T00:15:00+13:00', null);
+        add('ended', '2026-07-14T21:00:00Z', '2026-07-15T00:00:00Z');
+        add('tomorrow', '2026-07-16T00:00:00Z', null);
+      });
+      expect(
+        (await schedule.listItems(range: visibleDay)).map((item) => item.id),
+        unorderedEquals([first.id, 'long', 'all-day', 'offset']),
+      );
+      expect(
+        await schedule.listItems(
+          range: visibleDay,
+          filters: const ScheduleFilters(
+            ignoreDateRange: true,
+            query: 'Planning',
+          ),
+        ),
+        hasLength(10006),
+      );
+    },
+  );
+
+  for (final failCursor in [false, true]) {
+    test(
+      'calendar baseline rolls back failure writing ${failCursor ? "cursor" : "tombstones"}',
+      () async {
+        await database.close();
+        disk = await createPersistenceTestDirectory(
+          'busymax-calendar-restart-',
+        );
+        final file = File('${disk!.path}/restart.sqlite');
+        database = AppDatabase(NativeDatabase(file));
+        const source = CalendarSourceDto(
+          provider: BusyProvider.google,
+          providerCalendarId: 'cal-1',
+          summary: 'Work',
+        );
+        await _insertAccount(database, provider: BusyProvider.google);
+        await _insertSource(database, source);
+        final eventId = await _insertEvent(
+          database,
+          provider: BusyProvider.google,
+          providerCalendarId: source.providerCalendarId,
+        );
+
+        await database.customStatement(
+          failCursor
+              ? "CREATE TRIGGER fail_write BEFORE INSERT ON sync_cursors WHEN NEW.sync_scope_kind = 'events' BEGIN SELECT RAISE(ABORT, 'simulated interruption'); END"
+              : "CREATE TRIGGER fail_write BEFORE UPDATE OF is_deleted ON calendar_events WHEN NEW.is_deleted = 1 BEGIN SELECT RAISE(ABORT, 'simulated interruption'); END",
+        );
+        final client = _FakeCalendarClient(
+          provider: BusyProvider.google,
+          calendars: const [source],
+          pages: const [
+            CalendarSyncPageDto(
+              events: [],
+              nextSyncTokenOrDeltaLink: 'baseline',
+            ),
+            CalendarSyncPageDto(events: [], nextSyncTokenOrDeltaLink: 'after'),
+          ],
+        );
+        CalendarSyncEngine engine() => CalendarSyncEngine(
+          database: database,
+          client: client,
+          accountId: 'account',
+          nowUtc: () => DateTime.utc(2026, 7, 10),
+        );
+        await expectLater(
+          engine().incrementalSync(),
+          throwsA(
+            predicate((e) => e.toString().contains('simulated interruption')),
+          ),
+        );
+        expect(
+          (await database.select(database.calendarEvents).getSingle())
+              .isDeleted,
+          isFalse,
+        );
+        await database.close();
+        database = AppDatabase(NativeDatabase(file));
+        await database.customStatement('DROP TRIGGER fail_write');
+        await engine().incrementalSync();
+        final event = await (database.select(
+          database.calendarEvents,
+        )..where((row) => row.id.equals(eventId))).getSingle();
+        expect(client.syncCalls.last.syncTokenOrDeltaLink, null);
+        expect(event.isDeleted, isTrue);
+      },
+    );
+  }
+
+  for (final month in [true, false]) {
+    for (final move in [false, true]) {
+      test(
+        '${month ? "month" : "baseline"} cleanup preserves a queued ${move ? "move" : "edit"} during download',
+        () async {
+          const source = CalendarSourceDto(
+            provider: BusyProvider.google,
+            providerCalendarId: 'cal-1',
+            summary: 'Work',
+          );
+          await _insertAccount(database, provider: BusyProvider.google);
+          await _insertSource(database, source);
+
+          await CalendarRepository(database: database).upsertEvent(
+            accountId: 'account',
+            event: const CalendarEventDto(
+              provider: BusyProvider.google,
+              providerCalendarId: 'cal-1',
+              providerEventId: 'event-1',
+              title: 'Planning',
+              organizerJson: {'self': true},
+              startDateTime: '2026-07-15T09:00:00.000Z',
+              endDateTime: '2026-07-15T10:00:00.000Z',
+              updatedAtServer: '2026-07-01T00:00:00.000Z',
+              rawJson: {
+                'id': 'event-1',
+                'summary': 'Planning',
+                'updated': '2026-07-01T00:00:00.000Z',
+              },
+            ),
+          );
+          final eventId =
+              (await database.select(database.calendarEvents).getSingle()).id;
+
+          final repository = CalendarRepository(database: database);
+          final detail = await repository.loadEventDetail(eventId);
+          final started = Completer<void>(), release = Completer<void>();
+          final client =
+              _FakeCalendarClient(
+                  provider: BusyProvider.google,
+                  calendars: const [source],
+                  pages: const [
+                    CalendarSyncPageDto(
+                      events: [],
+                      nextPageTokenOrUrl: 'second',
+                    ),
+                    CalendarSyncPageDto(
+                      events: [],
+                      nextSyncTokenOrDeltaLink: 'baseline',
+                    ),
+                  ],
+                  onListEvents: (_, _, _) async {
+                    started.complete();
+                    await release.future;
+                    return const [];
+                  },
+                )
+                ..secondPageStarted = started
+                ..secondPageRelease = release;
+          final engine = CalendarSyncEngine(
+            database: database,
+            client: client,
+            accountId: 'account',
+            nowUtc: () => DateTime.utc(2026, 7, 10),
+          );
+          final pull = month
+              ? engine.retrieveMonth(DateTime.utc(2026, 7))
+              : engine.incrementalSync();
+          await started.future;
+          try {
+            var draft = EventEditorDraft.fromEventDetail(detail!);
+            if (move) {
+              const destination = CalendarSourceDto(
+                provider: BusyProvider.google,
+                providerCalendarId: 'cal-2',
+                summary: 'Other',
+              );
+              await _insertSource(database, destination);
+              draft = draft.copyWith(
+                providerCalendarId: destination.providerCalendarId,
+                sourceId: CalendarRepository.sourceId(
+                  accountId: 'account',
+                  provider: BusyProvider.google,
+                  providerCalendarId: destination.providerCalendarId,
+                ),
+              );
+            } else {
+              draft = draft.copyWith(title: 'user edit');
+            }
+            await repository.updateLocalEvent(draft);
+            // The queued mutation is authoritative even if another import reset
+            // the cached status before reconciliation.
+            await database
+                .update(database.calendarEvents)
+                .write(
+                  const CalendarEventsCompanion(syncStatus: Value('synced')),
+                );
+          } finally {
+            release.complete();
+          }
+          await pull;
+          expect(
+            await database.select(database.pendingOps).get(),
+            hasLength(1),
+          );
+          final event = await database
+              .select(database.calendarEvents)
+              .getSingle();
+          expect(event.title, move ? 'Planning' : 'user edit');
+          expect(event.isDeleted, isFalse);
+        },
+      );
+    }
+  }
+
+  test(
     'range reconciliation deletes only clean missing events inside month',
     () async {
       const source = CalendarSourceDto(
@@ -2657,5 +3011,26 @@ class _FakeCalendarClient implements CloudCalendarClient {
     bool sendResponse = true,
   }) {
     throw UnimplementedError();
+  }
+}
+
+class _CalendarReadObserver extends QueryInterceptor {
+  int rows = 0;
+  String? plan;
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String sql,
+    List<Object?> args,
+  ) async {
+    final results = await executor.runSelect(sql, args);
+    if (sql.contains('calendar_events') && sql.contains('calendar_sources')) {
+      rows += results.length;
+      plan = (await executor.runSelect(
+        'EXPLAIN QUERY PLAN $sql',
+        args,
+      )).toString();
+    }
+    return results;
   }
 }

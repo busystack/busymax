@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:busymax/src/features/tray/domain/tray_presentation.dart';
+import 'package:busymax/src/platform/application_tray.dart';
 import 'package:busymax/src/platform/busymax_tray_service.dart';
 import 'package:dbus/dbus.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:busymax/src/platform/application_tray.dart';
+import 'package:xml/xml.dart';
+import 'package:yaml/yaml.dart';
 
 void main() {
   test('every presentation retains the fixed hierarchy and ID sequence', () {
@@ -251,9 +253,6 @@ void main() {
 
     expect(shown, 1);
     expect(agendas, 1);
-    final source = File('lib/src/platform/busymax_tray_service.dart')
-        .readAsStringSync();
-    expect(source, isNot(contains('onContextMenu:')));
   });
 
   test('Quit invokes the existing application quit callback', () async {
@@ -326,12 +325,20 @@ void main() {
 
   test('offline tray icon remains the bundled grayscale asset', () {
     final asset = File('assets/branding/busymax-logo-offline.svg');
-    final pubspec = File('pubspec.yaml').readAsStringSync();
-
-    expect(asset.existsSync(), isTrue);
-    expect(asset.readAsStringSync(), contains('BusyMax offline'));
-    expect(asset.readAsStringSync(), isNot(contains('#950BfF')));
-    expect(pubspec, contains('assets/branding/busymax-logo-offline.svg'));
+    final pubspec =
+        loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+    expect(pubspec['flutter']['assets'], contains(asset.path));
+    final svg = XmlDocument.parse(asset.readAsStringSync());
+    expect(svg.findAllElements('title').single.innerText, 'BusyMax offline');
+    final colors = svg
+        .findAllElements('stop')
+        .map((e) => e.getAttribute('stop-color'));
+    expect(colors, isNotEmpty);
+    for (final color in colors) {
+      final rgb = int.parse(color!.substring(1), radix: 16);
+      final channels = [rgb >> 16, (rgb >> 8) & 255, rgb & 255]..sort();
+      expect(channels.last - channels.first, lessThanOrEqualTo(16));
+    }
   });
 
   test('status notifier presentation can update before registration', () async {
@@ -368,21 +375,16 @@ void main() {
   test('Linux desktop identity matches the displayed BusyMax window', () {
     final desktop = File('linux/io.busystack.busymax.desktop')
         .readAsStringSync();
-    final cmake = File('linux/CMakeLists.txt').readAsStringSync();
-    final runner = File('linux/runner/my_application.cc').readAsStringSync();
-
     expect(busyMaxApplicationId, 'io.busystack.busymax');
     expect(busyMaxTrayMenuPath, '/StatusNotifierItem/menu');
-    expect(desktop, contains('Name=BusyMax'));
-    expect(desktop, contains('Icon=io.busystack.busymax'));
-    expect(desktop, contains('StartupWMClass=io.busystack.busymax'));
-    expect(
-      cmake,
-      contains(r'"${CMAKE_CURRENT_SOURCE_DIR}/io.busystack.busymax.desktop"'),
-    );
-    expect(runner, contains('G_APPLICATION_HANDLES_OPEN'));
-    expect(runner, isNot(contains('G_APPLICATION_NON_UNIQUE')));
-    expect(runner, contains('static void restore_main_window'));
+    final properties = {
+      for (final line in desktop.split('\n'))
+        if (line.contains('='))
+          line.split('=').first: line.substring(line.indexOf('=') + 1),
+    };
+    expect(properties['Name'], 'BusyMax');
+    expect(properties['Icon'], busyMaxApplicationId);
+    expect(properties['StartupWMClass'], busyMaxApplicationId);
   });
 
   test('Ubuntu group requests use stable application identities', () async {

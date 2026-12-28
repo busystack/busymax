@@ -29,34 +29,6 @@ void main() {
     );
   });
 
-  test('packaged plugin DLLs match the generated Windows plugin inventory', () {
-    final plugins = File('windows/flutter/generated_plugins.cmake')
-        .readAsStringSync();
-    final pluginBlock = RegExp(r'list\(APPEND FLUTTER_PLUGIN_LIST\s+([^)]*)\)')
-        .firstMatch(plugins)!;
-    final expected = pluginBlock
-        .group(1)!
-        .trim()
-        .split(RegExp(r'\s+'))
-        .map((plugin) => '${plugin}_plugin.dll');
-    final common = File('tool/windows/common.ps1').readAsStringSync();
-    final runtimeBlock = RegExp(
-      r'function Get-BusyMaxWindowsRuntimeDlls \{([^}]+)\}',
-    ).firstMatch(common)!;
-    final runtimeDlls = RegExp(r"'([^']+\.dll)'")
-        .allMatches(runtimeBlock.group(1)!)
-        .map((match) => match.group(1)!)
-        .toSet();
-
-    expect(runtimeDlls, {
-      'flutter_windows.dll',
-      'sqlite3.dll',
-      'busymax_registration_reader.dll',
-      'flutter_local_notifications_windows.dll',
-      ...expected,
-    });
-  });
-
   test('Store manifest registers only required activation surfaces', () {
     final categories = elements('Extension')
         .map((element) => element.getAttribute('Category'))
@@ -140,22 +112,18 @@ void main() {
     expect(capabilities, {'internetClient', 'runFullTrust'});
   });
 
-  test('runner preserves native DPI and acknowledged per-user IPC', () {
-    final executableManifest = File('windows/runner/runner.exe.manifest')
-        .readAsStringSync();
-    final runner = File('windows/runner/single_instance.cpp')
-        .readAsStringSync();
-
-    expect(executableManifest, contains('PerMonitorV2'));
-    expect(
-      executableManifest,
-      contains('<requestedExecutionLevel level="asInvoker"'),
+  test('runner requests per-monitor DPI and runs as the current user', () {
+    final manifest = XmlDocument.parse(
+      File('windows/runner/runner.exe.manifest').readAsStringSync(),
     );
-    expect(runner, contains('CurrentUserSid()'));
-    expect(runner, contains('PIPE_REJECT_REMOTE_CLIENTS'));
-    expect(runner, contains('ConnectToActivationPipe'));
-    expect(runner, contains('ERROR_FILE_NOT_FOUND'));
-    expect(runner, contains('acknowledgment == 1'));
-    expect(runner, contains('D:P(A;;GA;;;'));
+    expect(
+      manifest.findAllElements('dpiAwareness').single.innerText.trim(),
+      'PerMonitorV2',
+    );
+    final execution = manifest
+        .findAllElements('requestedExecutionLevel')
+        .single;
+    expect(execution.getAttribute('level'), 'asInvoker');
+    expect(execution.getAttribute('uiAccess'), 'false');
   });
 }

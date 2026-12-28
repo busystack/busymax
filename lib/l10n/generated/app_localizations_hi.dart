@@ -1240,6 +1240,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aboutBusyMaxDescription => 'कैलेंडर और कार्य';
 
   @override
+  String get aboutAppInformation => 'ऐप की जानकारी';
+
+  @override
   String get license => 'लाइसेंस';
 
   @override

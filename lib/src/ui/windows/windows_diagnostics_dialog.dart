@@ -8,10 +8,10 @@ import '../../app/app_bootstrap.dart';
 import '../../core/logging/redacting_logger.dart';
 import '../../dav/mutation/dav_conflict_repository.dart';
 import '../../db/app_database.dart';
-import '../../google_tasks/api/google_tasks_api_surface.dart';
-import '../../google_tasks/api/tasks_discovery_revision.dart';
 import '../../features/sync/pending_op_resolution_service.dart';
 import '../../features/sync/sync_auth_error.dart';
+import '../../google_tasks/api/google_tasks_api_surface.dart';
+import '../../google_tasks/api/tasks_discovery_revision.dart';
 import '../common/busymax_glyph.dart';
 import 'windows_busymax_glyphs.dart';
 
@@ -128,39 +128,32 @@ class WindowsBlockedPendingOperations extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final database = ref.watch(databaseProvider);
     final accounts = ref.watch(accountsStreamProvider).valueOrNull ?? const [];
     final accountLabels = {
       for (final account in accounts) account.id: account.selectorLabel,
     };
-    return StreamBuilder<List<PendingOp>>(
-      stream: database.pendingOpsDao.watchAllBlockedOps(),
-      builder: (context, snapshot) {
-        final operations = snapshot.data ?? const <PendingOp>[];
-        if (operations.isEmpty) {
-          return Text(
-            accounts.isEmpty
-                ? l10n.signInToInspectPendingOperations
-                : l10n.noBlockedPendingOperations,
-          );
-        }
-        return Column(
-          children: [
-            for (final operation in operations)
-              _PendingOperationTile(
-                operation: operation,
-                accountLabel:
-                    accountLabels[operation.accountId] ?? operation.accountId,
-                resolutionService: ref.watch(
-                  pendingOpResolutionServiceForAccountProvider(
-                    operation.accountId,
-                  ),
-                ),
-                redactDetails: redactDetails,
-              ),
-          ],
-        );
-      },
+    final operations =
+        ref.watch(blockedOperationsProvider).valueOrNull ?? const <PendingOp>[];
+    if (operations.isEmpty) {
+      return Text(
+        accounts.isEmpty
+            ? l10n.signInToInspectPendingOperations
+            : l10n.noBlockedPendingOperations,
+      );
+    }
+    return Column(
+      children: [
+        for (final operation in operations)
+          _PendingOperationTile(
+            operation: operation,
+            accountLabel:
+                accountLabels[operation.accountId] ?? operation.accountId,
+            resolutionService: ref.watch(
+              pendingOpResolutionServiceForAccountProvider(operation.accountId),
+            ),
+            redactDetails: redactDetails,
+          ),
+      ],
     );
   }
 }

@@ -7,20 +7,20 @@ import 'package:busymax/src/app/linux/linux_header_style.dart';
 import 'package:busymax/src/app/linux/linux_window_host.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_toolbar.dart';
-import 'package:busymax/src/platform/gtk_window_preferences_service.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
 import 'package:busymax/src/platform/gtk_header_icon_service.dart';
+import 'package:busymax/src/platform/gtk_window_preferences_service.dart';
 import 'package:busymax/src/platform/native_menu_service.dart';
 import 'package:busymax/src/schedule/schedule_filters.dart';
 import 'package:busymax/src/schedule/schedule_item.dart';
 import 'package:busymax/src/schedule/schedule_range.dart';
 import 'package:busymax/src/schedule/schedule_repository.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
-import 'package:flutter/gestures.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../test_localized_app.dart';
@@ -353,6 +353,10 @@ void main() {
     final repository = _RecordingScheduleRepository();
     await _pumpWorkspace(tester, width: 1100, repository: repository);
     await _openSearch(tester);
+    await tester.enterText(_searchTextField(), 'plan');
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    expect(repository.queries.last, 'plan');
     repository.queries.clear();
 
     await tester.enterText(_searchTextField(), 'planning');
@@ -360,11 +364,25 @@ void main() {
     await tester.tap(find.byKey(BusyMaxLinuxHeaderSearchField.clearKey));
     await tester.pump();
     expect(tester.widget<TextField>(_searchTextField()).controller!.text, '');
-    expect(repository.queries, isNotEmpty);
-    expect(repository.queries.last, '');
-    expect(repository.queries, isNot(contains('planning')));
+    expect(repository.queries, ['']);
     await tester.pump(const Duration(milliseconds: 151));
-    expect(repository.queries, isNot(contains('planning')));
+    expect(repository.queries, ['']);
+  });
+
+  testWidgets('Clearing an unpublished query reuses the current results', (
+    tester,
+  ) async {
+    final repository = _RecordingScheduleRepository();
+    await _pumpWorkspace(tester, width: 1100, repository: repository);
+    await _openSearch(tester);
+    repository.queries.clear();
+    await tester.enterText(_searchTextField(), 'planning');
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byKey(BusyMaxLinuxHeaderSearchField.clearKey));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 151));
+    expect(tester.widget<TextField>(_searchTextField()).controller!.text, '');
+    expect(repository.queries, isEmpty);
   });
 
   testWidgets('Search inputs and controls never initiate a titlebar drag', (

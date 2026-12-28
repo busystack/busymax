@@ -139,6 +139,11 @@ final class DavJournalPendingRecovery {
   };
 }
 
+typedef DavJournalContent = ({
+  String rawIcs,
+  DavJournalPendingRecovery? recovery,
+});
+
 final class DavPendingOperationQueue {
   DavPendingOperationQueue({
     required AppDatabase database,
@@ -462,6 +467,60 @@ final class DavPendingOperationQueue {
   }) async {
     final context = await _objectContext(accountId, collectionId, objectId);
     final operations = await _objectOperations(objectId);
+    return _exportFromSnapshot(context.object, operations);
+  }
+
+  Future<DavJournalContent> journalContentForObject({
+    required String accountId,
+    required String collectionId,
+    required String objectId,
+  }) async {
+    final context = await _objectContext(accountId, collectionId, objectId);
+    return journalContentFromSnapshot(
+      context.collection,
+      context.object,
+      await _objectOperations(objectId),
+    );
+  }
+
+  /// The editor and schedule must agree on the effective pending mutation
+  /// and on when a damaged edit may fall back to the original recurrence set.
+  DavJournalContent journalContentFromSnapshot(
+    DavCollection collection,
+    DavObject object,
+    List<PendingOp> operations,
+  ) {
+    if (collection.id != object.collectionId ||
+        collection.accountId != object.accountId ||
+        collection.deleted ||
+        collection.serverMissing ||
+        !collectionCapabilitiesFromStored(collection).canRead) {
+      throw _invalidPendingOperation();
+    }
+    try {
+      return (rawIcs: _exportFromSnapshot(object, operations), recovery: null);
+    } on DavException catch (error) {
+      if (error.code != duplicateJournalPositionCode) rethrow;
+      final recovery = _journalRecoveryFromSnapshot(
+        collection,
+        object.id,
+        operations,
+      );
+      if (recovery == null) {
+        throw const DavException(
+          kind: DavErrorKind.authorization,
+          code: 'DavJournalRecoveryRequiresFullAccess',
+          safeMessage: 'Refresh a source with write access to review the retained journal update.',
+        );
+      }
+      return (rawIcs: object.rawIcsBody, recovery: recovery);
+    }
+  }
+
+  /// Resolve a previously scoped, consistent snapshot using the same
+  /// dependency and recovery rules as a single-object export.
+  String _exportFromSnapshot(DavObject object, List<PendingOp> operations) {
+    final objectId = object.id;
     final operation = effectiveDavExportOperation(operations, objectId);
     for (final candidate in _operationChain(operation, operations)) {
       if (identical(candidate, operation)) continue;
@@ -482,7 +541,7 @@ final class DavPendingOperationQueue {
     if (operation?.operationType == 'dav.move') {
       return _moveCandidateRaw(operation!, _nowUtc());
     }
-    return context.object.rawIcsBody;
+    return object.rawIcsBody;
   }
 
   Future<DavJournalPendingRecovery?> journalRecoveryForObject({
@@ -492,6 +551,18 @@ final class DavPendingOperationQueue {
   }) async {
     final context = await _objectContext(accountId, collectionId, objectId);
     final operations = await _objectOperations(objectId);
+    return _journalRecoveryFromSnapshot(
+      context.collection,
+      objectId,
+      operations,
+    );
+  }
+
+  DavJournalPendingRecovery? _journalRecoveryFromSnapshot(
+    DavCollection collection,
+    String objectId,
+    List<PendingOp> operations,
+  ) {
     final effective = effectiveDavExportOperation(operations, objectId);
     for (final operation in _operationChain(
       effective,
@@ -499,7 +570,7 @@ final class DavPendingOperationQueue {
     ).toList().reversed) {
       final recovery = _invalidJournalRecovery(operation, _nowUtc().toUtc());
       if (recovery != null &&
-          _canReviewJournalRecovery(context.collection, operation)) {
+          _canReviewJournalRecovery(collection, operation)) {
         return recovery;
       }
     }

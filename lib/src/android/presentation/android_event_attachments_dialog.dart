@@ -1,17 +1,14 @@
 import 'dart:typed_data';
 
-import 'package:busymax_android_platform/busymax_android_platform.dart';
+import 'package:busymax/src/features/schedule/presentation/event_attachment_dialog_state.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:busymax_android_platform/busymax_android_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/app_bootstrap.dart';
 import '../../features/schedule/application/attachment_upload_coordinator.dart';
 import '../../features/schedule/application/event_attachment_operations.dart';
-import '../../features/schedule/presentation/schedule_event_details_format.dart';
 import '../../l10n/l10n.dart';
 import '../../microsoft_calendar/microsoft_event_attachment.dart';
-import '../../providers/busy_provider.dart';
-import '../../schedule/event_attachment_link.dart';
 import '../../schedule/schedule_item.dart';
 
 Future<void> showAndroidEventAttachmentsDialog(
@@ -22,9 +19,8 @@ Future<void> showAndroidEventAttachmentsDialog(
   builder: (_) => _AndroidEventAttachmentsDialog(item: item),
 );
 
-class _AndroidEventAttachmentsDialog extends ConsumerStatefulWidget {
-  const _AndroidEventAttachmentsDialog({required this.item});
-  final CalendarScheduleItem item;
+class _AndroidEventAttachmentsDialog extends EventAttachmentsDialog {
+  const _AndroidEventAttachmentsDialog({required super.item});
 
   @override
   ConsumerState<_AndroidEventAttachmentsDialog> createState() =>
@@ -32,46 +28,16 @@ class _AndroidEventAttachmentsDialog extends ConsumerStatefulWidget {
 }
 
 class _AndroidEventAttachmentsDialogState
-    extends ConsumerState<_AndroidEventAttachmentsDialog> {
-  bool _saving = false;
-  late List<EventAttachmentLink> _referenceLinks;
-
-  @override
-  void initState() {
-    super.initState();
-    _referenceLinks = List.of(widget.item.attachmentLinks);
-  }
-
+    extends EventAttachmentDialogState<_AndroidEventAttachmentsDialog> {
   @override
   Widget build(BuildContext context) {
-    final item = widget.item;
-    final eventId = item.providerEventId;
-    final microsoft = item.provider == BusyProvider.microsoft;
-    final google = item.provider == BusyProvider.google;
-    final nextcloud = item.provider == BusyProvider.nextcloud;
-    final uploads = ref.watch(attachmentUploadCoordinatorProvider);
-    final uploadKey = eventId == null
-        ? null
-        : AttachmentUploadCoordinator.eventKey(
-            item.accountId,
-            item.providerCalendarId,
-            eventId,
-          );
-    final result = !microsoft || eventId == null
-        ? null
-        : ref.watch(
-            microsoftEventAttachmentsProvider((
-              accountId: item.accountId,
-              calendarId: item.providerCalendarId,
-              eventId: eventId,
-            )),
-          );
+    final (:uploads, :uploadKey, :result) = watchAttachments();
     return AlertDialog(
       title: Text(context.l10n.attachments),
       content: SizedBox(
         width: 420,
         child: !microsoft
-            ? _referenceLinks.isEmpty
+            ? referenceLinks.isEmpty
                   ? Text(
                       item.attachmentsLoaded
                           ? context.l10n.noneValue
@@ -80,24 +46,22 @@ class _AndroidEventAttachmentsDialogState
                   : ListView(
                       shrinkWrap: true,
                       children: [
-                        for (final link in _referenceLinks)
+                        for (final link in referenceLinks)
                           ListTile(
                             title: Text(link.name),
-                            trailing:
-                                (google || nextcloud) &&
-                                    item.capabilities.canEdit
+                            trailing: usesLinks && item.capabilities.canEdit
                                 ? IconButton(
                                     key: const Key(
                                       'event-attachment-remove-reference',
                                     ),
                                     tooltip: context.l10n.delete,
-                                    onPressed: _saving
+                                    onPressed: saving
                                         ? null
-                                        : () => _removeReference(link),
+                                        : () => removeReference(link),
                                     icon: const Icon(Icons.delete_outline),
                                   )
                                 : null,
-                            onTap: () => _open(link.url),
+                            onTap: () => openLink(link.url),
                           ),
                       ],
                     )
@@ -125,18 +89,18 @@ class _AndroidEventAttachmentsDialogState
                                   if (attachment.canDownload)
                                     IconButton(
                                       tooltip: context.l10n.save,
-                                      onPressed: _saving
+                                      onPressed: saving
                                           ? null
-                                          : () => _save(attachment),
+                                          : () => saveAttachment(attachment),
                                       icon: const Icon(Icons.download_outlined),
                                     ),
                                   if (item.capabilities.canEdit &&
                                       attachment.id.isNotEmpty)
                                     IconButton(
                                       tooltip: context.l10n.delete,
-                                      onPressed: _saving
+                                      onPressed: saving
                                           ? null
-                                          : () => _remove(attachment),
+                                          : () => removeAttachment(attachment),
                                       icon: const Icon(Icons.delete_outline),
                                     ),
                                 ],
@@ -146,7 +110,7 @@ class _AndroidEventAttachmentsDialogState
                                           MicrosoftEventAttachmentKind
                                               .reference &&
                                       attachment.sourceUrl != null
-                                  ? () => _open(attachment.sourceUrl!)
+                                  ? () => openLink(attachment.sourceUrl!)
                                   : null,
                             ),
                         ],
@@ -167,157 +131,52 @@ class _AndroidEventAttachmentsDialogState
                 : context.l10n.completed,
           ),
           TextButton(
-            onPressed: _saving ? null : () => _reconcileUpload(eventId!),
+            onPressed: saving
+                ? null
+                : () => runAction((actions) => actions.reconcile()),
             child: Text(context.l10n.refresh),
           ),
           if (uploads.hasResumableSession(uploadKey))
             TextButton(
-              onPressed: _saving ? null : () => _cancelUpload(eventId!),
+              onPressed: saving
+                  ? null
+                  : () => runAction((actions) => actions.cancel()),
               child: Text(context.l10n.cancel),
             ),
           if (uploads.canResolveManually(uploadKey)) ...[
             TextButton(
-              onPressed: _saving
+              onPressed: saving
                   ? null
                   : () => _resolveUpload(uploadKey, exists: true),
               child: Text(context.l10n.completed),
             ),
             TextButton(
-              onPressed: _saving
+              onPressed: saving
                   ? null
                   : () => _resolveUpload(uploadKey, exists: false),
               child: Text(context.l10n.retry),
             ),
           ],
         ],
-        if ((microsoft || google || nextcloud) &&
-            item.capabilities.canEdit &&
-            (nextcloud || eventId != null))
+        if (canAdd)
           TextButton.icon(
             key: const Key('event-attachment-add'),
             onPressed:
-                _saving ||
+                saving ||
                     (microsoft &&
                         uploadKey != null &&
                         !uploads.canSubmit(uploadKey))
                 ? null
-                : _add,
+                : addAttachment,
             icon: const Icon(Icons.add),
             label: Text(context.l10n.attachments),
           ),
         TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context),
+          onPressed: saving ? null : () => Navigator.pop(context),
           child: Text(context.l10n.close),
         ),
       ],
     );
-  }
-
-  void _refresh() {
-    final eventId = widget.item.providerEventId;
-    if (eventId == null) return;
-    ref.invalidate(
-      microsoftEventAttachmentsProvider((
-        accountId: widget.item.accountId,
-        calendarId: widget.item.providerCalendarId,
-        eventId: eventId,
-      )),
-    );
-  }
-
-  Future<void> _add() async {
-    final eventId = widget.item.providerEventId;
-    if (!widget.item.capabilities.canEdit) return;
-    if (widget.item.provider == BusyProvider.google ||
-        widget.item.provider == BusyProvider.nextcloud) {
-      final url = await showAndroidAttachmentLinkPrompt(context);
-      if (url == null || !mounted) return;
-      await _changeReference(addFileUrl: url);
-      return;
-    }
-    if (eventId == null) return;
-    final document = await BusyMaxAndroidPlatform.instance.openDocument(
-      mimeTypes: const ['*/*'],
-      maximumBytes: maximumEventAttachmentBytes,
-    );
-    if (document == null || !mounted) return;
-    final name = safeAttachmentFileName(document.name ?? '');
-    if (name == null) {
-      _error(const FormatException('Invalid attachment name.'));
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .uploadEvent(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(
-                widget.item.accountId,
-              ),
-            ),
-            accountId: widget.item.accountId,
-            calendarId: widget.item.providerCalendarId,
-            eventId: eventId,
-            name: name,
-            contentType: document.mimeType ?? 'application/octet-stream',
-            bytes: document.bytes,
-          );
-      if (!mounted) return;
-      _refresh();
-    } on Object catch (error) {
-      if (!mounted) return;
-      _refresh();
-      _error(error);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _reconcileUpload(String eventId) async {
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .reconcileEvent(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(
-                widget.item.accountId,
-              ),
-            ),
-            accountId: widget.item.accountId,
-            calendarId: widget.item.providerCalendarId,
-            eventId: eventId,
-          );
-      _refresh();
-    } on Object catch (error) {
-      _error(error);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _cancelUpload(String eventId) async {
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .cancelEvent(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(
-                widget.item.accountId,
-              ),
-            ),
-            accountId: widget.item.accountId,
-            calendarId: widget.item.providerCalendarId,
-            eventId: eventId,
-          );
-      _refresh();
-    } on Object catch (error) {
-      _error(error);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   Future<void> _resolveUpload(
@@ -342,144 +201,65 @@ class _AndroidEventAttachmentsDialogState
       ),
     );
     if (confirmed != true || !mounted) return;
-    ref
-        .read(attachmentUploadCoordinatorProvider)
-        .resolveUncertainManually(key, exists: exists);
-    _refresh();
+    actions.resolve(key, exists: exists);
   }
 
-  Future<void> _removeReference(EventAttachmentLink link) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(context.l10n.delete),
-        content: Text(link.name),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(context.l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    await _changeReference(removeFileUrl: link.url);
-  }
-
-  Future<void> _changeReference({
-    String? addFileUrl,
-    String? removeFileUrl,
-  }) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      final result = await changeEventAttachmentReference(
-        item: widget.item,
-        googleClient: () => ref.read(
-          googleCalendarApiClientForAccountProvider(widget.item.accountId),
+  @override
+  Future<bool?> confirmRemoval(String name) => showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(context.l10n.delete),
+      content: Text(name),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: Text(context.l10n.cancel),
         ),
-        repository: ref.read(calendarRepositoryProvider),
-        addUrl: addFileUrl,
-        removeUrl: removeFileUrl,
-      );
-      if (!mounted) return;
-      setState(() => _referenceLinks = result.links);
-      if (!result.cacheUpdated) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.refreshFailed(context.l10n.attachments)),
-          ),
-        );
-      }
-    } on Object catch (error) {
-      _error(error);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _remove(MicrosoftEventAttachment attachment) async {
-    final eventId = widget.item.providerEventId;
-    if (eventId == null || !widget.item.capabilities.canEdit) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.delete),
-        content: Text(attachment.name),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted || _saving) return;
-    setState(() => _saving = true);
-    try {
-      await deleteEventAttachment(
-        item: widget.item,
-        attachment: attachment,
-        client: ref.read(
-          microsoftCalendarApiClientForAccountProvider(widget.item.accountId),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: Text(context.l10n.delete),
         ),
-        uploads: ref.read(attachmentUploadCoordinatorProvider),
-      );
-    } on Object catch (error) {
-      _error(error);
-    } finally {
-      if (mounted) {
-        _refresh();
-        setState(() => _saving = false);
-      }
-    }
-  }
+      ],
+    ),
+  );
 
-  Future<void> _open(String url) async {
-    if (await openScheduleWebLink(url) || !mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.eventLinkOpenFailed)));
-  }
+  @override
+  Future<String?> promptForLink() => showAndroidAttachmentLinkPrompt(context);
 
-  Future<void> _save(MicrosoftEventAttachment attachment) async {
-    final eventId = widget.item.providerEventId;
-    if (eventId == null) return;
-    setState(() => _saving = true);
-    try {
-      final download = await downloadEventAttachment(
-        item: widget.item,
-        attachment: attachment,
-        client: ref.read(
-          microsoftCalendarApiClientForAccountProvider(widget.item.accountId),
-        ),
-      );
-      if (!mounted) return;
-      await BusyMaxAndroidPlatform.instance.createDocument(
-        suggestedName: download.name,
-        mimeType: attachment.contentType ?? 'application/octet-stream',
-        bytes: Uint8List.fromList(download.bytes),
-      );
-    } on Object catch (error) {
-      _error(error);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  void _error(Object error) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.exportFailed('$error'))),
+  @override
+  Future<void> pickAndUpload() async {
+    final document = await BusyMaxAndroidPlatform.instance.openDocument(
+      mimeTypes: const ['*/*'],
+      maximumBytes: maximumEventAttachmentBytes,
     );
+    if (document == null || !mounted) return;
+    await actions.upload(
+      fileName: document.name ?? '',
+      contentType: document.mimeType,
+      length: () async => document.bytes.length,
+      readBytes: () async => document.bytes,
+    );
+  }
+
+  @override
+  Future<void> saveDownload(
+    String name,
+    List<int> bytes,
+    String? contentType,
+  ) async {
+    await BusyMaxAndroidPlatform.instance.createDocument(
+      suggestedName: name,
+      mimeType: contentType ?? 'application/octet-stream',
+      bytes: Uint8List.fromList(bytes),
+    );
+  }
+
+  @override
+  void showFeedback(String? message) {
+    if (message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 }
 

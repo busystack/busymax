@@ -1259,6 +1259,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Calendar and tasks';
 
   @override
+  String get aboutAppInformation => 'App information';
+
+  @override
   String get license => 'License';
 
   @override
@@ -1268,7 +1271,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get website => 'Website';
 
   @override
-  String get sourceCode => 'Source code';
+  String get sourceCode => 'Source Code';
 
   @override
   String get reportAnIssue => 'Report an issue';
@@ -4256,7 +4259,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Changing a series time mode keeps its local dates and clock times. For an all-day series, the chosen time is applied to every original date.';
 
   @override
-  String get journalEntry => 'Journal entry';
+  String get journalEntry => 'Journal Entry';
 
   @override
   String get journalStatusDraft => 'Draft';

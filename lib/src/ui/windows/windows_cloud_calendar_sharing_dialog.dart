@@ -1,16 +1,13 @@
-import '../../features/calendar/application/cloud_calendar_sharing_session.dart';
-
 import 'dart:async';
 
+import 'package:busymax/src/features/calendar/presentation/calendar_sharing_view.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/app_bootstrap.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import '../../features/calendar/data/calendar_repository.dart';
 import '../../features/calendar/data/cloud_calendar_sharing_service.dart';
 import '../../features/calendar/presentation/cloud_calendar_sharing_labels.dart';
-import '../../../l10n/generated/app_localizations.dart';
-import '../../providers/busy_provider.dart';
 
 Future<void> showWindowsCloudCalendarSharingDialog(
   BuildContext context, {
@@ -38,14 +35,11 @@ Future<void> showWindowsCloudCalendarSharingDialog(
   ),
 );
 
-class _WindowsCloudCalendarSharingContent extends ConsumerStatefulWidget {
+class _WindowsCloudCalendarSharingContent extends CalendarSharingView {
   const _WindowsCloudCalendarSharingContent({
-    required this.sources,
-    this.serviceFactory,
+    required super.sources,
+    super.serviceFactory,
   });
-  final List<CalendarSourceEntity> sources;
-  final CloudCalendarSharingService Function(CalendarSourceEntity)?
-  serviceFactory;
 
   @override
   ConsumerState<_WindowsCloudCalendarSharingContent> createState() =>
@@ -53,60 +47,12 @@ class _WindowsCloudCalendarSharingContent extends ConsumerStatefulWidget {
 }
 
 class _WindowsCloudCalendarSharingContentState
-    extends ConsumerState<_WindowsCloudCalendarSharingContent> {
-  final _recipient = TextEditingController();
-  late final _session = CloudCalendarSharingSession(_createService);
-  String? _role;
-
-  void _sessionChanged() => setState(() {});
-
-  @override
-  void initState() {
-    super.initState();
-    _session.addListener(_sessionChanged);
-    if (widget.sources.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_load(widget.sources.first));
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _session.dispose();
-    _recipient.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load(CalendarSourceEntity source) => _session.select(source);
-
-  CloudCalendarSharingService _createService(CalendarSourceEntity source) {
-    final service =
-        widget.serviceFactory?.call(source) ??
-        CloudCalendarSharingService(
-          source: source,
-          google: source.provider == BusyProvider.google
-              ? ref.read(
-                  googleCalendarApiClientForAccountProvider(source.accountId),
-                )
-              : null,
-          microsoft: source.provider == BusyProvider.microsoft
-              ? ref.read(
-                  microsoftCalendarApiClientForAccountProvider(
-                    source.accountId,
-                  ),
-                )
-              : null,
-        );
-    _role = service.newGrantRoles.first;
-    return service;
-  }
-
+    extends CalendarSharingViewState<_WindowsCloudCalendarSharingContent> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final service = _session.service;
-    final grants = _session.snapshot?.grants;
+    final service = session.service;
+    final grants = session.snapshot?.grants;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,26 +66,28 @@ class _WindowsCloudCalendarSharingContentState
               for (final source in widget.sources)
                 ComboBoxItem(value: source.id, child: Text(source.summary)),
             ],
-            onChanged: _session.busy
+            onChanged: session.busy
                 ? null
                 : (id) {
                     if (id == null) return;
                     unawaited(
-                      _load(widget.sources.firstWhere((e) => e.id == id)),
+                      session.select(
+                        widget.sources.firstWhere((e) => e.id == id),
+                      ),
                     );
                   },
           ),
-        if (_session.busy) const ProgressBar(),
-        if (_session.error != null) ...[
+        if (session.busy) const ProgressBar(),
+        if (session.error != null) ...[
           InfoBar(
             title: Text(l10n.operationFailed),
-            content: SelectableText('${_session.error}'),
+            content: SelectableText('${session.error}'),
             severity: InfoBarSeverity.error,
           ),
           Button(
-            onPressed: service == null || _session.busy
+            onPressed: service == null || session.busy
                 ? null
-                : () => unawaited(_load(service.source)),
+                : () => unawaited(session.select(service.source)),
             child: Text(l10n.retry),
           ),
         ],
@@ -148,7 +96,7 @@ class _WindowsCloudCalendarSharingContentState
             title: Text(l10n.sharingRateLimited),
             severity: InfoBarSeverity.warning,
           ),
-        if (_session.snapshot?.outcomeUnknown == true)
+        if (session.snapshot?.outcomeUnknown == true)
           Column(
             children: [
               InfoBar(
@@ -156,14 +104,14 @@ class _WindowsCloudCalendarSharingContentState
                 severity: InfoBarSeverity.warning,
               ),
               Button(
-                onPressed: _session.busy || service == null
+                onPressed: session.busy || service == null
                     ? null
-                    : () => unawaited(_load(service.source)),
+                    : () => unawaited(session.select(service.source)),
                 child: Text(l10n.retry),
               ),
             ],
           )
-        else if (_session.snapshot?.refreshError != null)
+        else if (session.snapshot?.refreshError != null)
           Column(
             children: [
               InfoBar(
@@ -171,9 +119,9 @@ class _WindowsCloudCalendarSharingContentState
                 severity: InfoBarSeverity.warning,
               ),
               Button(
-                onPressed: _session.busy || service == null
+                onPressed: session.busy || service == null
                     ? null
-                    : () => unawaited(_load(service.source)),
+                    : () => unawaited(session.select(service.source)),
                 child: Text(l10n.retry),
               ),
             ],
@@ -206,17 +154,17 @@ class _WindowsCloudCalendarSharingContentState
                                         calendarSharingRoleLabel(l10n, role),
                                       ),
                                       onPressed:
-                                          _session.busy ||
+                                          session.busy ||
                                               service?.isRateLimited == true ||
-                                              _session.snapshot?.refreshError !=
+                                              session.snapshot?.refreshError !=
                                                   null ||
-                                              _session
+                                              session
                                                       .snapshot
                                                       ?.outcomeUnknown ==
                                                   true
                                           ? null
                                           : () => unawaited(
-                                              _session.mutate(
+                                              session.mutate(
                                                 (s) => s.change(grant, role),
                                               ),
                                             ),
@@ -226,12 +174,11 @@ class _WindowsCloudCalendarSharingContentState
                             if (grant.canRevoke)
                               Button(
                                 onPressed:
-                                    _session.busy ||
+                                    session.busy ||
                                         service?.isRateLimited == true ||
-                                        _session.snapshot?.refreshError !=
+                                        session.snapshot?.refreshError !=
                                             null ||
-                                        _session.snapshot?.outcomeUnknown ==
-                                            true
+                                        session.snapshot?.outcomeUnknown == true
                                     ? null
                                     : () => unawaited(_confirmRevoke(grant)),
                                 child: Text(l10n.nextcloudRevokeShare),
@@ -248,9 +195,9 @@ class _WindowsCloudCalendarSharingContentState
             label: l10n.shareRecipientEmail,
             child: TextBox(
               key: const Key('windows-sharing-recipient'),
-              controller: _recipient,
+              controller: recipient,
               enabled:
-                  !_session.busy && _session.snapshot?.outcomeUnknown != true,
+                  !session.busy && session.snapshot?.outcomeUnknown != true,
             ),
           ),
           const SizedBox(height: 8),
@@ -258,7 +205,7 @@ class _WindowsCloudCalendarSharingContentState
             label: l10n.shareRole,
             child: ComboBox<String>(
               key: const Key('windows-sharing-new-role'),
-              value: _role,
+              value: newRole,
               isExpanded: true,
               items: [
                 for (final role in service!.newGrantRoles)
@@ -268,9 +215,9 @@ class _WindowsCloudCalendarSharingContentState
                   ),
               ],
               onChanged:
-                  _session.busy || _session.snapshot?.outcomeUnknown == true
+                  session.busy || session.snapshot?.outcomeUnknown == true
                   ? null
-                  : (value) => setState(() => _role = value),
+                  : (value) => setState(() => newRole = value),
             ),
           ),
           const SizedBox(height: 8),
@@ -279,11 +226,11 @@ class _WindowsCloudCalendarSharingContentState
             child: Button(
               key: const Key('windows-sharing-add'),
               onPressed:
-                  _session.busy ||
+                  session.busy ||
                       service.isRateLimited ||
-                      _role == null ||
-                      _session.snapshot?.refreshError != null ||
-                      _session.snapshot?.outcomeUnknown == true
+                      newRole == null ||
+                      session.snapshot?.refreshError != null ||
+                      session.snapshot?.outcomeUnknown == true
                   ? null
                   : () => unawaited(_add()),
               child: Text(l10n.addCalendarShare),
@@ -297,17 +244,17 @@ class _WindowsCloudCalendarSharingContentState
   }
 
   Future<void> _add() async {
-    final role = _role;
+    final role = newRole;
     if (role == null) return;
-    final result = await _session.mutate(
-      (service) => service.add(recipient: _recipient.text, role: role),
+    final result = await session.mutate(
+      (service) => service.add(recipient: recipient.text, role: role),
     );
-    if (mounted && result != null && !result.outcomeUnknown) _recipient.clear();
+    if (mounted && result != null && !result.outcomeUnknown) recipient.clear();
   }
 
   Future<void> _confirmRevoke(CloudCalendarShareGrant grant) async {
     final l10n = AppLocalizations.of(context);
-    final serviceBeforeConfirmation = _session.service;
+    final serviceBeforeConfirmation = session.service;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => ContentDialog(
@@ -327,8 +274,8 @@ class _WindowsCloudCalendarSharingContentState
     );
     if (confirmed == true &&
         mounted &&
-        identical(serviceBeforeConfirmation, _session.service)) {
-      await _session.mutate((service) => service.revoke(grant));
+        identical(serviceBeforeConfirmation, session.service)) {
+      await session.mutate((service) => service.revoke(grant));
     }
   }
 }

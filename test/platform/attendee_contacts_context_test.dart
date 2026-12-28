@@ -13,6 +13,7 @@ import 'package:busymax/src/ui/windows/windows_event_editor_dialog.dart';
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/contacts_fixture.dart';
@@ -21,6 +22,7 @@ import '../test_localized_app.dart';
 import 'contacts_settings_routes_test.dart' show complete, settle;
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   for (final platform in ['Linux', 'Windows', 'Android']) {
     for (final scenario in [
       'switch-visible',

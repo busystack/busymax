@@ -1,28 +1,28 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:busymax/src/core/secrets/secret_store.dart';
-import 'package:busymax/src/core/http/request_dispatch_exception.dart';
-import 'package:busymax/src/dav/dav_provider_profile.dart';
-import 'package:busymax/src/dav/discovery/dav_discovery_models.dart';
-import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/config/build_config.dart';
+import 'package:busymax/src/core/auth/oauth_models.dart';
+import 'package:busymax/src/core/http/request_dispatch_exception.dart';
+import 'package:busymax/src/core/secrets/secret_store.dart';
+import 'package:busymax/src/dav/dav_provider_profile.dart';
+import 'package:busymax/src/dav/discovery/dav_discovery_models.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/auth/data/auth_repository.dart';
-import 'package:busymax/src/features/notifications/notification_scheduler.dart';
-import 'package:busymax/src/features/notifications/desktop_notification_service.dart';
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
+import 'package:busymax/src/features/notifications/desktop_notification_service.dart';
+import 'package:busymax/src/features/notifications/notification_scheduler.dart';
 import 'package:busymax/src/features/sync/account_sync_operations.dart';
 import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
 import 'package:busymax/src/google_tasks/api/google_tasks_api_surface.dart';
-import 'package:busymax/src/core/auth/oauth_models.dart';
 import 'package:busymax/src/google_tasks/oauth/oauth_service.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -41,8 +41,7 @@ void main() {
     await container.read(authSessionControllerProvider.notifier).load();
 
     expect(container.read(activeAccountProvider), isNull);
-    expect(container.read(taskListsRepositoryProvider), isNull);
-    expect(container.read(tasksRepositoryProvider), isNull);
+    expect(await container.read(scheduleTaskListsProvider.future), isEmpty);
     expect(
       container.read(selectedAccountCapabilitiesProvider),
       noTaskCollectionCapabilities,
@@ -63,8 +62,23 @@ void main() {
     await container.read(authSessionControllerProvider.notifier).signIn();
 
     expect(container.read(activeAccountProvider), 'account-1');
-    expect(container.read(taskListsRepositoryProvider), isNotNull);
-    expect(container.read(tasksRepositoryProvider), isNotNull);
+    const account = 'account-1';
+    final lists = container.read(
+      taskListsRepositoryForAccountProvider(account),
+    );
+    final tasks = container.read(tasksRepositoryForAccountProvider(account));
+    expect(await lists.listTaskLists(), isEmpty);
+    expect(await tasks.readTask('inbox', 'absent'), isNull);
+    expect(
+      container.read(pendingMutationSyncRequesterForAccountProvider(account)),
+      isNot(
+        same(
+          container.read(
+            pendingMutationSyncRequesterForAccountProvider('other'),
+          ),
+        ),
+      ),
+    );
   });
 
   test('sign-in starts initial sync without circular provider reads', () async {

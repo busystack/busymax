@@ -4,7 +4,7 @@ import '../../journal/presentation/journal_controls.dart';
 import '../../journal/presentation/material_journal_controls.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/busy_provider.dart';
-import '../../schedule/schedule_projection.dart';
+import '../../ui/common/schedule/schedule_item_style.dart';
 import 'android_editor_group.dart';
 import 'android_event_description_editor.dart';
 import 'android_time_zone_picker.dart';
@@ -114,7 +114,7 @@ final class AndroidJournalControls extends MaterialJournalControls
                   Icon(
                     Icons.book_outlined,
                     size: 18,
-                    color: ScheduleProjection.sourceColor(
+                    color: ScheduleItemStyle.sourceColor(
                       choice.id,
                       journalColors[choice.id],
                       Theme.of(context).brightness,

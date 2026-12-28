@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../l10n/time_format_scope.dart';
 import '../../schedule/schedule_item.dart';
 import '../journal_component.dart';
+import '../journal_editor_transactions.dart';
 import '../journal_repository.dart';
 import 'journal_controls.dart';
 
@@ -190,12 +191,5 @@ final class JournalItemDetailsActions {
 
   /// Returns true when the existing draft needs to be reviewed in the editor.
   Future<bool> delete(JournalSnapshot snapshot) =>
-      repository.database.transaction(() async {
-        if (await repository.readDraft('entry:${snapshot.entry.componentId}') !=
-            null) {
-          return true;
-        }
-        await repository.deleteResource(snapshot);
-        return false;
-      });
+      repository.deleteNeedsDraftReview(snapshot);
 }

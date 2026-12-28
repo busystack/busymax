@@ -240,6 +240,8 @@ class DavJournalEntries extends Table {
   TextColumn get startKind => text().nullable()();
   TextColumn get startValue => text().nullable()();
   TextColumn get startTimeZone => text().nullable()();
+  // Treat older or unclassified resources as requiring expansion.
+  BoolColumn get recurring => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column<Object>> get primaryKey => {componentId};
@@ -305,6 +307,9 @@ class TaskLists extends Table {
   BoolColumn get isShared => boolean().nullable()();
   TextColumn get deltaLink => text().nullable()();
   TextColumn get providerMetadataJson => text().nullable()();
+  // Metadata can arrive before any tasks, including on a failed import.
+  BoolColumn get hasTaskSnapshot =>
+      boolean().withDefault(const Constant(false))();
   BoolColumn get serverMissing =>
       boolean().withDefault(const Constant(false))();
   BoolColumn get localDirty => boolean().withDefault(const Constant(false))();
@@ -360,6 +365,7 @@ class Tasks extends Table {
   TextColumn get kind => text().nullable()();
   TextColumn get etag => text().nullable()();
   TextColumn get title => text()();
+  BlobColumn get titleSortKey => blob().nullable()();
   TextColumn get updatedUtc => text().nullable()();
   TextColumn get selfLink => text().nullable()();
   TextColumn get parent => text().nullable()();

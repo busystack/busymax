@@ -11,7 +11,6 @@ import 'busymax_dialog_identity.dart';
 import 'busymax_dialogs.dart';
 
 const _busyMaxWebsiteUrl = 'https://busystack.org';
-const _busyMaxRepositoryUrl = 'https://github.com/busystack/busymax/';
 const _apacheLicenseUrl = 'https://www.apache.org/licenses/LICENSE-2.0';
 
 Future<void> showBusyMaxAboutDialog(BuildContext context) {
@@ -24,8 +23,23 @@ Future<void> showBusyMaxAboutDialog(BuildContext context) {
 class BusyMaxAboutDialog extends StatelessWidget {
   const BusyMaxAboutDialog({super.key});
 
+  // The package versions are the Git releases locked in pubspec.lock.
+  static const _sharedLibraries = {
+    'busystack_contacts': '0.1.0',
+    'busystack_dav': '0.1.0',
+    'busystack_graph': '0.1.0',
+  };
+
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<PackageInfo>(
+      future: PackageInfo.fromPlatform(),
+      builder: (context, snapshot) =>
+          _buildDialog(context, snapshot.data?.version ?? ''),
+    );
+  }
+
+  Widget _buildDialog(BuildContext context, String appVersion) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     return BusyMaxInformationalDialog(
@@ -48,16 +62,9 @@ class BusyMaxAboutDialog extends StatelessWidget {
             ),
           ),
           const SizedBox(height: BusyMaxSpacing.sm),
-          FutureBuilder<PackageInfo>(
-            future: PackageInfo.fromPlatform(),
-            builder: (context, snapshot) {
-              final info = snapshot.data;
-              final version = info == null ? '' : _formatVersion(info);
-              return _VersionTag(version: version);
-            },
-          ),
-          const SizedBox(height: BusyMaxSpacing.md),
+          _VersionTag(version: _formatVersion(appVersion)),
           BusyMaxGroupedList(
+            title: l10n.aboutAppInformation,
             filled: true,
             children: [
               BusyMaxActionRow(
@@ -76,15 +83,26 @@ class BusyMaxAboutDialog extends StatelessWidget {
                 onTap: () =>
                     unawaited(_openExternalUri(Uri.parse(_busyMaxWebsiteUrl))),
               ),
-              BusyMaxActionRow(
-                title: l10n.sourceCode,
-                subtitle: _busyMaxRepositoryUrl,
-                leading: const Icon(YaruIcons.code),
-                trailing: const Icon(YaruIcons.external_link),
-                onTap: () => unawaited(
-                  _openExternalUri(Uri.parse(_busyMaxRepositoryUrl)),
-                ),
-              ),
+            ],
+          ),
+          BusyMaxGroupedList(
+            title: l10n.sourceCode,
+            filled: true,
+            children: [
+              ...{'busymax': appVersion, ..._sharedLibraries}.entries.map((
+                repository,
+              ) {
+                final name = repository.key;
+                final version = _formatVersion(repository.value);
+                final url = 'https://github.com/busystack/$name';
+                return BusyMaxActionRow(
+                  title: version.isEmpty ? name : '$name · $version',
+                  subtitle: url,
+                  leading: const Icon(YaruIcons.code),
+                  trailing: const Icon(YaruIcons.external_link),
+                  onTap: () => unawaited(_openExternalUri(Uri.parse(url))),
+                );
+              }),
             ],
           ),
         ],
@@ -109,8 +127,8 @@ class _BusyMaxLogo extends StatelessWidget {
   }
 }
 
-String _formatVersion(PackageInfo info) {
-  final version = info.version.trim();
+String _formatVersion(String rawVersion) {
+  final version = rawVersion.trim();
   if (version.isEmpty) {
     return '';
   }

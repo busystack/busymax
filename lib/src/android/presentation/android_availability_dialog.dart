@@ -1,15 +1,10 @@
-import '../../features/calendar/application/guest_availability.dart';
-
-import 'dart:async';
-
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../app/app_bootstrap.dart';
-import '../../calendar_providers/calendar_sync_dto.dart';
 import '../../core/logging/redacting_logger.dart';
 import '../../dav/nextcloud/nextcloud_scheduling_service.dart';
+import '../../features/calendar/application/guest_availability_provider.dart';
 import '../../features/calendar/domain/event_editor_draft.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/time_format_scope.dart';
@@ -33,7 +28,7 @@ Future<void> showAndroidGuestAvailabilityDialog(
   ),
 );
 
-class AndroidGuestAvailabilityDialog extends ConsumerStatefulWidget {
+class AndroidGuestAvailabilityDialog extends ConsumerWidget {
   const AndroidGuestAvailabilityDialog({
     super.key,
     required this.accountId,
@@ -50,80 +45,16 @@ class AndroidGuestAvailabilityDialog extends ConsumerStatefulWidget {
   final String? calendarTimeZone;
 
   @override
-  ConsumerState<AndroidGuestAvailabilityDialog> createState() =>
-      _AndroidGuestAvailabilityDialogState();
-}
-
-class _AndroidGuestAvailabilityDialogState
-    extends ConsumerState<AndroidGuestAvailabilityDialog> {
-  bool _loading = true;
-  Object? _error;
-  List<NextcloudFreeBusyResult> _nextcloud = const [];
-  Map<String, FreeBusyCalendarResultDto> _cloud = const {};
-  int _loadGeneration = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  @override
-  void didUpdateWidget(covariant AndroidGuestAvailabilityDialog oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.accountId != widget.accountId ||
-        oldWidget.provider != widget.provider ||
-        oldWidget.collectionId != widget.collectionId ||
-        oldWidget.calendarTimeZone != widget.calendarTimeZone ||
-        oldWidget.draft != widget.draft) {
-      unawaited(_load());
-    }
-  }
-
-  Future<void> _load() async {
-    final generation = ++_loadGeneration;
-    if (!_loading && mounted) setState(() => _loading = true);
-    _error = null;
-    _nextcloud = const [];
-    _cloud = const {};
-    try {
-      if (widget.provider == BusyProvider.nextcloud) {
-        final collectionId = widget.collectionId;
-        if (collectionId == null) throw StateError('Missing collection');
-        final results = await ref
-            .read(nextcloudSchedulingServiceProvider(widget.accountId))
-            .freeBusyForDraft(
-              collectionId: collectionId,
-              draft: widget.draft,
-              fallbackTimeZone: ref.read(localTimeZoneProvider),
-            );
-        if (generation != _loadGeneration || !mounted) return;
-        _nextcloud = results;
-      } else if (widget.provider == BusyProvider.google ||
-          widget.provider == BusyProvider.microsoft) {
-        final results = await loadCloudGuestAvailability(
-          client: ref.read(
-            calendarRemoteApiClientForAccountProvider(widget.accountId),
-          ),
-          draft: widget.draft,
-          calendarTimeZone: widget.calendarTimeZone,
-        );
-        if (generation != _loadGeneration || !mounted) return;
-        _cloud = results;
-      } else {
-        throw StateError('Availability is unsupported');
-      }
-    } on Object catch (error) {
-      if (generation == _loadGeneration) _error = error;
-    } finally {
-      if (mounted && generation == _loadGeneration) {
-        setState(() => _loading = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final request = guestAvailabilityFor(
+      draft,
+      accountId: accountId,
+      provider: provider,
+      collectionId: collectionId,
+      calendarTimeZone: calendarTimeZone,
+    );
+    final state = ref.watch(request);
+    final error = state.isLoading ? null : state.error;
     final date = DateFormat.yMMMd(Localizations.localeOf(context).toString());
     String interval(DateTime start, DateTime end) =>
         '${formatClockDateTime(context, start.toLocal(), date.format(start.toLocal()))} – '
@@ -134,13 +65,13 @@ class _AndroidGuestAvailabilityDialogState
       content: SizedBox(
         width: 520,
         height: (MediaQuery.sizeOf(context).height * .55).clamp(180, 520),
-        child: _loading
+        child: state.isLoading
             ? const Center(child: CircularProgressIndicator())
-            : _error != null
-            ? SingleChildScrollView(child: Text(redactForLog(_error)))
+            : error != null
+            ? SingleChildScrollView(child: Text(redactForLog(error)))
             : ListView(
                 children: [
-                  for (final result in _nextcloud)
+                  for (final result in state.requireValue.nextcloud)
                     _AvailabilityEntry(
                       recipient: result.recipient.replaceFirst(
                         RegExp(r'^mailto:', caseSensitive: false),
@@ -157,7 +88,7 @@ class _AndroidGuestAvailabilityDialogState
                           interval(value.startUtc, value.endUtc),
                       ],
                     ),
-                  for (final entry in _cloud.entries)
+                  for (final entry in state.requireValue.cloud.entries)
                     _AvailabilityEntry(
                       recipient: entry.key,
                       free:
@@ -174,7 +105,7 @@ class _AndroidGuestAvailabilityDialogState
       ),
       actions: [
         TextButton(
-          onPressed: _loading ? null : _load,
+          onPressed: state.isLoading ? null : () => ref.invalidate(request),
           child: Text(context.l10n.refresh),
         ),
         FilledButton(

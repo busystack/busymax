@@ -1,19 +1,17 @@
-import '../../contacts/dav_contacts_enrollment.dart';
-import 'windows_nextcloud_certificate_dialog.dart';
-import '../common/nextcloud_certificate_review.dart';
-import '../../l10n/l10n.dart';
-import '../../l10n/contacts_error_description.dart';
-
 import 'dart:async';
 
 import 'package:busystack_contacts/busystack_contacts.dart';
+import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../app/app_bootstrap.dart';
+import '../../contacts/dav_contacts_enrollment.dart';
+import '../../l10n/contacts_error_description.dart';
+import '../../l10n/l10n.dart';
 import '../../providers/busy_provider.dart';
-
-import 'package:fluent_ui/fluent_ui.dart';
+import '../common/nextcloud_certificate_review.dart';
+import 'windows_nextcloud_certificate_dialog.dart';
 
 class WindowsContactsSettings extends ConsumerStatefulWidget {
   const WindowsContactsSettings({super.key});
@@ -159,7 +157,9 @@ class _WindowsContactsSettingsState
                 children: [
                   if (account.provider == ContactProviderKind.carddav)
                     FutureBuilder<bool>(
-                      future: controller.isIndependentNextcloud(account.id),
+                      future: ref.watch(
+                        independentNextcloudContactProvider(account.id).future,
+                      ),
                       builder: (context, snapshot) => snapshot.data == true
                           ? _action(
                               context.l10n.privateServerCertificates,

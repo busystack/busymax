@@ -1,36 +1,33 @@
-import '../../dav/dav_errors.dart';
-import '../../dav/mutation/dav_mutation_patch.dart';
-import '../../features/attachments/presentation/dav_attachments_section.dart';
-import '../../journal/presentation/journal_desktop_files.dart';
-import 'windows_journal_page.dart';
-
 import 'dart:async';
 
-import 'windows_time_picker.dart';
-
-import 'package:busymax/src/l10n/time_format_scope.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../app/app_bootstrap.dart';
+import '../../dav/dav_errors.dart';
+import '../../dav/ical/ical_people.dart';
 import '../../dav/ical/ical_task_alarm.dart';
+import '../../dav/mutation/dav_mutation_patch.dart';
+import '../../features/attachments/presentation/dav_attachments_section.dart';
+import '../../features/people/presentation/dav_item_participants_editor.dart';
 import '../../features/recurrence/domain/event_recurrence_codec.dart';
 import '../../features/recurrence/domain/recurrence_rule.dart';
 import '../../features/task_lists/data/task_lists_repository.dart';
+import '../../features/tasks/domain/dav_task_assignment_draft.dart';
 import '../../features/tasks/domain/task_capabilities.dart';
+import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
+import '../../features/tasks/presentation/task_details_draft.dart';
+import '../../journal/presentation/journal_desktop_files.dart';
 import '../../providers/busy_provider.dart';
 import '../common/busymax_glyph.dart';
 import '../common/editor_state_builder.dart';
+
 import 'windows_busymax_glyphs.dart';
 import 'windows_editor_fields.dart';
+import 'windows_journal_page.dart';
 import 'windows_recurrence_dialog.dart';
-import '../../dav/ical/ical_people.dart';
-import '../../features/people/presentation/dav_item_participants_editor.dart';
-import '../../features/tasks/domain/dav_task_assignment_draft.dart';
-import '../../features/tasks/presentation/dav_task_assignment_editor.dart';
-import '../../features/tasks/presentation/task_details_draft.dart';
+import 'windows_task_editor_fields.dart';
 import 'windows_time_zone_dialog.dart';
 
 class WindowsTaskEditorResult {
@@ -234,7 +231,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
           canPop: allowPop || (!saving && !hasPendingEdits()),
           onPopInvokedWithResult: (didPop, _) async {
             if (didPop || saving || allowPop) return;
-            if (await _confirmDiscardNewTaskChanges(context) &&
+            if (await confirmDiscardWindowsTaskChanges(context) &&
                 context.mounted) {
               closeDialog();
             }
@@ -312,7 +309,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                   ],
                   if (capability.supportsDueDate) ...[
                     const SizedBox(height: 12),
-                    _DateTimeField(
+                    WindowsTaskDateTimeField(
                       label: l10n.dueDate,
                       value: due,
                       showTime: capability.supportsDueTime && !scheduledAllDay,
@@ -322,7 +319,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                   ],
                   if (capability.supportsStartDateTime) ...[
                     const SizedBox(height: 12),
-                    _DateTimeField(
+                    WindowsTaskDateTimeField(
                       label: l10n.startDateTime,
                       value: start,
                       showTime: !scheduledAllDay,
@@ -408,7 +405,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                             ),
                             if (reminder != null) ...[
                               const SizedBox(height: 8),
-                              _DateTimeField(
+                              WindowsTaskDateTimeField(
                                 label: l10n.reminderTime,
                                 value: reminder,
                                 showTime: true,
@@ -432,7 +429,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                                   )
                                     ListTile(
                                       title: Text(
-                                        _newTaskAlarmLabel(
+                                        windowsTaskAlarmLabel(
                                           context,
                                           alarms[index],
                                         ),
@@ -441,7 +438,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                                           ? null
                                           : () async {
                                               final value =
-                                                  await _showTaskReminderDialog(
+                                                  await showWindowsTaskReminderDialog(
                                                     context,
                                                     initial: alarms[index]
                                                         .absoluteUtc!
@@ -474,7 +471,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                                         ? null
                                         : () async {
                                             final value =
-                                                await _showTaskReminderDialog(
+                                                await showWindowsTaskReminderDialog(
                                                   context,
                                                   initial: DateTime.now().add(
                                                     const Duration(minutes: 10),
@@ -649,7 +646,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                           if (capability.supportsImportance &&
                               !capability.supportsIcalPriority) ...[
                             const SizedBox(height: 12),
-                            _StringCombo(
+                            WindowsTaskChoiceField(
                               label: l10n.importance,
                               value: importance,
                               values: {
@@ -671,7 +668,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                           ],
                           if (capability.supportsTaskStatus) ...[
                             const SizedBox(height: 12),
-                            _StringCombo(
+                            WindowsTaskChoiceField(
                               label: l10n.taskStatus,
                               value: status,
                               values: {
@@ -730,7 +727,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                           ],
                           if (capability.supportsClassification) ...[
                             const SizedBox(height: 12),
-                            _StringCombo(
+                            WindowsTaskChoiceField(
                               label: l10n.classification,
                               value: classification,
                               values: {
@@ -794,7 +791,7 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
                     ? null
                     : () async {
                         if (hasPendingEdits() &&
-                            !await _confirmDiscardNewTaskChanges(context)) {
+                            !await confirmDiscardWindowsTaskChanges(context)) {
                           return;
                         }
                         closeDialog();
@@ -888,209 +885,6 @@ Future<WindowsTaskEditorResult?> showWindowsTaskEditorDialog(
   taskUrl.dispose();
   categories.dispose();
   return result;
-}
-
-class _DateTimeField extends StatelessWidget {
-  const _DateTimeField({
-    required this.label,
-    required this.value,
-    required this.showTime,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final String label;
-  final DateTime? value;
-  final bool showTime;
-  final bool enabled;
-  final ValueChanged<DateTime?> onChanged;
-
-  @override
-  Widget build(BuildContext context) => InfoLabel(
-    label: label,
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        DatePicker(
-          selected: value,
-          onChanged: enabled
-              ? (date) => onChanged(
-                  DateTime(
-                    date.year,
-                    date.month,
-                    date.day,
-                    value?.hour ?? 9,
-                    value?.minute ?? 0,
-                  ),
-                )
-              : null,
-        ),
-        if (showTime && value != null)
-          WindowsTimePicker(
-            selected: value,
-            onChanged: enabled
-                ? (time) => onChanged(
-                    DateTime(
-                      value!.year,
-                      value!.month,
-                      value!.day,
-                      time.hour,
-                      time.minute,
-                    ),
-                  )
-                : null,
-          ),
-        if (value != null)
-          IconButton(
-            icon: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.close)),
-            onPressed: enabled ? () => onChanged(null) : null,
-          ),
-      ],
-    ),
-  );
-}
-
-class _StringCombo extends StatelessWidget {
-  const _StringCombo({
-    required this.label,
-    required this.value,
-    required this.values,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String value;
-  final Map<String, String> values;
-  final bool enabled;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) => InfoLabel(
-    label: label,
-    child: ComboBox<String>(
-      isExpanded: true,
-      value: value,
-      items: [
-        for (final entry in values.entries)
-          ComboBoxItem(value: entry.key, child: Text(entry.value)),
-      ],
-      onChanged: enabled
-          ? (value) {
-              if (value != null) onChanged(value);
-            }
-          : null,
-    ),
-  );
-}
-
-String _newTaskAlarmLabel(BuildContext context, IcalTaskAlarm alarm) {
-  final l10n = AppLocalizations.of(context);
-  final locale = Localizations.localeOf(context).toLanguageTag();
-  final local = alarm.absoluteUtc!.toLocal();
-  return l10n.dateTimeDisplay(
-    DateFormat.yMMMd(locale).format(local),
-    BusyMaxTimeFormatScope.of(context).format(local),
-  );
-}
-
-Future<DateTime?> _showTaskReminderDialog(
-  BuildContext context, {
-  required DateTime initial,
-}) {
-  var value = initial;
-  String? error;
-  return showDialog<DateTime>(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) => ContentDialog(
-        title: Text(AppLocalizations.of(context).reminderTime),
-        content: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (error != null)
-              InfoBar(title: Text(error!), severity: InfoBarSeverity.warning),
-            DatePicker(
-              selected: value,
-              onChanged: (date) => setState(() {
-                value = DateTime(
-                  date.year,
-                  date.month,
-                  date.day,
-                  value.hour,
-                  value.minute,
-                );
-              }),
-            ),
-            WindowsTimePicker(
-              selected: value,
-              onChanged: (time) => setState(() {
-                value = DateTime(
-                  value.year,
-                  value.month,
-                  value.day,
-                  time.hour,
-                  time.minute,
-                );
-              }),
-            ),
-          ],
-        ),
-        actions: [
-          Button(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalizations.of(context).cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              final now = DateTime.now();
-              final minute = DateTime(
-                now.year,
-                now.month,
-                now.day,
-                now.hour,
-                now.minute,
-              );
-              if (value.isBefore(minute) && value != initial) {
-                setState(
-                  () => error = AppLocalizations.of(context).reminderTimeInPast,
-                );
-              } else {
-                Navigator.pop(dialogContext, value);
-              }
-            },
-            child: Text(AppLocalizations.of(context).save),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-Future<bool> _confirmDiscardNewTaskChanges(BuildContext context) async {
-  final l10n = AppLocalizations.of(context);
-  return await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => ContentDialog(
-          title: Text(l10n.discardChanges),
-          content: Text(l10n.discardChangesConfirmation),
-          actions: [
-            Button(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(l10n.discardChangesAction),
-            ),
-          ],
-        ),
-      ) ??
-      false;
 }
 
 RecurrenceRule _simpleRecurrenceRule(

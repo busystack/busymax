@@ -1,62 +1,56 @@
-import '../../../support/desktop_connection_fixture.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/app/app_router.dart';
+import 'package:busymax/src/app/busymax_app.dart';
+import 'package:busymax/src/app/busymax_design.dart';
+import 'package:busymax/src/app/busymax_keyboard_shortcuts_dialog.dart';
+import 'package:busymax/src/config/build_config.dart';
+import 'package:busymax/src/core/auth/authorization_attempt.dart';
+import 'package:busymax/src/core/auth/authorization_persistence.dart';
+import 'package:busymax/src/core/auth/oauth_models.dart';
+import 'package:busymax/src/core/auth/oauth_registration.dart';
+import 'package:busymax/src/core/auth/registration_file_reader.dart';
+import 'package:busymax/src/core/auth/registration_staging.dart';
+import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/dav/auth/dav_account_onboarding_service.dart';
 import 'package:busymax/src/dav/auth/nextcloud_login_flow_v2.dart';
 import 'package:busymax/src/dav/discovery/dav_discovery_models.dart';
-import 'package:busymax/src/providers/provider_capabilities.dart';
-import 'package:busymax/src/microsoft_todo/oauth/microsoft_oauth_service.dart';
+import 'package:busymax/src/db/app_database.dart' hide AuthorizationCommit;
+import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
+import 'package:busymax/src/features/auth/data/auth_repository.dart';
+import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
+import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
+import 'package:busymax/src/features/settings/presentation/settings_screen.dart';
+import 'package:busymax/src/google_tasks/api/google_tasks_api_surface.dart';
+import 'package:busymax/src/google_tasks/oauth/oauth_loopback_flow.dart';
+import 'package:busymax/src/google_tasks/oauth/oauth_service.dart';
 import 'package:busymax/src/microsoft_todo/api/microsoft_todo_api_models.dart';
-import 'package:busymax/src/platform/common/desktop_services.dart';
-
-import '../../../support/desktop_activation_fixture.dart';
-import '../../../support/memory_settings_store.dart';
-
+import 'package:busymax/src/microsoft_todo/oauth/microsoft_oauth_service.dart';
 import 'package:busymax/src/platform/busymax_tray_service.dart';
+import 'package:busymax/src/platform/common/desktop_services.dart';
+import 'package:busymax/src/platform/native_dialog_service.dart';
+import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/providers/provider_capabilities.dart';
+import 'package:busymax/src/schedule/schedule_scope.dart';
+import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:busymax/src/webcal/webcal_http_client.dart';
 import 'package:busymax/src/webcal/webcal_subscription_service.dart';
-import 'package:busymax/src/core/auth/authorization_attempt.dart';
-import 'package:busymax/src/core/auth/registration_file_reader.dart';
-
-import '../../../support/native_registration_reader_fixture.dart';
-
-import 'dart:convert';
-
-import 'package:busymax/src/core/auth/authorization_persistence.dart';
-import 'package:busymax/src/core/auth/oauth_registration.dart';
-import 'package:busymax/src/core/auth/registration_staging.dart';
-import 'package:busymax/src/google_tasks/oauth/oauth_loopback_flow.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-
-import 'dart:async';
-import 'dart:io';
-
-import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
-import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
-
 import 'package:drift/drift.dart' hide isNotNull, isNull;
-import 'package:drift/native.dart';
-import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:busymax/src/app/app_bootstrap.dart';
-import 'package:busymax/src/app/app_router.dart';
-import 'package:busymax/src/app/busymax_app.dart';
-import 'package:busymax/src/config/build_config.dart';
-import 'package:busymax/src/db/app_database.dart' hide AuthorizationCommit;
-import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
-import 'package:busymax/src/features/auth/data/auth_repository.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
-import 'package:busymax/src/features/settings/presentation/settings_screen.dart';
-import 'package:busymax/src/google_tasks/api/google_tasks_api_surface.dart';
-import 'package:busymax/src/core/auth/oauth_models.dart';
-import 'package:busymax/src/google_tasks/oauth/oauth_service.dart';
-import 'package:busymax/src/core/secrets/secret_store.dart';
-import 'package:busymax/src/platform/native_dialog_service.dart';
-import 'package:busymax/src/schedule/schedule_scope.dart';
-import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import '../../../support/desktop_activation_fixture.dart';
+import '../../../support/desktop_connection_fixture.dart';
+import '../../../support/memory_settings_store.dart';
+import '../../../support/native_registration_reader_fixture.dart';
 
 const _nativeDialogChannel = MethodChannel(nativeDialogChannelName);
 late RegistrationFileReader _nativeReader;
@@ -98,7 +92,7 @@ void main() {
       FileSelectorPlatform.instance = previousSelector;
       await directory.delete(recursive: true);
     });
-    database = AppDatabase(NativeDatabase.memory());
+    database = AppDatabase.memoryForTests();
     oAuth = _FakeOAuthGateway();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_nativeDialogChannel, (_) async => null);
@@ -907,6 +901,26 @@ void main() {
     },
   );
 
+  testWidgets('app keyboard shortcut opens and closes the shortcuts route', (
+    tester,
+  ) async {
+    await _pumpApp(tester, database: database, oAuth: oAuth);
+    await tester.pumpAndSettle();
+    final workspace = tester.state(find.byType(ScheduleWorkspace));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byType(BusyMaxKeyboardShortcutsDialog), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(BusyMaxKeyboardShortcutsDialog), findsNothing);
+    expect(tester.state(find.byType(ScheduleWorkspace)), same(workspace));
+    await _disposeApp(tester);
+  });
+
   testWidgets('signed-out startup opens calendar and Accounts from sidebar', (
     tester,
   ) async {
@@ -934,7 +948,12 @@ void main() {
       'Add Apple iCloud Calendar account',
       'Add calendar subscription',
     ]) {
-      expect(find.text(label), findsOneWidget);
+      final row = find.widgetWithText(BusyMaxActionRow, label);
+      expect(row, findsOneWidget);
+      expect(
+        find.ancestor(of: row, matching: find.byType(BusyMaxGroupedList)),
+        findsWidgets,
+      );
     }
     expect(
       find.text(
@@ -1014,23 +1033,6 @@ void main() {
       '/tasks/missing/list/task',
     );
     await _disposeApp(tester);
-  });
-
-  test('Settings provider actions use BusyMax row patterns', () {
-    final source = File(
-      'lib/src/features/settings/presentation/settings_screen.dart',
-    ).readAsStringSync();
-    final section = source.substring(
-      source.indexOf('class _AccountManagementSection'),
-      source.indexOf('class _AccountSettingsGroup'),
-    );
-    expect(section, contains('BusyMaxGroupedList'));
-    expect(section, contains('BusyMaxActionRow'));
-    expect(section, isNot(contains('l10n.googlePermissionsConsentNotice')));
-    expect(
-      section.indexOf('l10n.addNextcloudAccount'),
-      lessThan(section.indexOf('l10n.addGoogleAccount')),
-    );
   });
 
   testWidgets('missing Google permissions shows retry guidance', (

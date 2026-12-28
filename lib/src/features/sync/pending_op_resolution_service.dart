@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../core/http/page_guard.dart';
 import '../../calendar_providers/cloud_calendar_client.dart';
 import '../../calendar_providers/calendar_mutation.dart';
 import '../../dav/mutation/dav_pending_operation_selection.dart';
@@ -785,9 +786,11 @@ class PendingOpResolutionService {
     final client = _requiredChecklistClient;
     final serverItems = <TaskChecklistItemDto>[];
     var parentMissing = false;
+    final pages = PageGuard();
     String? pageToken;
     try {
       do {
+        pages.visit(pageToken);
         final page = await client.listChecklistItemsPage(
           taskListId: taskListId,
           taskId: parentTaskId,
@@ -907,9 +910,11 @@ class PendingOpResolutionService {
 
     final serverItems = <TaskChecklistItemDto>[];
     var parentMissing = false;
+    final pages = PageGuard();
     String? pageToken;
     try {
       do {
+        pages.visit(pageToken);
         final page = await _requiredChecklistClient.listChecklistItemsPage(
           taskListId: taskListId,
           taskId: parentTaskId,

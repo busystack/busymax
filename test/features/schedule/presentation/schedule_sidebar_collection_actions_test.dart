@@ -39,6 +39,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaru/yaru.dart';
 
+import '../../../support/test_database.dart';
 import '../../../test_localized_app.dart';
 import '../../../support/memory_settings_store.dart';
 import '../../../support/local_journal_fixture.dart';
@@ -1444,6 +1445,7 @@ void main() {
       Future<void> mount() => _pumpSidebar(
         tester,
         [account, other],
+        database: database,
         calendarRepository: calendar,
         taskLists: [_list('a', 'tasks')],
         settingsStore: store,
@@ -1802,7 +1804,7 @@ Future<void> _pumpSidebar(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        if (database != null) databaseProvider.overrideWithValue(database),
+        testDatabaseOverride(database),
         if (gtkAnimations != null)
           gtkAnimationsEnabledProvider.overrideWith(
             (ref) => Stream.value(gtkAnimations),
@@ -1841,7 +1843,7 @@ Future<void> _pumpSidebar(
             ),
           ),
         if (taskSnapshots != null)
-          sidebarTaskListsProvider.overrideWith(
+          scheduleTaskListsForAccountProvider.overrideWith(
             (ref, accountId) => taskSnapshots.map(
               (lists) =>
                   lists.where((list) => list.accountId == accountId).toList(),

@@ -35,6 +35,77 @@ Finder field(String name) => find.byWidgetPredicate(
 
 void main() {
   testWidgets(
+    'journal autosave coalesces rapid edits and flushes the last title before closing',
+    (tester) async {
+      final db = AppDatabase.memoryForTests();
+      addTearDown(db.close);
+      await tester.runAsync(() async {
+        await seedLocalJournalCollection(db);
+        await db.customStatement('CREATE TEMP TABLE writes (id TEXT)');
+        await db.customStatement(
+          'CREATE TEMP TRIGGER count_writes BEFORE INSERT ON dav_journal_drafts BEGIN INSERT INTO writes VALUES (NEW.id); END',
+        );
+      });
+      final coordinator = BusyMaxWindowCloseCoordinator();
+      await tester.binding.setSurfaceSize(const Size(1100, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: _JournalEditorFixture(
+                controls: const MaterialJournalControls(),
+                navigationCoordinator: coordinator,
+              ),
+            ),
+          ),
+        ),
+      );
+      final create = find.text('New journal entry');
+      await _wait(tester, create);
+      await tester.tap(create);
+      await _wait(tester, field('Title'));
+      final title = tester.widget<TextField>(field('Title')).controller!;
+      for (var i = 1; i <= 50; i++) {
+        title.text = 'Edit $i';
+      }
+      bool? allowed;
+      coordinator.requestClose().then((value) => allowed = value);
+      for (var i = 0; i < 10 && allowed == null; i++) {
+        await _settle(tester);
+      }
+      expect(allowed, isTrue);
+      final result = await tester.runAsync(() async {
+        final draft = await db.select(db.davJournalDrafts).getSingle();
+        final writes = await db.customSelect('SELECT * FROM writes').get();
+        return (jsonDecode(draft.contentJson)['title'], writes.length);
+      });
+      expect(result?.$1, 'Edit 50');
+      expect(result?.$2, inInclusiveRange(1, 2));
+      // Let the database drain between edits while advancing the widget clock
+      // by less than one autosave interval. Route removal must still flush.
+      for (var i = 51; i <= 55; i++) {
+        title.text = 'Edit $i';
+        await tester.pump(const Duration(milliseconds: 20));
+        await tester.runAsync(() => db.customSelect('SELECT 1').get());
+      }
+      await tester.pumpWidget(const SizedBox());
+      await _settle(tester);
+      final last = await tester.runAsync(() async {
+        final draft = await db.select(db.davJournalDrafts).getSingle();
+        final writes = await db.customSelect('SELECT * FROM writes').get();
+        return (jsonDecode(draft.contentJson)['title'], writes.length);
+      });
+      expect(last?.$1, 'Edit 55');
+      expect(last?.$2, lessThanOrEqualTo(3));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'the first description is ready to edit and additional descriptions stay with it',
     (tester) async {
       final db = AppDatabase.memoryForTests();
@@ -1032,37 +1103,38 @@ void main() {
               .readAsBytesSync(),
         ),
       );
-      final database = AppDatabase.memoryForTests();
-      addTearDown(database.close);
-      final baseline = await tester.runAsync(() async {
+      // Migrate on the real clock, then close the file before constructing
+      // the widget database with synchronous stream shutdown.
+      final rows = (await tester.runAsync(() async {
         final fixture = AppDatabase(NativeDatabase(file));
         try {
-          await database
-              .into(database.accounts)
-              .insert(await fixture.select(fixture.accounts).getSingle());
-          await database
-              .into(database.davCollections)
-              .insert(await fixture.select(fixture.davCollections).getSingle());
-          for (final row in await fixture.select(fixture.davObjects).get()) {
-            await database.into(database.davObjects).insert(row);
-          }
-          for (final row
-              in await fixture.select(fixture.davObjectComponents).get()) {
-            await database.into(database.davObjectComponents).insert(row);
-          }
-          for (final row
-              in await fixture.select(fixture.davJournalEntries).get()) {
-            await database.into(database.davJournalEntries).insert(row);
-          }
-          final operation = await fixture
-              .select(fixture.pendingOps)
-              .getSingle();
-          await database.into(database.pendingOps).insert(operation);
-          return operation;
+          return (
+            account: await fixture.select(fixture.accounts).getSingle(),
+            collection: await fixture
+                .select(fixture.davCollections)
+                .getSingle(),
+            objects: await fixture.select(fixture.davObjects).get(),
+            components: await fixture.select(fixture.davObjectComponents).get(),
+            entries: await fixture.select(fixture.davJournalEntries).get(),
+            operation: await fixture.select(fixture.pendingOps).getSingle(),
+          );
         } finally {
           await fixture.close();
         }
-      });
+      }))!;
+      final database = AppDatabase.memoryForTests();
+      addTearDown(database.close);
+      final baseline = rows.operation;
+      await tester.runAsync(
+        () => database.batch((batch) {
+          batch.insert(database.accounts, rows.account);
+          batch.insert(database.davCollections, rows.collection);
+          batch.insertAll(database.davObjects, rows.objects);
+          batch.insertAll(database.davObjectComponents, rows.components);
+          batch.insertAll(database.davJournalEntries, rows.entries);
+          batch.insert(database.pendingOps, baseline);
+        }),
+      );
       String? recoveryFile;
       await tester.binding.setSurfaceSize(const Size(1100, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1096,7 +1168,7 @@ void main() {
       await tester.tap(recovery);
       await _settle(tester);
       final exported = jsonDecode(recoveryFile!) as Map;
-      expect(exported['mutationPatchJson'], baseline!.mutationPatchJson);
+      expect(exported['mutationPatchJson'], baseline.mutationPatchJson);
       expect(exported['baselineIcs'], baseline.baselineRawIcs);
       expect(
         exported['invalidCandidateIcs'],

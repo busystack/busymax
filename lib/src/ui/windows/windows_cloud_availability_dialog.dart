@@ -1,14 +1,10 @@
-import '../../features/calendar/application/guest_availability.dart';
-
-import 'dart:async';
-
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../app/app_bootstrap.dart';
 import '../../calendar_providers/calendar_sync_dto.dart';
 import '../../core/logging/redacting_logger.dart';
+import '../../features/calendar/application/guest_availability_provider.dart';
 import '../../features/calendar/domain/event_editor_draft.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../l10n/time_format_scope.dart';
@@ -26,7 +22,7 @@ Future<void> showWindowsCloudAvailabilityDialog(
   ),
 );
 
-class _WindowsCloudAvailabilityDialog extends ConsumerStatefulWidget {
+class _WindowsCloudAvailabilityDialog extends ConsumerWidget {
   const _WindowsCloudAvailabilityDialog({
     required this.draft,
     this.calendarTimeZone,
@@ -36,51 +32,13 @@ class _WindowsCloudAvailabilityDialog extends ConsumerStatefulWidget {
   final String? calendarTimeZone;
 
   @override
-  ConsumerState<_WindowsCloudAvailabilityDialog> createState() =>
-      _WindowsCloudAvailabilityDialogState();
-}
-
-class _WindowsCloudAvailabilityDialogState
-    extends ConsumerState<_WindowsCloudAvailabilityDialog> {
-  bool _loading = true;
-  int _generation = 0;
-  Object? _error;
-  List<FreeBusyCalendarResultDto> _results = const [];
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final generation = ++_generation;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final fetched = await loadCloudGuestAvailability(
-        client: ref.read(
-          calendarRemoteApiClientForAccountProvider(widget.draft.accountId),
-        ),
-        draft: widget.draft,
-        calendarTimeZone: widget.calendarTimeZone,
-      );
-      if (mounted && generation == _generation) {
-        _results = fetched.values.toList();
-      }
-    } on Object catch (error) {
-      if (mounted && generation == _generation) _error = error;
-    } finally {
-      if (mounted && generation == _generation) {
-        setState(() => _loading = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final request = guestAvailabilityFor(
+      draft,
+      calendarTimeZone: calendarTimeZone,
+    );
+    final state = ref.watch(request);
+    final error = state.isLoading ? null : state.error;
     final l10n = AppLocalizations.of(context);
     final date = DateFormat.yMMMd(Localizations.localeOf(context).toString());
     String interval(BusySlotDto slot) =>
@@ -92,13 +50,13 @@ class _WindowsCloudAvailabilityDialogState
       content: SizedBox(
         width: 560,
         height: 400,
-        child: _loading
+        child: state.isLoading
             ? const Center(child: ProgressRing())
-            : _error != null
-            ? Text(redactForLog(_error))
+            : error != null
+            ? Text(redactForLog(error))
             : ListView(
                 children: [
-                  for (final result in _results)
+                  for (final result in state.requireValue.cloud.values)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Column(
@@ -121,7 +79,10 @@ class _WindowsCloudAvailabilityDialogState
               ),
       ),
       actions: [
-        Button(onPressed: _loading ? null : _load, child: Text(l10n.refresh)),
+        Button(
+          onPressed: state.isLoading ? null : () => ref.invalidate(request),
+          child: Text(l10n.refresh),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(context),
           child: Text(l10n.close),

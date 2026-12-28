@@ -1,19 +1,15 @@
 import 'dart:async';
 
+import 'package:busymax/src/features/schedule/presentation/event_attachment_dialog_state.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/app_bootstrap.dart';
-import '../../features/schedule/presentation/attachment_download.dart';
 import '../../features/schedule/application/attachment_upload_coordinator.dart';
-import '../../features/schedule/presentation/schedule_event_details_format.dart';
+import '../../features/schedule/presentation/attachment_download.dart';
 import '../../l10n/l10n.dart';
 import '../../microsoft_calendar/microsoft_event_attachment.dart';
-import '../../providers/busy_provider.dart';
-import '../../schedule/event_attachment_link.dart';
 import '../../schedule/schedule_item.dart';
-import '../../features/schedule/application/event_attachment_operations.dart';
 
 Future<void> showWindowsEventAttachmentsDialog(
   BuildContext context,
@@ -23,9 +19,8 @@ Future<void> showWindowsEventAttachmentsDialog(
   builder: (_) => _WindowsEventAttachmentsDialog(item: item),
 );
 
-class _WindowsEventAttachmentsDialog extends ConsumerStatefulWidget {
-  const _WindowsEventAttachmentsDialog({required this.item});
-  final CalendarScheduleItem item;
+class _WindowsEventAttachmentsDialog extends EventAttachmentsDialog {
+  const _WindowsEventAttachmentsDialog({required super.item});
 
   @override
   ConsumerState<_WindowsEventAttachmentsDialog> createState() =>
@@ -33,41 +28,12 @@ class _WindowsEventAttachmentsDialog extends ConsumerStatefulWidget {
 }
 
 class _WindowsEventAttachmentsDialogState
-    extends ConsumerState<_WindowsEventAttachmentsDialog> {
-  bool _saving = false;
+    extends EventAttachmentDialogState<_WindowsEventAttachmentsDialog> {
   String? _error;
-  late List<EventAttachmentLink> _referenceLinks;
-
-  @override
-  void initState() {
-    super.initState();
-    _referenceLinks = List.of(widget.item.attachmentLinks);
-  }
 
   @override
   Widget build(BuildContext context) {
-    final item = widget.item;
-    final eventId = item.providerEventId;
-    final microsoft = item.provider == BusyProvider.microsoft;
-    final google = item.provider == BusyProvider.google;
-    final nextcloud = item.provider == BusyProvider.nextcloud;
-    final uploads = ref.watch(attachmentUploadCoordinatorProvider);
-    final uploadKey = eventId == null
-        ? null
-        : AttachmentUploadCoordinator.eventKey(
-            item.accountId,
-            item.providerCalendarId,
-            eventId,
-          );
-    final result = !microsoft || eventId == null
-        ? null
-        : ref.watch(
-            microsoftEventAttachmentsProvider((
-              accountId: item.accountId,
-              calendarId: item.providerCalendarId,
-              eventId: eventId,
-            )),
-          );
+    final (:uploads, :uploadKey, :result) = watchAttachments();
     return ContentDialog(
       title: Text(context.l10n.attachments),
       content: SizedBox(
@@ -91,21 +57,25 @@ class _WindowsEventAttachmentsDialogState
                       : context.l10n.completed,
                 ),
                 Button(
-                  onPressed: _saving
+                  onPressed: saving
                       ? null
-                      : () => unawaited(_reconcileUpload(eventId!)),
+                      : () => unawaited(
+                          runAction((actions) => actions.reconcile()),
+                        ),
                   child: Text(context.l10n.refresh),
                 ),
                 if (uploads.hasResumableSession(uploadKey))
                   Button(
-                    onPressed: _saving
+                    onPressed: saving
                         ? null
-                        : () => unawaited(_cancelUpload(eventId!)),
+                        : () => unawaited(
+                            runAction((actions) => actions.cancel()),
+                          ),
                     child: Text(context.l10n.cancel),
                   ),
                 if (uploads.canResolveManually(uploadKey)) ...[
                   Button(
-                    onPressed: _saving
+                    onPressed: saving
                         ? null
                         : () => unawaited(
                             _resolveUpload(uploadKey, exists: true),
@@ -113,7 +83,7 @@ class _WindowsEventAttachmentsDialogState
                     child: Text(context.l10n.completed),
                   ),
                   Button(
-                    onPressed: _saving
+                    onPressed: saving
                         ? null
                         : () => unawaited(
                             _resolveUpload(uploadKey, exists: false),
@@ -123,14 +93,14 @@ class _WindowsEventAttachmentsDialogState
                 ],
               ],
               if (!microsoft)
-                if (_referenceLinks.isEmpty)
+                if (referenceLinks.isEmpty)
                   Text(
                     item.attachmentsLoaded
                         ? context.l10n.noneValue
                         : context.l10n.attachmentsNotLoaded,
                   )
                 else
-                  for (final link in _referenceLinks)
+                  for (final link in referenceLinks)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Column(
@@ -141,18 +111,17 @@ class _WindowsEventAttachmentsDialogState
                             spacing: 8,
                             children: [
                               Button(
-                                onPressed: () => unawaited(_open(link.url)),
+                                onPressed: () => unawaited(openLink(link.url)),
                                 child: Text(context.l10n.openInProvider),
                               ),
-                              if ((google || nextcloud) &&
-                                  item.capabilities.canEdit)
+                              if (usesLinks && item.capabilities.canEdit)
                                 Button(
                                   key: const Key(
                                     'event-attachment-remove-reference',
                                   ),
-                                  onPressed: _saving
+                                  onPressed: saving
                                       ? null
-                                      : () => unawaited(_removeReference(link)),
+                                      : () => unawaited(removeReference(link)),
                                   child: Text(context.l10n.delete),
                                 ),
                             ],
@@ -190,10 +159,11 @@ class _WindowsEventAttachmentsDialogState
                                     ),
                                     if (attachment.canDownload)
                                       Button(
-                                        onPressed: _saving
+                                        onPressed: saving
                                             ? null
-                                            : () =>
-                                                  unawaited(_save(attachment)),
+                                            : () => unawaited(
+                                                saveAttachment(attachment),
+                                              ),
                                         child: Text(context.l10n.save),
                                       )
                                     else if (attachment.kind ==
@@ -202,7 +172,7 @@ class _WindowsEventAttachmentsDialogState
                                         attachment.sourceUrl != null)
                                       Button(
                                         onPressed: () => unawaited(
-                                          _open(attachment.sourceUrl!),
+                                          openLink(attachment.sourceUrl!),
                                         ),
                                         child: Text(
                                           context.l10n.openInProvider,
@@ -211,10 +181,10 @@ class _WindowsEventAttachmentsDialogState
                                     if (item.capabilities.canEdit &&
                                         attachment.id.isNotEmpty)
                                       Button(
-                                        onPressed: _saving
+                                        onPressed: saving
                                             ? null
                                             : () => unawaited(
-                                                _remove(attachment),
+                                                removeAttachment(attachment),
                                               ),
                                         child: Text(context.l10n.delete),
                                       ),
@@ -229,139 +199,27 @@ class _WindowsEventAttachmentsDialogState
         ),
       ),
       actions: [
-        if ((microsoft || google || nextcloud) &&
-            item.capabilities.canEdit &&
-            (nextcloud || eventId != null))
+        if (canAdd)
           Button(
             key: const Key('event-attachment-add'),
             onPressed:
-                _saving ||
+                saving ||
                     (microsoft &&
                         uploadKey != null &&
                         !uploads.canSubmit(uploadKey))
                 ? null
-                : () => unawaited(_add()),
+                : () => unawaited(addAttachment()),
             child: Tooltip(
               message: context.l10n.attachments,
               child: const Icon(FluentIcons.add),
             ),
           ),
         Button(
-          onPressed: _saving ? null : () => Navigator.pop(context),
+          onPressed: saving ? null : () => Navigator.pop(context),
           child: Text(context.l10n.close),
         ),
       ],
     );
-  }
-
-  void _refresh() {
-    final eventId = widget.item.providerEventId;
-    if (eventId == null) return;
-    ref.invalidate(
-      microsoftEventAttachmentsProvider((
-        accountId: widget.item.accountId,
-        calendarId: widget.item.providerCalendarId,
-        eventId: eventId,
-      )),
-    );
-  }
-
-  Future<void> _add() async {
-    final eventId = widget.item.providerEventId;
-    if (!widget.item.capabilities.canEdit) return;
-    if (widget.item.provider == BusyProvider.google ||
-        widget.item.provider == BusyProvider.nextcloud) {
-      final url = await showWindowsAttachmentLinkPrompt(context);
-      if (url == null || !mounted) return;
-      await _changeReference(addFileUrl: url);
-      return;
-    }
-    if (eventId == null) return;
-    final file = await openFile();
-    if (file == null || !mounted) return;
-    final name = safeAttachmentFileName(file.name);
-    if (name == null) {
-      setState(() => _error = context.l10n.operationFailed);
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      if (await file.length() > maximumEventAttachmentBytes) {
-        throw StateError('Event file exceeds 150 MB.');
-      }
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .uploadEvent(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(
-                widget.item.accountId,
-              ),
-            ),
-            accountId: widget.item.accountId,
-            calendarId: widget.item.providerCalendarId,
-            eventId: eventId,
-            name: name,
-            contentType: file.mimeType ?? 'application/octet-stream',
-            bytes: await file.readAsBytes(),
-          );
-      if (!mounted) return;
-      _refresh();
-    } on Object catch (error) {
-      if (!mounted) return;
-      _refresh();
-      setState(() => _error = context.l10n.exportFailed('$error'));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _reconcileUpload(String eventId) async {
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .reconcileEvent(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(
-                widget.item.accountId,
-              ),
-            ),
-            accountId: widget.item.accountId,
-            calendarId: widget.item.providerCalendarId,
-            eventId: eventId,
-          );
-      _refresh();
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = context.l10n.exportFailed('$error'));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _cancelUpload(String eventId) async {
-    setState(() => _saving = true);
-    try {
-      await ref
-          .read(attachmentUploadCoordinatorProvider)
-          .cancelEvent(
-            client: ref.read(
-              microsoftCalendarApiClientForAccountProvider(
-                widget.item.accountId,
-              ),
-            ),
-            accountId: widget.item.accountId,
-            calendarId: widget.item.providerCalendarId,
-            eventId: eventId,
-          );
-      _refresh();
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = context.l10n.exportFailed('$error'));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   Future<void> _resolveUpload(
@@ -386,138 +244,55 @@ class _WindowsEventAttachmentsDialogState
       ),
     );
     if (confirmed != true || !mounted) return;
-    ref
-        .read(attachmentUploadCoordinatorProvider)
-        .resolveUncertainManually(key, exists: exists);
-    _refresh();
+    actions.resolve(key, exists: exists);
   }
 
-  Future<void> _removeReference(EventAttachmentLink link) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => ContentDialog(
-        title: Text(context.l10n.delete),
-        content: Text(link.name),
-        actions: [
-          Button(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
+  @override
+  Future<bool?> confirmRemoval(String name) => showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => ContentDialog(
+      title: Text(context.l10n.delete),
+      content: Text(name),
+      actions: [
+        Button(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: Text(context.l10n.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: Text(context.l10n.delete),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<String?> promptForLink() => showWindowsAttachmentLinkPrompt(context);
+
+  @override
+  Future<void> pickAndUpload() async {
+    final file = await openFile();
+    if (file == null || !mounted) return;
+    await actions.upload(
+      fileName: file.name,
+      contentType: file.mimeType,
+      length: file.length,
+      readBytes: file.readAsBytes,
     );
-    if (confirmed != true || !mounted) return;
-    await _changeReference(removeFileUrl: link.url);
   }
 
-  Future<void> _changeReference({
-    String? addFileUrl,
-    String? removeFileUrl,
-  }) async {
-    if (_saving) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      final result = await changeEventAttachmentReference(
-        item: widget.item,
-        googleClient: () => ref.read(
-          googleCalendarApiClientForAccountProvider(widget.item.accountId),
-        ),
-        repository: ref.read(calendarRepositoryProvider),
-        addUrl: addFileUrl,
-        removeUrl: removeFileUrl,
-      );
-      if (!mounted) return;
-      setState(() {
-        _referenceLinks = result.links;
-        if (!result.cacheUpdated) {
-          _error = context.l10n.refreshFailed(context.l10n.attachments);
-        }
-      });
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = context.l10n.exportFailed('$error'));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+  @override
+  Future<void> saveDownload(
+    String name,
+    List<int> bytes,
+    String? contentType,
+  ) async {
+    await saveAttachmentOnDesktop(name: name, bytes: bytes);
   }
 
-  Future<void> _remove(MicrosoftEventAttachment attachment) async {
-    final eventId = widget.item.providerEventId;
-    if (eventId == null || !widget.item.capabilities.canEdit) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => ContentDialog(
-        title: Text(context.l10n.delete),
-        content: Text(attachment.name),
-        actions: [
-          Button(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted || _saving) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await deleteEventAttachment(
-        item: widget.item,
-        attachment: attachment,
-        client: ref.read(
-          microsoftCalendarApiClientForAccountProvider(widget.item.accountId),
-        ),
-        uploads: ref.read(attachmentUploadCoordinatorProvider),
-      );
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = context.l10n.exportFailed('$error'));
-    } finally {
-      if (mounted) {
-        _refresh();
-        setState(() => _saving = false);
-      }
-    }
-  }
-
-  Future<void> _open(String url) async {
-    if (await openScheduleWebLink(url) || !mounted) return;
-    setState(() => _error = context.l10n.eventLinkOpenFailed);
-  }
-
-  Future<void> _save(MicrosoftEventAttachment attachment) async {
-    final eventId = widget.item.providerEventId;
-    if (eventId == null) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      final download = await downloadEventAttachment(
-        item: widget.item,
-        attachment: attachment,
-        client: ref.read(
-          microsoftCalendarApiClientForAccountProvider(widget.item.accountId),
-        ),
-      );
-      if (!mounted) return;
-      await saveAttachmentOnDesktop(name: download.name, bytes: download.bytes);
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = context.l10n.exportFailed('$error'));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+  @override
+  void showFeedback(String? message) {
+    setState(() => _error = message);
   }
 }
 

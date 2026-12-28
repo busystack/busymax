@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:busymax/src/app/busymax_about_dialog.dart';
 import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/busymax_dialog_identity.dart';
-import 'package:busymax/src/app/busymax_dialogs.dart';
 import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:yaml/yaml.dart';
 import 'package:yaru/yaru.dart';
 
 import '../test_localized_app.dart';
@@ -23,14 +23,41 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('BusyMax'), findsOneWidget);
     expect(find.text('Calendar and tasks'), findsOneWidget);
+    expect(find.text('App information'), findsOneWidget);
     expect(find.text('License'), findsOneWidget);
     expect(find.text('Apache License 2.0'), findsOneWidget);
     expect(find.text('Website'), findsOneWidget);
     expect(find.text('https://busystack.org'), findsOneWidget);
-    expect(find.text('Source code'), findsOneWidget);
-    expect(find.text('https://github.com/busystack/busymax/'), findsOneWidget);
+    expect(find.text('Source Code'), findsOneWidget);
+    final groups = tester
+        .widgetList<BusyMaxGroupedList>(find.byType(BusyMaxGroupedList))
+        .toList();
+    expect(groups.map((group) => group.title), [
+      'App information',
+      'Source Code',
+    ]);
+    expect(
+      groups.first.children.cast<BusyMaxActionRow>().map((row) => row.title),
+      ['License', 'Website'],
+    );
+    final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
+    final packages = lock['packages'] as YamlMap;
+    final lockedLibraries = packages.keys.whereType<String>().where(
+      (name) => name.startsWith('busystack_'),
+    );
+    expect(lockedLibraries, isNotEmpty);
+    final sourceRows = groups.last.children.cast<BusyMaxActionRow>();
+    expect(sourceRows, hasLength(1 + lockedLibraries.length));
+    expect(sourceRows.first.title, 'busymax · v1.2.3');
+    expect(sourceRows.first.subtitle, 'https://github.com/busystack/busymax');
+    for (final name in lockedLibraries) {
+      final version = packages[name]['version'];
+      final row = sourceRows
+          .skip(1)
+          .singleWhere((row) => row.title == '$name · v$version');
+      expect(row.subtitle, 'https://github.com/busystack/$name');
+    }
     expect(find.text('Send feedback'), findsNothing);
     expect(find.text('Report an issue'), findsNothing);
     expect(find.text('v1.2.3'), findsOneWidget);
@@ -49,6 +76,13 @@ void main() {
         find.descendant(of: identity, matching: find.byType(Image)),
       ),
       const Size.square(BusyMaxDialogIdentity.visualExtent),
+    );
+    final logo = tester.widget<Image>(
+      find.descendant(of: identity, matching: find.byType(Image)),
+    );
+    expect(
+      (logo.image as AssetImage).assetName,
+      'assets/branding/busymax-logo.png',
     );
     expect(title.style?.fontWeight, BusyMaxDialogIdentity.titleWeight);
 
@@ -120,14 +154,14 @@ void main() {
         final closePosition = tester.getTopLeft(closeButton);
 
         await tester.scrollUntilVisible(
-          find.text('Source code'),
+          find.text('Source Code'),
           200,
           scrollable: scrollable,
         );
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Source code').hitTestable(), findsOneWidget);
+        expect(find.text('Source Code').hitTestable(), findsOneWidget);
         expect(closeButton.hitTestable(), findsOneWidget);
         expect(tester.getTopLeft(closeButton), closePosition);
       },
@@ -155,19 +189,18 @@ void main() {
         ),
       );
 
-      late BuildContext dialogContext;
-      final result = showBusyMaxModalDialog<void>(
-        hostContext,
-        builder: (context) {
-          dialogContext = context;
-          return const BusyMaxAboutDialog();
-        },
-      );
+      var completed = false;
+      final result = showBusyMaxAboutDialog(hostContext)
+          .then((_) => completed = true);
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.byType(BusyMaxAboutDialog), findsOneWidget);
-      expect(MediaQuery.textScalerOf(dialogContext).scale(10), 20);
+      expect(
+        MediaQuery.textScalerOf(tester.element(find.byType(BusyMaxAboutDialog)))
+            .scale(10),
+        20,
+      );
       expect(
         tester.widget<Dialog>(find.byType(Dialog)).clipBehavior,
         Clip.antiAlias,
@@ -187,7 +220,12 @@ void main() {
       expect(find.byType(AnimatedModalBarrier), findsOneWidget);
 
       await tester.tap(find.byType(YaruWindowControl));
+      await tester.pump();
+      if (find.byType(AnimatedModalBarrier).evaluate().isNotEmpty) {
+        expect(completed, isFalse);
+      }
       await tester.pumpAndSettle();
+      expect(completed, isTrue);
 
       await result;
       expect(find.byType(BusyMaxAboutDialog), findsNothing);
@@ -291,7 +329,7 @@ void main() {
         colors.groupedSurface,
         colors.dialog,
       );
-      final groupedMaterial = tester.widget<Material>(
+      final groupedMaterials = tester.widgetList<Material>(
         find.descendant(
           of: find.byType(BusyMaxGroupedSurface),
           matching: find.byWidgetPredicate(
@@ -308,68 +346,27 @@ void main() {
         dialogMaterials.any((material) => material.color == dialogColor),
         isTrue,
       );
-      expect(
-        groupedMaterial.color?.toARGB32(),
-        expectedGroupedColor.toARGB32(),
-      );
-      expect(groupedMaterial.elevation, theme.cardTheme.elevation);
+      expect(groupedMaterials, hasLength(2));
       expect(
         find.descendant(
           of: find.byType(BusyMaxGroupedSurface),
           matching: find.byType(Card),
         ),
-        findsOneWidget,
+        findsNWidgets(2),
       );
-      expect(groupedMaterial.color, isNot(dialogColor));
-      if (brightness == Brightness.dark) {
-        expect(
-          groupedMaterial.color?.toARGB32(),
-          isNot(colors.card.toARGB32()),
-        );
-        expect(
-          groupedMaterial.color!.computeLuminance(),
-          greaterThan(colors.dialog.computeLuminance()),
-        );
+      for (final material in groupedMaterials) {
+        expect(material.elevation, theme.cardTheme.elevation);
+        expect(material.color, isNot(dialogColor));
+        if (brightness == Brightness.dark) {
+          expect(material.color?.toARGB32(), isNot(colors.card.toARGB32()));
+          expect(
+            material.color!.computeLuminance(),
+            greaterThan(colors.dialog.computeLuminance()),
+          );
+        }
       }
     });
   }
-
-  test('about links match the BusyStack product metadata', () {
-    final source = File('lib/src/app/busymax_about_dialog.dart')
-        .readAsStringSync();
-
-    expect(source, contains('https://busystack.org'));
-    expect(source, contains('https://github.com/busystack/busymax'));
-    expect(source, contains('https://www.apache.org/licenses/LICENSE-2.0'));
-  });
-
-  test('about dialog uses the shared Flutter modal and close adapter', () {
-    final source = File('lib/src/app/busymax_about_dialog.dart')
-        .readAsStringSync();
-    final dialogs = File('lib/src/app/busymax_dialogs.dart').readAsStringSync();
-
-    expect(source, contains('showBusyMaxModalDialog'));
-    expect(dialogs, contains('await route.completed'));
-    expect(dialogs, isNot(contains('LinuxHeaderBarService')));
-    expect(dialogs, isNot(contains('setModalBarrierState')));
-    expect(source, isNot(contains('barrierColor: Colors.transparent')));
-    expect(source, contains('BusyMaxInformationalDialog('));
-    expect(source, isNot(contains('BusyMaxPopoverIconButton(')));
-    expect(source, isNot(contains('BusyMaxDialogCloseButton')));
-  });
-
-  test('about logo renders the PNG asset, not the launcher SVG', () {
-    final source = File('lib/src/app/busymax_about_dialog.dart')
-        .readAsStringSync();
-    final pubspec = File('pubspec.yaml').readAsStringSync();
-
-    expect(source, contains('Image.asset'));
-    expect(source, contains('assets/branding/busymax-logo.png'));
-    expect(source, isNot(contains('assets/branding/busymax-logo.svg')));
-    expect(source, isNot(contains('Image.memory')));
-    expect(pubspec, contains('assets/branding/busymax-logo.png'));
-    expect(source, isNot(contains('YaruIcons.calendar')));
-  });
 }
 
 void _setPackageInfo({required String version, required String buildNumber}) {

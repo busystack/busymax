@@ -11,6 +11,7 @@ import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/schedule/presentation/linux_event_attachments_dialog.dart';
 import 'package:busymax/src/features/schedule/application/attachment_upload_coordinator.dart';
+import 'package:busymax/src/features/schedule/application/event_attachment_actions.dart';
 import 'package:busymax/src/google_calendar/google_calendar_api_client.dart';
 import 'package:busymax/src/microsoft_calendar/microsoft_calendar_api_client.dart';
 import 'package:busymax/src/microsoft_calendar/microsoft_calendar_errors.dart';
@@ -274,6 +275,64 @@ void main() {
       );
     },
   );
+
+  test('upload refreshes the event after the dialog stops listening', () async {
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    const attachment = {
+      'id': 'attachment-a',
+      'name': 'agenda.txt',
+      'size': 3,
+      '@odata.type': '#microsoft.graph.fileAttachment',
+    };
+    final client = MicrosoftCalendarApiClient(
+      httpClient: MockClient((request) async {
+        expect(request.url.path, endsWith('/remote-event/attachments'));
+        if (request.method == 'POST') {
+          started.complete();
+          await finish.future;
+          return http.Response(jsonEncode(attachment), 201);
+        }
+        return http.Response(
+          jsonEncode({
+            'value': [if (finish.isCompleted) attachment],
+          }),
+          200,
+        );
+      }),
+      baseUri: Uri.parse('https://graph.microsoft.com/v1.0'),
+      responseTimeZone: 'UTC',
+    );
+    final container = ProviderContainer(
+      overrides: [
+        microsoftCalendarApiClientForAccountProvider(_event.accountId)
+            .overrideWithValue(client),
+      ],
+    );
+    addTearDown(container.dispose);
+    final attachments = microsoftEventAttachmentsProvider((
+      accountId: _event.accountId,
+      calendarId: _event.providerCalendarId,
+      eventId: _event.providerEventId!,
+    ));
+    final dialog = container.listen(attachments, (_, _) {});
+    expect(await container.read(attachments.future), isEmpty);
+    final actions = container.read(eventAttachmentActionsProvider)(_event);
+    final upload = actions.upload(
+      fileName: 'agenda.txt',
+      contentType: 'text/plain',
+      length: () async => 3,
+      readBytes: () async => [1, 2, 3],
+    );
+    await started.future;
+    dialog.close();
+    finish.complete();
+    await upload;
+    expect(
+      (await container.read(attachments.future)).single.id,
+      'attachment-a',
+    );
+  });
 
   for (final platform in ['Linux', 'Windows', 'Android']) {
     testWidgets(

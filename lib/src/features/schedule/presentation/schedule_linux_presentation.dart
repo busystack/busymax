@@ -1,13 +1,12 @@
-import '../../../schedule/schedule_item.dart';
-import 'schedule_item_selection.dart';
-import 'schedule_more_popover.dart';
-
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:yaru/yaru.dart';
 
 import '../../../app/busymax_design.dart';
 import '../../../app/busymax_glyphs.dart';
+import '../../../schedule/schedule_item.dart';
 import '../../../ui/common/schedule/schedule_presentation.dart';
+import 'schedule_item_selection.dart';
+import 'schedule_more_popover.dart';
 
 /// Linux retains its existing controls while sharing schedule composition.
 class LinuxSchedulePresentation extends SchedulePresentation {
@@ -23,6 +22,7 @@ class LinuxSchedulePresentation extends SchedulePresentation {
     void Function(TaskScheduleItem, bool) onCompletion,
   ) async {
     final selection = await showScheduleMorePopover(
+      presentation: this,
       context: context,
       anchorContext: context,
       day: day,

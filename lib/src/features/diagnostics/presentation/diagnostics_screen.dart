@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yaru/yaru.dart';
 
 import '../../../app/app_bootstrap.dart';
-import '../../../app/busymax_dialogs.dart';
 import '../../../app/busymax_design.dart';
+import '../../../app/busymax_dialogs.dart';
 import '../../../core/logging/redacting_logger.dart';
 import '../../../db/app_database.dart';
 import '../../../google_tasks/api/google_tasks_api_surface.dart';
@@ -16,46 +16,33 @@ import '../../sync/pending_op_resolution_service.dart';
 import '../../sync/sync_auth_error.dart';
 
 class DiagnosticsPanel extends ConsumerWidget {
-  const DiagnosticsPanel({
-    super.key,
-    this.scrollable = true,
-    this.accountId,
-    this.sectionHeaderStyle,
-  });
+  const DiagnosticsPanel({super.key, this.scrollable = true, this.accountId});
 
   final bool scrollable;
   final String? accountId;
-  final TextStyle? sectionHeaderStyle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final methods = implementedGoogleTasksMethods.toList()..sort();
-    final database = ref.watch(databaseProvider);
     final accounts = ref.watch(accountsStreamProvider).valueOrNull ?? const [];
     final accountLabels = {
       for (final account in accounts) account.id: account.selectorLabel,
     };
     final settings = ref.watch(appSettingsControllerProvider);
     final l10n = context.l10n;
+    final sectionHeaderStyle = busyMaxSectionHeaderStyle(context);
 
     final children = [
       Semantics(
         header: true,
-        child: Text(
-          l10n.googleTasksApi,
-          style: sectionHeaderStyle ?? busyMaxSectionHeaderStyle(context),
-        ),
+        child: Text(l10n.googleTasksApi, style: sectionHeaderStyle),
       ),
       const SizedBox(height: 8),
       SelectableText(l10n.discoveryRevision(googleTasksDiscoveryRevision)),
       const SizedBox(height: 20),
       Semantics(
         header: true,
-        child: Text(
-          l10n.implementedMethods,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
+        child: Text(l10n.implementedMethods, style: sectionHeaderStyle),
       ),
       const SizedBox(height: 8),
       YaruTileList(
@@ -75,19 +62,16 @@ class DiagnosticsPanel extends ConsumerWidget {
       const SizedBox(height: 20),
       Semantics(
         header: true,
-        child: Text(
-          l10n.blockedPendingOperations,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
+        child: Text(l10n.blockedPendingOperations, style: sectionHeaderStyle),
       ),
       const SizedBox(height: 8),
-      StreamBuilder<List<PendingOp>>(
-        stream: database.pendingOpsDao.watchAllBlockedOps(),
-        builder: (context, snapshot) {
-          final ops = (snapshot.data ?? const <PendingOp>[])
-              .where((op) => accountId == null || op.accountId == accountId)
-              .toList();
+      Consumer(
+        builder: (context, ref, _) {
+          final ops =
+              (ref.watch(blockedOperationsProvider).valueOrNull ??
+                      const <PendingOp>[])
+                  .where((op) => accountId == null || op.accountId == accountId)
+                  .toList();
           if (ops.isEmpty) {
             return Text(
               accounts.isEmpty

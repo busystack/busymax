@@ -17,6 +17,40 @@ import org.mockito.Mockito
 
 internal class BusymaxAndroidPlatformPluginTest {
     @Test
+    fun documentLaunchFailureAllowsRetryAndOnlyPermanentDetachCancels() {
+        val plugin = BusymaxAndroidPlatformPlugin()
+        val replies = mutableListOf<String>()
+        val result = object : MethodChannel.Result {
+            override fun success(value: Any?) { replies.add("success") }
+            override fun error(code: String, message: String?, details: Any?) { replies.add(code) }
+            override fun notImplemented() { throw AssertionError("Unexpected method") }
+        }
+        val open = BusymaxAndroidPlatformPlugin.PendingDocument.Open(result, 1024, false)
+        val create = BusymaxAndroidPlatformPlugin.PendingDocument.Create(result, byteArrayOf(1))
+        val tree = BusymaxAndroidPlatformPlugin.PendingDocument.Tree(result, "Export", emptyList())
+        for (request in listOf(open, create, tree)) {
+            replies.clear()
+            plugin.launchDocument(request) { throw IllegalStateException("no picker") }
+            assertEquals(listOf("android/document-failed"), replies)
+            var launched = -1
+            plugin.launchDocument(request) { launched = it }
+            assertEquals(request.requestCode, launched)
+            plugin.onDetachedFromActivityForConfigChanges()
+            plugin.launchDocument(open) { error("second launch") }
+            assertEquals("android/document-in-progress", replies.last())
+            assertEquals(true, plugin.onActivityResult(launched, 0, null))
+            assertEquals(false, plugin.onActivityResult(launched, 0, null))
+            assertEquals(listOf("android/document-failed", "android/document-in-progress", "success"), replies)
+        }
+        replies.clear()
+        plugin.launchDocument(tree) {}
+        plugin.onDetachedFromActivity()
+        plugin.onDetachedFromActivity()
+        plugin.launchDocument(open) { plugin.onActivityResult(it, 0, null) }
+        assertEquals(listOf("android/activity-unavailable", "success"), replies)
+    }
+
+    @Test
     fun sharedAuthorizationLeases_overlapAcrossEnginesAndExcludeReplacement() {
         val id = "authorization:shared-fixture"
         val first = EngineOwnedAccountGateRegistry.acquire(id, "foreground", 1, true)

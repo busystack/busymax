@@ -38,6 +38,9 @@ class ScheduleRange {
   final DateTime start;
   final DateTime end;
 
+  /// The final civil date of a day-aligned, end-exclusive range.
+  DateTime get lastDay => _addCalendarDays(end, -1);
+
   bool contains(DateTime value) {
     return !value.isBefore(start) && value.isBefore(end);
   }

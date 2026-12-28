@@ -1,7 +1,7 @@
 import 'package:busymax/src/ui/common/flutter_material.dart';
 
 import '../../../schedule/schedule_item.dart';
-import '../../../schedule/schedule_projection.dart';
+import 'schedule_item_style.dart';
 import '../../../l10n/l10n.dart';
 
 import '../../../app/busymax_surface_colors.dart';
@@ -299,10 +299,7 @@ class ScheduleItemLeading extends StatelessWidget {
     final icon = Icon(
       renderer.itemIcon(item),
       size: renderer.itemIconSize,
-      color: ScheduleProjection.colorForItem(
-        item,
-        renderer.brightness(context),
-      ),
+      color: ScheduleItemStyle.colorForItem(item, renderer.brightness(context)),
     );
     final hasDraft =
         item is JournalScheduleItem &&

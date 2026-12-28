@@ -4,11 +4,10 @@ import '../../../app/busymax_design.dart';
 import '../../../app/busymax_yaru_theme.dart';
 import '../../../l10n/localized_formatters.dart';
 import '../../../schedule/schedule_item.dart';
-import 'schedule_anchored_popover.dart';
-import 'schedule_item_chip.dart';
+import '../../../ui/common/schedule/schedule_item_chip.dart';
 import '../../../ui/common/schedule/schedule_live_item.dart';
 import '../../../ui/common/schedule/schedule_presentation.dart';
-import 'schedule_linux_presentation.dart';
+import 'schedule_anchored_popover.dart';
 
 class ScheduleMorePopoverSelection {
   const ScheduleMorePopoverSelection({
@@ -21,6 +20,7 @@ class ScheduleMorePopoverSelection {
 }
 
 Future<ScheduleMorePopoverSelection?> showScheduleMorePopover({
+  required SchedulePresentation presentation,
   required BuildContext context,
   required BuildContext anchorContext,
   required DateTime day,
@@ -63,9 +63,10 @@ Future<ScheduleMorePopoverSelection?> showScheduleMorePopover({
                 itemBuilder: (context, index) => ScheduleLiveItem(
                   item: items[index],
                   builder: (context, item) => ScheduleItemChip(
+                    presentation: presentation,
                     item: item,
                     height:
-                        const LinuxSchedulePresentation().compactLeadingExtent +
+                        presentation.compactLeadingExtent +
                         2 * ScheduleSpacing.xs,
                     compact: false,
                     onTap: (itemAnchorContext, [globalPosition]) {

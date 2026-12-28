@@ -1255,6 +1255,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get aboutBusyMaxDescription => 'تقویم و کارها';
 
   @override
+  String get aboutAppInformation => 'اطلاعات برنامه';
+
+  @override
   String get license => 'مجوز';
 
   @override

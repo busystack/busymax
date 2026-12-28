@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-native_gtk_config="${BUSYMAX_GTK_CONFIG:-build/linux/native-tests/gtk-config}"
+native_gtk_config="${BUSYMAX_GTK_CONFIG:-$PWD/build/linux/native-tests/gtk-config}"
 mkdir -p "$native_gtk_config/gtk-3.0"
 printf '[Settings]\ngtk-icon-theme-name=Yaru\n' > "$native_gtk_config/gtk-3.0/settings.ini"
 mkdir -p build/linux/native-tests
@@ -47,8 +47,8 @@ g++ -std=c++17 -Wall -Wextra -Werror \
   linux/runner/gtk_header_icons.cc \
   -o build/linux/native-tests/gtk_header_icons_test \
   $(pkg-config --cflags --libs gtk+-3.0)
-XDG_CONFIG_HOME="${BUSYMAX_GTK_CONFIG:-build/linux/native-tests/gtk-config}" \
-  xvfb-run -a sh -c 'build/linux/native-tests/gtk_header_icons_test'
+XDG_CONFIG_HOME="$native_gtk_config" \
+  xvfb-run -a build/linux/native-tests/gtk_header_icons_test
 g++ -std=c++17 -Wall -Wextra -Werror \
   linux/runner/tests/gtk_search_entry_theme_test.cc \
   linux/runner/gtk_search_entry_theme.cc \

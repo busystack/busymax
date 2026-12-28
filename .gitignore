@@ -88,3 +88,6 @@ client_secret*.json
 /config/*.local.*
 *.keystore
 *.jks
+
+# Local Pub dependency overrides
+pubspec_overrides.yaml

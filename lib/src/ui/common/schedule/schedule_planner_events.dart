@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:infinite_calendar_view/infinite_calendar_view.dart' as icv;
 
 import '../../../schedule/schedule_item.dart';
-import '../../../schedule/schedule_projection.dart';
+import 'schedule_item_style.dart';
 
 /// Keep the package's conflict/column layout, with enough visual space for two
 /// boundary hit regions and a clickable body even for a five-minute event.
@@ -173,7 +173,7 @@ class SchedulePlannerEvents {
     if (start == null) {
       return null;
     }
-    final color = ScheduleProjection.colorForItem(item, brightness);
+    final color = ScheduleItemStyle.colorForItem(item, brightness);
     if (item.allDay) {
       final startDay = _day(start);
       final endDay = item.end == null ? null : _day(item.end!);
@@ -190,7 +190,7 @@ class SchedulePlannerEvents {
         endTime: displayEnd,
         isFullDay: true,
         title: item.title,
-        description: ScheduleProjection.sourceLabelForScheduleItem(item),
+        description: ScheduleItemStyle.sourceLabelForScheduleItem(item),
         color: color,
         textColor: _foregroundFor(color),
         data: item,
@@ -209,7 +209,7 @@ class SchedulePlannerEvents {
       startTime: start,
       endTime: end,
       title: item.title,
-      description: ScheduleProjection.sourceLabelForScheduleItem(item),
+      description: ScheduleItemStyle.sourceLabelForScheduleItem(item),
       color: color,
       textColor: _foregroundFor(color),
       data: item,

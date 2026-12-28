@@ -1,7 +1,3 @@
-import '../../dav/storage/dav_collection_capabilities.dart';
-import '../../journal/presentation/journal_pane.dart';
-import 'android_journal_dialog.dart';
-
 import 'dart:async';
 
 import 'package:busymax/src/ui/common/flutter_material.dart';
@@ -10,13 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_bootstrap.dart';
 import '../../dav/nextcloud/nextcloud_collection_controller.dart';
 import '../../dav/nextcloud/nextcloud_collection_service.dart';
+import '../../dav/storage/dav_collection_capabilities.dart';
 import '../../dav/xml/dav_xml.dart';
+import '../../journal/presentation/journal_pane.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/nextcloud_collection_error_description.dart';
 import 'android_dav_collection_export.dart';
-import 'android_settings_screen.dart' show AndroidNextcloudSharingScreen;
-import 'android_nextcloud_scheduling_screen.dart';
 import 'android_editor_group.dart';
+import 'android_journal_dialog.dart';
+import 'android_nextcloud_scheduling_screen.dart';
+import 'android_nextcloud_sharing_screen.dart'
+    show AndroidNextcloudSharingScreen;
 
 class AndroidNextcloudCollectionScreen extends ConsumerStatefulWidget {
   const AndroidNextcloudCollectionScreen({

@@ -1,17 +1,37 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:developer' as developer;
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
+void configureBusyMaxDatabase(sqlite.Database database) {
+  database.createFunction(
+    functionName: 'busymax_title_key',
+    argumentCount: const sqlite.AllowedArgumentCount(1),
+    deterministic: true,
+    function: (args) {
+      // SQLite orders blobs bytewise. Big-endian UTF-16 preserves the code
+      // unit order of String.compareTo, including supplementary characters.
+      final title = (args.single as String).toLowerCase();
+      final bytes = ByteData(title.length * 2);
+      for (var i = 0; i < title.length; i++) {
+        bytes.setUint16(2 * i, title.codeUnitAt(i));
+      }
+      return bytes.buffer.asUint8List();
+    },
+  );
+}
+
 /// Wait on SQLite's own lock acquisition, never replay an application callback.
 /// Drift's native transactions already begin IMMEDIATE, before reading rows.
 /// Keep the existing rollback journal; ordinary account writers use this too.
 void configureAndroidDatabase(sqlite.Database database) {
+  configureBusyMaxDatabase(database);
   // SQLite's default handler budgets requested sleeps. VM signals can
   // interrupt those sleeps (observed with the real Flutter runtime), consuming
   // that budget before the lock owner can finish. Use the supported callback
@@ -40,7 +60,7 @@ Future<QueryExecutor> openNativeDatabase(
 }) async {
   final executor = NativeDatabase.createInBackground(
     file,
-    setup: android ? configureAndroidDatabase : null,
+    setup: android ? configureAndroidDatabase : configureBusyMaxDatabase,
   );
   if (!trace) return executor;
   try {

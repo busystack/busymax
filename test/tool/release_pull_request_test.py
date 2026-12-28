@@ -48,9 +48,9 @@ class ReleasePullRequestTest(unittest.TestCase):
 
     def metadata(self, version, code):
         self.write("pubspec.yaml", f"version: {version}\n")
-        self.write("snap/snapcraft.yaml", f'version: "{version}"\n')
+        self.write("snap/snapcraft.yaml", f'version: "v{version}"\n')
         self.write("linux/io.busystack.busymax.metainfo.xml", (
-            f'<component><releases><release version="{version}" />'
+            f'<component><releases><release version="v{version}" />'
             '<release version="0.2.3" /></releases></component>\n'
         ))
         self.write("windows/runner/Runner.rc", (
@@ -113,7 +113,7 @@ class ReleasePullRequestTest(unittest.TestCase):
     def test_utf8_git_metadata_with_windows_default_encoding(self):
         self.write("linux/io.busystack.busymax.metainfo.xml", (
             '<component><name>日历与任务管理器</name><releases>'
-            '<release version="0.3.0" /></releases></component>\n'
+            '<release version="v0.3.0" /></releases></component>\n'
         ))
         self.commit("Localized AppStream metadata")
         validator = self.load_validator()
@@ -183,18 +183,30 @@ class ReleasePullRequestTest(unittest.TestCase):
 
     def test_mismatched_declared_versions(self):
         cases = {
-            "pubspec.yaml": "version: 0.2.4\n",
-            "snap/snapcraft.yaml": 'version: "0.2.4"\n',
-            "linux/io.busystack.busymax.metainfo.xml": '<component><releases><release version="0.2.4" /></releases></component>',
-            "windows/runner/Runner.rc": '#define VERSION_AS_NUMBER 0,3,0,0\n#define VERSION_AS_STRING "0.2.4"\n',
+            "pubspec.yaml": (
+                "version: 0.2.4\n",
+                "pubspec.yaml declares '0.2.4'; expected '0.3.0'",
+            ),
+            "snap/snapcraft.yaml": (
+                'version: "0.3.0"\n',
+                "snap/snapcraft.yaml declares '0.3.0'; expected 'v0.3.0'",
+            ),
+            "linux/io.busystack.busymax.metainfo.xml": (
+                '<component><releases><release version="0.3.0" /></releases></component>',
+                "AppStream latest release declares '0.3.0'; expected 'v0.3.0'",
+            ),
+            "windows/runner/Runner.rc": (
+                '#define VERSION_AS_NUMBER 0,3,0,0\n#define VERSION_AS_STRING "0.2.4"\n',
+                "Windows resource string declares '0.2.4'; expected '0.3.0'",
+            ),
         }
-        for path, content in cases.items():
+        for path, (content, message) in cases.items():
             with self.subTest(path=path):
                 self.metadata("0.3.0", 5)
                 self.write(path, content)
                 self.commit("Mismatched version")
                 self.push_head()
-                self.assert_rejected(self.check(), "release PR identifies 0.3.0")
+                self.assert_rejected(self.check(), message)
 
     def test_mismatched_windows_numeric_version(self):
         self.write("windows/runner/Runner.rc", '#define VERSION_AS_NUMBER 0,2,4,0\n#define VERSION_AS_STRING "0.3.0"\n')

@@ -1,32 +1,24 @@
-import '../application/cloud_calendar_sharing_session.dart';
-
 import 'dart:async';
 
+import 'package:busymax/src/features/calendar/presentation/calendar_sharing_view.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yaru/yaru.dart';
 
-import '../../../app/app_bootstrap.dart';
 import '../../../app/busymax_design.dart';
 import '../../../app/busymax_dialogs.dart';
 import '../../../l10n/l10n.dart';
-import '../../../providers/busy_provider.dart';
-import '../data/calendar_repository.dart';
 import '../data/cloud_calendar_sharing_service.dart';
 import 'cloud_calendar_sharing_labels.dart';
 
 /// Ubuntu-native permission management. Android and Windows provide their own
 /// platform presentations over the same provider-specific service.
-class CloudCalendarSharingContent extends ConsumerStatefulWidget {
+class CloudCalendarSharingContent extends CalendarSharingView {
   const CloudCalendarSharingContent({
     super.key,
-    required this.sources,
-    this.serviceFactory,
+    required super.sources,
+    super.serviceFactory,
   });
-
-  final List<CalendarSourceEntity> sources;
-  final CloudCalendarSharingService Function(CalendarSourceEntity)?
-  serviceFactory;
 
   @override
   ConsumerState<CloudCalendarSharingContent> createState() =>
@@ -34,73 +26,12 @@ class CloudCalendarSharingContent extends ConsumerStatefulWidget {
 }
 
 class _CloudCalendarSharingContentState
-    extends ConsumerState<CloudCalendarSharingContent> {
-  final _recipient = TextEditingController();
-  late final _session = CloudCalendarSharingSession(_createService);
-  String? _newRole;
-
-  void _sessionChanged() => setState(() {});
-
-  @override
-  void initState() {
-    super.initState();
-    _session.addListener(_sessionChanged);
-    if (widget.sources.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_select(widget.sources.first));
-      });
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant CloudCalendarSharingContent oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.sources.length != widget.sources.length ||
-        oldWidget.sources.any(
-          (source) => !widget.sources.any((current) => current.id == source.id),
-        )) {
-      final selectedId = _session.source?.id;
-      final next = widget.sources.where((source) => source.id == selectedId);
-      unawaited(_select(next.firstOrNull ?? widget.sources.firstOrNull));
-    }
-  }
-
-  @override
-  void dispose() {
-    _session.dispose();
-    _recipient.dispose();
-    super.dispose();
-  }
-
-  Future<void> _select(CalendarSourceEntity? source) => _session.select(source);
-
-  CloudCalendarSharingService _createService(CalendarSourceEntity source) {
-    final service =
-        widget.serviceFactory?.call(source) ??
-        CloudCalendarSharingService(
-          source: source,
-          google: source.provider == BusyProvider.google
-              ? ref.read(
-                  googleCalendarApiClientForAccountProvider(source.accountId),
-                )
-              : null,
-          microsoft: source.provider == BusyProvider.microsoft
-              ? ref.read(
-                  microsoftCalendarApiClientForAccountProvider(
-                    source.accountId,
-                  ),
-                )
-              : null,
-        );
-    _newRole = service.newGrantRoles.first;
-    return service;
-  }
-
+    extends CalendarSharingViewState<CloudCalendarSharingContent> {
   Future<CloudCalendarShareSnapshot?> _mutate(
     Future<CloudCalendarShareSnapshot> Function(CloudCalendarSharingService)
     action,
   ) async {
-    final result = await _session.mutate(action);
+    final result = await session.mutate(action);
     if (!mounted || result == null) return null;
     final warning = result.outcomeUnknown
         ? context.l10n.nextcloudOutcomeUnknown
@@ -116,8 +47,8 @@ class _CloudCalendarSharingContentState
 
   @override
   Widget build(BuildContext context) {
-    final service = _session.service;
-    final grants = _session.snapshot?.grants;
+    final service = session.service;
+    final grants = session.snapshot?.grants;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,39 +68,41 @@ class _CloudCalendarSharingContentState
                 ),
             ],
             onSelected: (id) => unawaited(
-              _select(widget.sources.firstWhere((source) => source.id == id)),
+              session.select(
+                widget.sources.firstWhere((source) => source.id == id),
+              ),
             ),
-            enabled: !_session.busy,
+            enabled: !session.busy,
           ),
-        if (_session.busy) const YaruCircularProgressIndicator(),
-        if (_session.error != null) ...[
-          SelectableText('${context.l10n.operationFailed}: ${_session.error}'),
+        if (session.busy) const YaruCircularProgressIndicator(),
+        if (session.error != null) ...[
+          SelectableText('${context.l10n.operationFailed}: ${session.error}'),
           if (service != null)
             BusyMaxPushButton.standard(
-              onPressed: _session.busy
+              onPressed: session.busy
                   ? null
-                  : () => unawaited(_select(service.source)),
+                  : () => unawaited(session.select(service.source)),
               child: Text(context.l10n.retry),
             ),
         ],
         if (service?.isRateLimited == true)
           Text(context.l10n.sharingRateLimited),
-        if (_session.snapshot?.outcomeUnknown == true) ...[
+        if (session.snapshot?.outcomeUnknown == true) ...[
           Text(context.l10n.nextcloudOutcomeUnknown),
           if (service != null)
             BusyMaxPushButton.standard(
-              onPressed: _session.busy
+              onPressed: session.busy
                   ? null
-                  : () => unawaited(_select(service.source)),
+                  : () => unawaited(session.select(service.source)),
               child: Text(context.l10n.retry),
             ),
-        ] else if (_session.snapshot?.refreshError != null) ...[
+        ] else if (session.snapshot?.refreshError != null) ...[
           Text(context.l10n.sharingRefreshFailed),
           if (service != null)
             BusyMaxPushButton.standard(
-              onPressed: _session.busy
+              onPressed: session.busy
                   ? null
-                  : () => unawaited(_select(service.source)),
+                  : () => unawaited(session.select(service.source)),
               child: Text(context.l10n.retry),
             ),
         ],
@@ -194,10 +127,10 @@ class _CloudCalendarSharingContentState
                             tooltip: context.l10n.shareRole,
                             icon: const Icon(Icons.edit_outlined),
                             enabled:
-                                !_session.busy &&
+                                !session.busy &&
                                 service?.isRateLimited != true &&
-                                _session.snapshot?.refreshError == null &&
-                                _session.snapshot?.outcomeUnknown != true,
+                                session.snapshot?.refreshError == null &&
+                                session.snapshot?.outcomeUnknown != true,
                             entries: [
                               for (final role in grant.allowedRoles)
                                 BusyMaxMenuEntry(
@@ -215,10 +148,10 @@ class _CloudCalendarSharingContentState
                         if (grant.canRevoke)
                           BusyMaxPushButton.standard(
                             onPressed:
-                                _session.busy ||
+                                session.busy ||
                                     service?.isRateLimited == true ||
-                                    _session.snapshot?.refreshError != null ||
-                                    _session.snapshot?.outcomeUnknown == true
+                                    session.snapshot?.refreshError != null ||
+                                    session.snapshot?.outcomeUnknown == true
                                 ? null
                                 : () => unawaited(_confirmRevoke(grant)),
                             child: const Icon(Icons.person_remove_outlined),
@@ -236,10 +169,9 @@ class _CloudCalendarSharingContentState
               YaruListTile.square(
                 title: TextField(
                   key: const Key('calendar-sharing-recipient'),
-                  controller: _recipient,
+                  controller: recipient,
                   enabled:
-                      !_session.busy &&
-                      _session.snapshot?.outcomeUnknown != true,
+                      !session.busy && session.snapshot?.outcomeUnknown != true,
                   keyboardType: TextInputType.emailAddress,
                   decoration: busyMaxGroupedTextFieldDecoration(
                     context,
@@ -252,32 +184,32 @@ class _CloudCalendarSharingContentState
           if (service != null)
             BusyMaxMenuButton<String>(
               key: ValueKey('calendar-sharing-new-role-${service.source.id}'),
-              tooltip: _newRole == null
+              tooltip: newRole == null
                   ? context.l10n.shareRole
-                  : calendarSharingRoleLabel(context.l10n, _newRole!),
+                  : calendarSharingRoleLabel(context.l10n, newRole!),
               enabled:
-                  !_session.busy && _session.snapshot?.outcomeUnknown != true,
+                  !session.busy && session.snapshot?.outcomeUnknown != true,
               entries: [
                 for (final role in service.newGrantRoles)
                   BusyMaxMenuEntry(
                     value: role,
                     label: calendarSharingRoleLabel(context.l10n, role),
                     role: BusyMaxMenuEntryRole.radio,
-                    selected: role == _newRole,
+                    selected: role == newRole,
                   ),
               ],
-              onSelected: (role) => setState(() => _newRole = role),
+              onSelected: (role) => setState(() => newRole = role),
             ),
           Align(
             alignment: Alignment.centerRight,
             child: BusyMaxPushButton.standard(
               key: const Key('calendar-sharing-add'),
               onPressed:
-                  _session.busy ||
+                  session.busy ||
                       service?.isRateLimited == true ||
-                      _newRole == null ||
-                      _session.snapshot?.refreshError != null ||
-                      _session.snapshot?.outcomeUnknown == true
+                      newRole == null ||
+                      session.snapshot?.refreshError != null ||
+                      session.snapshot?.outcomeUnknown == true
                   ? null
                   : () => unawaited(_add()),
               child: Text(context.l10n.addCalendarShare),
@@ -291,16 +223,16 @@ class _CloudCalendarSharingContentState
   }
 
   Future<void> _add() async {
-    final role = _newRole;
+    final role = newRole;
     if (role == null) return;
     final result = await _mutate(
-      (service) => service.add(recipient: _recipient.text, role: role),
+      (service) => service.add(recipient: recipient.text, role: role),
     );
-    if (mounted && result != null && !result.outcomeUnknown) _recipient.clear();
+    if (mounted && result != null && !result.outcomeUnknown) recipient.clear();
   }
 
   Future<void> _confirmRevoke(CloudCalendarShareGrant grant) async {
-    final serviceBeforeConfirmation = _session.service;
+    final serviceBeforeConfirmation = session.service;
     final confirmed = await showBusyMaxConfirm(
       context,
       title: context.l10n.nextcloudRevokeShare,
@@ -310,7 +242,7 @@ class _CloudCalendarSharingContentState
     );
     if (confirmed &&
         mounted &&
-        identical(serviceBeforeConfirmation, _session.service)) {
+        identical(serviceBeforeConfirmation, session.service)) {
       await _mutate((service) => service.revoke(grant));
     }
   }

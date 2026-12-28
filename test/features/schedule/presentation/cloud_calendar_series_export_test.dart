@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
+import 'package:busymax/src/core/time/iana_time_zone_data.dart'
+    as time_zone_data;
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
 import 'package:busymax/src/dav/ical/ical_timezone.dart';
-import 'package:busymax/src/features/schedule/presentation/cloud_calendar_series_export.dart';
+import 'package:busymax/src/features/schedule/application/cloud_calendar_series_export.dart';
 import 'package:busymax/src/google_calendar/google_calendar_api_client.dart';
 import 'package:busymax/src/google_calendar/google_calendar_mapper.dart';
 import 'package:busymax/src/ical/ical_ingestion.dart';
@@ -13,8 +15,6 @@ import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:busymax/src/core/time/iana_time_zone_data.dart'
-    as time_zone_data;
 import 'package:timezone/timezone.dart' as tz;
 
 void main() {

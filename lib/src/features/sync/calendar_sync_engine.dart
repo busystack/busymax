@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../core/http/page_guard.dart';
 import '../../calendar_providers/cloud_calendar_client.dart';
 import '../../calendar_providers/calendar_sync_dto.dart';
 import '../../db/app_database.dart';
@@ -205,24 +206,16 @@ class CalendarSyncEngine {
             providerCalendarId: source.providerCalendarId,
             providerRecurringEventIds: recurringIds,
           );
-          await _repository.markMissingEventsDeleted(
+          await _repository.commitEventSync(
             accountId: _accountId,
             provider: provider,
             providerCalendarId: source.providerCalendarId,
+            syncKind: 'events_range_${start.year}_${start.month}',
             rangeStart: start,
             rangeEnd: end,
             returnedLocalEventIds: returnedIds,
-          );
-          await _repository.saveSyncState(
-            accountId: _accountId,
-            provider: provider,
-            syncKind: 'events_range_${start.year}_${start.month}',
-            calendarSourceId: source.id,
-            rangeStart: start.toIso8601String(),
-            rangeEnd: end.toIso8601String(),
             cursorKind: 'snapshot_generation',
             cursorValue: '0',
-            full: true,
           );
         }
 
@@ -475,36 +468,51 @@ class CalendarSyncEngine {
     String? tokenOrLink,
     bool full = false,
   }) async {
-    var page = await _client.syncEvents(
-      calendarId: providerCalendarId,
-      rangeStart: rangeStart,
-      rangeEnd: rangeEnd,
-      syncTokenOrDeltaLink: tokenOrLink,
-      primaryCalendar: primaryCalendar,
-    );
+    var cursor = tokenOrLink;
+    var pages = PageGuard();
     var restartedFromExpiredCursor = false;
-    if (page.requiresFullSync) {
+    late CalendarSyncPageDto page;
+    String localId(CalendarEventDto event) => CalendarRepository.eventId(
+      accountId: _accountId,
+      provider: event.provider,
+      providerCalendarId: event.providerCalendarId,
+      providerEventId: event.providerEventId,
+      providerOriginalStartKey: event.providerOriginalStartKey,
+    );
+    final returnedLocalEventIds = <String>{};
+    final expandedRecurringMasterIds = <String>{};
+    while (true) {
+      pages.visit(cursor);
       page = await _client.syncEvents(
         calendarId: providerCalendarId,
         rangeStart: rangeStart,
         rangeEnd: rangeEnd,
+        syncTokenOrDeltaLink: cursor,
         primaryCalendar: primaryCalendar,
       );
-      full = true;
-      restartedFromExpiredCursor = true;
-    }
-    final returnedLocalEventIds = <String>{};
-    final expandedRecurringMasterIds = <String>{};
-    while (true) {
+      if (page.requiresFullSync) {
+        if (restartedFromExpiredCursor) {
+          throw StateError('Calendar sync baseline could not be established.');
+        }
+        cursor = null;
+        pages = PageGuard();
+        returnedLocalEventIds.clear();
+        expandedRecurringMasterIds.clear();
+        full = true;
+        restartedFromExpiredCursor = true;
+        continue;
+      }
+      final changed = <String>{};
       for (final event in page.events) {
         if (provider == BusyProvider.google &&
             event.isDeleted &&
             event.providerOriginalStartKey == null) {
-          await _repository.markGoogleRemovedEventDeleted(
+          final removed = await _repository.markGoogleRemovedEventDeleted(
             accountId: _accountId,
             providerCalendarId: providerCalendarId,
             providerEventId: event.providerEventId,
           );
+          if (removed != null) changed.add(removed);
           continue;
         }
         if (provider == BusyProvider.microsoft && event.isDeleted) {
@@ -522,13 +530,15 @@ class CalendarSyncEngine {
               event: current,
               preservePendingLocalChanges: true,
             );
+            changed.add(localId(current));
           } on MicrosoftCalendarApiError catch (error) {
             if (error.statusCode != 404 && error.statusCode != 410) rethrow;
-            await _repository.markMicrosoftRemovedEventDeleted(
+            final removed = await _repository.markMicrosoftRemovedEventDeleted(
               accountId: _accountId,
               providerCalendarId: providerCalendarId,
               providerEventId: event.providerEventId,
             );
+            if (removed != null) changed.add(removed);
           }
           continue;
         }
@@ -544,58 +554,21 @@ class CalendarSyncEngine {
             recurringMasterId.isNotEmpty) {
           expandedRecurringMasterIds.add(recurringMasterId);
         }
-        returnedLocalEventIds.add(
-          CalendarRepository.eventId(
-            accountId: _accountId,
-            provider: event.provider,
-            providerCalendarId: event.providerCalendarId,
-            providerEventId: event.providerEventId,
-            providerOriginalStartKey: event.providerOriginalStartKey,
-          ),
-        );
+        final id = localId(event);
+        returnedLocalEventIds.add(id);
+        changed.add(id);
       }
-      if (page.events.isNotEmpty) {
+      if (changed.isNotEmpty) {
         // Events from this page are already committed. Reconcile before any
         // later page or calendar request so earlier alarms become due now.
-        await NotificationScheduleService(
+        final alarmsChanged = await NotificationScheduleService(
           database: _database,
           nowUtc: _nowUtc,
-        ).rebuildUpcomingEventNotifications(_accountId);
-        await _onNotificationScheduleChanged?.call();
+        ).rebuildUpcomingEventNotifications(_accountId, sourceIds: changed);
+        if (alarmsChanged) await _onNotificationScheduleChanged?.call();
       }
-      final next = page.nextPageTokenOrUrl;
-      if (next == null || next.isEmpty) {
-        break;
-      }
-      final nextPage = await _client.syncEvents(
-        calendarId: providerCalendarId,
-        rangeStart: rangeStart,
-        rangeEnd: rangeEnd,
-        syncTokenOrDeltaLink: provider == BusyProvider.google
-            ? tokenOrLink
-            : next,
-        primaryCalendar: primaryCalendar,
-      );
-      if (nextPage.requiresFullSync) {
-        if (restartedFromExpiredCursor) {
-          throw StateError('Calendar sync baseline could not be established.');
-        }
-        page = await _client.syncEvents(
-          calendarId: providerCalendarId,
-          rangeStart: rangeStart,
-          rangeEnd: rangeEnd,
-          primaryCalendar: primaryCalendar,
-        );
-        returnedLocalEventIds.clear();
-        expandedRecurringMasterIds.clear();
-        full = true;
-        restartedFromExpiredCursor = true;
-        continue;
-      }
-      page = nextPage;
-      if (provider == BusyProvider.google && page.nextPageTokenOrUrl == next) {
-        break;
-      }
+      cursor = page.nextPageTokenOrUrl;
+      if (cursor == null || cursor.isEmpty) break;
     }
 
     if (provider == BusyProvider.google || provider == BusyProvider.microsoft) {
@@ -622,40 +595,25 @@ class CalendarSyncEngine {
       );
     }
 
-    final sourceId = CalendarRepository.sourceId(
+    final completedCursor = page.nextSyncTokenOrDeltaLink;
+    await _repository.commitEventSync(
       accountId: _accountId,
       provider: provider,
       providerCalendarId: providerCalendarId,
-    );
-    final completedCursor = page.nextSyncTokenOrDeltaLink;
-    await _repository.saveSyncState(
-      accountId: _accountId,
-      provider: provider,
       syncKind: 'events',
-      calendarSourceId: sourceId,
-      rangeStart: rangeStart.toIso8601String(),
-      rangeEnd: rangeEnd.toIso8601String(),
+      rangeStart: rangeStart,
+      rangeEnd: rangeEnd,
+      returnedLocalEventIds: full ? returnedLocalEventIds : null,
       cursorKind: completedCursor == null
           ? 'snapshot_generation'
           : provider == BusyProvider.google
           ? 'google_sync_token'
           : 'microsoft_delta_link',
       cursorValue: completedCursor ?? '0',
-      full: full,
       stateJson: provider == BusyProvider.google
           ? _googleExpandedEventsSyncState
           : null,
     );
-    if (full) {
-      await _repository.markMissingEventsDeleted(
-        accountId: _accountId,
-        provider: provider,
-        providerCalendarId: providerCalendarId,
-        rangeStart: rangeStart,
-        rangeEnd: rangeEnd,
-        returnedLocalEventIds: returnedLocalEventIds,
-      );
-    }
   }
 
   Future<int> _replayPendingOps({

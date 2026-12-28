@@ -1,23 +1,27 @@
 import 'dart:convert';
 
+import 'package:busymax/src/app/app_bootstrap.dart';
+import 'package:busymax/src/dav/dav_errors.dart';
+import 'package:busymax/src/dav/http/dav_http_transport.dart';
+import 'package:busymax/src/dav/ical/dav_native_export.dart';
+import 'package:busymax/src/dav/ical/dav_native_import.dart';
 import 'package:busymax/src/dav/ical/ical_attachments.dart';
 import 'package:busymax/src/dav/ical/ical_document.dart';
-import 'package:busymax/src/dav/dav_errors.dart';
 import 'package:busymax/src/dav/ical/ical_semantics.dart';
-import 'package:busymax/src/dav/http/dav_http_transport.dart';
 import 'package:busymax/src/dav/mutation/dav_conditional_mutation_service.dart';
 import 'package:busymax/src/dav/mutation/dav_mutation_patch.dart';
 import 'package:busymax/src/dav/mutation/dav_pending_operations.dart';
-import 'package:busymax/src/dav/ical/dav_native_import.dart';
-import 'package:busymax/src/dav/ical/dav_native_export.dart';
 import 'package:busymax/src/dav/storage/dav_object_repository.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/features/accounts/domain/account_connection_state.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/calendar/domain/event_editor_draft.dart';
-import 'package:busymax/src/features/accounts/domain/account_connection_state.dart';
+import 'package:busymax/src/features/schedule/application/schedule_export.dart';
 import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/schedule/schedule_item.dart';
 import 'package:drift/drift.dart' hide isNull;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -289,6 +293,47 @@ void main() {
     );
     expect(fixture.requests, isEmpty);
   });
+  test(
+    'schedule export respects cancellation and the selected DAV scope',
+    () async {
+      await import();
+      final db = fixture.database;
+      final event = (await db.select(db.calendarEvents).get()).last;
+      final container = ProviderContainer(
+        overrides: [
+          calendarRepositoryProvider.overrideWithValue(
+            CalendarRepository(database: db),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final export = container.read(scheduleExportProvider);
+      final item = CalendarScheduleItem(
+        id: event.id,
+        accountId: event.accountId,
+        provider: BusyProvider.nextcloud,
+        sourceId: event.calendarSourceId,
+        providerCalendarId: NextcloudAdminFixture.collection,
+        title: event.title,
+        allDay: event.allDay,
+      );
+      Future<String?> prepare(bool? series) => export.prepare(
+        item,
+        chooseSeries: () async => series,
+        requireAuthoritative: true,
+      );
+      expect(await prepare(null), isNull);
+      final single = IcalSemanticDocument.parse((await prepare(false))!);
+      expect(single.components.single.recurrenceId, isNull);
+      expect(single.components.single.recurrenceRules, isEmpty);
+      final series = (await prepare(true))!;
+      expect(series, contains('UID:meeting'));
+      expect(series, contains('RECURRENCE-ID'));
+      expect(series, contains('RRULE:'));
+      expect(fixture.requests, isEmpty);
+    },
+  );
+
   test('single event export preserves effective occurrence links', () async {
     preview = NextcloudNativeImportPreview.parse(
       IcalDocument.parse(

@@ -414,6 +414,7 @@
   "shortcutCancelEditingDescription": "Sulge ülesande muutmine või ülesande üksikasjad",
   "aboutBusyMax": "Teave BusyMaxi kohta",
   "aboutBusyMaxDescription": "Kalender ja ülesanded",
+  "aboutAppInformation": "Rakenduse teave",
   "license": "Litsents",
   "apacheLicenseName": "Apache License 2.0",
   "website": "Veebisait",

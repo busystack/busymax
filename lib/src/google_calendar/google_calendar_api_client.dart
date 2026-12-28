@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/http/page_guard.dart';
 import '../calendar_providers/calendar_mutation.dart';
 import '../calendar_providers/calendar_provider_capabilities.dart';
 import '../calendar_providers/calendar_sync_dto.dart';
@@ -48,8 +49,10 @@ class GoogleCalendarApiClient
   @override
   Future<List<CalendarSourceDto>> listCalendars() async {
     final calendars = <CalendarSourceDto>[];
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final json = await _requestJson(
         'GET',
         _uri(
@@ -102,9 +105,10 @@ class GoogleCalendarApiClient
   Future<List<GoogleAclRule>> listAclRules(String calendarId) async {
     final path = '/calendar/v3/calendars/${_enc(calendarId)}/acl';
     final rules = <GoogleAclRule>[];
-    final seenTokens = <String>{};
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final json = await _requestJson(
         'GET',
         _uri(path, query: _compactQuery({'pageToken': pageToken})),
@@ -119,11 +123,6 @@ class GoogleCalendarApiClient
         );
       }
       pageToken = json['nextPageToken']?.toString();
-      if (pageToken != null &&
-          pageToken.isNotEmpty &&
-          !seenTokens.add(pageToken)) {
-        throw const FormatException('Repeated Google calendar ACL page.');
-      }
     } while (pageToken != null && pageToken.isNotEmpty);
     return List.unmodifiable(rules);
   }
@@ -288,8 +287,10 @@ class GoogleCalendarApiClient
     String? pageTokenOrUrl,
   }) async {
     final events = <CalendarEventDto>[];
+    final pages = PageGuard();
     String? pageToken = pageTokenOrUrl;
     do {
+      pages.visit(pageToken);
       final page = await _listEventsPage(
         calendarId: calendarId,
         rangeStart: rangeStart,
@@ -365,11 +366,9 @@ class GoogleCalendarApiClient
   }) async {
     final events = <CalendarEventDto>[];
     String? pageToken;
-    final visited = <String>{};
+    final pages = PageGuard();
     do {
-      if (pageToken != null && !visited.add(pageToken)) {
-        throw const FormatException('Google series pagination loop.');
-      }
+      pages.visit(pageToken);
       final json = await _requestJson(
         'GET',
         _uri(
@@ -763,8 +762,10 @@ class GoogleCalendarApiClient
   }) async {
     assert((rangeStart == null) == (rangeEnd == null));
     final events = <CalendarEventDto>[];
+    final pages = PageGuard();
     String? pageToken;
     do {
+      pages.visit(pageToken);
       final json = await _requestJson(
         'GET',
         _uri(
@@ -821,32 +822,18 @@ class GoogleCalendarApiClient
     try {
       final events = <CalendarEventDto>[];
       CalendarSyncPageDto? lastPage;
+      final pages = PageGuard();
       String? pageToken;
-      if (syncTokenOrDeltaLink != null && syncTokenOrDeltaLink.isNotEmpty) {
-        do {
-          final page = await _listEventsPage(
-            calendarId: calendarId,
-            rangeStart: rangeStart,
-            rangeEnd: rangeEnd,
-            pageToken: pageToken,
-            syncToken: syncTokenOrDeltaLink,
-            singleEvents: true,
-          );
-          lastPage = page;
-          events.addAll(page.events);
-          pageToken = page.nextPageTokenOrUrl;
-        } while (pageToken != null && pageToken.isNotEmpty);
-        return CalendarSyncPageDto(
-          events: events,
-          nextSyncTokenOrDeltaLink: lastPage.nextSyncTokenOrDeltaLink,
-        );
-      }
       do {
+        pages.visit(pageToken);
         final page = await _listEventsPage(
           calendarId: calendarId,
           rangeStart: rangeStart,
           rangeEnd: rangeEnd,
           pageToken: pageToken,
+          syncToken: syncTokenOrDeltaLink?.isEmpty == true
+              ? null
+              : syncTokenOrDeltaLink,
           singleEvents: true,
         );
         lastPage = page;

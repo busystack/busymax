@@ -2,6 +2,7 @@ import '../dav/dav_errors.dart';
 import '../dav/ical/ical_attachments.dart';
 import '../dav/ical/ical_document.dart';
 import '../dav/ical/ical_semantics.dart';
+import '../dav/ical/journal_search_text.dart';
 
 const duplicateJournalPositionCode = 'IcalDuplicateJournalRecurrencePosition';
 
@@ -33,26 +34,7 @@ final class JournalComponent {
   List<IcalProperty> get descriptions =>
       component.propertiesNamed('DESCRIPTION').toList(growable: false);
 
-  String get searchText => [
-    for (final name in const [
-      'SUMMARY',
-      'DESCRIPTION',
-      'COMMENT',
-      'CONTACT',
-      'CATEGORIES',
-      'ORGANIZER',
-      'ATTENDEE',
-      'CLASS',
-      'STATUS',
-      'URL',
-      'RELATED-TO',
-      'CONCEPT',
-      'REFID',
-      'X-KEYWORDS',
-    ])
-      for (final property in component.propertiesNamed(name))
-        property.decodedTextValue,
-  ].join('\n').toLowerCase();
+  String get searchText => journalSearchText(component);
 
   /// Storage and projections also consume read-only provider redactions. Apply
   /// authored validation only when a journal is intentionally written.

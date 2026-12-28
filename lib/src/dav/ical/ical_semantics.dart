@@ -320,6 +320,15 @@ final class IcalSemanticDocument {
   final List<IcalComponent> timeZones;
   final String semanticHash;
 
+  bool get isRecurring =>
+      components.length > 1 ||
+      components.any(
+        (component) =>
+            component.recurrenceId != null ||
+            component.recurrenceRules.isNotEmpty ||
+            component.recurrenceDates.isNotEmpty,
+      );
+
   /// The primary top-level component type retained by this raw resource.
   /// Unsupported component types can still be retained as raw synchronization content.
   String? get dominantComponentType {

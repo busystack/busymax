@@ -11,7 +11,8 @@ import 'package:busymax/src/schedule/schedule_search_criteria.dart';
 import 'package:busymax/src/ui/common/schedule/schedule_planner_events.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
 import 'package:infinite_calendar_view/infinite_calendar_view.dart' as icv;
 
 import '../support/local_journal_fixture.dart';
@@ -31,6 +32,112 @@ IcalProperty _dateProperty(String name, String value, {bool date = false}) =>
     );
 
 void main() {
+  test(
+    'clean journal reads stay bounded and pending bodies override stored dates',
+    () async {
+      final reads = _JournalReads();
+      final database = AppDatabase(
+        NativeDatabase.memory().interceptWith(reads),
+      );
+      addTearDown(database.close);
+      final source = await seedLocalJournalCollection(database);
+      final journals = JournalRepository(database);
+      await journals.create(
+        source,
+        title: 'Today',
+        start: _dateProperty('DTSTART', '20261128T090000'),
+      );
+      await database.delete(database.pendingOps).go();
+      final entry = await database
+          .select(database.davJournalEntries)
+          .getSingle();
+      final object = await database.select(database.davObjects).getSingle();
+      final component = await database
+          .select(database.davObjectComponents)
+          .getSingle();
+      expect(entry.recurring, isFalse);
+
+      final schedule = ScheduleRepository(database);
+      final range = ScheduleRange.day(DateTime(2026, 11, 28));
+      Future<List<ScheduleItem>> load({bool search = false}) =>
+          schedule.listItems(
+            range: range,
+            filters: ScheduleFilters(
+              includeJournals: true,
+              includeTasks: false,
+              includeCalendarEvents: false,
+              ignoreDateRange: search,
+            ),
+          );
+      int? baseline;
+      var inserted = 0;
+      for (final total in [100, 1000]) {
+        await database.batch((batch) {
+          for (; inserted < total; inserted++) {
+            final id = 'old-$inserted';
+            batch.insert(
+              database.davObjects,
+              object.copyWith(
+                id: id,
+                hrefKey: '/$id.ics',
+                primaryUid: Value(id),
+                rawIcsBody: object.rawIcsBody
+                    .replaceAll(entry.uid, id)
+                    .replaceAll('20261128T090000', '20250101T090000'),
+              ),
+            );
+            batch.insert(
+              database.davObjectComponents,
+              component.copyWith(id: id, davObjectId: id, uid: id),
+            );
+            batch.insert(
+              database.davJournalEntries,
+              entry.copyWith(
+                componentId: id,
+                davObjectId: id,
+                uid: id,
+                startValue: const Value('20250101T090000'),
+              ),
+            );
+          }
+        });
+        reads.reset();
+        final result = await load();
+        expect(result.single.start, DateTime(2026, 11, 28, 9));
+        expect(reads.projected, 1);
+        expect(reads.objects, 0);
+        baseline ??= reads.selects;
+        expect(reads.selects, baseline);
+        reads.reset();
+        expect(await load(search: true), hasLength(total + 1));
+        expect(reads.objects, 0);
+        expect(reads.selects, lessThan(12));
+      }
+      await journals.create(
+        source,
+        title: 'Local draft',
+        start: _dateProperty('DTSTART', '20261128T103000'),
+      );
+      final pending =
+          (await database.select(database.pendingOps).getSingle()).davObjectId!;
+      await (database.update(
+        database.davJournalEntries,
+      )..where((e) => e.davObjectId.equals(pending))).write(
+        const DavJournalEntriesCompanion(
+          title: Value('Stale'),
+          startValue: Value('20250101T090000'),
+        ),
+      );
+      reads.reset();
+      final withPending = await load();
+      expect(
+        withPending.map((item) => item.title),
+        containsAll(['Today', 'Local draft']),
+      );
+      expect(reads.objects, 1);
+    },
+  );
+
   test(
     'only persisted editor drafts mark journals in planner and Search',
     () async {
@@ -264,4 +371,28 @@ void main() {
       );
     },
   );
+}
+
+class _JournalReads extends QueryInterceptor {
+  int selects = 0;
+  int projected = 0;
+  int objects = 0;
+  void reset() {
+    selects = projected = objects = 0;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String sql,
+    List<Object?> args,
+  ) async {
+    final results = await executor.runSelect(sql, args);
+    selects++;
+    if (sql.contains('FROM "dav_journal_entries" INNER JOIN')) {
+      projected += results.length;
+    }
+    if (sql.contains('FROM "dav_objects"')) objects += results.length;
+    return results;
+  }
 }

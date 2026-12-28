@@ -17,6 +17,7 @@ import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/contacts_fixture.dart';
@@ -25,6 +26,7 @@ import '../test_localized_app.dart';
 import 'contacts_settings_routes_test.dart' show settle, complete;
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     final messenger =

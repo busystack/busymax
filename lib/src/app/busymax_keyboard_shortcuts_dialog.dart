@@ -128,6 +128,13 @@ class BusyMaxKeyboardShortcutsDialog extends StatelessWidget {
                 ),
               ),
               BusyMaxActionRow(
+                title: l10n.newJournalEntry,
+                leading: const Icon(YaruIcons.book),
+                trailing: const _KeyboardShortcutBadge(
+                  BusyMaxShortcutLabels.newJournal,
+                ),
+              ),
+              BusyMaxActionRow(
                 title: l10n.shortcutSaveItem,
                 leading: const Icon(Icons.save_outlined),
                 trailing: const _KeyboardShortcutBadge('Ctrl+S'),

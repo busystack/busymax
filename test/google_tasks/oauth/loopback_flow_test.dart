@@ -1,12 +1,12 @@
-import 'package:busymax/src/core/auth/authorization_attempt.dart';
-
 import 'dart:async';
 import 'dart:io';
 
+import 'package:busymax/src/core/auth/authorization_attempt.dart';
+import 'package:busymax/src/core/auth/oauth_models.dart';
+import 'package:busymax/src/google_tasks/oauth/oauth_loopback_flow.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:busymax/src/google_tasks/oauth/oauth_loopback_flow.dart';
-import 'package:busymax/src/core/auth/oauth_models.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 void main() {
   test('an already cancelled invocation cannot bind or launch', () async {
@@ -258,66 +258,87 @@ void main() {
     );
   });
 
-  for (final platform in ['linux', 'windows']) {
-    test(
-      '$platform browser launch false returns visible OAuth error',
-      () async {
-        final flow = OAuthLoopbackFlow(
-          authorizationLauncher: (_) async => false,
-        );
-        await expectLater(
-          flow.start(
-            authorizationEndpoint: _authorizationEndpoint,
-            clientId: 'client-id',
-            scope: googleTasksOAuthScope,
-            browserLaunchFailureMessage: 'Could not open the system browser.',
-          ),
-          throwsA(
-            isA<OAuthException>()
-                .having(
-                  (error) => error.code,
-                  'code',
-                  'OAuthBrowserLaunchFailed',
-                )
-                .having(
-                  (error) => error.message,
-                  'message',
-                  'Could not open the system browser.',
-                ),
-          ),
-        );
-      },
+  test('browser launch false returns visible OAuth error', () async {
+    final flow = OAuthLoopbackFlow(authorizationLauncher: (_) async => false);
+    await expectLater(
+      flow.start(
+        authorizationEndpoint: _authorizationEndpoint,
+        clientId: 'client-id',
+        scope: googleTasksOAuthScope,
+        browserLaunchFailureMessage: 'Could not open the system browser.',
+      ),
+      throwsA(
+        isA<OAuthException>()
+            .having((error) => error.code, 'code', 'OAuthBrowserLaunchFailed')
+            .having(
+              (error) => error.message,
+              'message',
+              'Could not open the system browser.',
+            ),
+      ),
     );
-
-    test('$platform browser launch exception is sanitized', () async {
-      final flow = OAuthLoopbackFlow(
-        authorizationLauncher: (_) => throw StateError('private shell error'),
-      );
-      await expectLater(
-        flow.start(
-          authorizationEndpoint: _authorizationEndpoint,
-          clientId: 'client-id',
-          scope: googleTasksOAuthScope,
-          browserLaunchFailureMessage: 'Could not open the system browser.',
-        ),
-        throwsA(
-          isA<OAuthException>()
-              .having((error) => error.code, 'code', 'OAuthBrowserLaunchFailed')
-              .having(
-                (error) => error.message,
-                'message',
-                isNot(contains('private shell error')),
-              ),
-        ),
-      );
-    });
-  }
-
-  test('Windows-reachable OAuth implementation contains no xdg-open', () {
-    final source = File('lib/src/google_tasks/oauth/oauth_loopback_flow.dart')
-        .readAsStringSync();
-    expect(source, isNot(contains('xdg-open')));
   });
+
+  test('browser launch exception is sanitized', () async {
+    final flow = OAuthLoopbackFlow(
+      authorizationLauncher: (_) => throw StateError('private shell error'),
+    );
+    await expectLater(
+      flow.start(
+        authorizationEndpoint: _authorizationEndpoint,
+        clientId: 'client-id',
+        scope: googleTasksOAuthScope,
+        browserLaunchFailureMessage: 'Could not open the system browser.',
+      ),
+      throwsA(
+        isA<OAuthException>()
+            .having((error) => error.code, 'code', 'OAuthBrowserLaunchFailed')
+            .having(
+              (error) => error.message,
+              'message',
+              isNot(contains('private shell error')),
+            ),
+      ),
+    );
+  });
+  test('default browser launch requests the external application', () async {
+    final original = UrlLauncherPlatform.instance;
+    addTearDown(() => UrlLauncherPlatform.instance = original);
+    final browser = _Browser();
+    UrlLauncherPlatform.instance = browser;
+    final flow = OAuthLoopbackFlow();
+    await expectLater(
+      flow.start(
+        authorizationEndpoint: _authorizationEndpoint,
+        clientId: 'client-id',
+        scope: googleTasksOAuthScope,
+      ),
+      throwsA(
+        isA<OAuthException>().having(
+          (error) => error.code,
+          'code',
+          'OAuthBrowserLaunchFailed',
+        ),
+      ),
+    );
+    expect(browser.uri?.host, _authorizationEndpoint.host);
+    expect(browser.uri?.queryParameters['client_id'], 'client-id');
+    expect(browser.mode, PreferredLaunchMode.externalApplication);
+  });
+}
+
+class _Browser extends UrlLauncherPlatform {
+  Uri? uri;
+  PreferredLaunchMode? mode;
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    uri = Uri.parse(url);
+    mode = options.mode;
+    return false;
+  }
 }
 
 Future<_StartedFlow> _startFlow({

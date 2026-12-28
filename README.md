@@ -104,14 +104,13 @@ The project also depends on three separately maintained repositories:
 - [busystack_dav](https://github.com/busystack/busystack_dav)
 - [busystack_graph](https://github.com/busystack/busystack_graph)
 
-Their required revisions are defined in [
-`tool/shared_dependencies.json`](tool/shared_dependencies.json). The checkout script retrieves and
-verifies them in sibling directories.
+Pub resolves their versioned Git releases using the exact commits in `pubspec.lock`.
+See the [shared-package development and release workflow](docs/development.md#shared-package-development-and-releases)
+for working on these packages alongside BusyMax and updating them for a release.
 
 From the repository root:
 
 ```sh
-python3 tool/checkout_shared_dependencies.py
 flutter pub get --enforce-lockfile
 flutter gen-l10n
 dart run build_runner build --force-jit

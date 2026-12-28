@@ -14,6 +14,21 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('calendar listing rejects a repeated Graph continuation URL', () async {
+    var calls = 0;
+    final client = _client((_) {
+      calls++;
+      return _json({
+        'value': [],
+        if (calls <= 2)
+          '@odata.nextLink':
+              'https://graph.microsoft.com/v1.0/me/calendars?%24skiptoken=next',
+      });
+    });
+    await expectLater(client.listCalendars(), throwsFormatException);
+    expect(calls, 2);
+  });
+
   for (final refreshFails in [false, true]) {
     test(
       'attachment streaming refreshes ordinary 401 (failure=$refreshFails)',

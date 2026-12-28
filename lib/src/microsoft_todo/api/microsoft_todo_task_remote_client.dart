@@ -1,3 +1,4 @@
+import '../../core/http/page_guard.dart';
 import '../../core/time/provider_date_time.dart';
 import '../../features/tasks/domain/task_remote_client.dart';
 import '../../features/tasks/domain/task_remote_error.dart';
@@ -116,8 +117,10 @@ class MicrosoftTodoTaskRemoteClient
 
   @override
   Future<TaskListDto> getTaskList(String taskListId) async {
-    var nextLink = null as String?;
+    final pages = PageGuard();
+    String? nextLink;
     do {
+      pages.visit(nextLink);
       final page = await _translateMicrosoftErrors(
         () => _client.listTaskListsPage(nextLink: nextLink),
       );

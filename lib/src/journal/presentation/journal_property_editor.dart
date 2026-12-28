@@ -4,36 +4,8 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../dav/ical/ical_document.dart';
 import '../../dav/mutation/dav_mutation_patch.dart';
 import '../journal_component.dart';
+import '../journal_edit.dart';
 import 'journal_controls.dart';
-
-const journalDetailsFields = {
-  'CLASS',
-  'ORGANIZER',
-  'URL',
-  'COLOR',
-  'ATTENDEE',
-  'CATEGORIES',
-  'COMMENT',
-  'CONTACT',
-  'RELATED-TO',
-  'REQUEST-STATUS',
-  'IMAGE',
-  'STYLED-DESCRIPTION',
-  'STRUCTURED-DATA',
-  'LINK',
-  'CONCEPT',
-  'REFID',
-  'RRULE',
-  'RDATE',
-  'EXDATE',
-};
-const journalDetailsSingletons = {
-  'CLASS',
-  'ORGANIZER',
-  'URL',
-  'COLOR',
-  'RRULE',
-};
 
 final class JournalPropertyDraft {
   JournalPropertyDraft(
@@ -247,52 +219,6 @@ IcalProperty journalDraftPropertyFromJson(
     originalPhysicalLines: lines,
     isDirty: lines.isEmpty,
   );
-}
-
-List<DavPatchOperation> journalDetailsOperations(
-  IcalComponent baseline,
-  List<IcalProperty> output,
-) {
-  final changes = <DavPatchOperation>[];
-  for (final name in journalDetailsFields) {
-    final before = baseline
-        .propertiesNamed(name)
-        .map((p) => p.serializeLogicalLine())
-        .toList();
-    final after = output.where((p) => p.name == name).toList();
-    if (before.length == after.length &&
-        after.indexed.every(
-          (item) => item.$2.serializeLogicalLine() == before[item.$1],
-        )) {
-      continue;
-    }
-    if (journalDetailsSingletons.contains(name)) {
-      if (after.length > 1) {
-        // Repeated RRULE is preserved by unrelated edits. Authoring follows the
-        // RFC recommendation of a single rule.
-        throw const FormatException('Use one value for this journal field.');
-      }
-      changes.add(
-        DavPatchOperation.setRaw(
-          name,
-          after.firstOrNull?.rawValue,
-          parameters: after.firstOrNull?.parameters ?? const [],
-        ),
-      );
-    } else {
-      changes.add(
-        DavPatchOperation.replaceRepeatedRaw(name, [
-          for (final property in after)
-            DavRawPropertyValue(
-              value: property.rawValue,
-              group: property.group,
-              parameters: property.parameters,
-            ),
-        ]),
-      );
-    }
-  }
-  return changes;
 }
 
 const _systemMetadata = {

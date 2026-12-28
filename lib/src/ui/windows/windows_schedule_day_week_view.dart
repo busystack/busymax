@@ -11,7 +11,7 @@ import 'package:intl/intl.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../schedule/schedule_event_rescheduling.dart';
 import '../../schedule/schedule_item.dart';
-import '../../schedule/schedule_projection.dart';
+import '../common/schedule/schedule_item_style.dart';
 import '../../schedule/schedule_navigation_intent.dart';
 import '../common/schedule/schedule_interactions.dart';
 import '../common/schedule/schedule_presentation.dart';
@@ -471,7 +471,7 @@ class _WindowsPlannerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FluentTheme.of(context);
-    final color = ScheduleProjection.colorForItem(item, theme.brightness);
+    final color = ScheduleItemStyle.colorForItem(item, theme.brightness);
     return GestureDetector(
       onSecondaryTapUp: (_) => onOpen(),
       child: Button(

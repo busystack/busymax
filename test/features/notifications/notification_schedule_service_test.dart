@@ -55,6 +55,94 @@ void main() {
     await database.close();
   });
 
+  test('unchanged page alarms do not wake database observers', () async {
+    await _insertTaskReminder(database, status: 'needsAction');
+    Future<bool> reconcile() => service.rebuildUpcomingTaskNotifications(
+      'microsoft:m',
+      sourceIds: {'task-1'},
+    );
+    expect(await reconcile(), isTrue);
+    await database.customStatement(
+      "CREATE TEMP TRIGGER reject_rewrite BEFORE UPDATE ON notification_schedule BEGIN SELECT RAISE(ABORT,'unchanged alarm'); END",
+    );
+    expect(await reconcile(), isFalse);
+    expect(
+      await service.rebuildUpcomingTaskNotifications(
+        'microsoft:m',
+        sourceIds: {},
+      ),
+      isFalse,
+    );
+    await database.customStatement('DROP TRIGGER reject_rewrite');
+    await database
+        .update(database.tasks)
+        .write(const TasksCompanion(title: Value('Changed title')));
+    expect(await reconcile(), isTrue);
+    expect(
+      (await database.select(database.notificationSchedule).getSingle()).title,
+      'Changed title',
+    );
+  });
+
+  test(
+    'task page cleanup only withdraws alarms for tasks on that page',
+    () async {
+      await _insertTaskReminder(database, status: 'needsAction');
+      final task = await database.select(database.tasks).getSingle();
+      await database.into(database.tasks).insert(task.copyWith(id: 'task-2'));
+      await service.rebuildUpcomingTaskNotifications('microsoft:m');
+      await database
+          .update(database.tasks)
+          .write(const TasksCompanion(status: Value('completed')));
+      await service.rebuildUpcomingTaskNotifications(
+        'microsoft:m',
+        sourceIds: {'task-1'},
+      );
+      expect(
+        (await database.select(database.notificationSchedule).getSingle())
+            .sourceId,
+        'task-2',
+      );
+      await service.rebuildUpcomingTaskNotifications('microsoft:m');
+      expect(
+        await database.select(database.notificationSchedule).get(),
+        isEmpty,
+      );
+    },
+  );
+
+  test('an event page does not reconcile unrelated removals', () async {
+    await _upsertEvent(
+      database,
+      accountId: 'google:g',
+      provider: BusyProvider.google,
+      remindersJson: {
+        'overrides': [
+          {'method': 'popup', 'minutes': 10},
+        ],
+      },
+    );
+    final event = await database.select(database.calendarEvents).getSingle();
+    await database
+        .into(database.calendarEvents)
+        .insert(event.copyWith(id: 'other', providerEventId: 'other'));
+    await service.rebuildUpcomingEventNotifications('google:g');
+    await database
+        .update(database.calendarEvents)
+        .write(const CalendarEventsCompanion(isDeleted: Value(true)));
+    await service.rebuildUpcomingEventNotifications(
+      'google:g',
+      sourceIds: {event.id},
+    );
+    expect(
+      (await database.select(database.notificationSchedule).getSingle())
+          .sourceId,
+      'other',
+    );
+    await service.rebuildUpcomingEventNotifications('google:g');
+    expect(await database.select(database.notificationSchedule).get(), isEmpty);
+  });
+
   for (final (zone, offset) in [
     ('America/Vancouver', -7),
     ('America/Edmonton', -6),

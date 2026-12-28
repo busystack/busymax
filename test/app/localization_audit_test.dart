@@ -1,32 +1,35 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart' as ast;
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/l10n/generated/app_localizations_ar.dart';
 import 'package:busymax/l10n/generated/app_localizations_fa.dart';
-import 'package:busymax/src/l10n/app_locale.dart';
 import 'package:busymax/src/features/recurrence/domain/recurrence_rule.dart';
 import 'package:busymax/src/features/recurrence/presentation/recurrence_editor.dart';
+import 'package:busymax/src/l10n/app_locale.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xml/xml.dart';
 
 void main() {
   test('localized UI surfaces do not hardcode user-facing text', () {
     final failures = <String>[];
 
     for (final file in _productionUiDartFiles()) {
-      final source = file.readAsStringSync();
-      for (final pattern in _userFacingLiteralPatterns) {
-        for (final match in pattern.allMatches(source)) {
-          final literal = match.group(1)!;
-          if (_isTechnicalLiteral(literal)) {
-            continue;
-          }
-          failures.add(
-            '${file.path}:${_lineForOffset(source, match.start)}: $literal',
-          );
-        }
-      }
+      final parsed = parseString(
+        content: file.readAsStringSync(),
+        path: file.path,
+      );
+      parsed.unit.accept(
+        _UiTextVisitor((node, literal) {
+          if (_isTechnicalLiteral(literal)) return;
+          final line = parsed.lineInfo.getLocation(node.offset).lineNumber;
+          failures.add('${file.path}:$line: $literal');
+        }),
+      );
     }
 
     expect(failures, isEmpty, reason: failures.join('\n'));
@@ -191,11 +194,8 @@ void main() {
   });
 
   test('package metadata uses reviewed product wording in every locale', () {
-    final desktop = File('linux/io.busystack.busymax.desktop')
-        .readAsStringSync();
-    final metainfo = File('linux/io.busystack.busymax.metainfo.xml')
-        .readAsStringSync();
-
+    final desktop = _desktopEntries();
+    final metainfo = _appStreamTranslations();
     const summaries = <String, String>{
       'ar': 'مدير التقويم والمهام',
       'de': 'Kalender- und Aufgabenverwaltung',
@@ -219,23 +219,21 @@ void main() {
 
     for (final entry in summaries.entries) {
       expect(
-        desktop,
-        contains('Comment[${entry.key}]=${entry.value}'),
+        desktop['Comment[${entry.key}]'],
+        entry.value,
         reason: 'desktop ${entry.key}',
       );
-      final appStreamLocale = entry.key.replaceAll('_', '-');
+      final locale = entry.key.replaceAll('_', '-');
       expect(
-        metainfo,
-        contains(
-          '<summary xml:lang="$appStreamLocale">${entry.value}</summary>',
-        ),
-        reason: 'AppStream ${entry.key}',
+        metainfo[('summary', locale)],
+        entry.value,
+        reason: 'AppStream $locale',
       );
     }
-    expect(
-      '$desktop\n$metainfo',
-      isNot(contains('Менеджер календаря и задач')),
-    );
+    expect([
+      ...desktop.values,
+      ...metainfo.values,
+    ], isNot(contains('Менеджер календаря и задач')));
   });
 
   test(
@@ -1176,30 +1174,6 @@ void main() {
     },
   );
 
-  test('recurrence summaries do not use hard-coded list separators', () {
-    final source = [
-      for (final name in ['recurrence_editor.dart', 'recurrence_summary.dart'])
-        File('lib/src/features/recurrence/presentation/$name')
-            .readAsStringSync(),
-    ].join('\n');
-
-    expect(source, isNot(contains(".join(', ')")));
-    expect(source, isNot(contains('repeatMonthDayListSeparator')));
-    expect(source, contains('repeatWeekdayListPair'));
-    expect(source, contains('repeatMonthDayListPair'));
-    expect(source, contains('repeatWeeklyDaySummary'));
-    expect(
-      source,
-      isNot(contains('l10n.repeatYearlyInMonthsOnOrdinalSummary')),
-    );
-    expect(
-      source,
-      contains(
-        '!widget.limits.allowMultipleMonths || _value.bySetPosition != null',
-      ),
-    );
-  });
-
   test(
     'clear-completed Persian confirmations localize counts and isolate names',
     () {
@@ -1458,11 +1432,11 @@ Iterable<File> _productionUiDartFiles() sync* {
     if (entity is! File || !entity.path.endsWith('.dart')) {
       continue;
     }
-    if (entity.path.contains('/l10n/generated/')) {
+    final path = entity.path.replaceAll('\\', '/');
+    if (path.contains('/l10n/generated/')) {
       continue;
     }
-    if (!entity.path.contains('/presentation/') &&
-        !entity.path.contains('/src/app/')) {
+    if (!path.contains('/presentation/') && !path.contains('/src/app/')) {
       continue;
     }
     yield entity;
@@ -1480,61 +1454,103 @@ Iterable<File> _translatedArbFiles() sync* {
   }
 }
 
+Map<String, String> _desktopEntries() => {
+  for (final line in File(
+    'linux/io.busystack.busymax.desktop',
+  ).readAsLinesSync())
+    if (line.contains('=') && !line.startsWith('#'))
+      line.substring(0, line.indexOf('=')).trim(): line
+          .substring(line.indexOf('=') + 1)
+          .trim(),
+};
+
+Map<(String, String), String> _appStreamTranslations() {
+  final xml = XmlDocument.parse(
+    File('linux/io.busystack.busymax.metainfo.xml').readAsStringSync(),
+  );
+  return {
+    for (final element in xml.descendants.whereType<XmlElement>())
+      if (element.getAttribute('xml:lang') case final String locale)
+        (element.name.local, locale): element.innerText.trim(),
+  };
+}
+
 Iterable<String> _metadataTranslationFailures() sync* {
   final targetLocales = <String>[
     for (final file in _translatedArbFiles())
       RegExp(r'app_([A-Za-z_]+)\.arb$').firstMatch(file.path)!.group(1)!,
   ]..sort();
-  final desktop = File('linux/io.busystack.busymax.desktop').readAsStringSync();
-  final metainfo = File('linux/io.busystack.busymax.metainfo.xml')
-      .readAsStringSync();
-  final snap = File('snap/snapcraft.yaml').readAsStringSync();
-
-  if (!snap.contains('Snap Store listing translations are managed outside')) {
-    yield 'snap/snapcraft.yaml: missing external translation note';
-  }
+  final desktop = _desktopEntries();
+  final metainfo = _appStreamTranslations();
   for (final locale in targetLocales) {
     final xmlLocale = locale.replaceAll('_', '-');
-    if (!desktop.contains('Name[$locale]=')) {
-      yield 'linux/io.busystack.busymax.desktop: missing Name[$locale]';
+    for (final key in ['Name', 'Comment']) {
+      if (desktop['$key[$locale]']?.isNotEmpty != true) {
+        yield 'Missing desktop $key for $locale';
+      }
     }
-    if (!desktop.contains('Comment[$locale]=')) {
-      yield 'linux/io.busystack.busymax.desktop: missing Comment[$locale]';
-    }
-    if (!metainfo.contains('<name xml:lang="$xmlLocale">')) {
-      yield 'linux/io.busystack.busymax.metainfo.xml: missing name for '
-          '$xmlLocale';
-    }
-    if (!metainfo.contains('<summary xml:lang="$xmlLocale">')) {
-      yield 'linux/io.busystack.busymax.metainfo.xml: missing summary for '
-          '$xmlLocale';
-    }
-    if (!metainfo.contains('<p xml:lang="$xmlLocale">')) {
-      yield 'linux/io.busystack.busymax.metainfo.xml: missing description for '
-          '$xmlLocale';
+    for (final tag in ['name', 'summary', 'p']) {
+      if (metainfo[(tag, xmlLocale)]?.isNotEmpty != true) {
+        yield 'Missing AppStream $tag for $xmlLocale';
+      }
     }
   }
 }
 
-final _userFacingLiteralPatterns = <RegExp>[
-  RegExp(r"\bText\(\s*'([^']*[A-Za-z][^']*)'"),
-  RegExp(r"\bSelectableText\(\s*'([^']*[A-Za-z][^']*)'"),
-  RegExp(
-    r"\b(?:title|subtitle|tooltip|label|message|description|semanticLabel|labelText|hintText|helperText):\s*'([^']*[A-Za-z][^']*)'",
-  ),
-];
+/// Inspect actual UI arguments, ignoring comments and source formatting.
+final class _UiTextVisitor extends RecursiveAstVisitor<void> {
+  _UiTextVisitor(this.report);
+  final void Function(ast.StringLiteral, String) report;
+
+  static const _labels = {
+    'title',
+    'subtitle',
+    'tooltip',
+    'label',
+    'message',
+    'description',
+    'semanticLabel',
+    'labelText',
+    'hintText',
+    'helperText',
+  };
+
+  @override
+  void visitArgumentList(ast.ArgumentList node) {
+    final target = switch (node.parent) {
+      ast.MethodInvocation call => call.methodName.name,
+      ast.InstanceCreationExpression call =>
+        call.constructorName.type.name.lexeme,
+      _ => null,
+    };
+    for (final argument in node.arguments) {
+      final visible = argument is ast.NamedArgument
+          ? _labels.contains(argument.name.lexeme)
+          : (target == 'Text' || target == 'SelectableText') &&
+                argument == node.arguments.first;
+      if (!visible) continue;
+      if (argument.argumentExpression case final ast.StringLiteral text) {
+        final value = text.stringValue;
+        if (value != null) {
+          report(text, value);
+        } else if (text is ast.StringInterpolation) {
+          for (final piece
+              in text.elements.whereType<ast.InterpolationString>()) {
+            report(text, piece.value.trim());
+          }
+        }
+      }
+    }
+    super.visitArgumentList(node);
+  }
+}
 
 bool _isTechnicalLiteral(String literal) {
-  final interpolationStripped = literal.replaceAll(
-    RegExp(r'\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*'),
-    '',
-  );
   return literal == 'BusyMax' ||
       literal == 'iCalendar' ||
       literal == 'Ubuntu' ||
       literal == 'https://cloud.example.com/remote.php/dav' ||
-      literal.startsWith(r'$') ||
-      !RegExp(r'[A-Za-z]{3,}').hasMatch(interpolationStripped);
+      !RegExp(r'[A-Za-z]{3,}').hasMatch(literal);
 }
 
 Map<String, Object?> _decodeArb(File file) {
@@ -1640,8 +1656,4 @@ int _matchingBrace(String value, int opening) {
     }
   }
   return -1;
-}
-
-int _lineForOffset(String source, int offset) {
-  return '\n'.allMatches(source.substring(0, offset)).length + 1;
 }

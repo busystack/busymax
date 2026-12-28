@@ -301,6 +301,20 @@ final class IcalDocument {
 
   Iterable<IcalComponent> get calendarComponents => root.components;
 
+  /// A read-only view of one recurrence set from a multi-UID feed. The
+  /// caller supplies the already collected calendar properties and zones so
+  /// constructing each view never needs to traverse unrelated components.
+  IcalDocument componentView(Iterable<IcalNode> nodes) => IcalDocument._(
+    root: IcalComponent(
+      name: root.name,
+      children: List.unmodifiable(nodes),
+      originalBeginLine: root.originalBeginLine,
+      originalEndLine: root.originalEndLine,
+      structurallyDirty: true,
+    ),
+    originalSource: '',
+  );
+
   IcalDocument deepCopy() =>
       IcalDocument._(root: root.deepCopy(), originalSource: originalSource);
 

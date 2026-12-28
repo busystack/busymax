@@ -2,8 +2,8 @@ import 'dart:math';
 
 import '../../../core/http/request_dispatch_exception.dart';
 import '../../../google_calendar/google_calendar_api_client.dart';
-import '../../../google_calendar/google_calendar_models.dart';
 import '../../../google_calendar/google_calendar_errors.dart';
+import '../../../google_calendar/google_calendar_models.dart';
 import '../../../microsoft_calendar/microsoft_calendar_api_client.dart';
 import '../../../microsoft_calendar/microsoft_calendar_errors.dart';
 import '../../../microsoft_calendar/microsoft_calendar_models.dart';
@@ -142,6 +142,7 @@ final class CloudCalendarSharingService {
   bool get isRateLimited => retryAfter != null;
 
   static bool canManageSource(CalendarSourceEntity source) =>
+      !source.readOnly &&
       !source.isDeleted &&
       !source.pendingCreate &&
       switch (source.provider) {

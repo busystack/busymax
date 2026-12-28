@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/http/page_guard.dart';
 import '../../../calendar_providers/attachment_upload_session.dart';
 import '../../../core/http/request_dispatch_exception.dart';
 import '../../../microsoft_calendar/microsoft_calendar_errors.dart';
@@ -215,9 +216,10 @@ final class AttachmentUploadCoordinator extends ChangeNotifier {
     String taskId,
   ) async {
     final items = <AttachmentUploadRemoteItem>[];
-    final seen = <String>{};
+    final pages = PageGuard();
     String? next;
     do {
+      pages.visit(next);
       final page = await client.listTaskAttachmentsPage(
         taskListId: taskListId,
         taskId: taskId,
@@ -228,9 +230,6 @@ final class AttachmentUploadCoordinator extends ChangeNotifier {
           (id: item.id, name: item.name, size: item.size),
       ]);
       next = page.nextLink;
-      if (next != null && !seen.add(next)) {
-        throw const FormatException('Attachment pagination loop.');
-      }
     } while (next != null);
     return items;
   }

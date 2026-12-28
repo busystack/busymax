@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../core/http/page_guard.dart';
 import '../calendar_providers/attachment_upload_session.dart';
 
 import 'package:http/http.dart' as http;
@@ -99,12 +100,10 @@ class MicrosoftCalendarApiClient
   /// must not prevent event or task mutations using existing category names.
   Future<List<MicrosoftMasterCategory>> listMasterCategories() async {
     final categories = <MicrosoftMasterCategory>[];
-    final seen = <Uri>{};
+    final pages = PageGuard();
     Uri? uri = _uri('/me/outlook/masterCategories');
     while (uri != null) {
-      if (!seen.add(uri)) {
-        throw const FormatException('Master category pagination loop.');
-      }
+      pages.visit(uri);
       final page = MicrosoftGraphCollectionPage.fromJson(
         await _requestJson('GET', uri),
       );
@@ -119,12 +118,10 @@ class MicrosoftCalendarApiClient
   Future<List<MicrosoftCalendarPermission>>
   listPrimaryCalendarPermissions() async {
     final permissions = <MicrosoftCalendarPermission>[];
-    final seen = <Uri>{};
+    final pages = PageGuard();
     Uri? uri = _uri('/me/calendar/calendarPermissions');
     while (uri != null) {
-      if (!seen.add(uri)) {
-        throw const FormatException('Calendar permission pagination loop.');
-      }
+      pages.visit(uri);
       final page = MicrosoftGraphCollectionPage.fromJson(
         await _requestJson('GET', uri),
       );
@@ -184,7 +181,9 @@ class MicrosoftCalendarApiClient
   Future<List<CalendarSourceDto>> listCalendars() async {
     final calendars = <CalendarSourceDto>[];
     Uri? uri = _uri('/me/calendars');
+    final pages = PageGuard();
     while (uri != null) {
+      pages.visit(uri);
       final page = MicrosoftGraphCollectionPage.fromJson(
         await _requestJson('GET', uri),
       );
@@ -300,7 +299,9 @@ class MicrosoftCalendarApiClient
             rangeEnd: rangeEnd,
           )
         : _trustedNextLink(pageTokenOrUrl);
+    final pages = PageGuard();
     while (uri != null) {
+      pages.visit(uri);
       final page = MicrosoftGraphCollectionPage.fromJson(
         await _requestJson('GET', uri),
       );
@@ -340,14 +341,12 @@ class MicrosoftCalendarApiClient
     required String eventId,
   }) async {
     final result = <MicrosoftEventAttachment>[];
-    final seen = <Uri>{};
+    final pages = PageGuard();
     Uri? uri = _uri(
       '${_calendarPath(calendarId)}/events/${_enc(eventId)}/attachments',
     );
     while (uri != null) {
-      if (!seen.add(uri)) {
-        throw const FormatException('Attachment pagination loop.');
-      }
+      pages.visit(uri);
       final response = await _requestJson('GET', uri);
       if (response['value'] is! List ||
           (response['value'] as List).any((item) => item is! Map)) {
@@ -662,7 +661,9 @@ class MicrosoftCalendarApiClient
         'endDateTime': _graphDateTime(rangeEnd),
       },
     );
+    final pages = PageGuard();
     while (uri != null) {
+      pages.visit(uri);
       final page = MicrosoftGraphCollectionPage.fromJson(
         await _requestJson('GET', uri),
       );

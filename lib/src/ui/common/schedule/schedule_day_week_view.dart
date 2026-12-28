@@ -644,7 +644,7 @@ class _ScheduleDayWeekViewState extends State<ScheduleDayWeekView> {
     if ((view.presentation ?? SchedulePresentation.of(context)).touch &&
         Directionality.of(context) == TextDirection.rtl &&
         view.daysShowed > 1) {
-      return _day(view.range.end.subtract(const Duration(days: 1)));
+      return view.range.lastDay;
     }
     return _plannerStartDate(view);
   }
@@ -859,16 +859,19 @@ bool _sameDay(DateTime left, DateTime right) {
     for (
       var day = firstDay;
       !day.isAfter(lastDay) && day.isBefore(range.end);
-      day = day.add(const Duration(days: 1))
+      day = _nextDay(day)
     ) {
-      final nextDay = day.add(const Duration(days: 1));
+      final nextDay = _nextDay(day);
       final segmentStart = itemStart.isAfter(day) ? itemStart : day;
       final segmentEnd = itemEnd.isBefore(nextDay) ? itemEnd : nextDay;
       if (!segmentStart.isBefore(segmentEnd)) {
         continue;
       }
       start = math.min(start, _minuteOfDay(segmentStart));
-      end = math.max(end, _endMinuteOfDay(segmentEnd, day));
+      end = math.max(
+        end,
+        segmentEnd == nextDay ? 24 * 60 : _minuteOfDay(segmentEnd),
+      );
     }
   }
 
@@ -894,12 +897,7 @@ int _validDayEndMinute(int minute, int startMinute) {
 
 int _minuteOfDay(DateTime value) => value.hour * 60 + value.minute;
 
-int _endMinuteOfDay(DateTime value, DateTime day) {
-  if (!value.isBefore(day.add(const Duration(days: 1)))) {
-    return 24 * 60;
-  }
-  return _minuteOfDay(value);
-}
+DateTime _nextDay(DateTime day) => DateTime(day.year, day.month, day.day + 1);
 
 List<icv.OffTimeRange> _offTimeRanges({
   required int startMinute,
@@ -1312,10 +1310,7 @@ bool _hasRenderedFullDayEvents(
   final visibleStart = _plannerStartDate(widget);
   final renderedRange =
       visibleRange ??
-      ScheduleRange(
-        start: visibleStart,
-        end: visibleStart.add(Duration(days: widget.daysShowed)),
-      );
+      ScheduleRange.days(visibleStart, count: widget.daysShowed);
   return widget.items.any((item) {
     final event = SchedulePlannerEvents.fromItem(
       item,
@@ -1330,7 +1325,7 @@ bool _hasRenderedFullDayEvents(
 bool _fullDayEventIntersectsRange(icv.Event event, ScheduleRange range) {
   final start = _day(event.startTime);
   final inclusiveEnd = event.endTime == null ? start : _day(event.endTime!);
-  final exclusiveEnd = inclusiveEnd.add(const Duration(days: 1));
+  final exclusiveEnd = _nextDay(inclusiveEnd);
   return start.isBefore(range.end) && exclusiveEnd.isAfter(range.start);
 }
 

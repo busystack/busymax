@@ -1300,10 +1300,12 @@ Color busyMaxCalendarGridColor(BuildContext context) {
   );
 }
 
-TextStyle? busyMaxSectionHeaderStyle(BuildContext context) {
+/// Mirrors the GTK `heading` class using the desktop body font in bold.
+TextStyle busyMaxSectionHeaderStyle(BuildContext context) {
   final theme = Theme.of(context);
-  return theme.textTheme.titleSmall?.copyWith(
-    color: theme.colorScheme.onSurfaceVariant,
+  return (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+    color: theme.colorScheme.onSurface,
+    fontWeight: FontWeight.bold,
   );
 }
 
@@ -1468,7 +1470,6 @@ class BusyMaxGroupedList extends StatelessWidget {
     super.key,
     this.title,
     this.description,
-    this.titleStyle,
     required this.children,
     this.padding = const EdgeInsets.symmetric(horizontal: BusyMaxSpacing.xs),
     this.filled = false,
@@ -1476,7 +1477,6 @@ class BusyMaxGroupedList extends StatelessWidget {
 
   final String? title;
   final String? description;
-  final TextStyle? titleStyle;
   final List<Widget> children;
   final EdgeInsetsGeometry padding;
   final bool filled;
@@ -1499,10 +1499,7 @@ class BusyMaxGroupedList extends StatelessWidget {
               padding: padding,
               child: Semantics(
                 header: true,
-                child: Text(
-                  title!,
-                  style: titleStyle ?? busyMaxSectionHeaderStyle(context),
-                ),
+                child: Text(title!, style: busyMaxSectionHeaderStyle(context)),
               ),
             ),
             if (description != null && description!.isNotEmpty) ...[

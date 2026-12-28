@@ -29,7 +29,14 @@ mode = os.environ['FIXTURE_MODE']
 if arguments[0] == 'info':
     sys.exit(0 if mode == 'existing' else 1)
 if arguments[0] == 'config':
-    print('changed-owner' if mode == 'ownership' else os.environ['FIXTURE_DIGEST'])
+    launch = next(json.loads(line) for line in Path(os.environ['FIXTURE_CALLS']).read_text().splitlines()
+                  if json.loads(line)[0] == 'launch')
+    print('changed-owner' if mode in ('ownership', 'changed') else launch[-1].split('=', 1)[1])
+if arguments[0] == 'delete' and mode == 'cleanup':
+    sys.exit(1)
+if 'sha256sum' in arguments:
+    assert sys.stdin.read() == os.environ['FIXTURE_DIGEST'] + '  /tmp/busymax.snap\n'
+    sys.exit(1 if mode == 'checksum' else 0)
 if arguments[0] == 'exec' and 'bash' in arguments:
     sys.stdin.read()
     if mode in ('failure', 'ownership'):
@@ -53,14 +60,23 @@ if arguments[0] == 'exec' and 'bash' in arguments:
         self.assertEqual(evidence['snap_sha256'], digest)
         self.assertTrue(evidence['startup_x11'])
         self.assertTrue(evidence['startup_wayland'])
-        self.assertEqual([call[0] for call in calls][-2:], ['stop', 'delete'])
+        self.assertEqual([call[0] for call in calls][-2:], ['config', 'delete'])
 
     def test_failed_runtime_never_writes_acceptance_evidence(self):
         result, calls, evidence, _ = self.invoke('failure')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('synthetic runtime failure', result.stderr)
         self.assertIsNone(evidence)
-        self.assertEqual([call[0] for call in calls][-2:], ['stop', 'delete'])
+        self.assertEqual([call[0] for call in calls][-2:], ['config', 'delete'])
+
+    def test_wrong_transfer_digest_or_failed_cleanup_cannot_create_evidence(self):
+        for mode in ('checksum', 'changed', 'cleanup'):
+            with self.subTest(mode=mode):
+                result, calls, evidence, _ = self.invoke(mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIsNone(evidence)
+                if mode == 'changed':
+                    self.assertNotIn('delete', [call[0] for call in calls])
 
     def test_existing_vm_is_preserved(self):
         result, calls, evidence, _ = self.invoke('existing')

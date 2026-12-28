@@ -55,6 +55,10 @@ void main() {
       expect(fixture.commandLogContents, isNot(contains('snap remove')));
       expect(fixture.commandLogContents, isNot(contains('--purge')));
       expect(
+        File('${fixture.validRoot.path}/meta/snap.yaml').readAsStringSync(),
+        contains('version: v1.2.3\n'),
+      );
+      expect(
         fixture.commandLogContents,
         contains('sudo\tsnap install --dangerous'),
       );
@@ -375,7 +379,7 @@ final class _LocalSnapFixture {
     _writeFile(
       '${project.path}/snap/snapcraft.yaml',
       'name: busymax_test\n'
-          'version: 1.2.3\n'
+          'version: "v1.2.3"\n'
           'icon: assets/test-icon.svg\n'
           'apps:\n'
           '  busymax_test:\n'
@@ -456,7 +460,7 @@ if [[ "${1:-}" == "pack" ]]; then
     esac
   done
 elif [[ "${1:-}" == "info" ]]; then
-  echo 'installed: 1.2.3'
+  echo 'installed: v1.2.3'
 fi
 ''');
     await _writeExecutable('${fakeBin.path}/sudo', r'''#!/usr/bin/env bash
@@ -470,7 +474,7 @@ if [[ " $* " == *' -ll '* ]]; then
   echo 'squashfs-root/busymax_test'
   echo 'squashfs-root/meta/gui/busymax_test.desktop'
 else
-  echo 'version: 1.2.3'
+  echo 'version: v1.2.3'
 fi
 ''');
 

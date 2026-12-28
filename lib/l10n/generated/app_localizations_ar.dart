@@ -1266,6 +1266,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aboutBusyMaxDescription => 'التقويم والمهام';
 
   @override
+  String get aboutAppInformation => 'معلومات التطبيق';
+
+  @override
   String get license => 'الترخيص';
 
   @override

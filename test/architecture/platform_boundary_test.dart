@@ -5,6 +5,74 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../tool/check_platform_boundaries.dart' as boundary_check;
 
 void main() {
+  test('library cycles and live storage imports are reported', () {
+    final root = Directory.systemTemp.createTempSync('busymax-dependencies-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    void write(String path, String source) {
+      final file = File('${root.path}/lib/src/$path');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(source);
+    }
+
+    write('db/app_database.dart', "part 'upgrade.dart';");
+    write('db/upgrade.dart', "part of 'app_database.dart';");
+    write('a.dart', "export 'b.dart';");
+    write('b.dart', "import 'package:busymax/src/a.dart';");
+    write('dav/storage/live.dart', '');
+    final clean = boundary_check.findPlatformBoundaryViolations(root);
+    expect(
+      clean.where((message) => message.startsWith('Circular dependency')),
+      hasLength(1),
+    );
+    expect(
+      clean.where((message) => message.contains('app_database.dart')),
+      isEmpty,
+    );
+    write('db/app_database.dart', "import '../dav/storage/live.dart';");
+    expect(
+      boundary_check.findPlatformBoundaryViolations(root),
+      contains('Database upgrade graph reaches lib/src/dav/storage/live.dart'),
+    );
+  });
+
+  test(
+    'core and provider boundaries cover exports and conditional imports',
+    () {
+      final root = Directory.systemTemp.createTempSync('busymax-layers-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      void write(String path, String source) {
+        final file = File('${root.path}/lib/src/$path');
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(source);
+      }
+
+      write(
+        'features/tasks/domain/rule.dart',
+        "export 'base.dart' if (dart.library.ui) '../presentation/view.dart';",
+      );
+      write('journal/edit.dart', "import 'package:flutter/widgets.dart';");
+      write('app/providers/runtime.dart', "import '../app_bootstrap.dart';");
+      write(
+        'features/tasks/application/tasks.dart',
+        "import 'package:busymax/src/app/providers/runtime.dart';",
+      );
+
+      final failures = boundary_check.findPlatformBoundaryViolations(root);
+      expect(
+        failures,
+        containsAll([
+          'lib/src/features/tasks/domain/rule.dart depends on UI code lib/src/features/tasks/presentation/view.dart',
+          'lib/src/journal/edit.dart depends on UI code package:flutter/widgets.dart',
+          'lib/src/app/providers/runtime.dart must import individual providers instead of lib/src/app/app_bootstrap.dart',
+        ]),
+      );
+      expect(
+        failures.where((m) => m.contains('application/tasks.dart')),
+        isEmpty,
+      );
+    },
+  );
+
   test('platform import boundaries remain valid', () {
     final failures = boundary_check.findPlatformBoundaryViolations(
       Directory.current,

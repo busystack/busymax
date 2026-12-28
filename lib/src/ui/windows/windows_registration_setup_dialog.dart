@@ -1,17 +1,16 @@
-import '../../app/common/desktop_registration_wizard.dart';
-
+import 'package:busymax/src/features/auth/presentation/desktop_registration_state.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../app/busymax_shortcuts.dart';
+import '../../../l10n/generated/app_localizations.dart';
 import '../../app/app_bootstrap.dart';
+import '../../app/busymax_shortcuts.dart';
+import '../../app/common/desktop_registration_wizard.dart';
 import '../../core/auth/oauth_registration.dart';
 import '../../core/auth/registration_setup_controller.dart';
-import '../../providers/busy_provider.dart';
 import '../../l10n/registration_setup_content.dart';
-import '../../../l10n/generated/app_localizations.dart';
+import '../../providers/busy_provider.dart';
 
 Future<RegistrationHandle?> showWindowsRegistrationSetup(
   BuildContext context,
@@ -34,86 +33,18 @@ Future<RegistrationHandle?> showWindowsRegistrationSetup(
   );
 }
 
-class _RegistrationDialog extends StatefulWidget {
+class _RegistrationDialog extends DesktopRegistrationDialog {
   const _RegistrationDialog({
-    required this.provider,
-    required this.controller,
-    this.accountLabel,
+    required super.provider,
+    required super.controller,
+    super.accountLabel,
   });
-  final String? accountLabel;
-  final BusyProvider provider;
-  final RegistrationSetupController controller;
   @override
   State<_RegistrationDialog> createState() => _RegistrationDialogState();
 }
 
-class _RegistrationDialogState extends State<_RegistrationDialog> {
-  late final RegistrationSetupController setup = widget.controller;
-  late final TextEditingController client = TextEditingController(
-    text: setup.clientId,
-  );
-  late final TextEditingController tenant = TextEditingController(
-    text: setup.tenantId,
-  );
-  final wizard = DesktopRegistrationWizard();
-  final linkErrorAnchor = GlobalKey();
-  final backFocus = FocusNode(debugLabel: 'Registration Back');
-
-  @override
-  void initState() {
-    super.initState();
-    setup.addListener(changed);
-  }
-
-  void changed() {
-    if (mounted) setState(() {});
-  }
-
-  void navigate(RegistrationWizardPage target) {
-    setState(() => wizard.navigate(target));
-    if (target == RegistrationWizardPage.instructions) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && wizard.page == target) backFocus.requestFocus();
-      });
-    }
-  }
-
-  void chooseMethod(DesktopConnectionMethod value) {
-    wizard.method = value;
-    navigate(RegistrationWizardPage.configuration);
-  }
-
-  void showGuide() => navigate(RegistrationWizardPage.instructions);
-
-  void back() {
-    final target = wizard.previousPage;
-    if (target != null) navigate(target);
-  }
-
-  bool get sharedAvailable => widget.provider == BusyProvider.google
-      ? setup.staging.config.hasBusyMaxGoogleRegistration
-      : setup.staging.config.hasMicrosoftDesktopConnection;
-
-  void connectWithBusyMax() {
-    final selected = setup.connectWithBusyMax();
-    if (selected != null) Navigator.pop(context, selected);
-  }
-
-  void connect() {
-    final selected = setup.accept();
-    if (selected != null) Navigator.pop(context, selected);
-  }
-
-  @override
-  void dispose() {
-    setup.removeListener(changed);
-    setup.dispose();
-    client.dispose();
-    tenant.dispose();
-    backFocus.dispose();
-    super.dispose();
-  }
-
+class _RegistrationDialogState
+    extends DesktopRegistrationState<_RegistrationDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -390,35 +321,6 @@ class _RegistrationDialogState extends State<_RegistrationDialog> {
       title: Text(message),
     ),
   );
-  Future<void> openLink(String url, int step) async {
-    if (wizard.launching) return;
-    late final int revision;
-    setState(() => revision = wizard.beginLinkLaunch());
-    var opened = false;
-    try {
-      opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-    } on Object {
-      opened = false;
-    }
-    if (!mounted || !wizard.isCurrentLink(revision)) {
-      return;
-    }
-    setState(() => wizard.finishLinkLaunch(opened: opened, step: step));
-    if (!opened) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !wizard.isCurrentLink(revision)) {
-          return;
-        }
-        final errorContext = linkErrorAnchor.currentContext;
-        if (errorContext != null) {
-          Scrollable.ensureVisible(errorContext, alignment: 0.5);
-        }
-      });
-    }
-  }
 
   List<Widget> _guide(AppLocalizations l10n) {
     final steps = l10n.registrationDesktopSteps(

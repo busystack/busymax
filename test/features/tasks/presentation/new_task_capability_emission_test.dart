@@ -12,8 +12,8 @@ import 'package:busymax/src/features/tasks/presentation/new_task_dialog.dart';
 import 'package:busymax/src/features/tasks/presentation/task_details_draft.dart';
 import 'package:busymax/src/platform/native_menu_service.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
-import 'package:drift/drift.dart' show Value;
 import 'package:busymax/src/ui/common/flutter_material.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,7 +107,6 @@ void main() {
                   initialAccountId: DavTaskInventoryFixture.accountId,
                   initialListId: nextcloudList.id,
                   initialDueUtc: DateTime.utc(2026, 10, 22),
-                  categorySuggestionsForAccount: (_) => Stream.value(const []),
                   onSubmitted: (draft) async {
                     expect(draft.accountId, 'google:qa');
                     final id = await google.createTask(

@@ -1248,6 +1248,9 @@ class AppLocalizationsFi extends AppLocalizations {
   String get aboutBusyMaxDescription => 'Kalenteri ja tehtävät';
 
   @override
+  String get aboutAppInformation => 'Sovelluksen tiedot';
+
+  @override
   String get license => 'Lisenssi';
 
   @override

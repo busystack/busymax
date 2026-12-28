@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 enum ScheduleTaskCompletion { open, all, completed }
 
 enum ScheduleTaskDueState { any, overdue, noDueDate }
@@ -82,4 +84,70 @@ class ScheduleFilters {
 
   /// Temporary notification destination; ordinary browsing filters are retained.
   final DateTime? notificationDeadline;
+
+  /// Query keys must stay stable if a selection changes in place.
+  ScheduleFilters snapshot() => ScheduleFilters(
+    accountIds: Set.unmodifiable(accountIds),
+    sourceIds: Set.unmodifiable(sourceIds),
+    taskListKeys: Set.unmodifiable(taskListKeys),
+    journalSourceIds: Set.unmodifiable(journalSourceIds),
+    sourceFilterActive: sourceFilterActive,
+    taskListFilterActive: taskListFilterActive,
+    journalSourceFilterActive: journalSourceFilterActive,
+    includeCalendarEvents: includeCalendarEvents,
+    includeTasks: includeTasks,
+    includeJournals: includeJournals,
+    query: query,
+    taskCompletion: taskCompletion,
+    ignoreDateRange: ignoreDateRange,
+    useTaskDueDate: useTaskDueDate,
+    taskDueState: taskDueState,
+    referenceDate: referenceDate,
+    person: person,
+    location: location,
+    showNoDateTasks: showNoDateTasks,
+    datePresence: datePresence,
+    notificationDeadline: notificationDeadline,
+  );
+
+  static const _ids = SetEquality<String>();
+  static const _lists = SetEquality<ScheduleTaskListKey>();
+
+  Record get _options => (
+    sourceFilterActive,
+    taskListFilterActive,
+    journalSourceFilterActive,
+    includeCalendarEvents,
+    includeTasks,
+    includeJournals,
+    query,
+    taskCompletion,
+    ignoreDateRange,
+    useTaskDueDate,
+    taskDueState,
+    referenceDate,
+    person,
+    location,
+    showNoDateTasks,
+    datePresence,
+    notificationDeadline,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScheduleFilters &&
+      _options == other._options &&
+      _ids.equals(accountIds, other.accountIds) &&
+      _ids.equals(sourceIds, other.sourceIds) &&
+      _ids.equals(journalSourceIds, other.journalSourceIds) &&
+      _lists.equals(taskListKeys, other.taskListKeys);
+
+  @override
+  int get hashCode => Object.hash(
+    _options,
+    _ids.hash(accountIds),
+    _ids.hash(sourceIds),
+    _ids.hash(journalSourceIds),
+    _lists.hash(taskListKeys),
+  );
 }

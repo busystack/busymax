@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:busymax/src/l10n/time_format_scope.dart';
@@ -51,6 +50,7 @@ import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
 import 'package:busymax/src/features/tasks/domain/task_checklist_item.dart';
 import 'package:yaru/yaru.dart';
 
+import '../../../support/test_database.dart';
 import '../../../test_localized_app.dart';
 
 const _nativePickerChannel = MethodChannel(nativeDateTimePickerChannelName);
@@ -550,6 +550,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           attachmentUploadCoordinatorProvider.overrideWith(
             (ref) => coordinator,
           ),
@@ -662,6 +663,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            testDatabaseOverride(),
             attachmentUploadCoordinatorProvider.overrideWith(
               (ref) => coordinator,
             ),
@@ -771,6 +773,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            testDatabaseOverride(),
             attachmentUploadCoordinatorProvider.overrideWith(
               (ref) => coordinator,
             ),
@@ -893,6 +896,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            testDatabaseOverride(),
             attachmentUploadCoordinatorProvider.overrideWith(
               (ref) => coordinator,
             ),
@@ -991,6 +995,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          testDatabaseOverride(),
           microsoftTodoApiClientForAccountProvider('microsoft:m')
               .overrideWithValue(client),
           microsoftMasterCategoriesProvider('microsoft:m')
@@ -1803,16 +1808,36 @@ void main() {
     }
   });
 
-  test('task selector content mirrors with text direction', () {
-    final source = File(
-      'lib/src/features/tasks/presentation/task_details_editor.dart',
-    ).readAsStringSync();
-
-    expect(source, isNot(contains('_taskEditorSelectedValue')));
-    expect(source, isNot(contains('_TaskEditorAccountIdentity')));
-    expect(source, isNot(contains('alignment: Alignment.centerRight')));
-    expect(source, isNot(contains('alignment: Alignment.centerLeft')));
-  });
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('task editor actions follow the reading direction in $locale', (
+      tester,
+    ) async {
+      await _pumpDetails(
+        tester,
+        microsoftTaskCollectionCapabilities,
+        locale: locale,
+      );
+      final header = find.byType(BusyMaxEditorHeader);
+      final editor = find.byType(TaskDetailsEditor);
+      expect(
+        tester.getSize(editor).width,
+        tester.getSize(find.byType(TaskDetailsPane)).width,
+      );
+      final buttons = find.descendant(
+        of: header,
+        matching: find.byWidgetPredicate(
+          (w) => w is ButtonStyleButton && w is! IconButton,
+        ),
+      );
+      expect(buttons, findsNWidgets(2));
+      final first = tester.getCenter(buttons.first).dx;
+      final last = tester.getCenter(buttons.last).dx;
+      expect(
+        first,
+        locale.languageCode == 'ar' ? greaterThan(last) : lessThan(last),
+      );
+    });
+  }
 
   testWidgets('editor actions keep native height without forced width', (
     tester,
@@ -2042,6 +2067,26 @@ void main() {
     expect(_headerButtonOnPressed(tester, 'Save'), isNull);
   });
 
+  testWidgets('resizing reuses the task subscription and closing releases it', (
+    tester,
+  ) async {
+    final repository = _SwitchingTasksRepository();
+    addTearDown(repository.dispose);
+    await _pumpSwitchingDetails(tester, repository, taskId: 'task-1');
+    repository.emit(_switchTask('task-1', 'Task to watch'));
+    await tester.pumpAndSettle();
+    expect(repository.isWatching('task-1'), isTrue);
+    for (final width in [850.0, 1050.0, 980.0]) {
+      tester.view.physicalSize = Size(width, 1400);
+      await tester.pumpAndSettle();
+    }
+    expect(repository.taskSubscriptions, 1);
+    expect(repository.categorySubscriptions, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(repository.isWatching('task-1'), isFalse);
+  });
+
   testWidgets('same task stream update reloads editor when draft is clean', (
     tester,
   ) async {
@@ -2256,16 +2301,6 @@ void main() {
     final context = tester.element(find.text('Due'));
 
     expect(dueText.style, busyMaxSectionHeaderStyle(context));
-  });
-
-  test('Task Details pane does not add custom pane chrome', () {
-    final source = File(
-      'lib/src/features/tasks/presentation/task_details_pane.dart',
-    ).readAsStringSync();
-
-    expect(source, isNot(contains('BusyMaxSizes')));
-    expect(source, isNot(contains('ConstrainedBox(')));
-    expect(source, isNot(contains('Material(')));
   });
 
   testWidgets('missing task closes pane without placeholder flash', (
@@ -3236,7 +3271,7 @@ Future<void> _pumpDetails(
           authorizationGenerationReaderProvider.overrideWithValue(
             (_) async => 0,
           ),
-        if (database != null) databaseProvider.overrideWithValue(database),
+        testDatabaseOverride(database),
         if (authRepository != null)
           authRepositoryProvider.overrideWithValue(authRepository),
         selectedAccountProvider.overrideWithValue(
@@ -3328,6 +3363,7 @@ Future<void> _pumpSwitchingDetails(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        testDatabaseOverride(),
         localTimeZoneProvider.overrideWithValue('UTC'),
         davCollectionsStreamProvider.overrideWith(
           (ref) => Stream.value(const []),
@@ -3653,6 +3689,8 @@ final class _TaskDetailsOAuthGateway implements OAuthGateway {
 }
 
 class _SwitchingTasksRepository implements TasksRepository {
+  int taskSubscriptions = 0;
+  int categorySubscriptions = 0;
   final _controllers = <String, StreamController<TaskEntity?>>{};
   final _latest = <String, TaskEntity>{};
 
@@ -3684,6 +3722,7 @@ class _SwitchingTasksRepository implements TasksRepository {
 
   @override
   Stream<TaskEntity?> watchTask(String taskListId, String taskId) async* {
+    taskSubscriptions++;
     final latest = _latest[taskId];
     if (latest != null) {
       yield latest;
@@ -3705,6 +3744,7 @@ class _SwitchingTasksRepository implements TasksRepository {
 
   @override
   Stream<List<String>> watchCategorySuggestions() {
+    categorySubscriptions++;
     return Stream.value(const []);
   }
 
@@ -3718,6 +3758,7 @@ Widget _switchingAttachmentEditor(
   AttachmentUploadCoordinator coordinator,
 ) => ProviderScope(
   overrides: [
+    testDatabaseOverride(),
     attachmentUploadCoordinatorProvider.overrideWith((ref) => coordinator),
     microsoftTodoApiClientForAccountProvider('microsoft:m')
         .overrideWithValue(client),

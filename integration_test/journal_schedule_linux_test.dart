@@ -127,7 +127,7 @@ void main() {
     );
     await waitJournalWidget(tester, find.byTooltip('Edit journal entry'));
     expect(find.byType(JournalPane), findsNothing);
-    expect(find.text('Journal entry'), findsOneWidget);
+    expect(find.text('Journal Entry'), findsOneWidget);
     final popover = find.byType(BusyMaxContentPopoverSurface);
     final name = find.descendant(of: popover, matching: fixture);
     final collectionIcon = find.descendant(

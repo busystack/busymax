@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Create a deterministic sibling-layout BusyMax source archive."""
+"""Create a deterministic standalone BusyMax source archive."""
 
 import gzip
 import hashlib
-import json
 import os
 import pathlib
 import re
@@ -13,7 +12,8 @@ import tarfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "1790899200"))
-EXCLUDED = {".git", ".idea", ".vscode", ".dart_tool", "__pycache__", "ephemeral"}
+EXCLUDED = {".git", ".idea", ".vscode", ".dart_tool", "__pycache__", "ephemeral", "build", "pubspec_overrides.yaml",
+            ".flutter-plugins-dependencies"}
 
 
 def tracked(root: pathlib.Path) -> list[pathlib.Path]:
@@ -58,23 +58,6 @@ def add_tree(archive: tarfile.TarFile, root: pathlib.Path, prefix: str) -> None:
             archive.addfile(item)
 
 
-manifest = json.loads((ROOT / "tool/shared_dependencies.json").read_text())
-roots = [(ROOT, "busymax")]
-for dependency in manifest["dependencies"]:
-    source = (ROOT / dependency["path"]).resolve()
-    if source.parent != ROOT.parent or source.name != dependency["name"]:
-        raise SystemExit(f"Unsafe sibling source for {dependency['name']}")
-    revision = subprocess.run(
-        ("git", "rev-parse", "HEAD"),
-        cwd=source,
-        check=True,
-        text=True,
-        stdout=subprocess.PIPE,
-    ).stdout.strip()
-    if revision != dependency["revision"]:
-        raise SystemExit(f"Unexpected revision for {dependency['name']}")
-    roots.append((source, dependency["name"]))
-
 output = ROOT / "dist/source"
 output.mkdir(parents=True, exist_ok=True)
 version_match = re.search(
@@ -88,8 +71,7 @@ destination = output / f"busymax-{version_match[1]}-source.tar.gz"
 with destination.open("wb") as raw, gzip.GzipFile(
     filename="", mode="wb", fileobj=raw, mtime=EPOCH
 ) as zipped, tarfile.open(fileobj=zipped, mode="w") as archive:
-    for source, prefix in roots:
-        add_tree(archive, source, prefix)
+    add_tree(archive, ROOT, "busymax")
 digest = hashlib.sha256(destination.read_bytes()).hexdigest()
 (output / "SHA256SUMS").write_text(f"{digest}  {destination.name}\n")
 print(f"{digest}  {destination}")

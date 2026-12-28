@@ -54,6 +54,8 @@ void main() {
     await db.close();
     final previous = sqlite3.open(file.path);
     previous.execute('DROP TABLE dav_journal_drafts');
+    previous.execute('ALTER TABLE dav_journal_entries DROP COLUMN recurring');
+    previous.execute('DROP INDEX idx_calendar_events_schedule');
     previous.execute('PRAGMA user_version = 27');
     previous.close();
     db = AppDatabase(NativeDatabase(file));
@@ -65,6 +67,15 @@ void main() {
     );
     final entry = (await repository.watchEntries().first).single;
     expect(entry.title, 'Queued entry');
+    expect(entry.recurring, isFalse);
+    expect(
+      await db
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE name = 'idx_calendar_events_schedule'",
+          )
+          .get(),
+      hasLength(1),
+    );
     const text =
         '{"title":"Unsaved café","DESCRIPTION":[{"value":"Second note"}]}';
     await repository.saveDraft(

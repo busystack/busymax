@@ -1,10 +1,6 @@
-import 'package:drift/drift.dart';
+part of 'app_database.dart';
 
-import 'app_database.dart';
-import 'location_migration.dart';
-import '../dav/storage/dav_object_repository.dart';
-
-const latestSchemaVersion = 28;
+const latestSchemaVersion = 32;
 
 /// A recoverable, non-secret diagnostic raised when an on-disk schema cannot
 /// be migrated without guessing remote identity or losing synchronized data.
@@ -186,6 +182,17 @@ MigrationStrategy busyMaxMigrationStrategy(AppDatabase database) {
         if (from < 26 && !await _hasTable(database, 'creation_receipts')) {
           await migrator.createTable(database.creationReceipts);
         }
+        if (from < 29 && await _hasTable(database, 'dav_journal_entries')) {
+          await _addColumnIfMissing(
+            migrator,
+            database,
+            database.davJournalEntries,
+            database.davJournalEntries.recurring,
+          );
+          if (from >= 27) {
+            await _JournalMigrations(database).backfillV29();
+          }
+        }
         if (from < 27) {
           final collections = database.davCollections;
           await _addColumnIfMissing(
@@ -212,11 +219,28 @@ MigrationStrategy busyMaxMigrationStrategy(AppDatabase database) {
           // Cached journal bodies predate journal semantic identity. Reparse
           // them inside the upgrade transaction without changing their ETags,
           // cursors, generations or pending-operation baselines.
-          await DavObjectRepository(database: database)
-              .backfillStoredJournals();
+          await _JournalMigrations(database).backfillV27();
         }
         if (from < 28 && !await _hasTable(database, 'dav_journal_drafts')) {
           await migrator.createTable(database.davJournalDrafts);
+        }
+        if (from < 30 && await _hasTable(database, 'task_lists')) {
+          // Older checkpoints cannot tell which lists missed unchanged tasks.
+          // Keep cached rows visible while each list gets its first snapshot.
+          await _addColumnIfMissing(
+            migrator,
+            database,
+            database.taskLists,
+            database.taskLists.hasTaskSnapshot,
+          );
+        }
+        if (from < 32 && await _hasTable(database, 'tasks')) {
+          await _addColumnIfMissing(
+            migrator,
+            database,
+            database.tasks,
+            database.tasks.titleSortKey,
+          );
         }
         await _createIndexes(database);
         await createLocationLifecycleTriggers(database);
@@ -229,8 +253,57 @@ MigrationStrategy busyMaxMigrationStrategy(AppDatabase database) {
     },
     beforeOpen: (details) async {
       await database.customStatement('PRAGMA foreign_keys = ON');
+      await _prepareTaskTitleKeys(database);
     },
   );
+}
+
+/// Only the current connection can use its registered Dart function. Keep
+/// the triggers temporary so a plain SQLite client can still open the file.
+Future<void> _prepareTaskTitleKeys(AppDatabase database) async {
+  final support = await database.customSelect('''
+    SELECT EXISTS (
+      SELECT 1 FROM pragma_function_list WHERE name = 'busymax_title_key'
+    ) AS registered
+    FROM pragma_table_info('tasks') WHERE name = 'title_sort_key'
+  ''').getSingleOrNull();
+  if (support == null) return;
+  database._hasTaskTitleKeys = support.read<bool>('registered');
+  if (!database._hasTaskTitleKeys) {
+    // An injected executor without native functions must invalidate any
+    // existing key so the next native connection can rebuild it.
+    await database.customStatement('''
+      CREATE TEMP TRIGGER task_title_invalidate AFTER UPDATE OF title ON main.tasks
+      WHEN OLD.title IS NOT NEW.title AND NEW.title_sort_key IS NOT NULL
+      BEGIN
+        UPDATE tasks SET title_sort_key = NULL WHERE rowid = NEW.rowid;
+      END
+    ''');
+    return;
+  }
+
+  const setKey =
+      'UPDATE tasks SET title_sort_key = busymax_title_key(NEW.title) '
+      'WHERE rowid = NEW.rowid;';
+  await database.customStatement('''
+    CREATE TEMP TRIGGER task_title_insert AFTER INSERT ON main.tasks
+    BEGIN $setKey END
+  ''');
+  await database.customStatement('''
+    CREATE TEMP TRIGGER task_title_update AFTER UPDATE OF title ON main.tasks
+    WHEN OLD.title IS NOT NEW.title
+    BEGIN $setKey END
+  ''');
+  // Use the partial index to avoid taking a write lock on ordinary opens.
+  final missing = await database
+      .customSelect('SELECT 1 FROM tasks WHERE title_sort_key IS NULL LIMIT 1')
+      .getSingleOrNull();
+  if (missing != null) {
+    await database.customStatement('''
+      UPDATE tasks SET title_sort_key = busymax_title_key(title)
+      WHERE title_sort_key IS NULL
+    ''');
+  }
 }
 
 /// Contacts remain an app-owned subsystem while sharing BusyMax's existing
@@ -880,6 +953,12 @@ Future<void> _createIndexes(AppDatabase database) async {
       "WHERE state IN ('prepared', 'dispatched')",
     );
   }
+  if (await _hasColumn(database, 'tasks', 'title_sort_key')) {
+    await database.customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_missing_title_key '
+      'ON tasks(title_sort_key) WHERE title_sort_key IS NULL',
+    );
+  }
   if (await _hasTable(database, 'accounts')) {
     await database.customStatement(
       'CREATE INDEX IF NOT EXISTS idx_accounts_provider '
@@ -952,6 +1031,10 @@ Future<void> _createIndexes(AppDatabase database) async {
   }
   if (await _hasTable(database, 'tasks')) {
     await database.customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_account_task '
+      'ON tasks(account_id, id)',
+    );
+    await database.customStatement(
       'CREATE INDEX IF NOT EXISTS idx_tasks_list_order '
       'ON tasks(account_id, task_list_id, parent, position)',
     );
@@ -967,6 +1050,14 @@ Future<void> _createIndexes(AppDatabase database) async {
       'CREATE INDEX IF NOT EXISTS idx_tasks_updated '
       'ON tasks(account_id, task_list_id, updated_utc)',
     );
+    if (await _hasColumn(database, 'tasks', 'parent_uid')) {
+      await database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_tasks_parent_uid ON tasks(account_id, parent_uid)',
+      );
+      await database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_tasks_ical_uid ON tasks(account_id, ical_uid)',
+      );
+    }
     if (await _hasColumn(database, 'tasks', 'dav_object_id')) {
       await database.customStatement(
         'CREATE INDEX IF NOT EXISTS idx_tasks_dav_component '
@@ -1001,6 +1092,7 @@ Future<void> _createIndexes(AppDatabase database) async {
       'ON calendar_events(account_id, calendar_source_id, all_day, '
       'start_date, start_date_time, end_date, end_date_time)',
     );
+    await database.customStatement(calendarEventBoundsIndex);
     await database.customStatement(
       'CREATE INDEX IF NOT EXISTS idx_calendar_events_dirty '
       'ON calendar_events(account_id, sync_status, is_deleted)',
@@ -1029,6 +1121,10 @@ Future<void> _createIndexes(AppDatabase database) async {
     );
   }
   if (await _hasTable(database, 'notification_schedule')) {
+    await database.customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_notification_schedule_source '
+      'ON notification_schedule(account_id, source_type, source_id)',
+    );
     await database.customStatement(
       'CREATE INDEX IF NOT EXISTS idx_notification_schedule_due '
       'ON notification_schedule(scheduled_at_utc, sent_at_utc, '

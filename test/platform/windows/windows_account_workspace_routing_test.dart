@@ -16,6 +16,7 @@ import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/windows/windows_busymax_app.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
+import 'package:busymax/src/journal/presentation/journal_pane.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/schedule/schedule_view_mode.dart';
 import 'package:busymax/src/ui/windows/windows_schedule_day_week_view.dart';
@@ -398,18 +399,21 @@ void main() {
     tester,
   ) async {
     await _pumpRoutedApp(tester);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(WindowsSchedulePage)),
+    );
     await tester.tap(
       find.byKey(const ValueKey('windows-create-schedule-item')),
     );
     await tester.pumpAndSettle();
-    for (final label in ['New event', 'New task', 'New journal entry']) {
-      final action = tester.widget<FlyoutListTile>(
-        find.ancestor(
-          of: find.text(label),
-          matching: find.byType(FlyoutListTile),
-        ),
+    for (final label in [l10n.newEvent, l10n.newTask, l10n.journalEntry]) {
+      final action = find.widgetWithText(FlyoutListTile, label);
+      expect(action, findsOneWidget);
+      expect(
+        tester.widget<FlyoutListTile>(action).onPressed,
+        isNull,
+        reason: '$label should be disabled without a destination',
       );
-      expect(action.onPressed, isNull);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -422,10 +426,16 @@ void main() {
       ),
     ).requestFocus();
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
-    await tester.pumpAndSettle();
-    expect(find.byType(ContentDialog), findsNothing);
+    for (final key in [
+      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.keyT,
+      LogicalKeyboardKey.keyJ,
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+      expect(find.byType(ContentDialog), findsNothing, reason: key.keyLabel);
+      expect(find.byType(JournalPane), findsNothing, reason: key.keyLabel);
+    }
     expect(find.byType(WindowsScheduleDayWeekView), findsOneWidget);
     expect(find.text('Add account'), findsOneWidget);
   });

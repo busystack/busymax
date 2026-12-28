@@ -1,9 +1,10 @@
-import 'dart:io';
-
+import 'package:busymax/src/core/time/iana_time_zone_data.dart'
+    as time_zone_data;
 import 'package:busymax/src/l10n/localized_formatters.dart';
 import 'package:busymax/src/schedule/schedule_range.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 void main() {
   test('month headings follow standalone CLDR casing by locale', () async {
@@ -199,29 +200,24 @@ void main() {
     },
   );
 
-  test('calendar heading widgets do not call DateFormat directly', () {
-    const files = [
-      'lib/src/features/schedule/presentation/schedule_toolbar.dart',
-      'lib/src/features/schedule/presentation/schedule_workspace.dart',
-      'lib/src/features/schedule/presentation/schedule_agenda_view.dart',
-      'lib/src/features/schedule/presentation/schedule_more_popover.dart',
-      'lib/src/features/schedule/presentation/calendar_day_semantics.dart',
-      'lib/src/features/schedule/presentation/mini_calendar.dart',
-      'lib/src/features/schedule/presentation/schedule_month_view.dart',
-      'lib/src/features/schedule/presentation/schedule_day_week_view.dart',
-      'lib/src/features/tasks/presentation/desktop_date_time_fields.dart',
-    ];
-    final forbidden = RegExp(r'DateFormat\.(?:yMMMMEEEEd|yMMMM|E|MMMM)\b');
-
-    for (final path in files) {
-      final source = File(path).readAsStringSync();
-      expect(
-        source,
-        isNot(contains(forbidden)),
-        reason: '$path must use localized_formatters.dart',
-      );
-    }
-  });
+  test(
+    'week labels include Sunday across both daylight-saving transitions',
+    () async {
+      await initializeDateFormatting('en');
+      time_zone_data.initializeTimeZones();
+      final zone = tz.getLocation('America/Vancouver');
+      for (final (month, day, expected) in [
+        (3, 2, 'Mar 2, 2026 – Mar 8, 2026'),
+        (10, 26, 'Oct 26, 2026 – Nov 1, 2026'),
+      ]) {
+        final range = ScheduleRange(
+          start: tz.TZDateTime(zone, 2026, month, day),
+          end: tz.TZDateTime(zone, 2026, month, day + 7),
+        );
+        expect(localizedScheduleRangeLabel('en', range), expected);
+      }
+    },
+  );
 
   test('schedule ranges localize each complete endpoint', () async {
     await initializeDateFormatting('de');

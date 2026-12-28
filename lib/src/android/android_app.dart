@@ -288,6 +288,7 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
     // Drift streams do not receive writes from an independent worker engine.
     final database = ref.read(databaseProvider);
     database.notifyUpdates({
+      TableUpdate.onTable(database.taskLists),
       TableUpdate.onTable(database.davCollections),
       TableUpdate.onTable(database.davJournalEntries),
       TableUpdate.onTable(database.davObjects),

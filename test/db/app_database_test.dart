@@ -1,14 +1,14 @@
 import 'dart:io';
 
+import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/db/native_database_connection.dart';
+import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
+import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
+import 'package:busymax/src/features/tasks/domain/task_remote_models.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
-import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
-import 'package:busymax/src/features/tasks/data/tasks_repository.dart';
-import 'package:busymax/src/db/app_database.dart';
-import 'package:busymax/src/db/migrations.dart';
-import 'package:busymax/src/features/tasks/domain/task_remote_models.dart';
 
 import '../support/persistence_test_directory.dart';
 
@@ -194,7 +194,11 @@ void main() {
       'idx_task_lists_account_title',
       'idx_task_lists_dirty',
       'idx_task_lists_dav_collection',
+      'idx_tasks_parent_uid',
+      'idx_tasks_ical_uid',
+      'idx_tasks_account_task',
       'idx_tasks_dirty',
+      'idx_tasks_missing_title_key',
       'idx_tasks_list_order',
       'idx_tasks_status_due',
       'idx_tasks_updated',
@@ -202,16 +206,111 @@ void main() {
       'idx_calendar_events_dirty',
       'idx_calendar_events_provider_id',
       'idx_calendar_events_range',
+      'idx_calendar_events_schedule',
       'idx_calendar_events_dav_occurrence',
       'idx_calendar_sources_provider_id',
       'idx_calendar_sources_visible',
       'idx_calendar_sources_dav_collection',
       'idx_sync_cursors_scope',
       'idx_pending_ops_dav_replay',
+      'idx_notification_schedule_source',
       'idx_notification_schedule_due',
       'idx_webcal_subscriptions_due',
     });
   });
+
+  test('schema 31 task titles are backfilled and stay ordered on both native connections', () async {
+    await database.close();
+    final directory = await createPersistenceTestDirectory(
+      'busymax-title-keys-',
+    );
+    addTearDown(() async {
+      await database.close();
+      database = AppDatabase(NativeDatabase.memory());
+      await directory.delete(recursive: true);
+    });
+    final file = File('${directory.path}/busymax.sqlite');
+    database = AppDatabase(NativeDatabase(file));
+    await _insertAccount(database);
+    await database.taskListsDao.upsertTaskList(_taskList(id: 'list-1'));
+    await database.tasksDao.upsertTask(
+      _task(id: 'old', title: 'ÉCOLE', position: '1'),
+    );
+    await database.close();
+    final old = sqlite3.sqlite3.open(file.path);
+    try {
+      old.execute('DROP INDEX idx_tasks_missing_title_key');
+      old.execute('ALTER TABLE tasks DROP COLUMN title_sort_key');
+      old.execute('PRAGMA user_version = 31');
+    } finally {
+      old.close();
+    }
+
+    database = AppDatabase(await openNativeDatabase(file, android: false));
+    final original = await database.select(database.tasks).getSingle();
+    expect(original.title, 'ÉCOLE');
+    expect(original.titleSortKey, isNotEmpty);
+    await database.close();
+
+    database = AppDatabase(await openNativeDatabase(file, android: true));
+    await database.tasksDao.upsertTask(
+      _task(id: 'new', title: 'école', position: '2'),
+    );
+    final rows = await database.select(database.tasks).get();
+    expect(rows, hasLength(2));
+    for (final row in rows) {
+      expect(row.titleSortKey, original.titleSortKey);
+    }
+    await database.tasksDao.upsertTask(
+      _task(id: 'old', title: '予定', position: '1'),
+    );
+    final renamed = await (database.select(
+      database.tasks,
+    )..where((t) => t.id.equals('old'))).getSingle();
+    expect(renamed.titleSortKey, isNotEmpty);
+    expect(renamed.titleSortKey, isNot(original.titleSortKey));
+  });
+
+  test(
+    'schema 30 databases gain scoped reminder and hierarchy indexes',
+    () async {
+      await database.close();
+      final directory = await createPersistenceTestDirectory(
+        'busymax-indexes-',
+      );
+      addTearDown(() async {
+        await database.close();
+        database = AppDatabase(NativeDatabase.memory());
+        await directory.delete(recursive: true);
+      });
+      final file = File('${directory.path}/busymax.sqlite');
+      database = AppDatabase(NativeDatabase(file));
+      await _insertAccount(database);
+      const indexes = {
+        'idx_tasks_account_task',
+        'idx_notification_schedule_source',
+        'idx_tasks_parent_uid',
+        'idx_tasks_ical_uid',
+      };
+      for (final name in indexes) {
+        await database.customStatement('DROP INDEX $name');
+      }
+      await database.customStatement('PRAGMA user_version = 30');
+      await database.close();
+      database = AppDatabase(NativeDatabase(file));
+      final result = await database
+          .customSelect("SELECT name FROM sqlite_master WHERE type='index'")
+          .get();
+      expect(
+        result.map((row) => row.read<String>('name')),
+        containsAll(indexes),
+      );
+      expect(
+        (await database.select(database.accounts).getSingle()).id,
+        'account',
+      );
+    },
+  );
 
   test('schema 19 migration adds contacts without changing app data', () async {
     await database.close();
@@ -354,7 +453,7 @@ void main() {
         .select(database.locationResolutions)
         .getSingle();
 
-    expect(latestSchemaVersion, 28);
+    expect(latestSchemaVersion, 32);
     expect(version.read<int>('user_version'), latestSchemaVersion);
     expect(event.locationLatitude, 49.2827);
     expect(event.locationLongitude, -123.1207);
@@ -618,8 +717,45 @@ void main() {
       await _insertAccount(database);
       await database.into(database.taskLists).insert(_taskList(id: 'list-1'));
       await database
+          .into(database.davCollections)
+          .insert(
+            DavCollectionsCompanion.insert(
+              id: 'dav',
+              accountId: 'account',
+              hrefKey: '/tasks/',
+              requestUri: 'https://example.test/tasks/',
+              displayName: 'Tasks',
+              createdAtUtc: _now,
+              updatedAtUtc: _now,
+            ),
+          );
+      await database
+          .into(database.davObjects)
+          .insert(
+            DavObjectsCompanion.insert(
+              id: 'todo',
+              accountId: 'account',
+              collectionId: 'dav',
+              hrefKey: '/tasks/todo.ics',
+              requestUri: 'https://example.test/tasks/todo.ics',
+              rawIcsBody:
+                  'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
+                  'BEGIN:VTODO\r\nUID:task\r\nGEO:49.2;-123.1\r\nEND:VTODO\r\n'
+                  'END:VCALENDAR\r\n',
+              rawBodyHash: 'hash',
+              firstSeenAtUtc: _now,
+              lastFetchedAtUtc: _now,
+              lastChangedAtUtc: _now,
+            ),
+          );
+      await database
           .into(database.tasks)
-          .insert(_task(id: 'task', position: '1'));
+          .insert(
+            _task(id: 'task', position: '1').copyWith(
+              davObjectId: const Value('todo'),
+              icalUid: const Value('task'),
+            ),
+          );
       await database
           .into(database.pendingOps)
           .insert(_pendingOp(id: 'pending', createdAtUtc: _now));
@@ -656,6 +792,60 @@ void main() {
               syncStatus: const Value('pending'),
             ),
           );
+      await database
+          .into(database.calendarSources)
+          .insert(
+            CalendarSourcesCompanion.insert(
+              id: 'feed',
+              accountId: 'account',
+              provider: 'webcal',
+              providerCalendarId: 'feed',
+              summary: 'Feed',
+              createdAtLocal: 1,
+              updatedAtLocal: 1,
+            ),
+          );
+      const snapshot =
+          'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
+          'BEGIN:VEVENT\r\nUID:one\r\nDTSTART:20260101T120000Z\r\nGEO:49.2;-123.1\r\nEND:VEVENT\r\n'
+          'BEGIN:VEVENT\r\nUID:two\r\nDTSTART:20260102T120000Z\r\nGEO:0;1\r\nEND:VEVENT\r\n'
+          'END:VCALENDAR\r\n';
+      await database
+          .into(database.webCalSubscriptions)
+          .insert(
+            WebCalSubscriptionsCompanion.insert(
+              id: 'feed',
+              accountId: 'account',
+              calendarSourceId: 'feed',
+              feedFingerprint: 'fixture',
+              safeOrigin: 'https://example.test',
+              snapshotIcsBody: snapshot,
+              rawBodyHash: 'body',
+              semanticHash: 'semantic',
+              refreshMode: 'manual',
+              nextRefreshAtUtc: _now,
+              createdAtUtc: _now,
+              updatedAtUtc: _now,
+            ),
+          );
+      for (final uid in ['one', 'two', 'missing']) {
+        await database
+            .into(database.calendarEvents)
+            .insert(
+              CalendarEventsCompanion.insert(
+                id: uid,
+                accountId: 'account',
+                calendarSourceId: 'feed',
+                provider: 'webcal',
+                providerCalendarId: 'feed',
+                providerEventId: uid,
+                icalUid: Value(uid),
+                title: uid,
+                createdAtLocal: 1,
+                updatedAtLocal: 2,
+              ),
+            );
+      }
       final pending = await database.select(database.pendingOps).getSingle();
       await database.close();
       final raw = sqlite3.sqlite3.open(file.path);
@@ -666,6 +856,8 @@ void main() {
           }
         }
         raw.execute('DROP TABLE location_resolutions');
+        raw.execute('DROP INDEX idx_tasks_missing_title_key');
+        raw.execute('ALTER TABLE tasks DROP COLUMN title_sort_key');
         for (final table in ['calendar_events', 'tasks']) {
           for (final name in ['location_latitude', 'location_longitude']) {
             raw.execute('ALTER TABLE $table DROP COLUMN $name');
@@ -676,7 +868,21 @@ void main() {
         raw.close();
       }
       database = AppDatabase(NativeDatabase(file));
-      final event = await database.select(database.calendarEvents).getSingle();
+      final events = {
+        for (final row in await database.select(database.calendarEvents).get())
+          row.id: row,
+      };
+      final event = events['event']!;
+      expect(events['one']!.locationLatitude, 49.2);
+      expect(events['one']!.locationLongitude, -123.1);
+      expect(events['two']!.locationLatitude, 0);
+      expect(events['two']!.locationLongitude, 1);
+      expect(events['missing']!.locationLatitude, null);
+      expect(
+        (await database.select(database.webCalSubscriptions).getSingle())
+            .snapshotIcsBody,
+        snapshot,
+      );
       expect(event.locationLatitude, 0);
       expect(event.locationLongitude, 0);
       expect(event.updatedAtLocal, 2);
@@ -686,10 +892,48 @@ void main() {
         await database.select(database.locationResolutions).get(),
         isEmpty,
       );
-      expect(await database.select(database.tasks).get(), hasLength(1));
+      final task = await database.select(database.tasks).getSingle();
+      expect(task.locationLatitude, 49.2);
+      expect(task.locationLongitude, -123.1);
       expect(
         await database.customSelect('PRAGMA foreign_key_check').get(),
         isEmpty,
+      );
+      await database.close();
+      database = AppDatabase(NativeDatabase.memory());
+      await directory.delete(recursive: true);
+    },
+  );
+
+  test(
+    'schema 29 upgrade preserves tasks and requires a fresh list snapshot',
+    () async {
+      await database.close();
+      final directory = await createPersistenceTestDirectory('busymax-db-v29-');
+      final file = File('${directory.path}/busymax.sqlite');
+      database = AppDatabase(NativeDatabase(file));
+      await _insertAccount(database);
+      await database.taskListsDao.upsertTaskList(_taskList(id: 'list-1'));
+      await database.tasksDao.upsertTask(_task(id: 'visible', position: '1'));
+      await database.tasksDao.upsertTask(
+        _task(
+          id: 'missing',
+          position: '2',
+        ).copyWith(serverMissing: const Value(true)),
+      );
+      await database.customStatement(
+        'ALTER TABLE task_lists DROP COLUMN has_task_snapshot',
+      );
+      await database.customStatement('PRAGMA user_version = 29');
+      await database.close();
+
+      database = AppDatabase(NativeDatabase(file));
+      final list = await database.select(database.taskLists).getSingle();
+      expect(list.hasTaskSnapshot, isFalse);
+      final tasks = await database.tasksDao.listTasks('account', list.id);
+      expect(
+        {for (final task in tasks) task.id: task.serverMissing},
+        {'visible': false, 'missing': true},
       );
       await database.close();
       database = AppDatabase(NativeDatabase.memory());

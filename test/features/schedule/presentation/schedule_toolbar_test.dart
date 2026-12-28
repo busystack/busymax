@@ -581,11 +581,12 @@ void main() {
         'shortcut': 'T',
       },
       {
-        'label': 'New journal entry',
+        'label': 'Journal Entry',
         'icon': 'accessories-text-editor-symbolic',
         'enabled': false,
         'role': 'command',
         'selected': false,
+        'shortcut': 'J',
       },
     ]);
     expect(
