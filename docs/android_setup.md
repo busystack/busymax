@@ -2,7 +2,7 @@
 
 BusyMax Android is a beta application with package ID
 `io.busystack.busymax`, version `0.6.0`, minimum API 24, and compile/target
-API 37. The supported toolchain is Flutter 3.50.1, its bundled Dart 3.14.0,
+API 37. The supported toolchain is Flutter 3.50.4, its bundled Dart 3.14.4,
 JDK 17, Android platform 37, and Build Tools 37.x.
 
 The Android build uses Gradle 9.4.1 and Android Gradle Plugin 9.2.0 with built-in

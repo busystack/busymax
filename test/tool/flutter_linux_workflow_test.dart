@@ -37,12 +37,12 @@ void main() {
       final flutter = steps.singleWhere(
         (step) => step['uses']?.startsWith('subosito/flutter-action@') == true,
       );
-      expect(flutter['with']['flutter-version'], '3.50.1');
+      expect(flutter['with']['flutter-version'], '3.50.4');
       final sdk = commands.singleWhere(
         (line) => line.contains('tool/verify_flutter_sdk.dart'),
       );
-      expect(sdk, contains('--expected-flutter 3.50.1'));
-      expect(sdk, contains('--expected-dart 3.14.0'));
+      expect(sdk, contains('--expected-flutter 3.50.4'));
+      expect(sdk, contains('--expected-dart 3.14.4'));
       for (final required in [
         'cache/dart-sdk/bin/dart',
         'tool/check_release_pull_request.py',

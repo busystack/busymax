@@ -360,6 +360,9 @@ final class _RootHarness {
   final ProviderContainer container;
   final Directory directory;
   final NetworkConnectivityMonitor networkMonitor;
+  static const _themeEvents = EventChannel(
+    'system_theme_events/switch_callback',
+  );
   var _disposed = false;
   var _appMounted = true;
 
@@ -377,6 +380,10 @@ final class _RootHarness {
       native.handleMessage,
     );
     if (platform == _TestPlatform.linux) {
+      messenger.setMockStreamHandler(
+        _themeEvents,
+        MockStreamHandler.inline(onListen: (_, _) {}),
+      );
       messenger.setMockMethodCallHandler(
         const MethodChannel('yaru_window'),
         (call) async => call.method == 'state' ? <String, Object?>{} : null,
@@ -519,6 +526,7 @@ final class _RootHarness {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMessageHandler(platform.weekdayChannel, null);
     if (platform == _TestPlatform.linux) {
+      messenger.setMockStreamHandler(_themeEvents, null);
       messenger.setMockMethodCallHandler(
         const MethodChannel('yaru_window'),
         null,

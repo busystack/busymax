@@ -85,7 +85,7 @@ integrity=(python3 tool/verify_upstream_packages.py --sdk "$flutter_sdk"
   --require-target android-release)
 "${integrity[@]}"
 
-# Flutter 3.50.1's pub get writes a debug registrant. A --no-pub build skips
+# Flutter's pub get writes a debug registrant. A --no-pub build skips
 # release regeneration, so invoke the pinned SDK's generator directly.
 cp -- "$registrant" "$temporary/GeneratedPluginRegistrant.java"
 cat > "$temporary/generate.dart" <<'DART'

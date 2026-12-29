@@ -66,6 +66,7 @@ void main() {
     for (final name in [
       'io.busystack.busymax/gtk_theme_colors',
       'io.busystack.busymax/gtk_font_settings',
+      'system_theme_events/switch_callback',
       'yaru_window',
       'yaru_window/events',
     ]) {

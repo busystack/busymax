@@ -94,7 +94,7 @@ the scenarios exercised and the five representations that stock Nextcloud
 
 ## Build from source
 
-BusyMax requires Flutter **3.50.1** and its bundled Dart **3.14.0** SDK.
+BusyMax requires Flutter **3.50.4** and its bundled Dart **3.14.4** SDK.
 On Windows, complete the [Windows development setup](docs/development.md#windows-development)
 before running `flutter pub get`.
 

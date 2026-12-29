@@ -31,7 +31,7 @@ void main() {
     final setup = steps.singleWhere(
       (step) => step['uses']?.startsWith('subosito/flutter-action@') == true,
     );
-    expect(setup['with']['flutter-version'], '3.50.1');
+    expect(setup['with']['flutter-version'], '3.50.4');
     final commands = steps.where((step) => step['run'] != null).toList();
     final identity = commands.indexWhere(
       (step) => step['run'].contains('BusyStack.BusyMax.CI'),

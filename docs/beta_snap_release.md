@@ -48,8 +48,8 @@ server-side credential. See [Google's OAuth overview](https://developers.google.
 
 ## One supported build command
 
-Use Linux amd64, system Python 3.11+ with PyYAML, Flutter **3.50.1** with
-bundled Dart **3.14.0**, Snapcraft **9.3.0**, snapd, VM-capable LXD,
+Use Linux amd64, system Python 3.11+ with PyYAML, Flutter **3.50.4** with
+bundled Dart **3.14.4**, Snapcraft **9.3.0**, snapd, VM-capable LXD,
 `squashfs-tools`, `dbus-run-session`, Xvfb and the
 [Linux build dependencies](development.md). Prepare the official Linux debug
 and release engine caches before running the builder. It checks the installed
@@ -79,9 +79,9 @@ Each build gets a detached checkout, private home, Pub cache and scratch
 directory. `TMPDIR`, `TMP` and `TEMP` point at the workspace scratch directory.
 Only the origin fetch and host Snap/LXD clients use the host home. The
 builder ignores inherited build defines, SDK mirrors and development overrides.
-On a full temporary filesystem Flutter 3.50.1 can lose the pending compilation
-request while copying a listener kernel. In a controlled run this left the
-runner and compiler idle at 163 tests even after the workers released space.
+In a controlled run with Flutter 3.50.1, a full temporary filesystem caused a
+pending compilation request to be lost while copying a listener kernel. The
+runner and compiler stayed idle at 163 tests even after workers freed space.
 The builder checks capacity immediately before testing and limits concurrent
 copies. The check cannot guarantee space against competing writers.
 

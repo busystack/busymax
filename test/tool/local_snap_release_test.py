@@ -6,12 +6,15 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('local_release', ROOT / 'tool/release/build_snap_local.py')
@@ -46,6 +49,9 @@ class LocalReleaseTest(unittest.TestCase):
             target = self.source / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
+        self.version = yaml.safe_load((self.source / 'pubspec.yaml').read_text())['version']
+        android = (self.source / 'android/app/build.gradle.kts').read_text()
+        self.version_code = int(re.search(r'^\s*versionCode\s*=\s*(\d+)\s*$', android, re.M)[1])
 
     def source_runner(self, args, cwd, **kwargs):
         if args[1:3] == ['rev-parse', 'HEAD']:
@@ -118,24 +124,27 @@ class LocalReleaseTest(unittest.TestCase):
             return self.source_runner(args, cwd, **kwargs)
         with patch.object(release, 'run', side_effect=runner):
             with self.assertRaisesRegex(release.ReleaseError, 'tracked by Git'):
-                release.checkout_gate(self.source, '0.5.1', b'fixture-secret', 12, runner)
+                release.checkout_gate(self.source, self.version, b'fixture-secret', self.version_code, runner)
 
     def test_tracked_secret_and_override_and_old_code_rejected_in_exact_checkout(self):
         self.source_files()
         for name in ('pubspec_overrides.yaml', 'release.local.json', 'busymax-oauth.json', 'newline\nfile'):
             (self.source / name).write_bytes(b'private-value')
             with self.subTest(name=name), self.assertRaisesRegex(release.ReleaseError, 'tracked'):
-                release.checkout_gate(self.source, '0.5.1', b'private-value', 12, lambda *a, **k: name + '\0')
+                release.checkout_gate(self.source, self.version, b'private-value', self.version_code,
+                                      lambda *a, **k: name + '\0')
         with self.assertRaisesRegex(release.ReleaseError, 'version code'):
-            release.checkout_gate(self.source, '0.5.1', b'private-value', 14, self.source_runner)
-        release.checkout_gate(self.source, '0.5.1', b'private-value', 12, self.source_runner)
+            release.checkout_gate(self.source, self.version, b'private-value', self.version_code + 1,
+                                  self.source_runner)
+        release.checkout_gate(self.source, self.version, b'private-value', self.version_code, self.source_runner)
 
     def test_wrong_source_version_rejected(self):
         self.source_files()
         for old in ['0.2.4', '0.3.0', '0.3.2']:
             (self.source / 'pubspec.yaml').write_text(f'version: {old}\n')
             with self.assertRaisesRegex(release.ReleaseError, 'metadata'):
-                release.checkout_gate(self.source, '0.5.1', b'fixture-secret', 12, self.source_runner)
+                release.checkout_gate(self.source, self.version, b'fixture-secret', self.version_code,
+                                      self.source_runner)
 
     def test_wrong_revision_rejected(self):
         with patch.object(release, 'run', side_effect=self.source_runner):

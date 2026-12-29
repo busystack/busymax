@@ -5,14 +5,14 @@ and Windows. Release packaging has separate procedures linked below.
 
 ## Shared setup
 
-BusyMax development and CI use Flutter **3.50.1** and the Dart **3.14.0** SDK
+BusyMax development and CI use Flutter **3.50.4** and the Dart **3.14.4** SDK
 bundled with that Flutter installation. Use the bundled `dart` executable; do
 not mix Flutter with a different global Dart SDK. The `pubspec.yaml` constraint
 `sdk: ^3.14.0` is the Dart language/package compatibility constraint. It is not
 the repository's build-toolchain version.
 
 The workflows verify the selected SDK with `tool/verify_flutter_sdk.dart`.
-After installing Flutter 3.50.1, prepare the checkout in this order:
+After installing Flutter 3.50.4, prepare the checkout in this order:
 
 ```bash
 flutter pub get --enforce-lockfile
@@ -173,7 +173,7 @@ x86, ARM64, MSI, and EXE installers are outside the supported target.
 
 Install:
 
-- Flutter 3.50.1 with Windows desktop enabled;
+- Flutter 3.50.4 with Windows desktop enabled;
 - Visual Studio 2022 with **Desktop development with C++**, the x64 MSVC
   toolchain, and CMake tools;
 - Windows SDK `10.0.26100.0` or newer; and
@@ -222,7 +222,7 @@ Before running Flutter against an existing QA installation, compare the
 installed APK's signing certificate to the built APK using Android build-tools
 `apksigner verify --print-certs`. Use `adb install -r -t` to check that the
 update succeeds. A signing mismatch or a failed update leaves the installed
-QA package in place. Flutter 3.50.1 can uninstall on an install error even with
+QA package in place. Flutter 3.50.4 can uninstall on an install error even with
 `--no-uninstall`, which applies to cleanup after the test.
 
 ### Native HTTP reuse regression
