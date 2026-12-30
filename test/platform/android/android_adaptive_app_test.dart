@@ -2141,48 +2141,57 @@ void main() {
       final next = today.add(const Duration(days: 1));
       final nextDay =
           '${next.year.toString().padLeft(4, '0')}-${next.month.toString().padLeft(2, '0')}-${next.day.toString().padLeft(2, '0')}';
-      final master = <String, Object?>{
-        'id': 'invitation',
-        'iCalUID': 'series@example.test',
-        'summary': 'Invitation event',
-        'start': {'date': day},
-        'end': {'date': nextDay},
-        'recurrence': ['RRULE:FREQ=DAILY;COUNT=2'],
-        'reminders': {'useDefault': false, 'overrides': <Object>[]},
+      // Android can fetch authoritative Microsoft series. Retired Google
+      // accounts can only export their cached occurrence.
+      final recurrence = {
+        'pattern': {'type': 'daily', 'interval': 1},
+        'range': {
+          'type': 'numbered',
+          'startDate': day,
+          'numberOfOccurrences': 2,
+          'recurrenceTimeZone': 'UTC',
+        },
       };
-      final client = GoogleCalendarApiClient(
+      final client = MicrosoftCalendarApiClient(
         httpClient: MockClient((request) async {
-          if (request.url.path.endsWith('/events/invitation')) {
-            return http.Response(jsonEncode(master), 200);
-          }
-          if (request.url.path.endsWith('/events')) {
-            expect(request.url.queryParameters['showDeleted'], 'true');
+          expect(request.url.path, endsWith('/events/invitation'));
+          if (request.url.queryParameters[r'$expand'] ==
+              'exceptionOccurrences') {
             return http.Response(
-              jsonEncode({
-                'items': [master],
-              }),
+              '{"exceptionOccurrences":[],"cancelledOccurrences":[]}',
               200,
             );
           }
-          return http.Response('unexpected export request', 404);
+          return http.Response(
+            jsonEncode({
+              'id': 'invitation',
+              'type': 'seriesMaster',
+              'uid': 'series@example.test',
+              'subject': 'Invitation event',
+              'isAllDay': true,
+              'start': {'dateTime': '${day}T00:00:00', 'timeZone': 'UTC'},
+              'end': {'dateTime': '${nextDay}T00:00:00', 'timeZone': 'UTC'},
+              'recurrence': recurrence,
+            }),
+            200,
+          );
         }),
-        baseUri: Uri.parse('https://www.googleapis.com'),
+        baseUri: Uri.parse('https://graph.microsoft.com/v1.0'),
+        responseTimeZone: 'UTC',
       );
       final harness = await _pumpApp(
         tester,
         AppSettings.defaults().copyWith(
           androidScheduleViewMode: ScheduleViewMode.day,
         ),
-        populated: true,
-        googleSharingClient: client,
+        seedDatabase: _seedAndroidMicrosoftSchedule,
+        calendarClient: client,
       );
       addTearDown(harness.dispose);
       await (harness.database.update(
         harness.database.calendarEvents,
       )..where((row) => row.id.equals('invitation'))).write(
-        const CalendarEventsCompanion(
-          recurrenceJson: Value('["RRULE:FREQ=DAILY;COUNT=2"]'),
-        ),
+        CalendarEventsCompanion(recurrenceJson: Value(jsonEncode(recurrence))),
       );
       await tester.pumpAndSettle();
       await _openAndroidItemSearch(tester, '');
@@ -2204,8 +2213,14 @@ void main() {
       });
       await tester.tap(find.text('Entire series'));
       await tester.pumpAndSettle();
+      // Graph reads the master and exceptions on separate event-loop turns
+      // without scheduling frames between the two responses.
+      for (var attempt = 0; attempt < 20 && exported == null; attempt++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump();
+      }
       expect(exported, contains('UID:series@example.test'));
-      expect(exported, contains('RRULE:FREQ=DAILY;COUNT=2'));
+      expect(exported, contains('RRULE:FREQ=DAILY;INTERVAL=1;COUNT=2'));
       expect(
         await harness.database.select(harness.database.pendingOps).get(),
         isEmpty,
@@ -9995,6 +10010,10 @@ Future<_AndroidAppHarness> _pumpApp(
         feedbackSubmissionServiceProvider.overrideWithValue(feedbackService),
       if (calendarClient != null)
         calendarRemoteApiClientForAccountProvider.overrideWith(
+          (ref, accountId) => calendarClient,
+        ),
+      if (calendarClient is MicrosoftCalendarApiClient)
+        microsoftCalendarApiClientForAccountProvider.overrideWith(
           (ref, accountId) => calendarClient,
         ),
       if (googleSharingClient != null)
