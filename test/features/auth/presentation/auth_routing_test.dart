@@ -156,6 +156,7 @@ void main() {
         container
             .read(appRouterProvider)
             .go('/settings?page=accounts&reconnect=legacy-local');
+        await _authorizeGoogleReconnect(tester);
         await _waitForAccountAction(
           tester,
           find.byKey(
@@ -373,6 +374,9 @@ void main() {
         await tester.ensureVisible(find.text('Reconnect this account'));
         await tester.tap(find.text('Reconnect this account'));
         await tester.pumpAndSettle();
+        if (provider == BusyProvider.google) {
+          await _authorizeGoogleReconnect(tester);
+        }
         expect(
           find.byKey(const ValueKey('registration-methods-dialog')),
           findsNothing,
@@ -809,7 +813,7 @@ void main() {
       final action = find.byKey(const ValueKey('account-recovery-account-1'));
       await tester.ensureVisible(action);
       await tester.tap(action);
-      await tester.pumpAndSettle();
+      await _authorizeGoogleReconnect(tester);
       final replacement = find.byKey(
         const ValueKey('replace-registration-recovery-account-1'),
       );
@@ -1716,7 +1720,7 @@ void main() {
       await _openAccountDetails(tester, 'google:reconnect');
       await tester.ensureVisible(action);
       await tester.tap(action);
-      await tester.pumpAndSettle();
+      await _authorizeGoogleReconnect(tester);
       await tester.pump();
 
       final sessionWhileReconnecting = container.read(
@@ -1753,6 +1757,13 @@ void main() {
       await _disposeApp(tester);
     },
   );
+}
+
+Future<void> _authorizeGoogleReconnect(WidgetTester tester) async {
+  final connect = find.byKey(const ValueKey('google-services-authorize'));
+  await _waitForAccountAction(tester, connect);
+  await tester.tap(connect);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _waitForAccountAction(WidgetTester tester, Finder action) async {
