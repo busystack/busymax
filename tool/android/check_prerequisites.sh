@@ -46,11 +46,14 @@ check_jdk "$java_bin" 'Gradle'
 flutter_java="$("$flutter_bin" doctor -v | sed -n 's/^.*Java binary at: //p')"
 check_jdk "$flutter_java" 'Flutter'
 
-# Gradle 9.5.0, https://gradle.org/release-checksums/
+# Gradle 9.9.4, https://gradle.org/release-checksums/
 wrapper_jar="$repo_root/android/gradle/wrapper/gradle-wrapper.jar"
+wrapper_properties="$repo_root/android/gradle/wrapper/gradle-wrapper.properties"
 if [[ ! -x "$repo_root/android/gradlew" ]] ||
-    ! echo "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  $wrapper_jar" | sha256sum --check; then
-  echo 'Restore the Gradle 9.5.0 Wrapper from the repository.' >&2
+    ! grep -Fxq 'distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.4-all.zip' "$wrapper_properties" ||
+    ! grep -Fxq 'distributionSha256Sum=69da9326e9172e435e986b750a438985ebd0b5ba2b908150f4e04b3be18f15d1' "$wrapper_properties" ||
+    ! echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  $wrapper_jar" | sha256sum --check; then
+  echo 'Restore the Gradle 9.9.4 Wrapper from the repository.' >&2
   exit 1
 fi
 
@@ -99,6 +102,6 @@ if $require_signing; then
   done
 fi
 
-echo 'PASSED: Flutter 3.50.4, bundled Dart 3.14.4, JDK 17, Gradle 9.5.0 Wrapper, Android API 37, and Build Tools 37.0.0 are available.'
+echo 'PASSED: Flutter 3.50.4, bundled Dart 3.14.4, JDK 17, Gradle 9.9.4 Wrapper, Android API 37, and Build Tools 37.0.0 are available.'
 echo "Flutter: $flutter_bin"
 echo "Android SDK: $sdk_root"

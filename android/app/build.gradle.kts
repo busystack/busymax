@@ -103,7 +103,7 @@ android {
     }
 }
 
-val generateBusyMaxAndroidConfiguration by tasks.registering {
+val generateBusyMaxAndroidConfiguration = tasks.register("generateBusyMaxAndroidConfiguration") {
     val clientId = providers.provider {
         val properties = Properties()
         val file = rootProject.file("busymax.android.properties")

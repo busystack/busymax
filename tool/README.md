@@ -20,7 +20,7 @@ generated sources. Windows `-Ci -Unconfigured -Stage WindowsCompile` validates
 Microsoft setup without a managed client. Desktop Google credentials are imported by each user.
 See [desktop OAuth release prerequisites](../docs/desktop_oauth_release_checklist.md).
 Android's redirect/signing identity remains required even without the original
-Microsoft client. Use JDK 17 for Flutter and the Gradle 9.5.0 Wrapper as
+Microsoft client. Use JDK 17 for Flutter and the Gradle 9.9.4 Wrapper as
 described in [Android setup](../docs/android_setup.md).
 
 ## Linux and Snap
