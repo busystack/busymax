@@ -116,10 +116,14 @@ void main() {
     expect(find.byIcon(Icons.book_outlined), findsWidgets);
 
     await tester.tap(note);
-    final detailsSheet = find.byKey(
+    final detailsBody = find.byKey(
       const ValueKey('android-schedule-details-scroll'),
     );
-    await waitJournalWidget(tester, detailsSheet);
+    await waitJournalWidget(tester, detailsBody);
+    final detailsSheet = find.ancestor(
+      of: detailsBody,
+      matching: find.byType(BottomSheet),
+    );
     await waitJournalWidget(tester, find.byTooltip('Edit journal entry'));
     expect(find.byType(JournalPane), findsNothing);
     expect(
@@ -127,7 +131,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: detailsSheet, matching: find.text('No date')),
+      find.descendant(of: detailsBody, matching: find.text('No date')),
       findsOneWidget,
     );
     final actions = find.descendant(
@@ -140,7 +144,7 @@ void main() {
       lessThan(
         tester
             .getTopLeft(
-              find.descendant(of: detailsSheet, matching: find.text('No date')),
+              find.descendant(of: detailsBody, matching: find.text('No date')),
             )
             .dy,
       ),
@@ -257,17 +261,20 @@ void main() {
     );
     await waitJournalWidget(tester, month.hitTestable());
     await tester.tap(month.hitTestable());
-    final more = find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is TextButton &&
-              widget.child is Text &&
-              RegExp(r'^\+?\d+ more$')
-                  .hasMatch((widget.child as Text).data ?? ''),
-        )
-        .hitTestable();
-    await waitJournalWidget(tester, more);
-    await tester.tap(more);
+    final more = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextButton &&
+          widget.child is Text &&
+          RegExp(r'^\+?\d+ more$').hasMatch((widget.child as Text).data ?? ''),
+    );
+    final monthGrid = find.descendant(
+      of: find.byKey(const ValueKey('android-month-grid')),
+      matching: find.byType(Scrollable),
+    );
+    await waitJournalWidget(tester, monthGrid);
+    await tester.scrollUntilVisible(more, 180, scrollable: monthGrid);
+    await waitJournalWidget(tester, more.hitTestable());
+    await tester.tap(more.hitTestable());
     final list = find.descendant(
       of: find.byType(BottomSheet),
       matching: find.byType(Scrollable),
