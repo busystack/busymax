@@ -1265,6 +1265,11 @@ class _AndroidEventEditorState
       }
       if (!mounted) return;
       if (_provider == BusyProvider.deviceCalendars) {
+        if (draft.eventId == null) {
+          // Persist the submission ID before crossing into Calendar Provider.
+          await recovery.flush();
+          if (!mounted) return;
+        }
         await ref
             .read(deviceCalendarsProvider)
             .write(

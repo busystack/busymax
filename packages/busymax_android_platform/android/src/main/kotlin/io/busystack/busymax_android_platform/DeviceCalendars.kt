@@ -32,6 +32,8 @@ internal object DeviceCalendarPolicy {
         !rule.isNullOrBlank() && !seriesSyncId.isNullOrBlank()
 }
 
+internal class UncertainCalendarCreation : IllegalStateException()
+
 /** Ordinary app operations only. No adapter flags, account changes or remote calls. */
 internal class DeviceCalendars(private val resolver: ContentResolver) {
     private fun query(uri: Uri, fields: Array<String>, where: String? = null,
@@ -123,6 +125,17 @@ internal class DeviceCalendars(private val resolver: ContentResolver) {
         val expected = args["event"] as? Map<*, *>
         val id = expected?.get(E._ID) as? Long ?: (expected?.get(E._ID) as? Int)?.toLong()
         val deleting = args["delete"] == true
+        val marker = (args["creationMarker"] as? String)?.let {
+            require(expected == null && !deleting && it.matches(Regex("[0-9a-f]{64}")))
+            "busymax:device-calendar-creation:$it"
+        }
+        val markerSelection = "${E.CALENDAR_ID}=? AND ${E.CUSTOM_APP_URI}=?"
+        if (args["recoverCreation"] == true) {
+            checkNotNull(marker)
+            val matches = query(E.CONTENT_URI, arrayOf(E._ID), markerSelection, arrayOf(calendar, marker))
+            if (matches.size != 1) throw UncertainCalendarCreation()
+            return
+        }
         // Recheck the identity in the provider transaction. A provider reset
         // can recycle the numeric calendar ID between discovery and the write.
         val operations = arrayListOf(
@@ -163,6 +176,12 @@ internal class DeviceCalendars(private val resolver: ContentResolver) {
             check(!expected[E.ORIGINAL_SYNC_ID]?.toString().isNullOrBlank())
         }
         if (existing == null) values.put(E.CALENDAR_ID, calendar.toLong())
+        if (marker != null) {
+            operations.add(Op.newAssertQuery(E.CONTENT_URI)
+                .withSelection(markerSelection, arrayOf(calendar, marker))
+                .withExpectedCount(0).build())
+            values.put(E.CUSTOM_APP_URI, marker)
+        }
         for (field in listOf(E.TITLE, E.DESCRIPTION, E.EVENT_LOCATION)) {
             if (args.containsKey(field)) values.put(field, args[field] as? String)
         }
@@ -197,8 +216,27 @@ internal class DeviceCalendars(private val resolver: ContentResolver) {
         }
         if (!deleting && args.containsKey("minutes")) {
             check(source["alerts"] == true && !occurrence)
-            if (!insert) operations.add(Op.newDelete(R.CONTENT_URI).withSelection(
-                "${R.EVENT_ID}=? AND ${R.METHOD}=?", arrayOf(id.toString(), R.METHOD_ALERT.toString())).build())
+            if (!insert) {
+                val reminders = args["reminders"] as List<*>
+                val alertMinutes = reminders.map { it as Map<*, *> }
+                    .filter { (it[R.METHOD] as Number).toInt() == R.METHOD_ALERT }
+                    .map { (it[R.MINUTES] as Number).toInt() }
+                val selection = "${R.EVENT_ID}=? AND ${R.METHOD}=?"
+                val selectionArgs = arrayOf(id.toString(), R.METHOD_ALERT.toString())
+                // Assert the multiset in the same transaction as replacement.
+                // Counts alone miss another app changing the alert time.
+                operations.add(Op.newAssertQuery(R.CONTENT_URI)
+                    .withSelection(selection, selectionArgs)
+                    .withExpectedCount(alertMinutes.size).build())
+                for ((minute, count) in alertMinutes.groupingBy { it }.eachCount()) {
+                    operations.add(Op.newAssertQuery(R.CONTENT_URI)
+                        .withSelection("$selection AND ${R.MINUTES}=?", selectionArgs + minute.toString())
+                        .withExpectedCount(count).build())
+                }
+                operations.add(Op.newDelete(R.CONTENT_URI)
+                    .withSelection(selection, selectionArgs)
+                    .withExpectedCount(alertMinutes.size).build())
+            }
             val minutes = (args["minutes"] as Number).toInt()
             if (minutes >= 0) {
                 val alarm = Op.newInsert(R.CONTENT_URI).withValue(R.METHOD, R.METHOD_ALERT).withValue(R.MINUTES, minutes)

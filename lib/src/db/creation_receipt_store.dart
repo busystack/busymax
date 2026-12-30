@@ -40,6 +40,28 @@ final class CreationReceiptStore {
     return (resultId: resultId, created: true);
   });
 
+  /// Reserve before crossing a database boundary. An existing reservation
+  /// without a result may already have committed in the external provider.
+  Future<void> createExternalEventOnce({
+    required String id,
+    required String resultId,
+    required Future<void> Function({required bool recoverOnly}) create,
+  }) async {
+    final inserted = await _database.customUpdate(
+      "INSERT OR IGNORE INTO creation_receipts (kind, creation_id) VALUES ('event', ?)",
+      variables: [Variable(id)],
+      updates: {_database.creationReceipts},
+      updateKind: UpdateKind.insert,
+    );
+    if (await hasCommitted(CreationKind.event, id)) return;
+
+    await create(recoverOnly: inserted == 0);
+    await (_database.update(
+          _database.creationReceipts,
+        )..where((row) => row.kind.equals('event') & row.creationId.equals(id)))
+        .write(CreationReceiptsCompanion(resultId: Value(resultId)));
+  }
+
   SimpleSelectStatement<$CreationReceiptsTable, CreationReceipt> _receipt(
     CreationKind kind,
     String id,

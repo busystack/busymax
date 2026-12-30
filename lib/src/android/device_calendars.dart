@@ -44,11 +44,26 @@ class DeviceCalendar {
 }
 
 class DeviceCalendars {
-  DeviceCalendars(this.db, this.accounts, this.gate, this.platform);
+  DeviceCalendars(
+    this.db,
+    this.accounts,
+    this.gate,
+    this.platform, {
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
   final AppDatabase db;
   final AccountsRepository accounts;
   final CrossEngineAccountGate gate;
   final BusyMaxAndroidPlatform platform;
+  final DateTime Function() _now;
+
+  ({DateTime start, DateTime end}) get _projectionWindow {
+    final utc = _now().toUtc();
+    return (
+      start: DateTime.utc(utc.year - 1, utc.month),
+      end: DateTime.utc(utc.year + 1, utc.month),
+    );
+  }
 
   Future<List<DeviceCalendar>> discover() async =>
       (await platform.deviceCalendars()).map(DeviceCalendar.new).toList();
@@ -179,12 +194,9 @@ class DeviceCalendars {
     try {
       final available = {for (final c in await discover()) c.id: c};
       final write = await platform.hasCalendarPermission(write: true);
-      final now = DateTime.now().toUtc();
-      final start = DateTime.utc(
-        now.year - 1,
-        now.month,
-      ).millisecondsSinceEpoch;
-      final end = DateTime.utc(now.year + 1, now.month).millisecondsSinceEpoch;
+      final window = _projectionWindow;
+      final start = window.start.millisecondsSinceEpoch;
+      final end = window.end.millisecondsSinceEpoch;
       for (final source in sources) {
         final calendar = available[source.id];
         if (calendar == null || !calendar.active) {
@@ -384,43 +396,61 @@ class DeviceCalendars {
           draft.startTimeZone != baseline.startTimeZone ||
           draft.endTimeZone != baseline.endTimeZone;
       final recurrence = draft.recurrence;
-      Future<void> commit() => platform.mutateDeviceEvent({
-        'source': jsonDecode(source.rawJson!),
-        'event': raw?['event'],
-        'delete': delete,
-        'occurrence':
-            draft.recurringMutationScope ==
-            RecurringEventMutationScope.singleOccurrence,
-        'original': raw?['begin'],
-        if (!delete) ...{
-          if (baseline == null || draft.title != baseline.title)
-            'title': draft.title,
-          if (draft.description != baseline?.description)
-            'description': draft.description,
-          if ((draft.location ?? '') != (baseline?.location ?? ''))
-            'eventLocation': draft.location,
-          if (timing ||
-              draft.recurringMutationScope ==
-                  RecurringEventMutationScope.singleOccurrence) ...{
-            'start': instant(draft.start!, zone),
-            'end': instant(draft.end!, endZone),
-            'zone': zone,
-            'endZone': endZone,
-            'allDay': draft.allDay,
-          },
-          if (minutes != null) 'minutes': minutes,
-          if (baseline == null && recurrence is Map)
-            'rule': (recurrence['rules'] as List).firstOrNull,
-        },
-      });
+      final creating = !delete && baseline == null;
+      if (creating) {
+        final window = _projectionWindow;
+        final start = instant(draft.start!, zone);
+        if (start < window.start.millisecondsSinceEpoch ||
+            start >= window.end.millisecondsSinceEpoch) {
+          final first = window.start.toIso8601String().substring(0, 10);
+          final end = window.end.toIso8601String().substring(0, 10);
+          throw StateError(
+            'Device calendar events must start on or after $first and before '
+            '$end (UTC). Choose a date in this range or use your system calendar.',
+          );
+        }
+      }
+      Future<void> commit({bool recoverOnly = false}) =>
+          platform.mutateDeviceEvent({
+            if (creating && creationId != null) ...{
+              'creationMarker': _key([creationId]),
+              'recoverCreation': recoverOnly,
+            },
+            if (minutes != null && original != null)
+              'reminders': raw?['reminders'],
+            'source': jsonDecode(source.rawJson!),
+            'event': raw?['event'],
+            'delete': delete,
+            'occurrence':
+                draft.recurringMutationScope ==
+                RecurringEventMutationScope.singleOccurrence,
+            'original': raw?['begin'],
+            if (!delete) ...{
+              if (baseline == null || draft.title != baseline.title)
+                'title': draft.title,
+              if (draft.description != baseline?.description)
+                'description': draft.description,
+              if ((draft.location ?? '') != (baseline?.location ?? ''))
+                'eventLocation': draft.location,
+              if (timing ||
+                  draft.recurringMutationScope ==
+                      RecurringEventMutationScope.singleOccurrence) ...{
+                'start': instant(draft.start!, zone),
+                'end': instant(draft.end!, endZone),
+                'zone': zone,
+                'endZone': endZone,
+                'allDay': draft.allDay,
+              },
+              if (minutes != null) 'minutes': minutes,
+              if (baseline == null && recurrence is Map)
+                'rule': (recurrence['rules'] as List).firstOrNull,
+            },
+          });
       if (creationId != null && original == null) {
-        await CreationReceiptStore(db).createOnce(
-          kind: CreationKind.event,
+        await CreationReceiptStore(db).createExternalEventOnce(
           id: creationId,
-          create: () async {
-            await commit();
-            return source.id;
-          },
+          resultId: source.id,
+          create: commit,
         );
       } else {
         await commit();

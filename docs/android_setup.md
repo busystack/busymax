@@ -44,7 +44,13 @@ Android app settings, then reopen BusyMax. Workers never request permission.
 BusyMax uses the public [Calendar Provider](https://developer.android.com/identity/providers/calendar-provider).
 It works without Play services if a compatible provider is installed. Selected
 calendars expose timed and all-day events in a rolling two-year window starting
-twelve months before the current month. Android expands recurring instances.
+twelve months before the current month. New events must start within this
+window, using UTC boundaries. To create an event outside it, use the system
+calendar. Android expands recurring instances.
+
+If BusyMax is interrupted while creating an event, it looks for the original
+save when you resubmit the recovered draft. If the provider cannot confirm the
+previous save, check the system calendar before starting a new draft.
 BusyMax reads organizers, guests, invitation responses and alert reminders.
 It supports local event creation, editing and deletion subject to permissions.
 Use the system calendar app for invitation management, advanced recurrence

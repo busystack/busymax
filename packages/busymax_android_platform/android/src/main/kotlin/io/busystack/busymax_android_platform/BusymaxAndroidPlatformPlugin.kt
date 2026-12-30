@@ -401,6 +401,9 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
                             else -> { calendars.mutate(call.arguments as Map<*, *>); null }
                         }
                         postSuccess(result, data)
+                    } catch (_: UncertainCalendarCreation) {
+                        postError(result, "calendar/creation-uncertain",
+                            "BusyMax could not confirm the previous save. Check the system calendar before creating a new event.", null)
                     } catch (error: Exception) {
                         postError(result, "calendar/unavailable", "Calendar changed or unavailable.", null)
                     }

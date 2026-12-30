@@ -69,6 +69,7 @@ void main() {
   late List<DeviceRow> inventory, occurrences;
   late bool read, write;
   final calls = <Map>[];
+  late void Function(Map)? onMutation;
   setUp(() {
     db = AppDatabase.memoryForTests();
     accounts = AccountsRepository(database: db);
@@ -77,6 +78,7 @@ void main() {
       accounts,
       const InProcessAccountGate(),
       BusyMaxAndroidPlatform(methodChannel: channel),
+      now: () => DateTime.utc(2026, 3, 15),
     );
     read = true;
     write = true;
@@ -86,6 +88,7 @@ void main() {
     ];
     occurrences = [instance];
     calls.clear();
+    onMutation = null;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'hasCalendarPermission':
@@ -102,6 +105,7 @@ void main() {
           return occurrences;
         case 'mutateDeviceEvent':
           calls.add(call.arguments as Map);
+          onMutation?.call(calls.last);
           return null;
         default:
           fail('Unexpected platform call ${call.method}');
@@ -392,6 +396,96 @@ void main() {
       expect(await db.select(db.pendingOps).get(), isEmpty);
     },
   );
+  test(
+    'interrupted event creation only looks up the original provider marker',
+    () async {
+      final source = await enable();
+      final draft = EventEditorDraft.newEvent(
+        accountId: source.accountId,
+        sourceId: source.id,
+        providerCalendarId: source.id,
+        start: DateTime.utc(2026, 3, 8, 12),
+        end: DateTime.utc(2026, 3, 8, 13),
+      ).copyWith(title: 'Opened in both calendars');
+      final persistedMarkers = <Object?>[];
+      var interrupted = true;
+      onMutation = (command) {
+        final marker = command['creationMarker'];
+        if (command['recoverCreation'] == true) {
+          if (!persistedMarkers.contains(marker)) {
+            throw PlatformException(code: 'calendar/creation-uncertain');
+          }
+          return;
+        }
+        persistedMarkers.add(marker);
+        if (interrupted) throw PlatformException(code: 'channel-closed');
+      };
+
+      Future<void> submit() =>
+          service.write(draft, localZone: 'UTC', creationId: 'interrupted');
+      await expectLater(submit(), throwsA(isA<PlatformException>()));
+      final reservation = await db.select(db.creationReceipts).getSingle();
+      expect(reservation.resultId, isNull);
+
+      interrupted = false;
+      final marker = persistedMarkers.removeLast();
+      await expectLater(submit(), throwsA(isA<PlatformException>()));
+      expect(calls.last['recoverCreation'], true);
+      expect(persistedMarkers, isEmpty);
+
+      persistedMarkers.add(marker);
+      await submit();
+      await submit();
+      expect(calls.map((c) => c['recoverCreation']), [false, true, true]);
+      expect(calls.map((c) => c['creationMarker']), everyElement(marker));
+      expect(
+        (await db.select(db.creationReceipts).getSingle()).resultId,
+        source.id,
+      );
+    },
+  );
+
+  test(
+    'device event creation enforces the same UTC dates as projection',
+    () async {
+      final source = await enable();
+      Future<void> submit(DateTime start) => service.write(
+        EventEditorDraft.newEvent(
+          accountId: source.accountId,
+          sourceId: source.id,
+          providerCalendarId: source.id,
+          start: start,
+          end: start.add(const Duration(days: 1)),
+        ).copyWith(title: 'Window boundary', allDay: true),
+        localZone: 'UTC',
+        creationId: 'bounds',
+      );
+      for (final outside in [
+        DateTime.utc(2025, 2, 28),
+        DateTime.utc(2027, 3),
+      ]) {
+        await expectLater(submit(outside), throwsStateError);
+      }
+      expect(calls, isEmpty);
+      expect(await db.select(db.creationReceipts).get(), isEmpty);
+      await submit(DateTime.utc(2025, 3));
+      expect(
+        calls.single['start'],
+        DateTime.utc(2025, 3).millisecondsSinceEpoch,
+      );
+    },
+  );
+
+  test(
+    'replacement of event alerts passes the original reminders to the provider',
+    () async {
+      await enable();
+      final original = await draft();
+      await service.write(original, minutes: 30, localZone: 'UTC');
+      expect(calls.single['reminders'], instance['reminders']);
+    },
+  );
+
   test('Android blocks direct sync before and after migration for every trigger and recovery scope', () async {
     final auth = AuthorizationPersistence(
       database: db,

@@ -385,10 +385,14 @@ void main() {
       final label = test.label;
       final edited = '$label edited';
       final alerts = calendar.row['alerts'] == true;
+      final marker = now.microsecondsSinceEpoch
+          .toRadixString(16)
+          .padLeft(64, '0');
       Future<List<DeviceRow>> matching() => test.matching(start, end);
       expect(await matching(), isEmpty);
       try {
         await test.write({
+          'creationMarker': marker,
           'title': label,
           'description': label,
           'eventLocation': 'QA',
@@ -402,8 +406,33 @@ void main() {
         final row = (await matching()).single;
         final created = row['event'] as Map;
         expect(created['dtstart'], start.millisecondsSinceEpoch);
-        if (alerts) expect(row['reminders'], isNotEmpty);
-        await test.write({'event': created, 'title': edited});
+        await test.write({'creationMarker': marker, 'recoverCreation': true});
+        expect((await matching()).length, 1);
+        final baseline = row['reminders'] as List;
+        if (alerts) {
+          expect(baseline, isNotEmpty);
+          await test.write({
+            'event': created,
+            'reminders': baseline,
+            'minutes': 20,
+          });
+          final current = (await matching()).single;
+          // Give the provider its current event fields but stale reminder rows.
+          await expectLater(
+            test.write({
+              'event': current['event'],
+              'reminders': baseline,
+              'minutes': 15,
+            }),
+            throwsA(isA<PlatformException>()),
+          );
+          final reminders = (await matching()).single['reminders'] as List;
+          expect(reminders.map((row) => (row as Map)['minutes']), contains(20));
+        }
+        await test.write({
+          'event': (await matching()).single['event'],
+          'title': edited,
+        });
         final updated = (await matching()).single['event'] as Map;
         expect(updated['_id'], created['_id']);
         expect(updated['title'], edited);
