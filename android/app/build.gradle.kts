@@ -4,13 +4,14 @@ import java.nio.charset.StandardCharsets
 
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // Apply Flutter after AGP, which provides built-in Kotlin.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
 android {
     namespace = "io.busystack.busymax"
     compileSdk = 37
+    buildToolsVersion = "37.0.0"
     ndkVersion = flutter.ndkVersion
 
     buildFeatures {
@@ -35,7 +36,7 @@ android {
         .dir("generated/busymax/res")
         .get()
         .asFile
-    sourceSets.getByName("main").res.srcDir(generatedBusyMaxResources)
+    sourceSets.getByName("main").res.directories.add(generatedBusyMaxResources.path)
 
     val signingProperties = Properties()
     val signingPropertiesFile = rootProject.file("key.properties")
