@@ -3,17 +3,37 @@
 BusyMax Android is a beta application with package ID
 `io.busystack.busymax`, version `0.6.0`, minimum API 24, and compile/target
 API 37. The supported toolchain is Flutter 3.50.4, its bundled Dart 3.14.4,
-JDK 17, Android platform 37, and Build Tools 37.x.
+JDK 17, Android platform 37 and Build Tools 37.0.0. Flutter selects the NDK.
 
-The Android build uses Gradle 9.4.1 and Android Gradle Plugin 9.2.0 with built-in
-Kotlin. It retains the legacy AGP DSL for the resolved Android plugins. The
-included Flutter Gradle build resolves its own compile-time dependencies,
-including AGP 9.1.1, Kotlin Gradle Plugin 2.4.10 and Kotlin serialization JSON
-1.11.0. An offline build requires those artifacts in Gradle's cache.
+Use the checked-in Gradle 9.5.0 Wrapper and Android Gradle Plugin (AGP)
+9.3.1. Both BusyMax modules target Java and Kotlin JVM 17.
+`android.newDsl=true` enables the modern DSL with Flutter's public Variant API.
+`android.builtInKotlin=true` lets AGP compile Kotlin directly. Keep both flags
+explicit so Flutter's compatibility migrations preserve them. The included
+Flutter Gradle build resolves its own compiler dependencies independently.
 
-Run the prerequisite check before changing the project:
+On JDK 17, `:connectivity_plus:lintAnalyzeDebug` crashes because the lint
+parser bundled with AGP 9.3.1 calls
+[`List.removeLast()`](https://developer.android.com/build/releases/agp-9-3-0-release-notes#fixed-issues).
+The
+[lint version setting](https://developer.android.com/develop/ui/compose/tooling/lint)
+`android.experimental.lint.version=9.3.2` selects the patched lint tools
+while keeping AGP at 9.3.1. AGP prints an experimental-option warning for
+this setting. Remove it when the pinned AGP includes the fix for
+[issue 522845800](https://issuetracker.google.com/issues/522845800) and
+rerun `:app:lintDebug` on JDK 17.
+
+For Android Studio, select the project Wrapper and JDK 17 under **Settings →
+Build, Execution, Deployment → Build Tools → Gradle**. The repository pins the
+Gradle daemon to Java 17. Flutter can select Studio's bundled JDK independently
+of `JAVA_HOME`. Set its JDK explicitly and check the selection with
+`flutter doctor -v`. The Flutter setting applies to other projects too.
 
 ```sh
+export JAVA_HOME=/path/to/jdk-17
+export PATH="$JAVA_HOME/bin:$PATH"
+export ANDROID_SDK_ROOT=/path/to/android-sdk
+flutter config --jdk-dir="$JAVA_HOME"
 tool/android/check_prerequisites.sh
 cp android/busymax.android.properties.example android/busymax.android.properties
 ```
@@ -148,17 +168,24 @@ A white screen with `MissingPluginException` for `yaru_window` and a stack frame
 in `main_linux.dart` means the Linux entrypoint was launched on Android. Stop
 that run and launch **BusyMax Android**; hot reload does not change entrypoints.
 
-On a fresh checkout, the complete non-device verification command is:
+After selecting JDK 17 for Flutter and the Wrapper as described above, run
+the full set of checks that do not require a device from a clean checkout.
 
 ```sh
-export JAVA_HOME=/path/to/jdk-17
-export ANDROID_SDK_ROOT=/path/to/android-sdk
 tool/android/verify.sh
 ```
 
-It enforces the lockfile, regenerates localization and Drift output, checks
-generated consistency and formatting, runs analysis, platform boundaries, the
-complete Flutter suite, native plugin unit tests, and Android lint.
+It checks the Wrapper JAR against the [published Gradle checksum](https://gradle.org/release-checksums/).
+The Wrapper verifies the complete distribution ZIP against `distributionSha256Sum`
+on download. Verification also enforces the lockfile, regenerates localization
+and Drift output, checks generated files and formatting, and runs static
+analysis, platform boundary checks, the complete Flutter suite, native plugin
+unit tests and Android lint.
+
+The locked plugin graph supports the modern DSL. Gradle's `--warning-mode all`
+still reports deprecated Groovy property assignment in `flutter_local_notifications`
+22.3.0, `system_theme` 3.3.1 and `workmanager_android` 0.10.10. Review these
+upstream scripts before a future Gradle major upgrade.
 
 The release script verifies the pinned Flutter SDK and resolved Pub packages,
 then uses Flutter's release plugin generator before compiling with `--no-pub`.

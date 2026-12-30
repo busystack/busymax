@@ -149,8 +149,10 @@ and [Windows development guide](docs/development.md).
 
 ### Android
 
-Android requires JDK 17, Android SDK platform 37, and Build Tools 37.x. The minimum supported
-Android API level is 24.
+Android requires JDK 17, SDK platform 37 and Build Tools 37.0.0. The minimum
+API level is 24. The repository's Gradle 9.5.0 Wrapper runs Android Gradle
+Plugin 9.3.1 with the modern DSL and built-in Kotlin. Follow
+[Android setup](docs/android_setup.md) to select JDK 17 for Flutter and Android Studio.
 
 ```sh
 tool/android/check_prerequisites.sh

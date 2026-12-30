@@ -1,7 +1,7 @@
 # Development
 
-This guide is the shared setup and validation entry point for BusyMax on Linux
-and Windows. Release packaging has separate procedures linked below.
+This guide covers shared setup and validation for BusyMax on Linux, Windows
+and Android. Release packaging has separate procedures linked below.
 
 ## Shared setup
 
@@ -195,6 +195,25 @@ Startup-folder substitute. Windows notification display, cancellation, and
 action callbacks require installed package identity, so exercise them with the
 test-signed MSIX described in [Windows packaging](windows_packaging.md).
 
+### Android build checks
+
+Follow [Android setup](android_setup.md) to select JDK 17 and install the
+Android SDK. Run `tool/android/verify.sh` on a clean checkout. It uses the
+same Gradle 9.5.0 Wrapper as Flutter and Android CI. For a focused native check,
+run the following after locked dependency resolution.
+
+```sh
+android/gradlew -p android --version
+android/gradlew -p android :busymax_android_platform:testDebugUnitTest :app:lintDebug
+```
+
+Keep the AGP version in `android/settings.gradle.kts` and the platform
+plugin's `android/build.gradle.kts` in sync. AGP 9.3.1 discovers Kotlin under
+`src/main/kotlin` and `src/test/kotlin` automatically. Check the JUnit XML in
+`build/busymax_android_platform/test-results/testDebugUnitTest/` after changing
+source discovery. A successful build with a skipped or empty test task is
+insufficient.
+
 ### Isolated Android native QA
 
 Use only the dedicated QA application IDs and explicit test signing documented
@@ -204,6 +223,11 @@ run: Flutter cleanup can otherwise select the base package ID. Inspect the
 built APK's ID, retain data for process-restart tests, and explicitly uninstall
 only the QA package created by the current task. Never install over a normal
 BusyMax profile or clear its data.
+
+Use a fresh QA installation when switching between independent WorkManager
+test entrypoints. A retained worker can reference a Dart callback that the
+next test APK does not contain. For a restart test, keep the same APK and
+its data through every phase.
 
 Before running Flutter against an existing QA installation, compare the
 installed APK's signing certificate to the built APK using Android build-tools
@@ -277,7 +301,7 @@ synthetic refresh outcomes.
 ```bash
 ORG_GRADLE_PROJECT_busymaxNextcloudQa=true \
 ORG_GRADLE_PROJECT_busymaxTestSigning=true \
-flutter test --no-pub -d YOUR_DEVICE_ID integration_test/account_sync_status_android_test.dart \
+flutter test --no-pub --no-uninstall -d YOUR_DEVICE_ID integration_test/account_sync_status_android_test.dart \
   --dart-define=BUSYMAX_SYNC_STATUS_QA=true
 ```
 

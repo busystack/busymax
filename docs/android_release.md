@@ -5,7 +5,14 @@ Production key material is never tracked. Copy
 `storeFile` at the owner-controlled keystore, and fill its passwords and alias
 outside logs and shell history. Do not replace an established upload identity.
 
+Use the [Android setup](android_setup.md) toolchain and the checked-in
+Gradle 9.5.0 Wrapper with AGP 9.3.1 and JDK 17. Remove any local
+`pubspec_overrides.yaml` and verify the released shared packages with
+`flutter pub get --enforce-lockfile` before building.
+
 The v0.6.0 candidate uses version code `14` in `android/app/build.gradle.kts`.
+The universal APK and AAB use 14. Flutter's `--split-per-abi` APK codes are
+1014 for armeabi-v7a, 2014 for arm64-v8a and 4014 for x86_64.
 Before choosing a subsequent code, check the distribution ledger and ensure it
 exceeds every previously distributed code, including ABI offsets from split
 APKs. Keep the public version in `pubspec.yaml` consistent with the release.
@@ -106,6 +113,7 @@ the Android release procedure.
 
 ### Run the opt-in Android integration tests
 
+Follow the [isolated QA signing and installation checks](development.md#isolated-android-native-qa).
 Use a disposable profile. Verify that the existing test-only package
 `io.busystack.busymax.caldavqa` is unused before installation. These flags reuse
 the repository's isolated debug test identity. Keep them out of release builds.
@@ -119,7 +127,7 @@ runtime and checking its client guards and notification reconciliation.
 export ORG_GRADLE_PROJECT_busymaxCalDavQa=true
 export ORG_GRADLE_PROJECT_busymaxTestSigning=true
 target=integration_test/android_device_calendars_test.dart
-flutter test "$target" -d DEVICE_ID --dart-define=BUSYMAX_QA_RETIRED_WORKER=true --dart-define=BUSYMAX_QA_CALENDAR_DENIED=true
+flutter test "$target" --no-uninstall -d DEVICE_ID --dart-define=BUSYMAX_QA_RETIRED_WORKER=true --dart-define=BUSYMAX_QA_CALENDAR_DENIED=true
 ```
 
 Use `BUSYMAX_QA_ANDROID_RETIREMENT=true` instead of the worker flag for the
@@ -129,8 +137,8 @@ and provider row. A missing ID skips writes. Never choose a calendar by list
 position or display name. Grant write access only for the mutation tests.
 
 ```sh
-flutter test "$target" -d DEVICE_ID --dart-define=BUSYMAX_QA_LIST_DEVICE_CALENDARS=true
-flutter test "$target" -d DEVICE_ID --dart-define=BUSYMAX_QA_DEVICE_CALENDAR=FULL_BUSYMAX_ID --dart-define=BUSYMAX_QA_DEVICE_SERIES=true
+flutter test "$target" --no-uninstall -d DEVICE_ID --dart-define=BUSYMAX_QA_LIST_DEVICE_CALENDARS=true
+flutter test "$target" --no-uninstall -d DEVICE_ID --dart-define=BUSYMAX_QA_DEVICE_CALENDAR=FULL_BUSYMAX_ID --dart-define=BUSYMAX_QA_DEVICE_SERIES=true
 ```
 
 For a manual run, use `flutter build apk --debug --no-pub -t "$target"` with the
