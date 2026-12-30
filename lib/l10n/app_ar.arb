@@ -1519,5 +1519,11 @@
   "journalColor": "لون اليوميات",
   "journalAddRelatedItem": "إضافة عنصر مرتبط",
   "journalChangeRelatedItem": "تغيير العنصر المرتبط",
-  "journalResumeImport": "استئناف الاستيراد"
+  "journalResumeImport": "استئناف الاستيراد",
+  "registrationPersonalOnboarding": "للاستخدام الفردي، افتح صفحة إعداد Personal mode. اختر Create a new project إذا ظهر محدد المشاريع. تسمي Google المشروع تلقائيًا.",
+  "registrationPersonalClientForm": "اختر Desktop app وأدخل اسم العميل. اترك Use this client for an AI-powered agent دون تحديد، ثم وافق على السياسة واختر Continue.",
+  "registrationGoogleDownloadJson": "في OAuth client created اختر Download JSON قبل الإغلاق. احفظ الملف بشكل خاص خارج مستودع الشفرة. لن تعرض Google السر الكامل بعد الإغلاق.",
+  "registrationGoogleApiChoices": "في API Library فعّل Google Calendar API للتقويم وGoogle Tasks API للمهام. فعّل People API فقط لجهات الاتصال الاختيارية للقراءة فقط.",
+  "registrationGoogleScopeSelection": "افتح Data Access → Add or remove scopes. احتفظ بـ openid وemail وprofile (قد يظهر الأخيران باسم userinfo.email وuserinfo.profile). أضف النطاق المطابق لكل خدمة مطلوبة وأضف contacts.readonly لجهات الاتصال فقط. يطابق Filter أجزاء الأسماء؛ تحقق من النطاق الكامل، ثم انقر Update وبعدها Save.",
+  "registrationGoogleConnectServices": "في BusyMax اختر استيراد بيانات Google OAuth وحدد JSON. اختر التقويم أو المهام أو كليهما، ثم اتصل ووافق في المتصفح. فعّل جهات الاتصال للقراءة فقط بشكل منفصل في إعدادات الحساب."
 }

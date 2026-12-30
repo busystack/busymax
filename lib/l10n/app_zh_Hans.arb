@@ -1519,5 +1519,11 @@
   "journalColor": "日志颜色",
   "journalAddRelatedItem": "添加关联项目",
   "journalChangeRelatedItem": "更改关联项目",
-  "journalResumeImport": "继续导入"
+  "journalResumeImport": "继续导入",
+  "registrationPersonalOnboarding": "个人使用时，打开 Personal mode 设置页。如果出现项目选择器，选择 Create a new project。Google 会自动为新项目命名。",
+  "registrationPersonalClientForm": "选择 Desktop app，输入客户端名称。保持 Use this client for an AI-powered agent 未选中，同意适用政策并选择 Continue。",
+  "registrationGoogleDownloadJson": "在关闭 OAuth client created 对话框前选择 Download JSON。请私下保存该文件，不要纳入版本控制。关闭后 Google 不会再显示完整密钥。",
+  "registrationGoogleApiChoices": "在 API Library 中为日历启用 Google Calendar API，为任务启用 Google Tasks API。仅在需要可选的只读联系人时启用 People API。",
+  "registrationGoogleScopeSelection": "打开 Data Access → Add or remove scopes。保留 openid、email 和 profile（后两项可能显示为 userinfo.email 和 userinfo.profile）。只添加所需服务的确切范围，联系人只添加 contacts.readonly。Filter 支持部分匹配，请核对完整范围，再依次选择 Update 和 Save。",
+  "registrationGoogleConnectServices": "在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。"
 }

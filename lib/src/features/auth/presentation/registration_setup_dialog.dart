@@ -111,7 +111,9 @@ class _RegistrationDialogState
     final dialog = BusyMaxDialogShell(
       key: ValueKey('registration-${wizard.page.name}-dialog'),
       title: title,
-      maxWidth: 560,
+      maxWidth: google && wizard.page == RegistrationWizardPage.instructions
+          ? 960
+          : 560,
       header: Padding(
         padding: const EdgeInsets.all(BusyMaxSpacing.headerInset),
         child: Row(
@@ -441,6 +443,17 @@ class _RegistrationDialogState
                   Clipboard.setData(ClipboardData(text: steps[i].link!)),
             ),
           ),
+        for (final screenshot in steps[i].images) ...[
+          const SizedBox(height: 12),
+          Image.asset(
+            screenshot.asset,
+            width: double.infinity,
+            fit: BoxFit.fitWidth,
+            semanticLabel: screenshot.caption,
+          ),
+          const SizedBox(height: 4),
+          ExcludeSemantics(child: Text(screenshot.caption)),
+        ],
       ],
     ];
   }

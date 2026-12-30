@@ -13,6 +13,7 @@ typedef RegistrationGuideStep = ({
   bool copyAll,
   String? linkLabel,
   String? link,
+  List<({String asset, String caption})> images,
 });
 
 extension RegistrationSetupContent on AppLocalizations {
@@ -63,6 +64,7 @@ extension RegistrationSetupContent on AppLocalizations {
       bool copyAll = false,
       String? linkLabel,
       String? link,
+      List<({String asset, String caption})> images = const [],
     }) => (
       heading: heading,
       body: body,
@@ -71,21 +73,63 @@ extension RegistrationSetupContent on AppLocalizations {
       copyAll: copyAll,
       linkLabel: linkLabel,
       link: link,
+      images: images,
     );
     if (provider == BusyProvider.google) {
+      ({String asset, String caption}) image(String name, String caption) =>
+          (asset: 'docs/images/google-personal/$name.webp', caption: caption);
       return [
         step(
-          registrationGoogleProject,
-          registrationGuideGoogleProject,
+          registrationPersonalAudience,
+          '$registrationPersonalOnboarding\n\n$registrationPersonalGuide',
           linkLabel: registrationOpenGoogleConsole,
-          link: 'https://console.cloud.google.com/',
+          link: 'https://console.cloud.google.com/auth/overview/personal',
+          images: [
+            image(
+              'google-personal-mode-onboarding',
+              registrationPersonalAudience,
+            ),
+          ],
         ),
         step(
-          'Personal',
-          registrationPersonalGuide,
-          linkLabel: registrationGoogleAudienceHelp,
-          link: 'https://support.google.com/cloud/answer/15544987?hl=en',
+          registrationDesktopClient,
+          registrationPersonalClientForm,
+          images: [
+            image('google-desktop-client-form', registrationDesktopClient),
+          ],
         ),
+        step(
+          'Download JSON',
+          registrationGoogleDownloadJson,
+          images: [image('google-download-oauth-json', 'Download JSON')],
+        ),
+        step(
+          registrationEnableApis,
+          registrationGoogleApiChoices,
+          linkLabel: registrationOpenApiLibrary,
+          link: 'https://console.cloud.google.com/apis/library',
+          images: [
+            image('google-enable-calendar-api', 'Google Calendar API'),
+            image('google-enable-tasks-api', 'Tasks API'),
+            image('google-enable-people-api', 'People API'),
+          ],
+        ),
+        step(
+          registrationPermissions,
+          registrationGoogleScopeSelection,
+          values: 'openid\nemail\nprofile\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/tasks\nhttps://www.googleapis.com/auth/contacts.readonly',
+          valuesLabel: registrationScopes,
+          linkLabel: registrationOpenDataAccess,
+          link: 'https://console.cloud.google.com/auth/scopes',
+          images: [
+            image('google-data-access', 'Data Access'),
+            image('google-scope-picker', 'Add or remove scopes'),
+            image('google-scope-filter-results', 'Filter'),
+            image('google-update-scopes', 'Update'),
+            image('google-save-scopes', 'Save'),
+          ],
+        ),
+        step(registrationConnect, registrationGoogleConnectServices),
         step(
           'Internal',
           '$registrationGuideWorkspaceProject\n\n$registrationGuideWorkspaceAudience\n\n$registrationGuideWorkspacePermissions',
@@ -94,26 +138,11 @@ extension RegistrationSetupContent on AppLocalizations {
         ),
         step(
           'External',
-          '$registrationGuideGoogleBranding\n\n$registrationGuideGooglePublishing',
+          '$registrationGuideGoogleProject\n\n$registrationGuideGoogleBranding\n\n$registrationGuideGooglePublishing',
           values: 'https://busystack.org/privacy-busymax',
           valuesLabel: privacy,
           linkLabel: registrationOpenAudience,
           link: 'https://console.cloud.google.com/auth/audience',
-        ),
-        step(
-          registrationEnableApis,
-          registrationGuideGoogleApis,
-          linkLabel: registrationOpenApiLibrary,
-          link: 'https://console.cloud.google.com/apis/library',
-        ),
-        step(
-          registrationPermissions,
-          registrationGuideGoogleApis,
-          values: 'openid\nemail\nprofile\nhttps://www.googleapis.com/auth/tasks\nhttps://www.googleapis.com/auth/calendar',
-          valuesLabel: registrationScopes,
-          copyAll: true,
-          linkLabel: registrationOpenDataAccess,
-          link: 'https://console.cloud.google.com/auth/scopes',
         ),
         step(
           registrationDesktopClient,

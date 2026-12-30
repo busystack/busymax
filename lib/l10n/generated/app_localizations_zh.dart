@@ -4193,6 +4193,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get journalResumeImport => '继续导入';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      '个人使用时，打开 Personal mode 设置页。如果出现项目选择器，选择 Create a new project。Google 会自动为新项目命名。';
+
+  @override
+  String get registrationPersonalClientForm =>
+      '选择 Desktop app，输入客户端名称。保持 Use this client for an AI-powered agent 未选中，同意适用政策并选择 Continue。';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      '在关闭 OAuth client created 对话框前选择 Download JSON。请私下保存该文件，不要纳入版本控制。关闭后 Google 不会再显示完整密钥。';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      '在 API Library 中为日历启用 Google Calendar API，为任务启用 Google Tasks API。仅在需要可选的只读联系人时启用 People API。';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      '打开 Data Access → Add or remove scopes。保留 openid、email 和 profile（后两项可能显示为 userinfo.email 和 userinfo.profile）。只添加所需服务的确切范围，联系人只添加 contacts.readonly。Filter 支持部分匹配，请核对完整范围，再依次选择 Update 和 Save。';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      '在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -8377,6 +8401,30 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get journalResumeImport => '继续导入';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      '个人使用时，打开 Personal mode 设置页。如果出现项目选择器，选择 Create a new project。Google 会自动为新项目命名。';
+
+  @override
+  String get registrationPersonalClientForm =>
+      '选择 Desktop app，输入客户端名称。保持 Use this client for an AI-powered agent 未选中，同意适用政策并选择 Continue。';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      '在关闭 OAuth client created 对话框前选择 Download JSON。请私下保存该文件，不要纳入版本控制。关闭后 Google 不会再显示完整密钥。';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      '在 API Library 中为日历启用 Google Calendar API，为任务启用 Google Tasks API。仅在需要可选的只读联系人时启用 People API。';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      '打开 Data Access → Add or remove scopes。保留 openid、email 和 profile（后两项可能显示为 userinfo.email 和 userinfo.profile）。只添加所需服务的确切范围，联系人只添加 contacts.readonly。Filter 支持部分匹配，请核对完整范围，再依次选择 Update 和 Save。';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      '在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -12562,4 +12610,28 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get journalResumeImport => '繼續匯入';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      '個人使用時，開啟 Personal mode 設定頁面。如果出現專案選擇器，選擇 Create a new project。Google 會自動為新專案命名。';
+
+  @override
+  String get registrationPersonalClientForm =>
+      '選擇 Desktop app 並輸入用戶端名稱。將 Use this client for an AI-powered agent 留空，同意適用政策並選擇 Continue。';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      '在關閉 OAuth client created 對話框前選擇 Download JSON。請私下保存檔案，避免納入版本控制。關閉後 Google 不會再次顯示完整密鑰。';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      '在 API Library 為日曆啟用 Google Calendar API，為工作啟用 Google Tasks API。只有在使用選用的唯讀聯絡人時才啟用 People API。';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      '開啟 Data Access → Add or remove scopes。保留 openid、email 和 profile（後兩項可能顯示為 userinfo.email 和 userinfo.profile）。只加入所需服務的確切範圍，聯絡人只加 contacts.readonly。Filter 支援部分比對，請查對完整範圍，再依序選擇 Update 及 Save。';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      '在 BusyMax 匯入 Google OAuth 憑證並選擇 JSON。選擇日曆、工作或兩者，然後連線並在瀏覽器授權。唯讀聯絡人須在帳戶設定另行啟用。';
 }

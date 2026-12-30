@@ -4435,4 +4435,28 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get journalResumeImport => 'استئناف الاستيراد';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'للاستخدام الفردي، افتح صفحة إعداد Personal mode. اختر Create a new project إذا ظهر محدد المشاريع. تسمي Google المشروع تلقائيًا.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'اختر Desktop app وأدخل اسم العميل. اترك Use this client for an AI-powered agent دون تحديد، ثم وافق على السياسة واختر Continue.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'في OAuth client created اختر Download JSON قبل الإغلاق. احفظ الملف بشكل خاص خارج مستودع الشفرة. لن تعرض Google السر الكامل بعد الإغلاق.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'في API Library فعّل Google Calendar API للتقويم وGoogle Tasks API للمهام. فعّل People API فقط لجهات الاتصال الاختيارية للقراءة فقط.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'افتح Data Access → Add or remove scopes. احتفظ بـ openid وemail وprofile (قد يظهر الأخيران باسم userinfo.email وuserinfo.profile). أضف النطاق المطابق لكل خدمة مطلوبة وأضف contacts.readonly لجهات الاتصال فقط. يطابق Filter أجزاء الأسماء؛ تحقق من النطاق الكامل، ثم انقر Update وبعدها Save.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'في BusyMax اختر استيراد بيانات Google OAuth وحدد JSON. اختر التقويم أو المهام أو كليهما، ثم اتصل ووافق في المتصفح. فعّل جهات الاتصال للقراءة فقط بشكل منفصل في إعدادات الحساب.';
 }

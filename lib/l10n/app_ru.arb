@@ -1519,5 +1519,11 @@
   "journalColor": "Цвет журнала",
   "journalAddRelatedItem": "Добавить связанный элемент",
   "journalChangeRelatedItem": "Изменить связанный элемент",
-  "journalResumeImport": "Продолжить импорт"
+  "journalResumeImport": "Продолжить импорт",
+  "registrationPersonalOnboarding": "Для индивидуального использования откройте настройку Personal mode. Если есть список проектов, выберите Create a new project. Google автоматически даст проекту имя.",
+  "registrationPersonalClientForm": "Выберите Desktop app и введите имя клиента. Не отмечайте Use this client for an AI-powered agent. Примите условия и нажмите Continue.",
+  "registrationGoogleDownloadJson": "В окне OAuth client created перед закрытием выберите Download JSON. Храните файл в закрытом месте вне системы контроля версий. Google больше не покажет полный секрет.",
+  "registrationGoogleApiChoices": "В API Library включите Google Calendar API для календаря и Google Tasks API для задач. Включайте People API только для необязательного чтения контактов.",
+  "registrationGoogleScopeSelection": "Откройте Data Access → Add or remove scopes. Оставьте openid, email и profile (последние два могут называться userinfo.email и userinfo.profile). Добавьте точные разрешения нужных служб и contacts.readonly только для контактов. Filter ищет по части имени. Проверьте полные имена и нажмите Update, затем Save.",
+  "registrationGoogleConnectServices": "В BusyMax импортируйте JSON с данными Google OAuth. Выберите календарь, задачи или оба сервиса, подключитесь и подтвердите доступ в браузере. Чтение контактов включается отдельно в настройках аккаунта."
 }

@@ -1519,5 +1519,11 @@
   "journalColor": "ジャーナルの色",
   "journalAddRelatedItem": "関連項目を追加",
   "journalChangeRelatedItem": "関連項目を変更",
-  "journalResumeImport": "インポートを再開"
+  "journalResumeImport": "インポートを再開",
+  "registrationPersonalOnboarding": "個人利用では Personal mode の設定ページを開きます。プロジェクトの選択欄が表示されたら Create a new project を選びます。プロジェクト名は Google が自動で付けます。",
+  "registrationPersonalClientForm": "Desktop app を選び、クライアント名を入力します。Use this client for an AI-powered agent はオフのままにし、ポリシーに同意して Continue を選びます。",
+  "registrationGoogleDownloadJson": "OAuth client created を閉じる前に Download JSON を選びます。ファイルはバージョン管理の外で安全に保管してください。閉じるとシークレット全体は再表示されません。",
+  "registrationGoogleApiChoices": "API Library でカレンダーには Google Calendar API、タスクには Google Tasks API を有効にします。People API は任意の読み取り専用連絡先を使う場合のみ有効にします。",
+  "registrationGoogleScopeSelection": "Data Access → Add or remove scopes を開きます。openid、email、profile を残します（後者 2 つは userinfo.email、userinfo.profile と表示されることがあります）。利用するサービスの正確なスコープを追加し、連絡先には contacts.readonly のみを選びます。Filter は部分一致なので、完全な名前を確認して Update、続けて Save を選びます。",
+  "registrationGoogleConnectServices": "BusyMax で Google OAuth 認証情報をインポートし、JSON を選びます。カレンダー、タスク、または両方を選んで接続し、ブラウザーで許可します。読み取り専用連絡先はアカウント設定で別に有効にします。"
 }

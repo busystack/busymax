@@ -40,10 +40,13 @@ void main() {
     expect(
       l10n
           .registrationDesktopSteps(BusyProvider.google)
-          .singleWhere((s) => s.copyAll)
+          .singleWhere((s) => s.valuesLabel == l10n.registrationScopes)
           .values!
           .split('\n'),
-      googleBusyMaxOAuthScopes,
+      unorderedEquals([
+        ...googleBusyMaxOAuthScopes,
+        'https://www.googleapis.com/auth/contacts.readonly',
+      ]),
     );
     final guideText = l10n
         .registrationDesktopSteps(BusyProvider.google)
@@ -62,10 +65,36 @@ void main() {
     expect(microsoft[2].values, 'http://localhost');
     for (final provider in [BusyProvider.google, BusyProvider.microsoft]) {
       final guide = l10n.registrationDesktopSteps(provider);
-      expect(guide.length, provider == BusyProvider.google ? 7 : 5);
-      expect(guide.where((step) => step.copyAll), hasLength(1));
+      expect(guide.length, provider == BusyProvider.google ? 9 : 5);
+      expect(
+        guide.where((step) => step.copyAll),
+        hasLength(provider == BusyProvider.google ? 0 : 1),
+      );
       expect(guide.map((s) => s.body).join(' '), isNot(contains('Android')));
       expect(guide.map((s) => s.body).join(' '), isNot(contains('migration')));
+    }
+  });
+
+  testWidgets('Personal guide reuses readable assets in each locale', (
+    tester,
+  ) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final guide = l10n.registrationDesktopSteps(BusyProvider.google);
+    final images = guide.expand((step) => step.images).toList();
+    expect(images, hasLength(11));
+    for (final image in images) {
+      final data = await rootBundle.load(image.asset);
+      expect(data.lengthInBytes, greaterThan(0));
+      expect(image.caption, isNotEmpty);
+    }
+    for (final locale in AppLocalizations.supportedLocales) {
+      final translated = lookupAppLocalizations(locale);
+      expect(
+        translated
+            .registrationDesktopSteps(BusyProvider.google)
+            .expand((step) => step.images.map((image) => image.asset)),
+        orderedEquals(images.map((image) => image.asset)),
+      );
     }
   });
 
@@ -568,7 +597,12 @@ void main() {
           await tester.tap(_key('guide'));
           await tester.pumpAndSettle();
           expect(_key('summary'), findsNothing);
-          expect(find.text('1. Google Cloud project'), findsOneWidget);
+          expect(
+            find.text(
+              '1. ${lookupAppLocalizations(const Locale('en')).registrationPersonalAudience}',
+            ),
+            findsOneWidget,
+          );
           expect(
             find.descendant(
               of: _key('instructions-dialog'),
@@ -576,6 +610,17 @@ void main() {
             ),
             findsOneWidget,
           );
+          final saveScopes = find.byWidgetPredicate(
+            (widget) =>
+                widget is Image &&
+                widget.image is AssetImage &&
+                (widget.image as AssetImage).assetName.endsWith(
+                  'google-save-scopes.webp',
+                ),
+          );
+          await tester.ensureVisible(saveScopes);
+          await tester.pumpAndSettle();
+          expect(saveScopes.hitTestable(), findsOneWidget);
           await tester.tap(_key('back'));
           await tester.pumpAndSettle();
           expect(_key('summary'), findsOneWidget);

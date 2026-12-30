@@ -4412,4 +4412,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get journalResumeImport => 'Resume import';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'For individual use, start on the Personal mode onboarding page. Choose Create a new project if the project picker appears. Google names the new project automatically.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'Choose Desktop app, enter a client name, leave Use this client for an AI-powered agent unchecked, accept the applicable policy, and select Continue.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'In OAuth client created, click Download JSON before closing the dialog. Keep the file private and outside source control. Google will not show the full secret again after you close it.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'In the API Library, enable Google Calendar API for Calendar and Google Tasks API for Tasks. Enable People API only for optional read-only Contacts.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'Open Data Access → Add or remove scopes. Keep openid, email and profile (email and profile may appear as userinfo.email and userinfo.profile). Add the exact Calendar and Tasks scopes for the services you want. Add contacts.readonly only for Contacts. Filter matches partial names, so compare the full scope and select only exact matches. Click Update, then Save on Data Access.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'Back in BusyMax, choose Import Google OAuth credentials and select the JSON. Choose Calendar, Tasks or both, then Connect and approve those services in your browser. Enable read-only Contacts separately in account settings.';
 }

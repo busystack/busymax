@@ -139,7 +139,14 @@ class _RegistrationDialogState
           ),
         ],
       ),
-      constraints: const BoxConstraints(maxWidth: 560, maxHeight: 640),
+      constraints: BoxConstraints(
+        maxWidth: google && wizard.page == RegistrationWizardPage.instructions
+            ? 960
+            : 560,
+        maxHeight: google && wizard.page == RegistrationWizardPage.instructions
+            ? 720
+            : 640,
+      ),
       actions: wizard.page == RegistrationWizardPage.instructions
           ? null
           : [
@@ -460,6 +467,17 @@ class _RegistrationDialogState
               ),
             ),
           ),
+        for (final screenshot in steps[i].images) ...[
+          const SizedBox(height: 12),
+          Image.asset(
+            screenshot.asset,
+            width: double.infinity,
+            fit: BoxFit.fitWidth,
+            semanticLabel: screenshot.caption,
+          ),
+          const SizedBox(height: 4),
+          ExcludeSemantics(child: Text(screenshot.caption)),
+        ],
       ],
     ];
   }

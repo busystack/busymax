@@ -4421,4 +4421,28 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get journalResumeImport => 'ادامهٔ وارد کردن';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'برای استفادهٔ فردی، صفحهٔ راه‌اندازی Personal mode را باز کنید. اگر انتخابگر پروژه ظاهر شد، Create a new project را بزنید. گوگل نام پروژه را خودکار انتخاب می‌کند.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'Desktop app را انتخاب کنید و نام کارخواه را وارد کنید. Use this client for an AI-powered agent را علامت نزنید. سیاست را بپذیرید و Continue را بزنید.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'در OAuth client created پیش از بستن پنجره Download JSON را بزنید. فایل را خصوصی و بیرون از کنترل نسخه نگه دارید. پس از بستن، گوگل راز کامل را دوباره نمایش نمی‌دهد.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'در API Library برای تقویم Google Calendar API و برای وظایف Google Tasks API را فعال کنید. People API فقط برای مخاطبان اختیاری و فقط‌خواندنی است.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'Data Access → Add or remove scopes را باز کنید. openid، email و profile را نگه دارید (ممکن است دو مورد آخر userinfo.email و userinfo.profile باشند). مجوزهای دقیق خدمات دلخواه و contacts.readonly را فقط برای مخاطبان اضافه کنید. Filter تطبیق جزئی دارد. نام کامل را بررسی کنید، Update و سپس Save را بزنید.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'در BusyMax فایل JSON را با وارد کردن اطلاعات Google OAuth انتخاب کنید. تقویم، وظایف یا هر دو را انتخاب و اتصال را در مرورگر تأیید کنید. مخاطبان فقط‌خواندنی را جداگانه در تنظیمات حساب فعال کنید.';
 }

@@ -4433,4 +4433,28 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get journalResumeImport => 'Продолжить импорт';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'Для индивидуального использования откройте настройку Personal mode. Если есть список проектов, выберите Create a new project. Google автоматически даст проекту имя.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'Выберите Desktop app и введите имя клиента. Не отмечайте Use this client for an AI-powered agent. Примите условия и нажмите Continue.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'В окне OAuth client created перед закрытием выберите Download JSON. Храните файл в закрытом месте вне системы контроля версий. Google больше не покажет полный секрет.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'В API Library включите Google Calendar API для календаря и Google Tasks API для задач. Включайте People API только для необязательного чтения контактов.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'Откройте Data Access → Add or remove scopes. Оставьте openid, email и profile (последние два могут называться userinfo.email и userinfo.profile). Добавьте точные разрешения нужных служб и contacts.readonly только для контактов. Filter ищет по части имени. Проверьте полные имена и нажмите Update, затем Save.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'В BusyMax импортируйте JSON с данными Google OAuth. Выберите календарь, задачи или оба сервиса, подключитесь и подтвердите доступ в браузере. Чтение контактов включается отдельно в настройках аккаунта.';
 }

@@ -4,17 +4,77 @@ Linux and Windows use an OAuth Desktop app that you or your organization control
 Android offers [Device calendars](android_setup.md#device-calendars) for events.
 Android has no direct Google connection, Google Tasks or Google People sync.
 
-## Configure one project
+## Personal mode for individual use
+
+Choose Personal mode if you are the only person who will connect BusyMax to
+this project. Only the Google account that creates the Personal project can
+authorize it. Google does not allow the project to switch to Internal or
+External later. [Google Auth Platform setup](https://support.google.com/cloud/answer/15544987?hl=en)
+
+1. Open [Personal mode onboarding](https://console.cloud.google.com/auth/overview/personal)
+   with the Google account you plan to use in BusyMax. Choose **Create a new
+   project** if the project picker appears. Google automatically names the
+   new project `personal-mode-app` by default.
+
+   ![Personal mode onboarding with Create a new project selected](images/google-personal/google-personal-mode-onboarding.webp)
+
+2. Select **Desktop app** under **Application type** and enter an OAuth client
+   name, such as `BusyMax Desktop`. Leave **Use this client for an AI-powered
+   agent** unchecked. Read and accept the applicable policy shown on the page,
+   then select **Continue**.
+
+   ![Desktop app selected with the AI-powered agent option unchecked](images/google-personal/google-desktop-client-form.webp)
+
+3. In **OAuth client created**, select **Download JSON** before closing the
+   dialog. Google shows the full client secret only at creation. Keep the
+   JSON in private local storage outside source control, logs and support
+   reports.
+
+   ![OAuth client created dialog with Download JSON visible and credentials redacted](images/google-personal/google-download-oauth-json.webp)
+
+4. In the [API Library](https://console.cloud.google.com/apis/library), keep
+   your Personal project selected. Find the APIs you intend to use and select
+   **Enable** on each API page if it is not already enabled.
+
+   | Feature | API | Exact service scope |
+   | --- | --- | --- |
+   | Calendar | Google Calendar API | `https://www.googleapis.com/auth/calendar` |
+   | Tasks | Google Tasks API | `https://www.googleapis.com/auth/tasks` |
+   | Optional read-only Contacts | People API | `https://www.googleapis.com/auth/contacts.readonly` |
+
+   ![Google Calendar API product page with Enable](images/google-personal/google-enable-calendar-api.webp)
+   ![Google Tasks API product page with Enable](images/google-personal/google-enable-tasks-api.webp)
+   ![Google People API product page with Enable for optional Contacts](images/google-personal/google-enable-people-api.webp)
+
+5. Open **Google Auth Platform → Data Access → Add or remove scopes**. Keep the
+   identity scopes `openid`, `email` and `profile`. The Cloud console may list
+   the latter two as `https://www.googleapis.com/auth/userinfo.email` and
+   `https://www.googleapis.com/auth/userinfo.profile`. Add the exact scopes for
+   the services in the table. **Filter** matches partial names, so searching for
+   Calendar can show many narrower or additional permissions. Compare the full
+   scope before selecting any row. Select **Update** and then **Save** on
+   the Data Access page.
+
+   ![Data Access with Add or remove scopes](images/google-personal/google-data-access.webp)
+   ![Scope picker with Filter and the identity scopes](images/google-personal/google-scope-picker.webp)
+   ![Scope picker with multiple Calendar results requiring an exact match](images/google-personal/google-scope-filter-results.webp)
+   ![Scope picker with Update at the bottom](images/google-personal/google-update-scopes.webp)
+   ![Data Access with selected scopes and Save](images/google-personal/google-save-scopes.webp)
+
+6. In BusyMax, open **Settings → Accounts → Add Google account → Import Google
+   OAuth credentials**. Select the downloaded JSON, choose **Calendar**, **Tasks**
+   or both, then choose **Connect**. Sign in with the project creator's account
+   and approve the selected services. Allow the browser to return to BusyMax.
+   To add optional read-only Contacts, enable them separately in the connected
+   account's settings and approve the additional request.
+
+## Organization-managed and existing External projects
 
 In the [Google Cloud console](https://console.cloud.google.com/), select a project
 you control or one your administrator has authorized for this use. Check **Google
-Auth Platform → Audience** before creating a client. All three cases use the same
-BusyMax import and browser sign-in.
+Auth Platform → Audience** before creating a client. These configurations use
+the same BusyMax import and browser sign-in.
 
-- **Personal** is for genuinely single-user projects. Only the Google account
-  that created the project can authorize it. The choice is permanent. A Personal
-  project cannot later become Internal or External. Check availability and
-  restrictions in [Google Auth Platform setup](https://support.google.com/cloud/answer/15544987?hl=en).
 - **Internal** requires a project in your Google Workspace or Cloud Identity
   organization. Ask the project administrator to configure the Internal audience,
   grant access to the intended organization members, enable the APIs, and have

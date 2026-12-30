@@ -1519,5 +1519,11 @@
   "journalColor": "Màu nhật ký",
   "journalAddRelatedItem": "Thêm mục liên quan",
   "journalChangeRelatedItem": "Thay đổi mục liên quan",
-  "journalResumeImport": "Tiếp tục nhập"
+  "journalResumeImport": "Tiếp tục nhập",
+  "registrationPersonalOnboarding": "Đối với người dùng cá nhân, hãy mở phần thiết lập Personal mode. Nếu bộ chọn dự án xuất hiện, chọn Create a new project. Google tự đặt tên cho dự án.",
+  "registrationPersonalClientForm": "Chọn Desktop app và nhập tên ứng dụng khách. Không chọn Use this client for an AI-powered agent. Chấp nhận chính sách và chọn Continue.",
+  "registrationGoogleDownloadJson": "Trong OAuth client created, chọn Download JSON trước khi đóng. Giữ tệp ở nơi riêng tư, ngoài hệ thống quản lý phiên bản. Google sẽ không hiển thị lại toàn bộ bí mật.",
+  "registrationGoogleApiChoices": "Trong API Library, bật Google Calendar API cho lịch và Google Tasks API cho công việc. Chỉ bật People API cho danh bạ chỉ đọc tùy chọn.",
+  "registrationGoogleScopeSelection": "Mở Data Access → Add or remove scopes. Giữ openid, email và profile (hai mục sau có thể hiện là userinfo.email và userinfo.profile). Thêm đúng phạm vi của dịch vụ cần dùng và contacts.readonly chỉ cho danh bạ. Filter cũng khớp một phần tên. Kiểm tra tên đầy đủ, chọn Update rồi Save.",
+  "registrationGoogleConnectServices": "Trong BusyMax, nhập thông tin xác thực Google OAuth từ JSON. Chọn Lịch, Công việc hoặc cả hai rồi kết nối và chấp thuận trong trình duyệt. Bật danh bạ chỉ đọc riêng trong phần cài đặt tài khoản."
 }

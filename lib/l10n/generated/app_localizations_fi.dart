@@ -4423,4 +4423,28 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get journalResumeImport => 'Jatka tuontia';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'Aloita henkilökohtaista käyttöä varten Personal mode -asetussivulta. Valitse projektivalitsimesta tarvittaessa Create a new project. Google nimeää projektin automaattisesti.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'Valitse Desktop app, anna asiakasohjelman nimi ja jätä Use this client for an AI-powered agent valitsematta. Hyväksy käytäntö ja valitse Continue.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'Valitse OAuth client created -ikkunassa Download JSON ennen sulkemista. Säilytä tiedosto yksityisesti versionhallinnan ulkopuolella. Google ei näytä koko salaisuutta uudelleen.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'Ota API Library -sivulla Google Calendar API käyttöön kalenteria ja Google Tasks API tehtäviä varten. People API tarvitaan vain valinnaisia vain luku -yhteystietoja varten.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'Avaa Data Access → Add or remove scopes. Säilytä openid, email ja profile (kaksi jälkimmäistä voivat näkyä nimillä userinfo.email ja userinfo.profile). Lisää haluttujen palveluiden täsmälliset oikeudet ja contacts.readonly vain yhteystiedoille. Filter hakee myös osittaisia osumia. Tarkista koko nimi ja valitse Update ja sitten Save.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'Tuo JSON BusyMaxissa Google OAuth -tunnistetietoina. Valitse Kalenteri, Tehtävät tai molemmat ja hyväksy yhteys selaimessa. Ota vain luku -yhteystiedot käyttöön erikseen tilin asetuksissa.';
 }

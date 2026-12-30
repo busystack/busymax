@@ -1519,5 +1519,11 @@
   "journalColor": "저널 색상",
   "journalAddRelatedItem": "관련 항목 추가",
   "journalChangeRelatedItem": "관련 항목 변경",
-  "journalResumeImport": "가져오기 재개"
+  "journalResumeImport": "가져오기 재개",
+  "registrationPersonalOnboarding": "개인 사용에는 Personal mode 설정 페이지를 여세요. 프로젝트 선택기가 나오면 Create a new project를 선택하세요. Google이 프로젝트 이름을 자동으로 지정합니다.",
+  "registrationPersonalClientForm": "Desktop app을 선택하고 클라이언트 이름을 입력하세요. Use this client for an AI-powered agent는 선택하지 않고 정책에 동의한 뒤 Continue를 선택하세요.",
+  "registrationGoogleDownloadJson": "OAuth client created 창을 닫기 전에 Download JSON을 선택하세요. 파일은 버전 관리 밖에 비공개로 보관하세요. 창을 닫으면 Google은 전체 비밀값을 다시 표시하지 않습니다.",
+  "registrationGoogleApiChoices": "API Library에서 캘린더에는 Google Calendar API, 작업에는 Google Tasks API를 활성화하세요. People API는 선택 사항인 읽기 전용 연락처에만 필요합니다.",
+  "registrationGoogleScopeSelection": "Data Access → Add or remove scopes를 여세요. openid, email, profile을 유지하세요(뒤 두 항목은 userinfo.email과 userinfo.profile로 표시될 수 있습니다). 사용할 서비스의 정확한 범위를 추가하고 contacts.readonly는 연락처에만 추가하세요. Filter는 부분 일치도 찾으므로 전체 범위를 확인한 다음 Update, Save를 누르세요.",
+  "registrationGoogleConnectServices": "BusyMax에서 Google OAuth 사용자 인증 정보를 가져오고 JSON을 선택하세요. 캘린더나 작업 또는 둘 다를 선택한 뒤 브라우저에서 연결 권한을 승인하세요. 읽기 전용 연락처는 계정 설정에서 별도로 사용하도록 설정하세요."
 }

@@ -4369,4 +4369,28 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get journalResumeImport => 'Jätka importimist';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'Isiklikuks kasutuseks ava Personal mode seadistus. Kui kuvatakse projektivalik, vali Create a new project. Google määrab uue projekti nime automaatselt.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'Vali Desktop app, sisesta kliendi nimi ja jäta Use this client for an AI-powered agent märkimata. Nõustu tingimustega ja vali Continue.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'Vali OAuth client created dialoogis enne sulgemist Download JSON. Hoia faili privaatselt väljaspool versioonihaldust. Pärast sulgemist Google enam täit salasõna ei näita.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'Luba API Library lehel kalendri jaoks Google Calendar API ja ülesannete jaoks Google Tasks API. Luba People API ainult valikuliste kirjutuskaitstud kontaktide jaoks.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'Ava Data Access → Add or remove scopes. Säilita openid, email ja profile (viimased võivad olla userinfo.email ja userinfo.profile). Lisa valitud teenuste täpsed õigused. contacts.readonly on ainult kontaktidele. Filter leiab ka osalisi vasteid. Võrdle täisnimesid, vali Update ja seejärel Save.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'Impordi BusyMaxis Google OAuthi JSON. Vali kalender, ülesanded või mõlemad ning kinnita ühendus brauseris. Lülita kirjutuskaitstud kontaktid eraldi konto seadetes sisse.';
 }

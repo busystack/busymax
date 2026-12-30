@@ -4412,6 +4412,30 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get journalResumeImport => 'Resume import';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'Para uso individual, abra a configuração Personal mode. Se aparecer o seletor de projetos, escolha Create a new project. O Google dá um nome automático ao projeto.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'Escolha Desktop app e digite um nome para o cliente. Deixe Use this client for an AI-powered agent desmarcado, aceite a política e selecione Continue.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'Em OAuth client created, selecione Download JSON antes de fechar. Guarde o arquivo em local privado e fora do controle de versões. O Google não mostrará o segredo completo novamente.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'Em API Library, ative Google Calendar API para calendário e Google Tasks API para tarefas. Ative People API apenas para os contatos opcionais de somente leitura.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'Abra Data Access → Add or remove scopes. Mantenha openid, email e profile (os dois últimos podem aparecer como userinfo.email e userinfo.profile). Adicione os escopos exatos dos serviços e contacts.readonly somente para contatos. Filter encontra correspondências parciais. Confira os nomes completos, clique em Update e depois em Save.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'No BusyMax, importe o JSON com as credenciais do Google OAuth. Escolha Calendário, Tarefas ou ambos e aprove a conexão no navegador. Habilite contatos de somente leitura separadamente nas configurações da conta.';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -8825,4 +8849,28 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get journalResumeImport => 'Retomar importação';
+
+  @override
+  String get registrationPersonalOnboarding =>
+      'Para uso individual, abra a configuração Personal mode. Se aparecer o seletor de projetos, escolha Create a new project. O Google atribui automaticamente um nome ao projeto.';
+
+  @override
+  String get registrationPersonalClientForm =>
+      'Escolha Desktop app e introduza o nome do cliente. Deixe Use this client for an AI-powered agent desmarcado, aceite a política e selecione Continue.';
+
+  @override
+  String get registrationGoogleDownloadJson =>
+      'Em OAuth client created, selecione Download JSON antes de fechar. Guarde o ficheiro num local privado e fora do controlo de versões. O Google não voltará a mostrar o segredo completo.';
+
+  @override
+  String get registrationGoogleApiChoices =>
+      'Em API Library, ative Google Calendar API para o calendário e Google Tasks API para as tarefas. Ative People API apenas para os contactos opcionais só de leitura.';
+
+  @override
+  String get registrationGoogleScopeSelection =>
+      'Abra Data Access → Add or remove scopes. Mantenha openid, email e profile (os últimos dois podem aparecer como userinfo.email e userinfo.profile). Adicione os âmbitos exatos dos serviços e contacts.readonly apenas para contactos. Filter encontra correspondências parciais. Verifique os nomes completos, selecione Update e depois Save.';
+
+  @override
+  String get registrationGoogleConnectServices =>
+      'No BusyMax, importe o JSON com as credenciais Google OAuth. Escolha Calendário, Tarefas ou ambos e aprove a ligação no navegador. Ative os contactos só de leitura separadamente nas definições da conta.';
 }
