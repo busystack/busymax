@@ -287,6 +287,9 @@ class _AndroidEventEditorState
 
   @override
   bool get hasPendingEdits =>
+      (saving &&
+          _draft.eventId == null &&
+          _provider == BusyProvider.deviceCalendars) ||
       _draft != _initialDraft ||
       (_pendingAttachmentLink?.text.isNotEmpty ?? false) ||
       _guests.text !=
