@@ -145,7 +145,10 @@ abstract class AndroidDraftEditorState<W extends ConsumerStatefulWidget>
         mounted &&
         ModalRoute.isCurrentOf(context) == true &&
         !locked) {
-      await discardDraft(close: false);
+      final submitted = recovery.preview?.values['deviceSubmission'] != null;
+      if (await discardDraft(close: false) && submitted && mounted) {
+        await finishMutation<void>();
+      }
     }
   }
 

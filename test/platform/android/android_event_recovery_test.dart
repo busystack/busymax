@@ -117,6 +117,27 @@ void main() {
     expect(result.form.creationId, startsWith('legacy:'));
   });
 
+  test(
+    'a recovered submission retains subsequent edits after confirmation',
+    () async {
+      final submitted = androidEventDraftValues(edits, original);
+      final result = await restore(
+        overrides: {'deviceSubmission': submitted, 'title': 'Later edits'},
+        committed: true,
+        now: start.add(const Duration(days: 30)),
+      ) as RetainedEventDraft;
+      expect(result.values['title'], 'Later edits');
+      expect(result.values['deviceSubmission'], submitted);
+      expect(
+        await restore(
+          overrides: {'deviceSubmission': submitted},
+          committed: true,
+        ),
+        isNull,
+      );
+    },
+  );
+
   test('missing destination retains the original draft for preview', () async {
     final result = await restore(sources: []) as RetainedEventDraft;
     expect(result.values['title'], edits.draft.title);

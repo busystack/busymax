@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:busymax_android_platform/busymax_android_platform.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_bootstrap.dart';
@@ -99,6 +101,7 @@ class _AndroidEventEditorState
   );
   bool _recurrenceChanged = false;
   String? _creationId;
+  Map<String, Object?>? _deviceSubmission;
 
   @override
   String get recoveryKey =>
@@ -195,6 +198,7 @@ class _AndroidEventEditorState
   }
 
   void _selectDestination(CalendarSourceEntity source) {
+    if (_deviceSubmission != null) return;
     if (!mounted || !_canEdit) return;
     if (_provider != source.provider &&
         (!_recurrenceRule.isSupported ||
@@ -287,6 +291,7 @@ class _AndroidEventEditorState
 
   @override
   bool get hasPendingEdits =>
+      _deviceSubmission != null ||
       (saving &&
           _draft.eventId == null &&
           _provider == BusyProvider.deviceCalendars) ||
@@ -465,6 +470,7 @@ class _AndroidEventEditorState
     );
     final canSelect =
         _canEdit &&
+        _deviceSubmission == null &&
         (_draft.eventId == null ||
             (_originalSource?.capabilities.canDeleteEvents ?? false));
     final calendars =
@@ -1269,9 +1275,8 @@ class _AndroidEventEditorState
       if (!mounted) return;
       if (_provider == BusyProvider.deviceCalendars) {
         if (draft.eventId == null) {
-          // Persist the submission ID before crossing into Calendar Provider.
-          await recovery.flush();
-          if (!mounted) return;
+          await _saveNewDeviceEvent(draft);
+          return;
         }
         await ref
             .read(deviceCalendarsProvider)
@@ -1421,22 +1426,88 @@ class _AndroidEventEditorState
       }
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              (_provider == BusyProvider.nextcloud ||
-                      _provider == BusyProvider.caldav)
-                  ? localizedNextcloudCollectionError(context.l10n, error)
-                  : '$error',
-            ),
-          ),
-        );
+        final l10n = context.l10n;
+        final message = switch (error) {
+          PlatformException(code: 'calendar/creation-uncertain') =>
+            l10n.deviceCalendarCreationUncertain,
+          _
+              when _provider == BusyProvider.nextcloud ||
+                  _provider == BusyProvider.caldav =>
+            localizedNextcloudCollectionError(l10n, error),
+          _ => '$error',
+        };
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) {
         setState(() => saving = false);
       }
     }
+  }
+
+  Future<void> _saveNewDeviceEvent(EventEditorDraft draft) async {
+    final id = _creationId!;
+    final receipts = CreationReceiptStore(ref.read(databaseProvider));
+    final service = ref.read(deviceCalendarsProvider);
+    final localZone = ref.read(localTimeZoneProvider);
+    final attempted = await receipts.hasExternalEventAttempt(id);
+    if (!mounted) return;
+
+    final current = androidEventDraftValues(_form, widget.draft);
+    if (!attempted) {
+      _deviceSubmission =
+          jsonDecode(jsonEncode(current)) as Map<String, Object?>;
+    } else {
+      // Older drafts have a receipt but no record of the original payload.
+      _deviceSubmission ??= {'legacy': true};
+    }
+    try {
+      await recovery.checkpoint();
+    } on Object {
+      if (!attempted) _deviceSubmission = null;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.oauthSecureStorageUnavailable)),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final ({DateTime start, DateTime end})? outsideWindow;
+    try {
+      outsideWindow = await service.write(
+        draft,
+        minutes: _reminderMinutes,
+        localZone: localZone,
+        creationId: id,
+        recoveryOnly: attempted,
+      );
+    } on ExternalEventCreationRejected {
+      _deviceSubmission = null;
+      rethrow;
+    }
+    if (!mounted) return;
+    final original = _deviceSubmission;
+    if (original != null && !matchesDeviceSubmission(original, current)) {
+      // The provider confirmed only the original insert. Preserve later
+      // edits for review without writing over changes in another client.
+      recovery.showSavedPreview(draftSnapshot());
+      return;
+    }
+    if (outsideWindow != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.l10n.deviceCalendarSavedOutsideWindow(
+              outsideWindow.start,
+              outsideWindow.end,
+            ),
+          ),
+        ),
+      );
+    }
+    await finishMutation<void>();
   }
 
   bool get _canCheckGuestAvailability {
@@ -1741,10 +1812,11 @@ class _AndroidEventEditorState
       return switch (result) {
         null => ObsoleteDraft(record),
         RetainedEventDraft(:final values) => DraftPreview(record, values),
-        RestorableEventDraft(:final form) => DraftToRestore(
-          record,
-          () => _restoreForm(form),
-        ),
+        RestorableEventDraft(:final form, :final deviceSubmission) =>
+          DraftToRestore(record, () {
+            _deviceSubmission = deviceSubmission;
+            _restoreForm(form);
+          }),
       };
     });
   }
@@ -1771,8 +1843,10 @@ class _AndroidEventEditorState
   }
 
   @override
-  Map<String, Object?> draftSnapshot() =>
-      androidEventDraftValues(_form, widget.draft);
+  Map<String, Object?> draftSnapshot() => {
+    ...androidEventDraftValues(_form, widget.draft),
+    if (_deviceSubmission case final submitted?) 'deviceSubmission': submitted,
+  };
 }
 
 bool _androidLooksLikeEmail(String value) =>

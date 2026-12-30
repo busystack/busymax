@@ -1,5 +1,7 @@
 import 'package:busymax/src/ui/common/flutter_material.dart';
 
+import '../../features/recurrence/domain/recurrence_rule.dart';
+import '../../features/recurrence/presentation/recurrence_summary.dart';
 import '../../l10n/l10n.dart';
 
 class AndroidDraftReadFailure extends StatelessWidget {
@@ -99,10 +101,30 @@ class AndroidEventDraftPreview extends StatelessWidget {
       ].join(' ');
     }
 
+    final start = DateTime.tryParse(draft['start']?.toString() ?? '');
     final fields = [
       (l10n.title, draft['title']),
       (l10n.startDateTime, date('start')),
       (l10n.endDateTime, date('end')),
+      if (draft['deviceSubmission'] != null) ...[
+        if (draft['reminderMinutes'] case final int minutes)
+          (
+            l10n.reminder,
+            switch (minutes) {
+              < 0 => l10n.noReminders,
+              0 => l10n.reminderAtStart,
+              _ => l10n.reminderMinutesBefore(minutes),
+            },
+          ),
+        if (draft['recurrenceRule'] case final String rule when start != null)
+          (
+            l10n.repeat,
+            recurrenceRuleSummary(
+              context,
+              RecurrenceRule.fromJson(rule, baseDate: start),
+            ),
+          ),
+      ],
       (l10n.location, draft['location']),
       (l10n.description, draft['description']),
       (l10n.taskUrl, draft['url']),

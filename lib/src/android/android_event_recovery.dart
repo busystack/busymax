@@ -23,7 +23,8 @@ final class RetainedEventDraft extends AndroidEventRecovery {
 }
 
 final class RestorableEventDraft extends AndroidEventRecovery {
-  const RestorableEventDraft(this.form);
+  const RestorableEventDraft(this.form, {this.deviceSubmission});
+  final Map<String, Object?>? deviceSubmission;
   final AndroidEventForm form;
 }
 
@@ -49,7 +50,8 @@ Future<AndroidEventRecovery?> readAndroidEventRecovery({
   final identityMatches = editingExistingEvent
       ? version == 2 || storedEventId == original.eventId
       : storedEventId == null;
-  if (androidDraftExpired(map, now) ||
+  final submitted = map['deviceSubmission'] as Map<String, Object?>?;
+  if ((submitted == null && androidDraftExpired(map, now)) ||
       (version != 2 && version != 3) ||
       !identityMatches) {
     return null;
@@ -58,7 +60,19 @@ Future<AndroidEventRecovery?> readAndroidEventRecovery({
       ? null
       : recoverAndroidCreationId(map['creationId'], key, raw);
   if (creationId != null && await hasCommitted(creationId)) {
-    return null;
+    return submitted == null || matchesDeviceSubmission(submitted, map)
+        ? null
+        : RetainedEventDraft(map);
+  }
+  if (submitted != null &&
+      submitted['legacy'] != true &&
+      [
+        'creationId',
+        'sourceId',
+        'accountId',
+        'providerCalendarId',
+      ].any((key) => submitted[key] != map[key])) {
+    return RetainedEventDraft(map);
   }
   final start = DateTime.tryParse(map['start']?.toString() ?? '');
   final end = DateTime.tryParse(map['end']?.toString() ?? '');
@@ -80,7 +94,10 @@ Future<AndroidEventRecovery?> readAndroidEventRecovery({
       editingExistingEvent &&
       (map['baseTitle'] != original.title ||
           map['baseStart'] != original.start?.toIso8601String());
-  if (recoveredSource == null || baselineChanged) {
+  if (recoveredSource == null ||
+      baselineChanged ||
+      (submitted != null &&
+          recoveredSource.provider != BusyProvider.deviceCalendars)) {
     // The record is valid, but applying it now could overwrite another
     // edit or put the event in a different calendar.
     return RetainedEventDraft(map);
@@ -95,6 +112,24 @@ Future<AndroidEventRecovery?> readAndroidEventRecovery({
       start,
       end,
     ),
+    deviceSubmission: submitted,
+  );
+}
+
+/// A fresh editor can open on a different day. Its initial values are not
+/// user edits to the recovered entry.
+bool matchesDeviceSubmission(
+  Map<String, Object?> submitted,
+  Map<String, Object?> current,
+) {
+  Map<String, Object?> fields(Map<String, Object?> values) => Map.of(values)
+    ..remove('baseTitle')
+    ..remove('baseStart')
+    ..remove('savedAt')
+    ..remove('deviceSubmission');
+  return const DeepCollectionEquality().equals(
+    fields(submitted),
+    fields(current),
   );
 }
 

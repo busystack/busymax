@@ -1,4 +1,9 @@
+import 'dart:convert';
+
+import 'package:busymax/src/android/android_draft_recovery.dart';
 import 'package:busymax/src/android/device_calendars.dart';
+import 'package:busymax/src/android/presentation/android_draft_dialog.dart';
+import 'package:busymax/src/android/presentation/android_event_editor.dart';
 import 'package:busymax/src/app/providers/cloud_client_providers.dart';
 import 'package:busymax/src/app/providers/repository_providers.dart';
 import 'package:busymax/src/app/providers/runtime_providers.dart';
@@ -7,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:busymax/src/core/auth/authorization_persistence.dart';
 import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/db/app_database.dart';
+import 'package:busymax/src/db/creation_receipt_store.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/calendar/data/calendar_event_detail.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
@@ -23,9 +29,13 @@ import 'package:busymax/src/schedule/schedule_event_rescheduling.dart';
 import 'package:busymax/src/schedule/schedule_item.dart';
 import 'package:busymax/src/schedule/schedule_range.dart';
 import 'package:busymax/src/schedule/schedule_repository.dart';
+import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:busymax_android_platform/busymax_android_platform.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../test_localized_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -121,6 +131,156 @@ void main() {
     await service.select(choices, {choices.first.id});
     return choices.first;
   }
+
+  for (final uncertain in [false, true]) {
+    testWidgets(
+      'device calendar creation notice is localized in French, uncertain=$uncertain',
+      (tester) async {
+        FlutterSecureStorage.setMockInitialValues({});
+        final selected = await enable();
+        final sources = await CalendarRepository(database: db)
+            .listVisibleSources([selected.accountId]);
+        final draft =
+            EventEditorDraft.newEvent(
+              accountId: selected.accountId,
+              sourceId: selected.id,
+              providerCalendarId: selected.id,
+              start: DateTime.utc(2027, 3, 2, 12),
+              end: DateTime.utc(2027, 3, 2, 13),
+            ).copyWith(
+              title: 'Test de calendrier',
+              startTimeZone: 'UTC',
+              endTimeZone: 'UTC',
+            );
+        if (uncertain) {
+          onMutation = (_) => throw PlatformException(
+            code: 'calendar/creation-uncertain',
+            message: 'English diagnostic from an earlier Android plugin',
+          );
+        }
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(db),
+              localTimeZoneProvider.overrideWithValue('UTC'),
+              deviceCalendarsProvider.overrideWithValue(service),
+            ],
+            child: localizedTestApp(
+              locale: const Locale('fr'),
+              child: const Scaffold(),
+            ),
+          ),
+        );
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        navigator.push<void>(
+          MaterialPageRoute(
+            builder: (_) => AndroidEventEditor(sources: sources, draft: draft),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(calls, hasLength(1));
+        expect(
+          find.text(
+            uncertain
+                ? 'BusyMax n’a pas pu confirmer l’enregistrement précédent. '
+                      'Vérifiez le calendrier du système avant de créer un nouvel événement.'
+                : 'Événement enregistré dans le calendrier du système. '
+                      'BusyMax affiche les événements du 1 mars 2025 inclus au '
+                      '1 mars 2027 exclu (UTC).',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byType(AndroidEventEditor),
+          uncertain ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'recovery looks up the original marker and keeps later edits after restart',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const storage = FlutterSecureStorage();
+      final store = AndroidDraftStore(storage);
+      final selected = await enable();
+      final sources = await CalendarRepository(database: db)
+          .listVisibleSources([selected.accountId]);
+      final draft = EventEditorDraft.newEvent(
+        accountId: selected.accountId,
+        sourceId: selected.id,
+        providerCalendarId: selected.id,
+        start: DateTime.utc(2026, 3, 20, 12),
+        end: DateTime.utc(2026, 3, 20, 13),
+      ).copyWith(title: 'Submitted', startTimeZone: 'UTC', endTimeZone: 'UTC');
+      final key =
+          'busymax.android.event-draft.${selected.accountId}.new-${selected.id}';
+      Future<void> open() async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(db),
+              androidDraftStoreProvider.overrideWithValue(store),
+              localTimeZoneProvider.overrideWithValue('UTC'),
+              deviceCalendarsProvider.overrideWithValue(service),
+            ],
+            child: localizedTestApp(child: const Scaffold()),
+          ),
+        );
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    AndroidEventEditor(sources: sources, draft: draft),
+              ),
+            );
+        await tester.pumpAndSettle();
+      }
+
+      onMutation = (_) =>
+          throw PlatformException(code: 'calendar/creation-uncertain');
+      await open();
+      await storage.write(key: key, value: 'Newer draft from another editor');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(await db.select(db.creationReceipts).get(), isEmpty);
+      expect(await store.read(key), 'Newer draft from another editor');
+      await storage.delete(key: key);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(calls.single['title'], 'Submitted');
+      await tester.enterText(find.byType(EditableText).first, 'Later edits');
+      await tester.pumpWidget(const SizedBox());
+      final saved = jsonDecode((await store.read(key))!) as Map;
+      expect(saved['title'], 'Later edits');
+      expect(saved['deviceSubmission']['title'], 'Submitted');
+
+      onMutation = null;
+      await open();
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(calls, hasLength(2));
+      expect(calls.last['creationMarker'], calls.first['creationMarker']);
+      expect(calls.last['recoverCreation'], isTrue);
+      expect(calls.last.containsKey('title'), isFalse);
+      expect(find.byType(AndroidEventDraftPreview), findsOneWidget);
+      expect(find.text('Later edits'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.byType(AndroidEventDraftPreview), findsOneWidget);
+      expect(find.text('Later edits'), findsOneWidget);
+      expect(calls, hasLength(2));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   Future<CalendarEvent> cached() => db.select(db.calendarEvents).getSingle();
   Future<EventEditorDraft> draft() async => EventEditorDraft.fromEventDetail(
@@ -446,7 +606,7 @@ void main() {
   );
 
   test(
-    'device event creation enforces the same UTC dates as projection',
+    'device event creation works on both sides of the UTC projection boundary',
     () async {
       final source = await enable();
       Future<void> submit(DateTime start) => service.write(
@@ -458,23 +618,52 @@ void main() {
           end: start.add(const Duration(days: 1)),
         ).copyWith(title: 'Window boundary', allDay: true),
         localZone: 'UTC',
-        creationId: 'bounds',
+        creationId: 'bounds-${start.toIso8601String()}',
       );
-      for (final outside in [
+      final starts = [
         DateTime.utc(2025, 2, 28),
+        DateTime.utc(2025, 3),
         DateTime.utc(2027, 3),
-      ]) {
-        await expectLater(submit(outside), throwsStateError);
+      ];
+      for (final start in starts) {
+        await submit(start);
       }
-      expect(calls, isEmpty);
-      expect(await db.select(db.creationReceipts).get(), isEmpty);
-      await submit(DateTime.utc(2025, 3));
       expect(
-        calls.single['start'],
-        DateTime.utc(2025, 3).millisecondsSinceEpoch,
+        calls.map((call) => call['start']),
+        starts.map((start) => start.millisecondsSinceEpoch),
       );
+      expect(await db.select(db.creationReceipts).get(), hasLength(3));
     },
   );
+
+  test('confirmed rejection releases the receipt and concurrent retries insert once', () async {
+    final source = await enable();
+    final draft = EventEditorDraft.newEvent(
+      accountId: source.accountId,
+      sourceId: source.id,
+      providerCalendarId: source.id,
+      start: DateTime.utc(2026, 3, 8, 12),
+      end: DateTime.utc(2026, 3, 8, 13),
+    ).copyWith(title: 'Retry');
+    Future<void> submit() =>
+        service.write(draft, localZone: 'UTC', creationId: 'retry');
+    onMutation = (_) =>
+        throw PlatformException(code: 'calendar/creation-rejected');
+    await expectLater(submit(), throwsA(isA<ExternalEventCreationRejected>()));
+    expect(await db.select(db.creationReceipts).get(), isEmpty);
+
+    onMutation = null;
+    await Future.wait([submit(), submit()]);
+    expect(
+      calls.where((call) => call['recoverCreation'] == false),
+      hasLength(2),
+    );
+    expect(calls.map((call) => call['creationMarker']).toSet(), hasLength(1));
+    expect(
+      (await db.select(db.creationReceipts).getSingle()).resultId,
+      source.id,
+    );
+  });
 
   test(
     'replacement of event alerts passes the original reminders to the provider',
