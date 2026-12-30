@@ -29,11 +29,16 @@ formats with:
 
 ```sh
 tool/android/build_release.sh --all
-tool/android/inspect_artifacts.sh
+BUNDLETOOL_JAR=/path/to/bundletool-all.jar tool/android/inspect_artifacts.sh
 ```
 
 The individual release branches are `tool/android/build_release.sh --apk` and
-`tool/android/build_release.sh --aab`. To install the already-built APK without
+`tool/android/build_release.sh --aab`. Use these separately when the direct
+APK signing certificate and Play app-signing certificate differ. Configure the
+APK redirect from its direct-distribution certificate. Set the AAB redirect
+from the Play app-signing certificate and sign the bundle with the upload key.
+Retain the two artifacts and the expected public certificate fingerprints.
+To install the already-built APK without
 starting a debug session, use the Android SDK platform tool explicitly:
 
 ```sh
@@ -67,8 +72,13 @@ expected to remain disabled.
 `inspect_artifacts.sh` records SHA-256 values, APK certificate identity,
 manifest metadata when `apkanalyzer` is available, ABIs, APK 16 KB zip
 alignment, and ELF LOAD alignment in both APK and AAB. Set `BUNDLETOOL_JAR` to
-an existing official bundletool jar for the AAB configuration dump, calendar
-permission checks and MSAL redirect host check. The script does not download tools.
+an existing official bundletool jar to verify AAB 16 KB alignment metadata,
+calendar permissions and the MSAL redirect. The inspector compares the APK
+redirect with its verified signing certificate and verifies the AAB upload
+signature. Set `BUSYMAX_PLAY_APP_SIGNING_SHA1` to the public Play app-signing
+certificate fingerprint for a Play-bound AAB with a different installed
+signer. If unset, the inspector expects the same installed identity as the APK.
+The script does not download tools.
 
 Three identities must be tracked separately:
 

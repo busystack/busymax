@@ -63,6 +63,21 @@ if [[ -z "$sdk_root" && -f "$repo_root/android/local.properties" ]]; then
   sdk_root="$(sed -n 's/^sdk\.dir=//p' "$repo_root/android/local.properties" | head -n 1)"
 fi
 build_tools="$sdk_root/build-tools/37.0.0"
+"$build_tools/apksigner" verify --verbose --print-certs "$apk" > "$temporary/apk-signature.txt"
+tee -a "$report" < "$temporary/apk-signature.txt"
+apk_sha1="$(sed -n 's/^.* certificate SHA-1 digest: //p' "$temporary/apk-signature.txt" | sort -u)"
+if [[ ! "$apk_sha1" =~ ^[[:xdigit:]]{40}$ ]]; then
+  log 'FAILED: could not read a single verified APK signing certificate.'
+  exit 1
+fi
+signature_path() {
+  python3 - "$1" <<'PYTHON'
+import base64
+import sys
+print('/' + base64.b64encode(bytes.fromhex(sys.argv[1])).decode('ascii'))
+PYTHON
+}
+apk_signer_path="$(signature_path "$apk_sha1")"
 "$build_tools/aapt2" dump permissions "$apk" > "$temporary/permissions"
 for permission in READ_CALENDAR WRITE_CALENDAR; do
   grep -Fq "android.permission.$permission" "$temporary/permissions" || { log "FAILED: missing $permission"; exit 1; }
@@ -72,12 +87,12 @@ done
 # contributes its actual signer. Verify the merged intent filter as packaged.
 msal_path="$(awk '/string\/busymax_msal_signature_hash$/ {getline; split($0, fields, "\""); print "/" fields[2]}' "$temporary/apk-resources.txt")"
 "$build_tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$temporary/apk-manifest.txt"
-if [[ -z "$msal_path" || "$msal_path" == "/" ]] ||
+if [[ "$msal_path" != "$apk_signer_path" ]] ||
     ! grep -F 'android:path(' "$temporary/apk-manifest.txt" | grep -Fq "=\"$msal_path\""; then
-  log 'FAILED: APK MSAL redirect does not match the application signer configuration.'
+  log 'FAILED: APK MSAL redirect does not match the verified APK signing certificate.'
   exit 1
 fi
-log 'PASSED: APK MSAL redirect path matches the configured signer.'
+log 'PASSED: APK MSAL redirect path matches the verified APK signing certificate.'
 if ! grep -Fq 'drawable/ic_notification' "$temporary/apk-resources.txt"; then
   log 'FAILED: the startup notification drawable was removed from the release APK.'
   exit 1
@@ -89,10 +104,14 @@ if ! grep -Eq '^base/res/drawable[^/]*/ic_notification\.xml$' "$temporary/aab-en
 fi
 log 'PASSED: the drawable loaded by the notification plugin is retained in APK and AAB.'
 "$build_tools/zipalign" -c -P 16 4 "$apk" | tee -a "$report"
-"$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee -a "$report"
-if command -v keytool >/dev/null; then
-  keytool -printcert -jarfile "$aab" | tee -a "$report"
+jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$aab" > "$temporary/aab-signature.txt"
+if ! grep -Fxq 'jar verified.' "$temporary/aab-signature.txt" ||
+    grep -Fq 'unsigned entries which have not been integrity-checked' "$temporary/aab-signature.txt"; then
+  log 'FAILED: AAB does not have a verified upload signature.'
+  exit 1
 fi
+tee -a "$report" < "$temporary/aab-signature.txt"
+keytool -printcert -jarfile "$aab" | tee -a "$report"
 apkanalyzer_bin="$(command -v apkanalyzer || true)"
 if [[ -z "$apkanalyzer_bin" && -x "$sdk_root/cmdline-tools/latest/bin/apkanalyzer" ]]; then
   apkanalyzer_bin="$sdk_root/cmdline-tools/latest/bin/apkanalyzer"
@@ -106,11 +125,24 @@ if [[ -n "$apkanalyzer_bin" ]]; then
   "$apkanalyzer_bin" manifest permissions "$apk" | tee -a "$report"
 fi
 if [[ -n "${BUNDLETOOL_JAR:-}" && -f "$BUNDLETOOL_JAR" ]]; then
-  java -jar "$BUNDLETOOL_JAR" dump config --bundle="$aab" | tee -a "$report"
+  installed_aab_sha1="${BUSYMAX_PLAY_APP_SIGNING_SHA1:-$apk_sha1}"
+  installed_aab_sha1="${installed_aab_sha1//:/}"
+  if [[ ! "$installed_aab_sha1" =~ ^[[:xdigit:]]{40}$ ]]; then
+    log 'FAILED: expected a 40-digit SHA-1 app-signing certificate fingerprint.'
+    exit 1
+  fi
+  installed_aab_path="$(signature_path "$installed_aab_sha1")"
+  java -jar "$BUNDLETOOL_JAR" dump config --bundle="$aab" > "$temporary/aab-config.json"
+  tee -a "$report" < "$temporary/aab-config.json"
   java -jar "$BUNDLETOOL_JAR" dump manifest --bundle="$aab" --module=base > "$temporary/base.xml"
-  python3 - "$temporary/base.xml" "$msal_path" <<'PYTHON'
+  python3 - "$temporary/base.xml" "$installed_aab_path" "$temporary/aab-config.json" <<'PYTHON'
+import json
 import sys
 import xml.etree.ElementTree as ET
+with open(sys.argv[3]) as config:
+    libraries = json.load(config).get('optimizations', {}).get('uncompressNativeLibraries', {})
+if not libraries.get('enabled') or libraries.get('alignment') != 'PAGE_ALIGNMENT_16K':
+    sys.exit('AAB does not configure 16 KB alignment for uncompressed native libraries.')
 root = ET.parse(sys.argv[1]).getroot()
 android = '{http://schemas.android.com/apk/res/android}'
 permissions = {node.get(android + 'name') for node in root.findall('uses-permission')}
@@ -120,10 +152,11 @@ if not any(node.get(android + 'scheme') == 'msauth' and
            node.get(android + 'host') == root.get('package') and
            node.get(android + 'path') == sys.argv[2]
            for node in root.findall('.//intent-filter/data')):
-    sys.exit('AAB is missing the Microsoft redirect for the installed package.')
+    sys.exit('AAB is missing the Microsoft redirect for the installed app-signing certificate.')
 PYTHON
-  log 'PASSED: AAB calendar permissions and Microsoft redirect host and path.'
+  log 'PASSED: AAB 16 KB alignment, calendar permissions, and Microsoft redirect host and path.'
 else
-  log 'BLOCKED: AAB bundletool alignment metadata was not inspected; set BUNDLETOOL_JAR to a local bundletool jar.'
+  log 'BLOCKED: set BUNDLETOOL_JAR to a local bundletool jar to verify the AAB.'
+  exit 1
 fi
 log "Inspection report: $report"
