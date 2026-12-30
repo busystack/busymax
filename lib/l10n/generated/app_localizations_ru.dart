@@ -30,6 +30,25 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проверьте разрешения и доступность календаря в настройках.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Событие сохранено в системном календаре. BusyMax показывает события с $firstDateString включительно до $endDateString (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax не удалось подтвердить предыдущее сохранение. Проверьте системный календарь, прежде чем создавать новое событие.';
+
+  @override
   String get googleRetired =>
       'Прямая синхронизация Google прекращена. До удаления экспортируйте события, задачи и ожидающие изменения в конфиденциальный файл JSON. Календари устройства не переносят задачи и изменения.';
 

@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "Cho phép chỉnh sửa",
   "deviceCalendarGuide": "Chọn lịch để lưu, tránh trùng lặp. Android quản lý đồng bộ và lời nhắc.",
   "deviceCalendarUnavailable": "Kiểm tra quyền và nhà cung cấp lịch trong cài đặt.",
+  "deviceCalendarSavedOutsideWindow": "Đã lưu vào lịch hệ thống. BusyMax hiển thị sự kiện từ {firstDate} đến trước {endDate} (UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax không thể xác nhận lần lưu trước. Hãy kiểm tra lịch hệ thống trước khi tạo sự kiện mới.",
   "googleRetired": "Đã ngừng đồng bộ trực tiếp với Google. Trước khi xóa, hãy xuất sự kiện, việc cần làm và thay đổi đang chờ sang tệp JSON riêng tư. Lịch thiết bị không chuyển việc cần làm hoặc thay đổi.",
   "registrationPersonalGuide": "Chỉ tài khoản Google đã tạo dự án Personal mới có thể cấp quyền. Không thể đổi thành Internal hoặc External.",
   "caldavConflictDuplicationSchedulingWarning": "Mục này có người tham dự. Việc nhân bản có thể khiến máy chủ CalDAV gửi lời mời hoặc thông báo cập nhật. Cho phép nhân bản?",

@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "Permitir editar calendarios",
   "deviceCalendarGuide": "Selecciona los calendarios que se guardarán. Evita duplicar cuentas. Android gestiona los recordatorios y la sincronización.",
   "deviceCalendarUnavailable": "Comprueba los permisos y el proveedor de calendario en Ajustes.",
+  "deviceCalendarSavedOutsideWindow": "Guardado en el calendario del sistema. BusyMax muestra los eventos a partir del {firstDate} y antes del {endDate} (UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax no pudo confirmar que el evento se guardara antes. Consulta el calendario del sistema antes de crear otro evento.",
   "googleRetired": "Finalizó la sincronización directa con Google. Antes de eliminar, exporta eventos, tareas y cambios pendientes a un JSON privado. Los calendarios del dispositivo no transfieren tareas ni cambios pendientes.",
   "registrationPersonalGuide": "Solo la cuenta de Google que creó el proyecto Personal puede autorizarlo. No se puede cambiar a Internal ni External.",
   "caldavConflictDuplicationSchedulingWarning": "Este elemento tiene asistentes. Al duplicarlo, el servidor CalDAV puede enviar invitaciones o actualizaciones. ¿Permitir la duplicación?",

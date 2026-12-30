@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:busymax_android_platform/busymax_android_platform.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/providers/account_providers.dart';
@@ -333,14 +334,16 @@ class DeviceCalendars {
     );
   }
 
-  Future<void> write(
+  /// Returns the UTC projection window when a newly saved event starts outside it.
+  Future<({DateTime start, DateTime end})?> write(
     EventEditorDraft draft, {
     bool delete = false,
     String? creationId,
+    bool recoveryOnly = false,
     int? minutes,
     required String localZone,
-  }) async {
-    await gate.run(draft.accountId, () async {
+  }) {
+    return gate.run(draft.accountId, () async {
       final source =
           await (db.select(db.calendarSources)..where(
                 (s) =>
@@ -397,60 +400,65 @@ class DeviceCalendars {
           draft.endTimeZone != baseline.endTimeZone;
       final recurrence = draft.recurrence;
       final creating = !delete && baseline == null;
-      if (creating) {
-        final window = _projectionWindow;
-        final start = instant(draft.start!, zone);
-        if (start < window.start.millisecondsSinceEpoch ||
-            start >= window.end.millisecondsSinceEpoch) {
-          final first = window.start.toIso8601String().substring(0, 10);
-          final end = window.end.toIso8601String().substring(0, 10);
-          throw StateError(
-            'Device calendar events must start on or after $first and before '
-            '$end (UTC). Choose a date in this range or use your system calendar.',
-          );
-        }
-      }
+      final payload = <String, Object?>{
+        if (creating && creationId != null) ...{
+          'creationMarker': _key([creationId]),
+        },
+        if (minutes != null && original != null) 'reminders': raw?['reminders'],
+        'source': jsonDecode(source.rawJson!),
+        'event': raw?['event'],
+        'delete': delete,
+        'occurrence':
+            draft.recurringMutationScope ==
+            RecurringEventMutationScope.singleOccurrence,
+        'original': raw?['begin'],
+        if (!delete) ...{
+          if (baseline == null || draft.title != baseline.title)
+            'title': draft.title,
+          if (draft.description != baseline?.description)
+            'description': draft.description,
+          if ((draft.location ?? '') != (baseline?.location ?? ''))
+            'eventLocation': draft.location,
+          if (timing ||
+              draft.recurringMutationScope ==
+                  RecurringEventMutationScope.singleOccurrence) ...{
+            'start': instant(draft.start!, zone),
+            'end': instant(draft.end!, endZone),
+            'zone': zone,
+            'endZone': endZone,
+            'allDay': draft.allDay,
+          },
+          if (minutes != null) 'minutes': minutes,
+          if (baseline == null && recurrence is Map)
+            'rule': (recurrence['rules'] as List).firstOrNull,
+        },
+      };
       Future<void> commit({bool recoverOnly = false}) =>
           platform.mutateDeviceEvent({
-            if (creating && creationId != null) ...{
-              'creationMarker': _key([creationId]),
-              'recoverCreation': recoverOnly,
-            },
-            if (minutes != null && original != null)
-              'reminders': raw?['reminders'],
-            'source': jsonDecode(source.rawJson!),
-            'event': raw?['event'],
-            'delete': delete,
-            'occurrence':
-                draft.recurringMutationScope ==
-                RecurringEventMutationScope.singleOccurrence,
-            'original': raw?['begin'],
-            if (!delete) ...{
-              if (baseline == null || draft.title != baseline.title)
-                'title': draft.title,
-              if (draft.description != baseline?.description)
-                'description': draft.description,
-              if ((draft.location ?? '') != (baseline?.location ?? ''))
-                'eventLocation': draft.location,
-              if (timing ||
-                  draft.recurringMutationScope ==
-                      RecurringEventMutationScope.singleOccurrence) ...{
-                'start': instant(draft.start!, zone),
-                'end': instant(draft.end!, endZone),
-                'zone': zone,
-                'endZone': endZone,
-                'allDay': draft.allDay,
-              },
-              if (minutes != null) 'minutes': minutes,
-              if (baseline == null && recurrence is Map)
-                'rule': (recurrence['rules'] as List).firstOrNull,
-            },
+            if (recoverOnly) ...{
+              'source': payload['source'],
+              'creationMarker': payload['creationMarker'],
+            } else
+              ...payload,
+            if (creating && creationId != null) 'recoverCreation': recoverOnly,
           });
       if (creationId != null && original == null) {
         await CreationReceiptStore(db).createExternalEventOnce(
           id: creationId,
           resultId: source.id,
-          create: commit,
+          recoveryOnly: recoveryOnly,
+          create: ({required recoverOnly}) async {
+            try {
+              await commit(recoverOnly: recoverOnly);
+            } on PlatformException catch (error) {
+              if (!recoverOnly &&
+                  (error.code == 'calendar/creation-rejected' ||
+                      error.code == 'calendar/permission')) {
+                throw ExternalEventCreationRejected(error);
+              }
+              rethrow;
+            }
+          },
         );
       } else {
         await commit();
@@ -461,6 +469,13 @@ class DeviceCalendars {
       } on Object {
         /* Retry on resume. */
       }
+      if (!creating) return null;
+      final window = _projectionWindow;
+      final start = instant(draft.start!, zone);
+      return start < window.start.millisecondsSinceEpoch ||
+              start >= window.end.millisecondsSinceEpoch
+          ? window
+          : null;
     });
   }
 }

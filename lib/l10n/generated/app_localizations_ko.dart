@@ -29,6 +29,25 @@ class AppLocalizationsKo extends AppLocalizations {
   String get deviceCalendarUnavailable => '설정에서 캘린더 권한과 제공업체를 확인하세요.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return '시스템 캘린더에 저장했습니다. BusyMax에는 $firstDateString부터 $endDateString 전까지의 일정이 표시됩니다(UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax에서 이전 저장을 확인하지 못했습니다. 새 일정을 만들기 전에 시스템 캘린더를 확인하세요.';
+
+  @override
   String get googleRetired =>
       'Google 직접 동기화가 종료되었습니다. 삭제하기 전에 일정, 할 일, 보류 중인 변경 사항을 비공개 JSON 파일로 내보내세요. 기기 캘린더는 할 일이나 변경 사항을 이전하지 않습니다.';
 

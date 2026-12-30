@@ -29,6 +29,25 @@ class AppLocalizationsJa extends AppLocalizations {
   String get deviceCalendarUnavailable => '設定でカレンダーの権限とプロバイダを確認してください。';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'システムのカレンダーに保存しました。BusyMax では $firstDateString 以降、$endDateString より前（UTC）の予定を表示します。';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax は前回の保存を確認できませんでした。新しい予定を作成する前に、システムのカレンダーを確認してください。';
+
+  @override
   String get googleRetired =>
       'Google との直接同期は終了しました。削除前に予定、タスク、未同期の変更を非公開の JSON に書き出してください。端末のカレンダーにはタスクや変更は移行されません。';
 

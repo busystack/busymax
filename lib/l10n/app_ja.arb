@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "編集を許可",
   "deviceCalendarGuide": "保存するカレンダーを重複しないよう選択します。同期と通知は Android が管理します。",
   "deviceCalendarUnavailable": "設定でカレンダーの権限とプロバイダを確認してください。",
+  "deviceCalendarSavedOutsideWindow": "システムのカレンダーに保存しました。BusyMax では {firstDate} 以降、{endDate} より前（UTC）の予定を表示します。",
+  "deviceCalendarCreationUncertain": "BusyMax は前回の保存を確認できませんでした。新しい予定を作成する前に、システムのカレンダーを確認してください。",
   "googleRetired": "Google との直接同期は終了しました。削除前に予定、タスク、未同期の変更を非公開の JSON に書き出してください。端末のカレンダーにはタスクや変更は移行されません。",
   "registrationPersonalGuide": "Personal プロジェクトを承認できるのは作成した Google アカウントのみです。Internal や External に変更できません。",
   "caldavConflictDuplicationSchedulingWarning": "この項目には参加者が含まれています。複製すると、CalDAV サーバーが招待や更新通知を送信する場合があります。複製を許可しますか？",

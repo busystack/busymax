@@ -30,6 +30,25 @@ class AppLocalizationsPt extends AppLocalizations {
       'Check calendar permissions and provider availability in Settings.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Saved to your system calendar. BusyMax shows events on or after $firstDateString and before $endDateString (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax could not confirm the previous save. Check your system calendar before creating a new event.';
+
+  @override
   String get googleRetired =>
       'Direct Google sync has ended. Export cached events, tasks and pending changes before removal. The JSON contains private data. Device calendars does not transfer pending changes or tasks.';
 
@@ -4412,6 +4431,25 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   @override
   String get deviceCalendarUnavailable =>
       'Verifique o fornecedor e as permissões do calendário nas definições.';
+
+  @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Guardado no calendário do sistema. O BusyMax mostra eventos desde $firstDateString, inclusive, até antes de $endDateString (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'O BusyMax não conseguiu confirmar a gravação anterior. Verifique o calendário do sistema antes de criar um novo evento.';
 
   @override
   String get googleRetired =>

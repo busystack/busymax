@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "السماح بالتعديل",
   "deviceCalendarGuide": "اختر التقاويم للحفظ دون تكرار. يدير Android المزامنة والتذكيرات.",
   "deviceCalendarUnavailable": "تحقق من أذونات التقويم ومزوده في الإعدادات.",
+  "deviceCalendarSavedOutsideWindow": "تم الحفظ في تقويم النظام. يعرض BusyMax الأحداث من ⁨{firstDate}⁩ فصاعدًا وقبل ⁨{endDate}⁩ بالتوقيت العالمي (UTC).",
+  "deviceCalendarCreationUncertain": "تعذّر على BusyMax تأكيد الحفظ السابق. تحقّق من تقويم النظام قبل إنشاء حدث جديد.",
   "googleRetired": "انتهت المزامنة المباشرة مع Google. صدّر الأحداث والمهام والتغييرات المعلقة إلى ملف JSON خاص قبل الإزالة. لا تنقل تقاويم الجهاز المهام أو التغييرات المعلقة.",
   "registrationPersonalGuide": "يمكن فقط لحساب Google الذي أنشأ مشروع Personal تفويضه. لا يمكن تغييره إلى Internal أو External.",
   "caldavConflictDuplicationSchedulingWarning": "يحتوي هذا العنصر على مشاركين. قد يؤدي تكراره إلى إرسال خادم CalDAV دعوات أو تحديثات. هل تسمح بالتكرار؟",

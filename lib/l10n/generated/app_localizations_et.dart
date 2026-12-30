@@ -30,6 +30,25 @@ class AppLocalizationsEt extends AppLocalizations {
       'Kontrolli seadetes kalendri õigusi ja teenusepakkujat.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Salvestatud süsteemikalendrisse. BusyMax kuvab sündmusi alates kuupäevast $firstDateString kuni kuupäevani $endDateString (lõppkuupäev välja arvatud, UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax ei saanud eelmist salvestamist kinnitada. Kontrolli enne uue sündmuse loomist süsteemikalendrit.';
+
+  @override
   String get googleRetired =>
       'Google’i otsesünkroonimine lõppes. Ekspordi sündmused, ülesanded ja ootel muudatused enne eemaldamist privaatsesse JSON-faili. Seadme kalendrid ei edasta ülesandeid ega muudatusi.';
 

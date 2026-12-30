@@ -30,6 +30,25 @@ class AppLocalizationsFi extends AppLocalizations {
       'Tarkista kalenterin käyttöoikeudet ja palveluntarjoaja asetuksista.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Tallennettu järjestelmän kalenteriin. BusyMax näyttää tapahtumat aikaväliltä $firstDateString–$endDateString (loppupäivä ei sisälly aikaväliin, UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax ei voinut vahvistaa edellistä tallennusta. Tarkista järjestelmän kalenteri ennen uuden tapahtuman luomista.';
+
+  @override
   String get googleRetired =>
       'Suora Google-synkronointi päättyi. Vie tapahtumat, tehtävät ja odottavat muutokset yksityiseen JSON-tiedostoon ennen poistoa. Laitteen kalenterit eivät siirrä tehtäviä tai muutoksia.';
 

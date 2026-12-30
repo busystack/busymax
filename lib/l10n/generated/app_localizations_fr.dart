@@ -30,6 +30,25 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vérifiez le fournisseur et les autorisations d’agenda dans les paramètres.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Événement enregistré dans le calendrier du système. BusyMax affiche les événements du $firstDateString inclus au $endDateString exclu (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax n’a pas pu confirmer l’enregistrement précédent. Vérifiez le calendrier du système avant de créer un nouvel événement.';
+
+  @override
   String get googleRetired =>
       'La synchronisation directe Google a pris fin. Avant la suppression, exportez événements, tâches et modifications en attente dans un fichier JSON privé. Les agendas de l’appareil ne transfèrent ni tâches ni modifications en attente.';
 

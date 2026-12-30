@@ -158,6 +158,18 @@ abstract class AppLocalizations {
   /// **'Check calendar permissions and provider availability in Settings.'**
   String get deviceCalendarUnavailable;
 
+  /// Shown after saving a device calendar event that starts outside the BusyMax projection. The two dates are UTC calendar dates. The first date is included and the end date is excluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to your system calendar. BusyMax shows events on or after {firstDate} and before {endDate} (UTC).'**
+  String deviceCalendarSavedOutsideWindow(DateTime firstDate, DateTime endDate);
+
+  /// Shown after an interrupted save when BusyMax cannot tell whether Android Calendar Provider already created the event.
+  ///
+  /// In en, this message translates to:
+  /// **'BusyMax could not confirm the previous save. Check your system calendar before creating a new event.'**
+  String get deviceCalendarCreationUncertain;
+
   /// No description provided for @googleRetired.
   ///
   /// In en, this message translates to:

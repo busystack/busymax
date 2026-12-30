@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "允许编辑日历",
   "deviceCalendarGuide": "选择要缓存的日历，避免重复。Android 负责同步和提醒。",
   "deviceCalendarUnavailable": "请在设置中检查日历权限和提供方。",
+  "deviceCalendarSavedOutsideWindow": "已保存到系统日历。BusyMax 显示 {firstDate}（含）至 {endDate}（不含）之间的日程（UTC）。",
+  "deviceCalendarCreationUncertain": "BusyMax 无法确认上次保存是否成功。请先检查系统日历，再创建新日程。",
   "googleRetired": "Google 直接同步已停止。移除前请将日程、任务和待同步更改导出为私密 JSON 文件。设备日历不会迁移任务或待同步更改。",
   "registrationPersonalGuide": "仅创建 Personal 项目的 Google 账号可授权。无法更改为 Internal 或 External。",
   "caldavConflictDuplicationSchedulingWarning": "此项目包含参与者。复制此项目可能会使 CalDAV 服务器发送邀请或更新。是否允许复制？",

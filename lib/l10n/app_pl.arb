@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "Zezwól na edycję",
   "deviceCalendarGuide": "Wybierz kalendarze do zapisania bez powielania kont. Android obsługuje synchronizację i przypomnienia.",
   "deviceCalendarUnavailable": "Sprawdź uprawnienia i dostawcę kalendarza w ustawieniach.",
+  "deviceCalendarSavedOutsideWindow": "Zapisano w kalendarzu systemowym. BusyMax wyświetla wydarzenia od {firstDate} do {endDate} (bez daty końcowej, UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax nie mógł potwierdzić poprzedniego zapisu. Przed utworzeniem nowego wydarzenia sprawdź kalendarz systemowy.",
   "googleRetired": "Bezpośrednia synchronizacja Google zakończona. Przed usunięciem wyeksportuj wydarzenia, zadania i oczekujące zmiany do prywatnego pliku JSON. Kalendarze urządzenia nie przenoszą zadań ani zmian.",
   "registrationPersonalGuide": "Tylko konto Google, które utworzyło projekt Personal, może go autoryzować. Zmiana na Internal lub External jest niemożliwa.",
   "caldavConflictDuplicationSchedulingWarning": "Ten element zawiera uczestników. Jego zduplikowanie może spowodować wysłanie zaproszeń lub aktualizacji przez serwer CalDAV. Zezwolić na duplikowanie?",

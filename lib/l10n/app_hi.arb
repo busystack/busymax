@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "बदलाव की अनुमति दें",
   "deviceCalendarGuide": "दोहराव से बचते हुए सहेजने के लिए कैलेंडर चुनें। Android सिंक और रिमाइंडर संभालता है।",
   "deviceCalendarUnavailable": "सेटिंग में कैलेंडर अनुमतियाँ और प्रदाता जाँचें।",
+  "deviceCalendarSavedOutsideWindow": "सिस्टम कैलेंडर में सहेजा गया। BusyMax {firstDate} को या उसके बाद और {endDate} से पहले के इवेंट दिखाता है (UTC)।",
+  "deviceCalendarCreationUncertain": "BusyMax यह पुष्टि नहीं कर सका कि इवेंट पहले सहेजा गया था। नया इवेंट बनाने से पहले सिस्टम कैलेंडर देखें।",
   "googleRetired": "Google से सीधा सिंक बंद हो गया है। हटाने से पहले इवेंट, कार्य और लंबित बदलाव निजी JSON फ़ाइल में निर्यात करें। डिवाइस कैलेंडर कार्य या लंबित बदलाव स्थानांतरित नहीं करता।",
   "registrationPersonalGuide": "केवल Personal प्रोजेक्ट बनाने वाला Google खाता ही अनुमति दे सकता है। इसे Internal या External में बदला नहीं जा सकता।",
   "caldavConflictDuplicationSchedulingWarning": "इस आइटम में सहभागी हैं। इसकी प्रतिलिपि बनाने से CalDAV सर्वर निमंत्रण या अपडेट भेज सकता है। प्रतिलिपि बनाने की अनुमति दें?",

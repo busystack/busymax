@@ -30,6 +30,25 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check calendar permissions and provider availability in Settings.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Saved to your system calendar. BusyMax shows events on or after $firstDateString and before $endDateString (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax could not confirm the previous save. Check your system calendar before creating a new event.';
+
+  @override
   String get googleRetired =>
       'Direct Google sync has ended. Export cached events, tasks and pending changes before removal. The JSON contains private data. Device calendars does not transfer pending changes or tasks.';
 

@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "Autoriser les modifications",
   "deviceCalendarGuide": "Sélectionnez les agendas à conserver sans doubler les comptes. Android gère la synchronisation et les rappels.",
   "deviceCalendarUnavailable": "Vérifiez le fournisseur et les autorisations d’agenda dans les paramètres.",
+  "deviceCalendarSavedOutsideWindow": "Événement enregistré dans le calendrier du système. BusyMax affiche les événements du {firstDate} inclus au {endDate} exclu (UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax n’a pas pu confirmer l’enregistrement précédent. Vérifiez le calendrier du système avant de créer un nouvel événement.",
   "googleRetired": "La synchronisation directe Google a pris fin. Avant la suppression, exportez événements, tâches et modifications en attente dans un fichier JSON privé. Les agendas de l’appareil ne transfèrent ni tâches ni modifications en attente.",
   "registrationPersonalGuide": "Seul le compte Google qui a créé le projet Personal peut l’autoriser. Le passage à Internal ou External est impossible.",
   "caldavConflictDuplicationSchedulingWarning": "Cet élément comporte des participants. Le dupliquer peut amener le serveur CalDAV à envoyer des invitations ou des mises à jour. Autoriser la duplication ?",

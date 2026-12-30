@@ -30,6 +30,25 @@ class AppLocalizationsVi extends AppLocalizations {
       'Kiểm tra quyền và nhà cung cấp lịch trong cài đặt.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Đã lưu vào lịch hệ thống. BusyMax hiển thị sự kiện từ $firstDateString đến trước $endDateString (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax không thể xác nhận lần lưu trước. Hãy kiểm tra lịch hệ thống trước khi tạo sự kiện mới.';
+
+  @override
   String get googleRetired =>
       'Đã ngừng đồng bộ trực tiếp với Google. Trước khi xóa, hãy xuất sự kiện, việc cần làm và thay đổi đang chờ sang tệp JSON riêng tư. Lịch thiết bị không chuyển việc cần làm hoặc thay đổi.';
 

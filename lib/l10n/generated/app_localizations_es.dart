@@ -30,6 +30,25 @@ class AppLocalizationsEs extends AppLocalizations {
       'Comprueba los permisos y el proveedor de calendario en Ajustes.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Guardado en el calendario del sistema. BusyMax muestra los eventos a partir del $firstDateString y antes del $endDateString (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax no pudo confirmar que el evento se guardara antes. Consulta el calendario del sistema antes de crear otro evento.';
+
+  @override
   String get googleRetired =>
       'Finalizó la sincronización directa con Google. Antes de eliminar, exporta eventos, tareas y cambios pendientes a un JSON privado. Los calendarios del dispositivo no transfieren tareas ni cambios pendientes.';
 

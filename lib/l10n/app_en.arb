@@ -3,6 +3,24 @@
   "deviceCalendarWrite": "Allow calendar edits",
   "deviceCalendarGuide": "Select calendars to cache. Avoid duplicates with connected accounts. Android handles server sync and reminders.",
   "deviceCalendarUnavailable": "Check calendar permissions and provider availability in Settings.",
+  "deviceCalendarSavedOutsideWindow": "Saved to your system calendar. BusyMax shows events on or after {firstDate} and before {endDate} (UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax could not confirm the previous save. Check your system calendar before creating a new event.",
+  "@deviceCalendarSavedOutsideWindow": {
+    "description": "Shown after saving a device calendar event that starts outside the BusyMax projection. The two dates are UTC calendar dates. The first date is included and the end date is excluded.",
+    "placeholders": {
+      "firstDate": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      },
+      "endDate": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "@deviceCalendarCreationUncertain": {
+    "description": "Shown after an interrupted save when BusyMax cannot tell whether Android Calendar Provider already created the event."
+  },
   "googleRetired": "Direct Google sync has ended. Export cached events, tasks and pending changes before removal. The JSON contains private data. Device calendars does not transfer pending changes or tasks.",
   "registrationPersonalGuide": "Only the Google account that created the Personal project can authorize it. You cannot change it to Internal or External.",
   "davCollectionRemovalPartial": "Some items could not be deleted. The collection remains. Refresh before trying again.",

@@ -28,6 +28,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deviceCalendarUnavailable => '请在设置中检查日历权限和提供方。';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return '已保存到系统日历。BusyMax 显示 $firstDateString（含）至 $endDateString（不含）之间的日程（UTC）。';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax 无法确认上次保存是否成功。请先检查系统日历，再创建新日程。';
+
+  @override
   String get googleRetired =>
       'Google 直接同步已停止。移除前请将日程、任务和待同步更改导出为私密 JSON 文件。设备日历不会迁移任务或待同步更改。';
 
@@ -4193,6 +4212,25 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get deviceCalendarUnavailable => '请在设置中检查日历权限和提供方。';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return '已保存到系统日历。BusyMax 显示 $firstDateString（含）至 $endDateString（不含）之间的日程（UTC）。';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax 无法确认上次保存是否成功。请先检查系统日历，再创建新日程。';
+
+  @override
   String get googleRetired =>
       'Google 直接同步已停止。移除前请将日程、任务和待同步更改导出为私密 JSON 文件。设备日历不会迁移任务或待同步更改。';
 
@@ -8356,6 +8394,25 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get deviceCalendarUnavailable => '請在設定中檢查日曆權限和提供者。';
+
+  @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return '已儲存到系統日曆。BusyMax 會顯示 $firstDateString（含）至 $endDateString（不含）之間的行程（UTC）。';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax 無法確認上次是否已儲存。請先檢查系統日曆，再建立新行程。';
 
   @override
   String get googleRetired =>

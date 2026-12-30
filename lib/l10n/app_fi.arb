@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "Salli muokkaus",
   "deviceCalendarGuide": "Valitse tallennettavat kalenterit ilman päällekkäisyyksiä. Android hoitaa synkronoinnin ja muistutukset.",
   "deviceCalendarUnavailable": "Tarkista kalenterin käyttöoikeudet ja palveluntarjoaja asetuksista.",
+  "deviceCalendarSavedOutsideWindow": "Tallennettu järjestelmän kalenteriin. BusyMax näyttää tapahtumat aikaväliltä {firstDate}–{endDate} (loppupäivä ei sisälly aikaväliin, UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax ei voinut vahvistaa edellistä tallennusta. Tarkista järjestelmän kalenteri ennen uuden tapahtuman luomista.",
   "googleRetired": "Suora Google-synkronointi päättyi. Vie tapahtumat, tehtävät ja odottavat muutokset yksityiseen JSON-tiedostoon ennen poistoa. Laitteen kalenterit eivät siirrä tehtäviä tai muutoksia.",
   "registrationPersonalGuide": "Vain Personal-projektin luonut Google-tili voi valtuuttaa sen. Tilaksi ei voi vaihtaa Internal tai External.",
   "caldavConflictDuplicationSchedulingWarning": "Tällä kohteella on osallistujia. Sen monistaminen voi saada CalDAV-palvelimen lähettämään kutsuja tai päivityksiä. Sallitaanko monistaminen?",

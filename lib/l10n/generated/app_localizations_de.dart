@@ -30,6 +30,25 @@ class AppLocalizationsDe extends AppLocalizations {
       'Kalenderberechtigungen und Anbieter in den Einstellungen prüfen.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'Im Systemkalender gespeichert. BusyMax zeigt Termine ab dem $firstDateString und vor dem $endDateString (UTC) an.';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax konnte den vorherigen Speichervorgang nicht bestätigen. Prüfe den Systemkalender, bevor du einen neuen Termin erstellst.';
+
+  @override
   String get googleRetired =>
       'Der direkte Google-Abgleich endet. Vor dem Entfernen Termine, Aufgaben und ausstehende Änderungen als private JSON-Datei exportieren. Gerätekalender übernehmen keine Aufgaben oder Änderungen.';
 

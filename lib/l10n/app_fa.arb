@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "اجازهٔ ویرایش",
   "deviceCalendarGuide": "تقویم‌ها را بدون تکرار برای ذخیره انتخاب کنید. Android همگام‌سازی و یادآوری‌ها را مدیریت می‌کند.",
   "deviceCalendarUnavailable": "مجوزها و ارائه‌دهندهٔ تقویم را در تنظیمات بررسی کنید.",
+  "deviceCalendarSavedOutsideWindow": "در تقویم سیستم ذخیره شد. BusyMax رویدادهای ⁨{firstDate}⁩ تا پیش از ⁨{endDate}⁩ را نمایش می‌دهد (به وقت UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax نتوانست ذخیرهٔ قبلی را تأیید کند. پیش از ایجاد رویداد جدید، تقویم سیستم را بررسی کنید.",
   "googleRetired": "همگام‌سازی مستقیم Google پایان یافت. پیش از حذف، رویدادها، کارها و تغییرات معلق را در فایل خصوصی JSON ذخیره کنید. تقویم دستگاه کارها و تغییرات معلق را منتقل نمی‌کند.",
   "registrationPersonalGuide": "فقط حساب Google سازندهٔ پروژهٔ Personal می‌تواند مجوز دهد. تغییر به Internal یا External ممکن نیست.",
   "caldavConflictDuplicationSchedulingWarning": "این مورد شرکت‌کننده دارد. تکثیر آن ممکن است باعث شود سرور CalDAV دعوت‌نامه یا به‌روزرسانی ارسال کند. تکثیر مجاز است؟",

@@ -30,6 +30,25 @@ class AppLocalizationsFa extends AppLocalizations {
       'مجوزها و ارائه‌دهندهٔ تقویم را در تنظیمات بررسی کنید.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'در تقویم سیستم ذخیره شد. BusyMax رویدادهای ⁨$firstDateString⁩ تا پیش از ⁨$endDateString⁩ را نمایش می‌دهد (به وقت UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax نتوانست ذخیرهٔ قبلی را تأیید کند. پیش از ایجاد رویداد جدید، تقویم سیستم را بررسی کنید.';
+
+  @override
   String get googleRetired =>
       'همگام‌سازی مستقیم Google پایان یافت. پیش از حذف، رویدادها، کارها و تغییرات معلق را در فایل خصوصی JSON ذخیره کنید. تقویم دستگاه کارها و تغییرات معلق را منتقل نمی‌کند.';
 

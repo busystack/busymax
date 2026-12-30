@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "Kalenderänderungen erlauben",
   "deviceCalendarGuide": "Kalender zum Speichern auswählen. Doppelte Konten vermeiden. Android übernimmt Synchronisierung und Erinnerungen.",
   "deviceCalendarUnavailable": "Kalenderberechtigungen und Anbieter in den Einstellungen prüfen.",
+  "deviceCalendarSavedOutsideWindow": "Im Systemkalender gespeichert. BusyMax zeigt Termine ab dem {firstDate} und vor dem {endDate} (UTC) an.",
+  "deviceCalendarCreationUncertain": "BusyMax konnte den vorherigen Speichervorgang nicht bestätigen. Prüfe den Systemkalender, bevor du einen neuen Termin erstellst.",
   "googleRetired": "Der direkte Google-Abgleich endet. Vor dem Entfernen Termine, Aufgaben und ausstehende Änderungen als private JSON-Datei exportieren. Gerätekalender übernehmen keine Aufgaben oder Änderungen.",
   "registrationPersonalGuide": "Nur das Google-Konto, das das Personal-Projekt erstellt hat, kann es autorisieren. Ein Wechsel zu Internal oder External ist ausgeschlossen.",
   "caldavConflictDuplicationSchedulingWarning": "Dieser Eintrag enthält Teilnehmer. Beim Duplizieren kann der CalDAV-Server Einladungen oder Aktualisierungen senden. Duplizieren erlauben?",

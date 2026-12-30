@@ -30,6 +30,25 @@ class AppLocalizationsAr extends AppLocalizations {
       'تحقق من أذونات التقويم ومزوده في الإعدادات.';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'تم الحفظ في تقويم النظام. يعرض BusyMax الأحداث من ⁨$firstDateString⁩ فصاعدًا وقبل ⁨$endDateString⁩ بالتوقيت العالمي (UTC).';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'تعذّر على BusyMax تأكيد الحفظ السابق. تحقّق من تقويم النظام قبل إنشاء حدث جديد.';
+
+  @override
   String get googleRetired =>
       'انتهت المزامنة المباشرة مع Google. صدّر الأحداث والمهام والتغييرات المعلقة إلى ملف JSON خاص قبل الإزالة. لا تنقل تقاويم الجهاز المهام أو التغييرات المعلقة.';
 

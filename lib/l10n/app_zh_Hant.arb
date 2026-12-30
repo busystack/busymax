@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "允許編輯日曆",
   "deviceCalendarGuide": "選擇要快取的日曆，避免重複。Android 負責同步和提醒。",
   "deviceCalendarUnavailable": "請在設定中檢查日曆權限和提供者。",
+  "deviceCalendarSavedOutsideWindow": "已儲存到系統日曆。BusyMax 會顯示 {firstDate}（含）至 {endDate}（不含）之間的行程（UTC）。",
+  "deviceCalendarCreationUncertain": "BusyMax 無法確認上次是否已儲存。請先檢查系統日曆，再建立新行程。",
   "googleRetired": "Google 直接同步已停止。移除前請將行程、工作和待同步變更匯出為私人 JSON 檔案。裝置日曆不會移轉工作或待同步變更。",
   "registrationPersonalGuide": "僅建立 Personal 專案的 Google 帳戶可授權。無法變更為 Internal 或 External。",
   "caldavConflictDuplicationSchedulingWarning": "此項目包含參與者。複製此項目可能會使 CalDAV 伺服器傳送邀請或更新。是否允許複製？",

@@ -30,6 +30,25 @@ class AppLocalizationsHi extends AppLocalizations {
       'सेटिंग में कैलेंडर अनुमतियाँ और प्रदाता जाँचें।';
 
   @override
+  String deviceCalendarSavedOutsideWindow(
+    DateTime firstDate,
+    DateTime endDate,
+  ) {
+    final intl.DateFormat firstDateDateFormat = intl.DateFormat.yMMMd(
+      localeName,
+    );
+    final String firstDateString = firstDateDateFormat.format(firstDate);
+    final intl.DateFormat endDateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String endDateString = endDateDateFormat.format(endDate);
+
+    return 'सिस्टम कैलेंडर में सहेजा गया। BusyMax $firstDateString को या उसके बाद और $endDateString से पहले के इवेंट दिखाता है (UTC)।';
+  }
+
+  @override
+  String get deviceCalendarCreationUncertain =>
+      'BusyMax यह पुष्टि नहीं कर सका कि इवेंट पहले सहेजा गया था। नया इवेंट बनाने से पहले सिस्टम कैलेंडर देखें।';
+
+  @override
   String get googleRetired =>
       'Google से सीधा सिंक बंद हो गया है। हटाने से पहले इवेंट, कार्य और लंबित बदलाव निजी JSON फ़ाइल में निर्यात करें। डिवाइस कैलेंडर कार्य या लंबित बदलाव स्थानांतरित नहीं करता।';
 

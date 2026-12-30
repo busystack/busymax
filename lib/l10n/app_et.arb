@@ -3,6 +3,8 @@
   "deviceCalendarWrite": "Luba muutmine",
   "deviceCalendarGuide": "Vali salvestatavad kalendrid ilma kontosid dubleerimata. Android haldab sünkroonimist ja meeldetuletusi.",
   "deviceCalendarUnavailable": "Kontrolli seadetes kalendri õigusi ja teenusepakkujat.",
+  "deviceCalendarSavedOutsideWindow": "Salvestatud süsteemikalendrisse. BusyMax kuvab sündmusi alates kuupäevast {firstDate} kuni kuupäevani {endDate} (lõppkuupäev välja arvatud, UTC).",
+  "deviceCalendarCreationUncertain": "BusyMax ei saanud eelmist salvestamist kinnitada. Kontrolli enne uue sündmuse loomist süsteemikalendrit.",
   "googleRetired": "Google’i otsesünkroonimine lõppes. Ekspordi sündmused, ülesanded ja ootel muudatused enne eemaldamist privaatsesse JSON-faili. Seadme kalendrid ei edasta ülesandeid ega muudatusi.",
   "registrationPersonalGuide": "Ainult projekti Personal loonud Google’i konto saab selle volitada. Seda ei saa muuta tüübiks Internal ega External.",
   "caldavConflictDuplicationSchedulingWarning": "Sellel üksusel on osalejad. Selle kopeerimine võib panna CalDAV-serveri saatma kutseid või värskendusi. Kas lubada kopeerimine?",
