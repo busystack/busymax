@@ -236,18 +236,28 @@ void main() {
     final platform = BusyMaxAndroidPlatform.instance;
     final db = AppDatabase.open();
     final accounts = AccountsRepository(database: db);
+    const interrupt = bool.fromEnvironment('BUSYMAX_QA_INTERRUPT_CREATE');
     final device = DeviceCalendars(
       db,
       accounts,
       const InProcessAccountGate(),
-      platform,
+      interrupt
+          ? BusyMaxAndroidPlatform(methodChannel: const _InterruptAfterInsert())
+          : platform,
     );
     const label = 'BusyMax QA offline lifecycle';
     Future<CalendarEvent> cached() => db.select(db.calendarEvents).getSingle();
     try {
       final saved = await db.select(db.calendarSources).getSingleOrNull();
-      if (saved != null) {
-        expect(saved.id == selected, isTrue);
+      final receipt = await db.select(db.creationReceipts).getSingleOrNull();
+      final recovering =
+          interrupt && receipt != null && receipt.resultId == null;
+      if (saved != null) expect(saved.id == selected, isTrue);
+      if (recovering) {
+        expect(saved, isNotNull);
+        expect(receipt.creationId, 'offline-qa-create');
+        expect(await db.select(db.calendarEvents).get(), isEmpty);
+      } else if (saved != null) {
         expect((await cached()).title, label);
         if (!await platform.hasCalendarPermission()) {
           await expectLater(
@@ -284,6 +294,8 @@ void main() {
         }
         expect((await device.selected()).length, 1);
         expect(await db.select(db.calendarEvents).get(), isEmpty);
+      }
+      if (saved == null || recovering) {
         final now = DateTime.now().toUtc();
         final start = DateTime.utc(now.year, now.month, now.day + 6, 12);
         final draft =
@@ -299,9 +311,11 @@ void main() {
               startTimeZone: 'UTC',
               endTimeZone: 'UTC',
             );
-        final changed = platform.events.firstWhere(
-          (event) => event.type == 'calendarChanged',
-        );
+        final changed = recovering
+            ? null
+            : platform.events.firstWhere(
+                (event) => event.type == 'calendarChanged',
+              );
         for (var n = 0; n < 2; n++) {
           await device.write(
             draft,
@@ -309,12 +323,18 @@ void main() {
             localZone: 'UTC',
           );
         }
-        await changed.timeout(const Duration(seconds: 5));
+        await changed?.timeout(const Duration(seconds: 5));
+        expect(
+          (await db.select(db.creationReceipts).getSingle()).resultId,
+          selected,
+        );
         expect((await cached()).title, label);
         expect(await db.select(db.taskLists).get(), isEmpty);
         expect(await db.select(db.pendingOps).get(), isEmpty);
         debugPrint(
-          'BusyMax QA observer received offline create exactly one event cached',
+          recovering
+              ? 'BusyMax QA recovered interrupted insert exactly one event cached'
+              : 'BusyMax QA observer received offline create exactly one event cached',
         );
       } else {
         await device.refresh(saved.accountId, null);
@@ -391,6 +411,31 @@ void main() {
       Future<List<DeviceRow>> matching() => test.matching(start, end);
       expect(await matching(), isEmpty);
       try {
+        await expectLater(
+          test.write({'creationMarker': marker, 'recoverCreation': true}),
+          throwsA(
+            isA<PlatformException>().having(
+              (error) => error.code,
+              'code',
+              'calendar/creation-uncertain',
+            ),
+          ),
+        );
+        await expectLater(
+          test.write({
+            'creationMarker': marker,
+            'start': start.millisecondsSinceEpoch,
+            'end': start.millisecondsSinceEpoch,
+            'allDay': false,
+          }),
+          throwsA(
+            isA<PlatformException>().having(
+              (error) => error.code,
+              'code',
+              'calendar/creation-rejected',
+            ),
+          ),
+        );
         await test.write({
           'creationMarker': marker,
           'title': label,
@@ -593,6 +638,25 @@ void main() {
       await test.cleanup(start, end);
     }
   }, skip: !Platform.isAndroid || selected.isEmpty || !extended);
+}
+
+/// Hold the real provider reply before Dart can finalize its receipt. The
+/// host force-stops only the disposable CalDAV QA process at this checkpoint.
+class _InterruptAfterInsert extends MethodChannel {
+  const _InterruptAfterInsert() : super('io.busystack.busymax/android');
+
+  @override
+  Future<T?> invokeMethod<T>(String method, [Object? arguments]) async {
+    final result = await super.invokeMethod<T>(method, arguments);
+    if (method == 'mutateDeviceEvent' &&
+        arguments is Map &&
+        arguments['recoverCreation'] == false) {
+      debugPrint('BusyMax QA provider inserted, interrupt now');
+      await Future<void>.delayed(const Duration(seconds: 60));
+      fail('Expected the host to stop the QA process after provider insert');
+    }
+    return result;
+  }
 }
 
 /// Restrict hardware writes and cleanup to this run and this exact source.

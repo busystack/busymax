@@ -182,4 +182,12 @@ its storage across three launches.
    change and local account removal. Confirm the system event still exists,
    then clean up the disposable fixture and isolated QA installation.
 
+For the interruption case, repeat the lifecycle test with a fresh fixture
+and `BUSYMAX_QA_INTERRUPT_CREATE=true`. At the
+`BusyMax QA provider inserted, interrupt now` marker, force-stop only
+`io.busystack.busymax.caldavqa` on the selected emulator within 60 seconds.
+Relaunch the same APK without clearing storage. Verify the recovered insert
+message, a confirmed receipt and exactly one provider event. Continue with
+the permission revocation and external edit steps above.
+
 Unset both Gradle environment variables when finished.
