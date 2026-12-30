@@ -6,9 +6,16 @@ Production key material is never tracked. Copy
 outside logs and shell history. Do not replace an established upload identity.
 
 Use the [Android setup](android_setup.md) toolchain and the checked-in
-Gradle 9.5.0 Wrapper with AGP 9.3.1 and JDK 17. Remove any local
+Gradle 9.9.4 Wrapper with AGP 9.3.3 and JDK 17. Remove any local
 `pubspec_overrides.yaml` and verify the released shared packages with
 `flutter pub get --enforce-lockfile` before building.
+
+Explicit test signing selects the Android debug identity even when
+`android/key.properties` is present. The isolated QA package flags require
+explicit test signing. From a clean checkout without a signing file, run
+`bash tool/android/check_test_signing.sh` after locked dependency resolution.
+It uses a temporary competing key, checks both QA configurations and verifies
+the actual APK and AAB signers against the debug certificate.
 
 The v0.6.0 candidate uses version code `14` in `android/app/build.gradle.kts`.
 The universal APK and AAB use 14. Flutter's `--split-per-abi` APK codes are

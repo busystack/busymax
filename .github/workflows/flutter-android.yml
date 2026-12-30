@@ -52,10 +52,8 @@ jobs:
       - name: Verify source, Dart, Flutter, Android, and native plugin tests
         run: tool/android/verify.sh
 
-      - name: Build explicitly test-signed release APK and AAB
-        run: >-
-          tool/android/build_release.sh --all --test-signing
-          --allow-unconfigured-providers
+      - name: Build and verify test-signed APK and AAB with a competing signing fixture
+        run: bash tool/android/check_test_signing.sh
 
       - name: Validate both registration modes with the installed test signing identity
         run: tool/android/test_registration_modes.sh

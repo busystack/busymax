@@ -40,12 +40,14 @@ android {
 
     val signingProperties = Properties()
     val signingPropertiesFile = rootProject.file("key.properties")
-    if (signingPropertiesFile.isFile) {
+    val testSigning = providers.gradleProperty("busymaxTestSigning").orNull == "true"
+    val useProductionSigning = !testSigning && signingPropertiesFile.isFile
+    if (useProductionSigning) {
         signingPropertiesFile.inputStream().use(signingProperties::load)
     }
 
     signingConfigs {
-        if (signingPropertiesFile.isFile) {
+        if (useProductionSigning) {
             create("release") {
                 storeFile = file(signingProperties.getProperty("storeFile"))
                 storePassword = signingProperties.getProperty("storePassword")
@@ -61,7 +63,7 @@ android {
         val nextcloudQa = providers.gradleProperty("busymaxNextcloudQa").orNull == "true"
         val caldavQa = providers.gradleProperty("busymaxCalDavQa").orNull == "true"
         check(!(nextcloudQa && caldavQa)) { "Select one isolated QA package" }
-        check(!(nextcloudQa || caldavQa) || providers.gradleProperty("busymaxTestSigning").orNull == "true") {
+        check(!(nextcloudQa || caldavQa) || testSigning) {
             "DAV QA requires busymaxTestSigning=true"
         }
         applicationId = when {
@@ -94,9 +96,8 @@ android {
                 "proguard-rules.pro",
             )
             signingConfig = when {
-                signingPropertiesFile.isFile -> signingConfigs.getByName("release")
-                providers.gradleProperty("busymaxTestSigning").orNull == "true" ->
-                    signingConfigs.getByName("debug")
+                testSigning -> signingConfigs.getByName("debug")
+                useProductionSigning -> signingConfigs.getByName("release")
                 else -> null
             }
         }
