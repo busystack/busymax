@@ -72,18 +72,9 @@ the local paths, preserving any intended updates to released dependencies.
 
 ### Desktop OAuth setup
 
-New desktop **Connect with BusyMax** connections require explicitly active
-registrations in [`BuildConfig`](../lib/src/config/build_config.dart):
-
-- Google: `BUSYMAX_GOOGLE_OAUTH_CLIENT_ID`,
-  `BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET`, and `BUSYMAX_GOOGLE_OAUTH_PROJECT_ID`.
-- Microsoft: `BUSYMAX_MICROSOFT_OAUTH_CLIENT_ID`. Managed connections always use
-  `common` for personal and organizational Microsoft accounts. Custom
-  registrations retain their own audience and tenant selections.
-
-For local Linux releases, select the new external Google Desktop OAuth JSON.
-The release tool derives managed `BUSYMAX_GOOGLE_OAUTH_*` values automatically,
-including project metadata. Original Google credentials are not needed.
+Google uses [user-imported Desktop credentials](google_setup.md). Supply no Google
+defines or downloads to build tools. Microsoft retains its registered public client
+and optional managed or custom registrations.
 Use ignored local public settings for the established Microsoft client ID;
 managed Microsoft remains optional. Custom provider registrations remain usable
 in unconfigured development builds. See the [local Snap release procedure](beta_snap_release.md)
@@ -143,8 +134,7 @@ flutter config --enable-linux-desktop
 flutter run -d linux -t lib/main_linux.dart
 ```
 
-Append the relevant `--dart-define` arguments when testing Google or Microsoft
-sign-in.
+Append the appropriate Microsoft public-client defines when testing its configured connection.
 
 ### Development desktop registration
 
@@ -196,9 +186,6 @@ registrations for both browser sign-in providers:
 ```powershell
 flutter run -d windows -t lib/main_windows.dart `
   --dart-define=BUSYMAX_WINDOWS_AUMID=BusyStack.BusyMax.Development `
-  --dart-define=BUSYMAX_GOOGLE_OAUTH_CLIENT_ID=<desktop-client-id> `
-  --dart-define=BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET=<desktop-client-secret> `
-  --dart-define=BUSYMAX_GOOGLE_OAUTH_PROJECT_ID=<actual-project-id> `
   --dart-define=BUSYMAX_MICROSOFT_OAUTH_CLIENT_ID=<public-client-id>
 ```
 

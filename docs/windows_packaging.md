@@ -14,10 +14,8 @@ owner's registered values:
 - package identity name, Publisher CN, and publisher display name;
 - four-part Store package version and optional previous version;
 - privacy-policy, support, and homepage HTTPS URLs;
-- Explicitly active BusyMax-managed Google desktop client ID, secret, and
-  project ID, and Microsoft public client ID (managed authority is `common`);
-- protected original Google/Microsoft registrations and original authority,
-  separately from the active values; and
+- Microsoft public client and authority settings from the template,
+  with no Google OAuth configuration, and
 - `production=true`, `fakeData=false`, and `developmentBackend=false`.
 
 Never commit the local file. Identity and desktop client values are embedded

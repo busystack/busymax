@@ -5,13 +5,10 @@ Production key material is never tracked. Copy
 `storeFile` at the owner-controlled keystore, and fill its passwords and alias
 outside logs and shell history. Do not replace an established upload identity.
 
-The v0.4.3 package uses version code `11` in `android/app/build.gradle.kts`.
+The v0.6.0 candidate uses version code `14` in `android/app/build.gradle.kts`.
 Before choosing a subsequent code, check the distribution ledger and ensure it
 exceeds every previously distributed code, including ABI offsets from split
 APKs. Keep the public version in `pubspec.yaml` consistent with the release.
-
-The 0.5.1 candidate uses base code `13`. Verify it against the owner's APK
-and Play Console ledger before building the production update.
 
 With real public provider configuration and owner signing present, build both
 formats with:
@@ -56,8 +53,8 @@ expected to remain disabled.
 `inspect_artifacts.sh` records SHA-256 values, APK certificate identity,
 manifest metadata when `apkanalyzer` is available, ABIs, APK 16 KB zip
 alignment, and ELF LOAD alignment in both APK and AAB. Set `BUNDLETOOL_JAR` to
-an existing official bundletool jar to add its AAB configuration dump; the
-script does not silently download tools.
+an existing official bundletool jar for the AAB configuration dump, calendar
+permission checks and MSAL redirect host check. The script does not download tools.
 
 Three identities must be tracked separately:
 
@@ -67,7 +64,7 @@ Three identities must be tracked separately:
 3. A Play-installed APK normally uses the Play app-signing certificate; the
    AAB upload certificate may be different.
 
-Register Google and Microsoft for the certificate that signs the installed
+Register Microsoft MSAL for the certificate that signs the installed
 APK. Before release, test a fresh install and upgrade on physical hardware,
 then verify cold notification activation and a real calendar/task round trip.
 Publishing, Play enrollment, store disclosures, and production key use require
@@ -84,3 +81,90 @@ source/hash evidence. Test signing qualifies only that QA identity; it does not
 establish production signing or OAuth configuration. Record software/hardware
 emulator startup failures separately from test results. An API 35 pass or a
 loopback-only workflow cannot close the API 37 local-network gate.
+
+## Calendar Provider acceptance
+
+Inspect both artifacts for READ_CALENDAR, WRITE_CALENDAR, the production package
+identity, the correct MSAL redirect and the absence of Google Identity
+authorization classes, channels and client IDs. Use one application ID and one
+distribution architecture. Repeat on Android without Play services and on
+hardware with a disposable synchronized calendar. Record those results separately
+from fixtures and distinguish test signing from distribution signing.
+
+Upgrade a seeded profile offline. Verify Google is retired, notifications and
+headless work issue no Google requests, and export includes unsent tasks and
+events before local removal. Grant read, deny write, reset permissions, resume,
+and test permanent denial and recovery. Select a read-only calendar, a writable
+calendar and two identically named sources. Verify explicit selection and no
+duplicate projections. Exercise timed and all-day creation across a DST change,
+series edits, one moved or cancelled occurrence, attendees, an alert, deletion,
+offline restart, external edits, disabled sync, account removal and changed IDs.
+Compare local results with another calendar app. Reconnect the test adapter
+and verify remote delivery separately using a second client. Record outstanding
+adapter limitations. No Google Tasks or direct Google OAuth test belongs in
+the Android release procedure.
+
+### Run the opt-in Android integration tests
+
+Use a disposable profile. Verify that the existing test-only package
+`io.busystack.busymax.caldavqa` is unused before installation. These flags reuse
+the repository's isolated debug test identity. Keep them out of release builds.
+Start with no calendar permissions. The worker test requires an empty QA
+database and a connection that satisfies WorkManager's network constraint.
+It seeds a synthetic Google account with a contact grant and pending event
+and task operations. It checks the worker result before opening the foreground
+runtime and checking its client guards and notification reconciliation.
+
+```sh
+export ORG_GRADLE_PROJECT_busymaxCalDavQa=true
+export ORG_GRADLE_PROJECT_busymaxTestSigning=true
+target=integration_test/android_device_calendars_test.dart
+flutter test "$target" -d DEVICE_ID --dart-define=BUSYMAX_QA_RETIRED_WORKER=true --dart-define=BUSYMAX_QA_CALENDAR_DENIED=true
+```
+
+Use `BUSYMAX_QA_ANDROID_RETIREMENT=true` instead of the worker flag for the
+in-memory variant. Grant read access to the isolated QA app for inventory.
+Match the full opaque ID to the disposable calendar by its device account
+and provider row. A missing ID skips writes. Never choose a calendar by list
+position or display name. Grant write access only for the mutation tests.
+
+```sh
+flutter test "$target" -d DEVICE_ID --dart-define=BUSYMAX_QA_LIST_DEVICE_CALENDARS=true
+flutter test "$target" -d DEVICE_ID --dart-define=BUSYMAX_QA_DEVICE_CALENDAR=FULL_BUSYMAX_ID --dart-define=BUSYMAX_QA_DEVICE_SERIES=true
+```
+
+For a manual run, use `flutter build apk --debug --no-pub -t "$target"` with the
+same defines. Verify the test APK identity before installation. Start the
+isolated package's `io.busystack.busymax.MainActivity` and collect only that
+process's test output. A process launch alone does not establish test success.
+
+The timed test creates, edits and deletes a uniquely labelled event. Optionally
+set `BUSYMAX_QA_CALENDAR_HOLD_SECONDS=240` to allow observation of the edit in
+a separate client before cleanup. Check deletion there too. Local writes and
+adapter identifiers alone cannot verify server delivery. If interrupted,
+inspect the test calendar and remove only the exact test records.
+
+The series flag also exercises UTC all-day dates, weekly New York daylight
+saving, and protection of unlinked series. For a linked series, it moves one
+occurrence, rejects a second edit from a stale view, cancels another and
+checks the remaining instances. Set `BUSYMAX_QA_WAIT_FOR_ADAPTER=true` to
+require a linked series within 40 seconds. On an emulator only, an external
+fixture may supply the test identifier. Record this as synthetic. Require
+the moved and cancelled exceptions marker to count those checks as passed.
+
+For the offline lifecycle test, use a fresh QA database and an isolated AOSP
+emulator with two LOCAL calendars under `qa@example.invalid`. Give them the
+same display name, internal names `qaSource` and `qaReadOnly`, and owner and
+read access respectively. Select the full ID of the first. Build with
+`BUSYMAX_QA_DEVICE_LIFECYCLE=true` and the full ID define. Keep this APK and
+its storage across three launches.
+
+1. With read and write granted, run offline. Check content observation, repeated
+   selection, a single cached event and an empty REST queue.
+2. Revoke both permissions. Relaunch and verify the read-only cached event.
+3. Stop the test app, append ` external` to the synthetic event title in the
+   system provider, restore only read access and relaunch. Verify the external
+   change and local account removal. Confirm the system event still exists,
+   then clean up the disposable fixture and isolated QA installation.
+
+Unset both Gradle environment variables when finished.

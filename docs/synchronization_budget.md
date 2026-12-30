@@ -57,20 +57,22 @@ workloads. They do not measure production quota usage.
 
 ## Provider quotas
 
-Actual [Google Tasks limits](https://developers.google.com/workspace/tasks/limits)
-depend on the project; quota adjustments require provider approval. Android's
-native Google registration uses a shared project, whose capacity also depends
-on manual pulls, foreground activity, pagination, writes, retries, and other
-project usage. Hourly scheduling alone does not resolve shared-project limits.
+Desktop Google calls consume the importing project's [usage tier](https://developers.google.com/workspace/guides/quota-usage-tiers),
+[Calendar quotas](https://developers.google.com/workspace/calendar/api/guides/quotas)
+and [Tasks limits](https://developers.google.com/workspace/tasks/limits). Account
+count, inventories, page counts, mutations and retries affect usage. No audience or
+client grants unlimited capacity. Reuse [incremental cursors](https://developers.google.com/workspace/calendar/api/guides/sync)
+and reset a Google Calendar cursor on HTTP 410 only if one was sent.
 
-Collect production evidence before requesting an adjustment: actual project
-quota, active Android account count, enabled collections/pages, quiet versus
-changed pulls, foreground/manual frequency, local writes, retry/cooldown counts,
-and simultaneous WorkManager/foreground behavior. Do not include account contents,
-OAuth configurations, access/refresh tokens or signing private keys. Separate
-Tasks from Calendar's project and per-user/project limits; see
-[Calendar quota guidance](https://developers.google.com/workspace/calendar/api/guides/quota).
-Two OAuth clients inside one project do not demonstrate project-quota isolation.
+Safe reads may retry short rate limits with bounded backoff. Daily exhaustion
+and operational quota restrictions return immediately for persistent domain
+cooldown, with conservative minima of 24 hours and one hour respectively.
+Longer Retry-After hints win. These delays are local policy. A permission failure
+requires separate diagnosis. Manual refresh respects the same cooldown.
+
+Android performs no direct Google synchronization. Device calendars refreshes
+selected local projections on observer changes, resume and coordinated work.
+Only the installed adapter controls any server requests and remote retries.
 
 ## Explicit refresh scopes and completion
 

@@ -26,34 +26,50 @@ The public configuration keys have these exact consumers:
 
 | Key | Consumer |
 |---|---|
-| `google.androidPackage` | Owner/CI registration check record; Google Identity Services validates the compiled application ID directly. |
-| `google.debugSha256`, `google.releaseSha256`, `google.playSha256` | Owner/CI registration records for the three signer contexts; fingerprints are not credentials or embedded OAuth secrets. |
 | `microsoft.clientId` | Gradle-generated MSAL string resource and `raw/busymax_msal_config.json`. |
 | `microsoft.authorityTenant` | Audience tenant in the generated MSAL configuration; defaults to `common`. |
 | `microsoft.signatureHash` | URL-encoded signer component of the generated `msauth` redirect. |
 | `busymax.privacyPolicyUrl`, `busymax.supportUrl`, `busymax.homepageUrl` | `tool/android/build_release.sh` maps these to the corresponding `BUSYMAX_*` Dart defines consumed by `BuildConfig`. |
 
-## Google Identity Services
+## Device calendars
 
-Create Android OAuth registrations for `io.busystack.busymax`, enable the
-Google Calendar and Google Tasks APIs, and register every certificate context
-that will install the app: debug, locally distributed release, and Play app
-signing. The Android OAuth client in Google Cloud must match the application ID
-and the signing certificate's **SHA-1** fingerprint. The SHA-256 values in the
-local configuration are owner records; they do not register an OAuth client,
-and Gradle does not send them to Google. Google authorization uses
-the on-device `AuthorizationClient` with explicit account selection. The
-desktop client ID and desktop client secret are neither required nor embedded
-on Android. An AOSP device without Google Play services intentionally leaves
-only Google unavailable; Microsoft, Apple, Nextcloud, and WebCal remain usable.
+Open **Settings → Accounts → Device calendars**. Grant calendar read access to
+discover sources, select individual calendars under each Android account and
+save. Nothing is selected automatically. Leave calendars already connected through
+Microsoft or DAV unchecked to avoid seeing duplicates. For editing, enable write
+access in this dialog. Android can group the two permissions. Calendar access
+levels and event ownership still apply. If denied or reset, restore access in
+Android app settings, then reopen BusyMax. Workers never request permission.
 
-The isolated `io.busystack.busymax.caldavqa` and
-`io.busystack.busymax.nextcloudqa` packages need their own Android OAuth clients
-if used for Google testing. Registering `io.busystack.busymax` does not cover
-those package names. A package/signature rejection can occur after the account
-chooser; Google's device log reports that the application is not registered.
-For normal account setup, launch the **BusyMax Android** configuration without
-the QA Gradle properties.
+BusyMax uses the public [Calendar Provider](https://developer.android.com/identity/providers/calendar-provider).
+It works without Play services if a compatible provider is installed. Selected
+calendars expose timed and all-day events in a rolling two-year window starting
+twelve months before the current month. Android expands recurring instances.
+BusyMax reads organizers, guests, invitation responses and alert reminders.
+It supports local event creation, editing and deletion subject to permissions.
+Use the system calendar app for invitation management, advanced recurrence
+changes, complex reminders, calendar administration and provider-specific features.
+You can change or cancel one occurrence of an RRULE series once its
+adapter has linked the series. For a local or newly created series without a
+sync identifier, use whole-series changes. Some Android providers can hide
+unmodified occurrences after an edit to an unlinked series.
+Use **Move event** for standalone items. Open the editor to choose a scope
+for a series. The system owns alerts. Changes accepted locally may stay offline or fail to reach
+a server. Verify delivery using the account's own service.
+
+Disabled, removed or changed sources can become unavailable. Cached records
+remain local during access loss. Re-select replacement sources explicitly.
+Removing a source from BusyMax does not remove the Android account or calendar.
+
+Older direct Google accounts become read-only archives. Review cached events and
+tasks, then **Export** the account before removing it. The schedule can
+also export a cached occurrence as an iCalendar file. A single occurrence
+does not reconstruct a remote series or include unsent tasks. Protect the resulting
+JSON file, which includes pending work. Compare it with the original service
+and recover unsent changes manually. No automatic conversion or replay occurs.
+Device calendars has no Tasks or People API access. Microsoft To Do and DAV
+tasks remain available. No Google OAuth registration is required on Android.
+
 
 ## Microsoft MSAL
 

@@ -22,7 +22,8 @@ BusyMax supports the following calendar and task services:
 - **CalDAV** — Standards-based integration with compatible calendar and task servers, tested with
   Radicale and
   Baïkal. [Setup](docs/caldav_setup.md) · [Interoperability qualification](docs/caldav_qualification.md).
-- **Google Calendar and Google Tasks**.
+- **Google Calendar and Google Tasks** on Linux and Windows with imported Desktop OAuth credentials.
+- **Device calendars** on Android for selected system calendars, including those supplied by Google, Exchange, DAV and local providers. Android has no Google Tasks sync.
 - **Microsoft Outlook Calendar and Microsoft To Do**.
 - **Apple iCloud Calendar** — Apple Reminders is not supported. [Setup](docs/apple_icloud_setup.md).
 - **WebCal** — Read-only calendar subscriptions.
@@ -33,9 +34,10 @@ editing permissions depend on the provider and collection capabilities.
 See the [provider support matrix](docs/provider_support_matrix.md) for supported operations and
 limitations.
 
-Google and Microsoft authentication require appropriate OAuth configuration in the build. Developers
-can consult the [Google](docs/google_setup.md) and [Microsoft](docs/microsoft_setup.md) registration
-guides.
+Follow [Google setup](docs/google_setup.md) for Personal, Internal or eligible
+External projects. [Android setup](docs/android_setup.md#device-calendars) describes
+calendar permissions and recovery of retired accounts. Microsoft retains its
+[existing registration options](docs/microsoft_setup.md).
 
 ## Features
 

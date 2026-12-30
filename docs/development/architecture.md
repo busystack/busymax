@@ -122,3 +122,37 @@ conditional branches, and parts. It checks for library cycles and traces
 database upgrades to prevent dependencies on live DAV storage and editors.
 The UI and provider import rules check direct dependencies. The behavioral
 tests exercise the actual providers, queued operations, and widget routes.
+
+## Google registration and Android Calendar Provider
+
+Desktop Google onboarding uses one staged installed-app JSON import. Domain
+choices determine the Calendar and Tasks scopes. Reconnect uses the stored
+issuer, and replacement requires the same verified subject under the existing
+generation and recovery journal. Older shared or unknown issuers are ineligible
+for ordinary requests. No fallback client is compiled. Microsoft retains its
+existing public-client and MSAL paths.
+
+The Android runtime performs authorization recovery before retiring direct
+Google accounts. The same runtime backs foreground and WorkManager work.
+Retirement retains account IDs, cached projections and pending operations.
+Neither the Google token broker nor the REST transport is available for replay.
+The user can export a legacy cache independently of choosing system calendars.
+
+The device_calendars provider uses the account gate and synchronized source
+records. Android account type and name identify the account. Local calendar ID,
+owner and internal name qualify each selection. The native plugin reads
+[Instances](https://developer.android.com/reference/android/provider/CalendarContract.Instances)
+for the bounded occurrence window and joins
+[Events](https://developer.android.com/reference/android/provider/CalendarContract.Events),
+attendees and reminders by local ID. A master and original instance time identify
+an occurrence even if an exception moved. The exception insertion URI uses
+a duration. Android derives the exception end time. Require a linked master
+and reject a second exception for the same occurrence in the write transaction.
+The [AOSP instance expansion code](https://android.googlesource.com/platform/packages/providers/CalendarProvider/+/master/src/com/android/providers/calendar/CalendarInstancesHelper.java)
+can drop sibling instances for unlinked exceptions. Only the adapter assigns
+sync identifiers. Inaccessible sources become read-only.
+A complete provider response replaces the bounded projection transactionally.
+Refresh runs after local writes, on debounced content changes, on resume and
+through coordinated account refresh. System adapters own server delivery.
+A successful local write goes directly through ContentResolver.applyBatch and
+does not enqueue REST or DAV work. The app never uses sync-adapter privileges.

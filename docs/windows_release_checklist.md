@@ -163,23 +163,10 @@ mark unexecuted cases as passed.
 
 ## Desktop connection registrations
 
-Official packages require separate `busyMaxGoogleOAuthClientId`,
-`busyMaxGoogleOAuthClientSecret`, `busyMaxGoogleOAuthProjectId`,
-and `busyMaxMicrosoftOAuthClientId` values in the owner-controlled Store
-configuration. Managed Microsoft connections always use `common`; the approved
-registration must support personal and organizational Microsoft accounts.
-Custom registrations retain their own audience and tenant selections.
-Preserve the protected original `googleOAuth*`/`microsoftOAuth*` values for
-existing bindings; never replace them with a newly designated client. Use
-`https://busystack.org/privacy-busymax` as the product privacy URL.
-
-The validator reports missing Google and Microsoft configuration separately
-as external prerequisites. Google publishing and applicable verification,
-and Microsoft registration/audience/permissions/consent must be completed
-by the owner. Local and CI tests do not prove these prerequisites.
-Synthetic CI clients may be included only in the explicit nonproduction
-CI package. Unconfigured CI builds show Connect with BusyMax as unavailable
-and leave custom registration usable; they cannot become official packages.
+Use the Store template's Microsoft public-client registration and verify consent,
+authority, redirect and tenant access on the signed package. Exclude all Google
+client settings. Inspect the packaged application and test runtime Google import
+with each selected domain. Verify upgrades, cache retention and replacement.
 See the [desktop OAuth release checklist](desktop_oauth_release_checklist.md).
 
 ## v0.4.0 correction acceptance

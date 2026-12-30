@@ -8,20 +8,8 @@ available explicitly through `python3 tool/package_source.py`.
 
 ## Local configuration
 
-Keep the downloaded Google **Desktop** OAuth JSON outside the repository.
-Select it with `--google-oauth /path/to/download.json`, or select a directory
-containing exactly one `.json` file. Multiple candidates require an explicit
-filename; the command never guesses. The file must contain `installed.client_id`,
-`installed.client_secret` and `installed.project_id`. Web clients, service
-accounts, malformed/incomplete files and known synthetic CI values are rejected.
-
-These fields become `BUSYMAX_GOOGLE_OAUTH_CLIENT_ID`,
-`BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET` and `BUSYMAX_GOOGLE_OAUTH_PROJECT_ID`
-automatically. No separate project-ID entry is needed. They designate the active
-managed registration and enable **Connect with BusyMax**. The retiring
-`GOOGLE_OAUTH_*` configuration is not needed for this local release and the new
-client is never written into those original-registration fields. Custom Desktop
-JSON and Workspace setup remain available in the app.
+Google credentials are imported by users after installation. Never provide Google
+JSON, a project ID or a Google OAuth define to a Snap build.
 
 Put additional public configuration in ignored `config/release.local.json`
 (mode `0600`), passed with `--local-config`:
@@ -42,9 +30,7 @@ metadata: `https://busystack.org/privacy-busymax`.
 
 Generated Flutter defines are written outside the Snapcraft source with mode
 `0600` and removed after compilation/binary inspection, including on failure.
-The downloaded JSON is never copied into the workspace or Snap. Installed-app
-client configuration can be extracted from the distributed binary; it is not a
-server-side credential. See [Google's OAuth overview](https://developers.google.com/identity/protocols/oauth2).
+Inspect the resulting binary for unexpected Google client identifiers.
 
 ## One supported build command
 
@@ -68,7 +54,6 @@ tool/release/build_snap_local.sh \
   --version 0.5.1 \
   --revision "$(git rev-parse HEAD)" \
   --flutter "$HOME/flutter-sdk/bin/flutter" \
-  --google-oauth /path/to/google-desktop-download-directory \
   --local-config config/release.local.json \
   --workspace "$PWD/dist/snap-0.5.1-$(git rev-parse --short HEAD)"
 ```
@@ -182,8 +167,8 @@ snap run busymax
 ```
 
 Do not purge data. Verify that the previous account remains visible and its
-local content can be inspected. Its Google failure must offer **Reconnect
-Google account**, select that account, and authorize through the current client.
+local content can be inspected. Replace retired Google credentials by importing
+an eligible Desktop app on that account and authorizing the same identity.
 Verify same-subject replacement, wrong-account rejection, cancellation, offline
 failure and callback failure. An unverifiable legacy identity retains its local
 account and offers a separate connection; pending operations must stay with the

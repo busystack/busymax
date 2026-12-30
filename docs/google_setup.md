@@ -1,53 +1,68 @@
-# Google desktop connections
+# Google Calendar, Tasks and optional Contacts
 
-In Settings → Accounts, choose **Add Google account**. **Connect with BusyMax** uses an explicitly configured BusyMax-managed registration. If this build has none, that action is unavailable with an explanation; neither original registrations nor custom clients are used as an automatic fallback.
+Linux and Windows use an OAuth Desktop app that you or your organization control.
+Android offers [Device calendars](android_setup.md#device-calendars) for events.
+Android has no direct Google connection, Google Tasks or Google People sync.
 
-Under **Other connection methods**, choose **Google Workspace organization** for a configuration managed by your organization, or **Custom OAuth client** for a project you manage. Both import the same Desktop OAuth JSON type. A work account does not require the Workspace path. Instructions remain in the setup modal; Back restores the form and Close cancels setup.
+## Configure one project
 
-## Google Workspace organization
+In the [Google Cloud console](https://console.cloud.google.com/), select a project
+you control or one your administrator has authorized for this use. Check **Google
+Auth Platform → Audience** before creating a client. All three cases use the same
+BusyMax import and browser sign-in.
 
-You may receive the Desktop OAuth JSON from your administrator and proceed directly to import. If creating it yourself:
+- **Personal** is for genuinely single-user projects. Only the Google account
+  that created the project can authorize it. The choice is permanent. A Personal
+  project cannot later become Internal or External. Check availability and
+  restrictions in [Google Auth Platform setup](https://support.google.com/cloud/answer/15544987?hl=en).
+- **Internal** requires a project in your Google Workspace or Cloud Identity
+  organization. Ask the project administrator to configure the Internal audience,
+  grant access to the intended organization members, enable the APIs, and have
+  the Workspace administrator review API controls, trust and scope restrictions.
+  Use the organization's approved Desktop app and your organization account.
+- **Existing eligible External projects** require the project's branding, support
+  contact and audience configuration. In Testing add the authorizing account
+  as a test user. For Calendar or Tasks the authorization and refresh token
+  normally expire after seven days. Reauthorization is then necessary. For
+  production use, follow Google's publishing, domain, privacy policy and applicable
+  sensitive or restricted scope verification requirements. Publishing does not
+  itself verify an app. See [Manage App Audience](https://support.google.com/cloud/answer/15549945?hl=en)
+  and [OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies).
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/cloud-resource-manager). Select a project owned by your Workspace organization. To create one, open **Manage resources → Create project**, enter **Project name**, choose your organization or one of its folders in **Parent resource**, and select **Create**. Select that project for the remaining steps. Creation requires Project Creator access; configuration requires [OAuth Config Editor](https://docs.cloud.google.com/iam/docs/roles-permissions/oauthconfig), and enabling APIs requires [Service Usage Admin](https://docs.cloud.google.com/iam/docs/roles-permissions/serviceusage) or equivalent permissions. Ask the administrator if blocked. See [Create projects](https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects).
-2. In **APIs & Services → Library**, open **Google Calendar API → Enable**, then repeat for **Google Tasks API**.
-3. Open **Google Auth Platform → Branding → Get started**. Enter **BusyMax** as **App name**, select your **User support email**, and **Next**. Select **Internal** in Audience and **Next**. Enter your email in **Contact Information**, choose **Next**, accept the **User Data Policy**, and choose **Continue → Create**. Review Branding and Audience if already configured. Internal applies only to the project's parent organization and remains subject to administrator controls. It does not require Testing or a test-user list. See [Google's audience rules](https://support.google.com/cloud/answer/15549945?hl=en).
-4. Review the scopes below with your administrator. Internal apps do not need to list scopes on the consent screen. If an administrator requests a listing, use **Data Access → Add or remove scopes**, add the values, **Update**, then **Save**. Admin policies may still restrict authorization.
-5. In **Clients → Create client**, choose **Application type: Desktop app**, enter **BusyMax** in Name, and **Create**. Choose **Download JSON**, save it, return with Back, and use **Choose file…**. Review the project/client summary, choose **Connect**, and authorize the intended account with Calendar and Tasks access.
+Enable **Google Calendar API** for calendars and **Tasks API** for tasks in the
+[API Library](https://console.cloud.google.com/apis/library). Under **Data Access**
+configure identity (openid, email, profile) and only the services you intend to use.
+Calendar uses `https://www.googleapis.com/auth/calendar` and Tasks uses
+`https://www.googleapis.com/auth/tasks`. For optional read-only contacts, also
+enable People API and allow `https://www.googleapis.com/auth/contacts.readonly`.
+Enroll contacts separately after connecting the account.
 
-Import validates the local Desktop JSON. It does not establish organization ownership, Internal audience, publishing status, or verification of console settings.
+Under **Clients**, create or select **Desktop app** and download the JSON.
+Keep this file private, outside your source checkout, logs and support reports.
+BusyMax accepts installed-app JSON. Web, service account and Android credentials
+are unsuitable. JSON cannot establish project ownership, audience, billing,
+verification or administrator approval.
 
-## Custom OAuth client
+## Connect or replace
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/). Select your project, or choose **New project**, enter a name, and **Create**. Keep that project selected.
-2. Under **APIs & Services → Library**, enable **Google Calendar API** and **Google Tasks API**.
-3. In **Google Auth Platform → Branding → Get started**, enter **BusyMax** in **App name**, choose your **User support email**, and **Next**. Select **External → Next**. Enter your email in **Contact Information → Next**, accept the **User Data Policy**, and **Continue → Create**.
-4. Under **Branding → App domain**, add your **Authorized domains** before entering your homepage, privacy policy, and terms-of-service URLs. Choose **Save**. External production apps need these links. Use domains that you own; complete Search Console ownership verification when Google requires brand verification. [BusyMax's product privacy policy](https://busystack.org/privacy-busymax) is a product reference, not evidence that your project owns busystack.org or satisfies your own policy/domain obligations. Follow [Google's branding requirements](https://support.google.com/cloud/answer/15549049?hl=en).
-5. In **Data Access → Add or remove scopes**, select the five scopes below. Use **Manually add scopes → Add to table** for any missing values, then **Update → Save**.
-6. In **Audience**, select **Publish app** and confirm **In production**. Do not leave normal use in Testing: these Calendar/Tasks authorizations, including refresh tokens, expire after seven days. Publishing and verification are separate. Google documents published-but-unverified applications and a [personal-use exemption](https://support.google.com/cloud/answer/13464323?hl=en) for fewer than 100 users, subject to warnings and a user cap. Wider distribution may require branding/domain and scope approval. Follow the applicable [production-readiness requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview); publishing does not mean credentials can never expire or be revoked.
-7. In **Clients → Create client**, choose **Application type: Desktop app**, enter **BusyMax** as **Name**, and **Create**. Select **Download JSON**, save it, return with Back, choose **Choose file…**, and review the summary. Choose **Connect** and approve Calendar and Tasks access in your system browser.
+Open **Settings → Accounts → Add Google account → Import Google OAuth credentials**.
+Select the JSON, choose Calendar, Tasks or both, and authorize in your browser.
+Check the account and selected permissions before continuing. Allow the browser
+to return to the local loopback listener. BusyMax uses
+[PKCE and a loopback redirect](https://developers.google.com/identity/protocols/oauth2/native-app)
+and stores the accepted registration and tokens together in secure storage.
+Repeat for each eligible Google identity.
 
-## Required scopes
+Existing imported registrations remain bound to their accounts. For an older
+shared registration, use registration replacement on the existing account,
+import the eligible JSON and sign in with the same Google identity. Cancellation
+or a different identity leaves the account, cache and queued changes intact.
+Unverified legacy identities cannot be safely rebound. Keep their data and
+connect separately. Never delete the old account as a troubleshooting step.
 
-```text
-openid
-email
-profile
-https://www.googleapis.com/auth/tasks
-https://www.googleapis.com/auth/calendar
-```
-
-These are BusyMax's existing desktop scopes. Imported endpoints, redirects, and scope declarations do not replace BusyMax's OAuth settings. Cancellation or an invalid replacement preserves the previous valid selection; staged configuration expires after ten minutes and is single-use. Re-import after expiry. Ordinary Reconnect uses the account's saved issuing registration. Explicit Replace registration chooses a method and preserves account identity and local data transactionally.
-
-Android uses native authentication and is outside these desktop instructions. Production Google registration values and provider approvals are owner-controlled prerequisites, not results of local validation or tests.
-
-## Optional read-only contacts
-
-Contacts are optional and are not requested during first Calendar/Tasks sign-in. To enable cached attendee suggestions, enable **People API** in the same Google Cloud project and allow this separate scope:
-
-```text
-https://www.googleapis.com/auth/contacts.readonly
-```
-
-BusyMax uses synchronized contacts read-only, including offline attendee lookup. It does not edit contacts or groups. A previously granted full contacts permission remains accurately recorded and can satisfy lookup authorization; BusyMax's policy does not revoke that grant or clear working refresh tokens. Explicit reconnect carries contact access forward as read-only in its requested scopes using the installed-app full-required-set PKCE flow.
-
-Review [Google's sensitive-scope verification guidance](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification): requested access must match the user-facing functionality. These instructions do not claim verification approval.
+The project owner is responsible for [usage tiers and billing](https://developers.google.com/workspace/guides/quota-usage-tiers),
+[Calendar quotas](https://developers.google.com/workspace/calendar/api/guides/quotas)
+and [Tasks limits](https://developers.google.com/workspace/tasks/limits).
+Audience selection grants no quota exemption. BusyMax supplies no Google client
+and does not create, rotate or pool projects. Follow the
+[Google APIs Terms](https://developers.google.com/terms).

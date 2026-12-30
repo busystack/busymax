@@ -9,7 +9,8 @@ that a workflow has completed live-provider verification.
 
 | Provider | Calendar service | Task service | Account connection |
 |---|---|---|---|
-| Google | Google Calendar | Google Tasks | Configured desktop browser OAuth; native Google Identity Services on Android |
+| Google (Linux and Windows) | Google Calendar REST | Google Tasks REST | [Import Desktop OAuth JSON](google_setup.md) |
+| Device calendars (Android) | Selected Android Calendar Provider events | None | Read permission, optional write permission |
 | Microsoft | Microsoft Calendar | Microsoft To Do | Configured desktop public-client OAuth; native MSAL on Android |
 | Apple | iCloud Calendar | Not supported | Apple Account email and app-specific password |
 | Nextcloud | CalDAV events | CalDAV tasks | Login Flow v2 in the default browser |
@@ -42,8 +43,11 @@ feedback workflows are qualified on Android 10/API 29.
 Native Windows and Android 17 permission-prompt acceptance remain unverified;
 see the qualification record for actual runtime evidence.
 
-Android Google authorization requires Google Play services; when absent, only
-Google is unavailable. Microsoft requires a registered MSAL redirect matching
+Google rows and features throughout this document apply to Linux and Windows.
+Android [Device calendars](android_setup.md#device-calendars) has its own event
+capabilities. No direct Google authorization, Tasks, People, remote availability,
+sharing, labels, Meet creation, status events or attachments are offered through it.
+Microsoft requires a registered MSAL redirect matching
 the certificate that signs the installed APK. Android uses native account
 authorization rather than desktop loopback flows. Local Nextcloud and CalDAV hosts on
 Android 17 require contextual local-network permission; denial stops the
@@ -119,15 +123,19 @@ Android's event editor retains untouched recurrence and reminder data. Its
 native recurrence dialog edits the shared supported interval, weekday, and
 ending subset, while unsupported rules remain unchanged until explicitly
 replaced. The reminder control distinguishes provider default, no reminder,
-and a zero-minute reminder; multiple existing reminders remain visible and
-unchanged until replaced. Guest rows allow required/optional roles, and Meet
-or Teams creation is offered only when the selected calendar advertises that
-conference solution.
+and a zero-minute reminder. Multiple existing reminders remain visible and
+unchanged until replaced. Eligible remote calendars support guest roles.
+Microsoft Teams creation requires a calendar advertising that solution.
+Device calendars show invitation information without sending replies or creating
+meetings. Their alerts are managed by the system Calendar Provider. They support
+new recurring events and changes to one occurrence of a linked RRULE series.
+Unlinked series permit whole-series changes only. Changing a recurrence rule
+in place and splitting a series at a future occurrence are unsupported.
 
 On Android, supported invitation responses are visible from an invitation's
-Schedule detail sheet. Google and eligible Microsoft guest availability is
-available in the event editor on all three native platforms after at least one
-guest and a valid interval are present. Microsoft uses Graph `getSchedule`;
+Schedule detail sheet. The event editor offers Google guest availability on
+desktop and eligible Microsoft guest availability on all three platforms after
+at least one guest and a valid interval are present. Microsoft uses Graph `getSchedule`;
 personal Microsoft accounts are unsupported, and recipient-specific failures
 remain unknown rather than appearing free. Capability-enabled Nextcloud guest
 availability retains its effective `canQueryFreeBusy` gate. A capability-enabled
@@ -183,8 +191,8 @@ sharing, publishing, trash, and native import/export behavior is described in
 [Nextcloud setup](nextcloud_setup.md) and the
 [technical reference](icalendar_data_model.md).
 
-Google and Microsoft sharing administration is available from Linux, Windows,
-and Android settings for eligible calendars. Google requires an owner access
+Google sharing administration is desktop only. Microsoft sharing is available
+on Linux, Windows and Android for eligible calendars. Google requires an owner access
 role; Microsoft management targets the signed-in account's primary calendar,
 not every recipient-local or delegated calendar. Provider denials and revoked
 access remain errors rather than local-only changes. A successful grant with a

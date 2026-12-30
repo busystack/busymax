@@ -1,5 +1,7 @@
 # Generic CalDAV qualification
 
+This record describes historical builds. Current packaging excludes Google OAuth settings. See the [desktop release checklist](desktop_oauth_release_checklist.md).
+
 BusyMax qualifies the following implementations for the workflows below, not
 universal CalDAV conformance. Initial results were recorded on 2026-11-02–03;
 dated follow-ups below identify subsequent executions. This record
