@@ -5,6 +5,25 @@ import 'package:busymax/src/android/android_draft_recovery.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FailingDraftStorage extends FlutterSecureStorage {
+  bool failWrites = true;
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (failWrites) throw StateError('Storage unavailable');
+    await super.write(key: key, value: value);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const storage = FlutterSecureStorage();
@@ -33,6 +52,53 @@ void main() {
 
   Future<AndroidDraftChoice> unexpectedPrompt(bool _) async =>
       fail('Unexpected restore prompt');
+
+  test('external save stops at a failed checkpoint and can retry', () async {
+    final storage = _FailingDraftStorage();
+    final session = AndroidDraftRecovery(
+      AndroidDraftStore(storage),
+      key: () => 'external',
+      dirty: () => true,
+      snapshot: () => {'title': 'Draft'},
+    );
+    addTearDown(session.dispose);
+    await session.restore(load: (_) async => null, choose: unexpectedPrompt);
+    var submissions = 0;
+    Future<void> save() async {
+      await session.checkpoint();
+      submissions++;
+    }
+
+    await session.flush();
+    await expectLater(save(), throwsStateError);
+    expect(submissions, 0);
+    expect(await storage.read(key: 'external'), isNull);
+    storage.failWrites = false;
+    await save();
+    expect(submissions, 1);
+    expect(await storage.read(key: 'external'), contains('Draft'));
+  });
+
+  test(
+    'two editors cannot checkpoint different submissions at one key',
+    () async {
+      final other = AndroidDraftRecovery(
+        store,
+        key: () => key,
+        dirty: () => true,
+        snapshot: () => {'title': 'Other editor'},
+      );
+      addTearDown(other.dispose);
+      await recovery.restore(load: (_) async => null, choose: unexpectedPrompt);
+      await other.restore(load: (_) async => null, choose: unexpectedPrompt);
+      title = 'First checkpoint';
+      final first = recovery.checkpoint();
+      final second = expectLater(other.checkpoint(), throwsStateError);
+      await first;
+      await second;
+      expect(await store.read(key), contains(title));
+    },
+  );
 
   test(
     'a second restore cannot race a pending read or apply after disposal',

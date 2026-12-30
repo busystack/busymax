@@ -216,16 +216,33 @@ final class AndroidDraftRecovery extends ChangeNotifier {
 
   /// Timers, background notifications, explicit checkpoints and disposal
   /// all capture the same decision synchronously, before any storage I/O.
-  Future<void> flush() {
-    if (!ready || _disposed) return Future.value();
-    if (!_dirty()) return _removeOwned(reportFailure: false);
+  Future<void> flush() => _persist(strict: false);
+
+  Future<void> checkpoint() => _persist(strict: true);
+
+  void showSavedPreview(Map<String, Object?> values) {
+    final key = _key();
+    final raw = _owned[key];
+    if (!ready || _disposed || raw == null) return;
+    _preview = DraftPreview((key: key, raw: raw), values);
+    _transition(AndroidDraftPhase.preview);
+  }
+
+  Future<void> _persist({required bool strict}) {
+    if (!ready || _disposed) {
+      if (strict) throw StateError('The draft is no longer available to save.');
+      return Future.value();
+    }
+    if (!strict && !_dirty()) return _removeOwned(reportFailure: false);
     final key = _key();
     final values = _snapshot();
     final latest = _latest;
-    if (latest != null &&
+    if (!strict &&
+        latest != null &&
         latest.key == key &&
         const DeepCollectionEquality().equals(latest.values, values)) {
-      return latest.done;
+      // A periodic save may join a strict checkpoint.
+      return latest.done.catchError((Object _) {});
     }
 
     final payload = jsonEncode({
@@ -240,8 +257,11 @@ final class AndroidDraftRecovery extends ChangeNotifier {
     _removing = null;
     late final Future<void> done;
     done = _store._enqueue(keys, (storage) async {
-      if (!identical(_latest?.done, done)) return;
+      if (!strict && !identical(_latest?.done, done)) return;
       try {
+        if (await storage.read(key: key) != _owned[key]) {
+          throw StateError('Another editor has saved a newer draft.');
+        }
         await storage.write(key: key, value: payload);
         _owned[key] = payload;
         for (final source in keys) {
@@ -253,7 +273,7 @@ final class AndroidDraftRecovery extends ChangeNotifier {
         if (identical(_latest?.done, done)) _latest = null;
         rethrow;
       }
-    });
+    }, reportFailure: strict);
     _latest = (key: key, values: snapshot, done: done);
     return done;
   }
@@ -312,6 +332,7 @@ final class AndroidDraftRecovery extends ChangeNotifier {
       for (final key in keys) {
         // An in-flight write may have completed since this was queued.
         await _store._deleteIfCurrent(key, _owned[key]);
+        _owned[key] = null;
       }
     }, reportFailure: true);
   }
