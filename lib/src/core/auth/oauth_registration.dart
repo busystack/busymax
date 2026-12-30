@@ -202,24 +202,42 @@ final class RegistrationHandle {
   final RegistrationSummary summary;
 }
 
+typedef GoogleServiceSelection = ({bool calendar, bool tasks});
+
 final class AuthorizationRequest {
   const AuthorizationRequest.newConnection(
     this.registration, {
     this.cancellation,
   }) : intent = AuthorizationIntent.newConnection,
-       accountId = null;
-  const AuthorizationRequest.reconnect(this.accountId, {this.cancellation})
-    : intent = AuthorizationIntent.reconnect,
-      registration = null;
+       accountId = null,
+       googleServices = null;
+  const AuthorizationRequest.reconnect(
+    this.accountId, {
+    this.cancellation,
+    this.googleServices,
+  }) : intent = AuthorizationIntent.reconnect,
+       registration = null;
   const AuthorizationRequest.replace(
     this.accountId,
     this.registration, {
     this.cancellation,
+    this.googleServices,
   }) : intent = AuthorizationIntent.replaceRegistration;
   final AuthorizationIntent intent;
   final String? accountId;
   final RegistrationHandle? registration;
   final AuthorizationCancellation? cancellation;
+  final GoogleServiceSelection? googleServices;
+
+  GoogleServiceSelection resolveGoogleServices({
+    required bool? calendar,
+    required bool? tasks,
+  }) =>
+      googleServices ??
+      (
+        calendar: calendar ?? registration?.calendar ?? true,
+        tasks: tasks ?? registration?.tasks ?? true,
+      );
   AuthorizationRequest withCancellation(AuthorizationCancellation signal) =>
       switch (intent) {
         AuthorizationIntent.newConnection => AuthorizationRequest.newConnection(
@@ -229,11 +247,13 @@ final class AuthorizationRequest {
         AuthorizationIntent.reconnect => AuthorizationRequest.reconnect(
           accountId,
           cancellation: signal,
+          googleServices: googleServices,
         ),
         AuthorizationIntent.replaceRegistration => AuthorizationRequest.replace(
           accountId,
           registration,
           cancellation: signal,
+          googleServices: googleServices,
         ),
       };
 }

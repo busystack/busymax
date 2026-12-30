@@ -1297,6 +1297,11 @@ void main() {
           await tester.ensureVisible(reconnect);
           await tester.tap(reconnect);
           await tester.pump();
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('google-services-authorize')),
+          );
+          await tester.pumpAndSettle();
           await observing.started.future;
           await observing.finished;
           await tester.pumpAndSettle();
@@ -5134,6 +5139,10 @@ Future<void> _startStoredGoogleReconnect(
     // Start the reverse animation before advancing its frame timestamp.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+  } else {
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('google-services-authorize')));
+    await tester.pumpAndSettle();
   }
   await tester.pump();
   await observing.started.future.timeout(const Duration(seconds: 3));

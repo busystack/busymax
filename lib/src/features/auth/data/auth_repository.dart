@@ -188,10 +188,15 @@ class AuthRepository {
         ? await (gateway as GoogleConnectionGateway).connectGoogle(request)
         : await gateway.signIn();
     final existing = await _accountsRepository.accountById(result.accountId);
-    final calendar =
-        existing?.calendarsEnabled ?? request?.registration?.calendar ?? true;
-    final tasks =
-        existing?.tasksEnabled ?? request?.registration?.tasks ?? true;
+    final (:calendar, :tasks) =
+        request?.resolveGoogleServices(
+          calendar: existing?.calendarsEnabled,
+          tasks: existing?.tasksEnabled,
+        ) ??
+        (
+          calendar: existing?.calendarsEnabled ?? true,
+          tasks: existing?.tasksEnabled ?? true,
+        );
     final missingScopes = _missingRequiredGoogleApiScopes(result.tokenSet);
     if (!calendar) missingScopes.remove(googleCalendarReadWriteScope);
     if (!tasks) missingScopes.remove(googleTasksReadWriteScope);

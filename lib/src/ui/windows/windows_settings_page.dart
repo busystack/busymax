@@ -2214,17 +2214,38 @@ class _WindowsRegistrationCardState
       _authorizationCancellation = cancellation;
       try {
         AuthorizationRequest request;
+        final current = (
+          calendar: account.calendarsEnabled,
+          tasks: account.tasksEnabled,
+        );
+        final label = account.email ?? account.displayName ?? account.id;
+        final google = account.provider == BusyProvider.google;
         if (replace) {
           final handle = await showWindowsRegistrationSetup(
             context,
             ref,
             account.provider,
-            accountLabel: account.email ?? account.displayName ?? account.id,
+            accountLabel: label,
+            initialGoogleServices: google ? current : null,
           );
           if (handle == null) return;
-          request = AuthorizationRequest.replace(account.id, handle);
+          request = AuthorizationRequest.replace(
+            account.id,
+            handle,
+            googleServices: google
+                ? (calendar: handle.calendar, tasks: handle.tasks)
+                : null,
+          );
         } else {
-          request = AuthorizationRequest.reconnect(account.id);
+          GoogleServiceSelection? selected;
+          if (google) {
+            selected = await showWindowsGoogleServices(context, label, current);
+            if (selected == null) return;
+          }
+          request = AuthorizationRequest.reconnect(
+            account.id,
+            googleServices: selected,
+          );
         }
         if (!mounted || cancellation.isCancelled) return;
         request = request.withCancellation(cancellation);

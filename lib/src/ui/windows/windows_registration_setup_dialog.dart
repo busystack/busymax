@@ -17,18 +17,71 @@ Future<RegistrationHandle?> showWindowsRegistrationSetup(
   WidgetRef ref,
   BusyProvider provider, {
   String? accountLabel,
+  GoogleServiceSelection? initialGoogleServices,
 }) {
   final controller = RegistrationSetupController(
     ref.read(registrationStagingProvider),
     provider,
     platform: AuthenticationPlatform.desktop,
   );
+  if (initialGoogleServices != null) {
+    controller.calendar = initialGoogleServices.calendar;
+    controller.tasks = initialGoogleServices.tasks;
+  }
   return showDialog<RegistrationHandle>(
     context: context,
     builder: (_) => _RegistrationDialog(
       provider: provider,
       controller: controller,
       accountLabel: accountLabel,
+    ),
+  );
+}
+
+Future<GoogleServiceSelection?> showWindowsGoogleServices(
+  BuildContext context,
+  String accountLabel,
+  GoogleServiceSelection current,
+) {
+  final l10n = AppLocalizations.of(context);
+  var (:calendar, :tasks) = current;
+  return showDialog<GoogleServiceSelection>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => ContentDialog(
+        title: Text(l10n.reconnectSelectedAccount(accountLabel)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Checkbox(
+              checked: calendar,
+              content: Text(l10n.calendar),
+              key: const ValueKey('registration-calendar'),
+              onChanged: (value) => setState(() => calendar = value == true),
+            ),
+            Checkbox(
+              checked: tasks,
+              content: Text(l10n.tasks),
+              key: const ValueKey('registration-tasks'),
+              onChanged: (value) => setState(() => tasks = value == true),
+            ),
+          ],
+        ),
+        actions: [
+          Button(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('google-services-authorize'),
+            onPressed: calendar || tasks
+                ? () =>
+                      Navigator.pop(context, (calendar: calendar, tasks: tasks))
+                : null,
+            child: Text(l10n.registrationConnect),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -127,7 +180,7 @@ class _RegistrationDialogState
                       l10n.reconnectSelectedAccount(widget.accountLabel!),
                       key: const ValueKey('registration-reconnect-account'),
                     ),
-                  if (google && widget.accountLabel == null) ...[
+                  if (google) ...[
                     Checkbox(
                       checked: setup.calendar,
                       content: Text(l10n.calendar),

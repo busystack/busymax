@@ -202,6 +202,14 @@ void main() {
         await tester.ensureVisible(find.text('Reconnect this account'));
         await tester.tap(find.text('Reconnect this account'));
         await _pumpConnectionPage(tester);
+        if (provider == BusyProvider.google) {
+          await tester.tap(find.byKey(const ValueKey('registration-calendar')));
+          await _pumpConnectionPage(tester);
+          await tester.tap(
+            find.byKey(const ValueKey('google-services-authorize')),
+          );
+          await _pumpConnectionPage(tester);
+        }
         expect(find.byType(ContentDialog), findsNothing);
         for (var i = 0; i < 40; i++) {
           await _pumpConnectionPage(tester);

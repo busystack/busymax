@@ -189,12 +189,34 @@ final class LinuxAccountConnectionController extends ChangeNotifier {
       case BusyProvider.microsoft:
         final AuthorizationRequest request;
         if (reconnecting != null && !replaceRegistration) {
-          request = AuthorizationRequest.reconnect(reconnecting.id);
+          GoogleServiceSelection? selected;
+          if (provider == BusyProvider.google) {
+            selected = await showGoogleServices(
+              context,
+              reconnecting.email ?? reconnecting.displayName ?? reconnecting.id,
+              (
+                calendar: reconnecting.calendarsEnabled,
+                tasks: reconnecting.tasksEnabled,
+              ),
+            );
+            if (selected == null || !context.mounted) return null;
+          }
+          request = AuthorizationRequest.reconnect(
+            reconnecting.id,
+            googleServices: selected,
+          );
         } else {
           final handle = await showRegistrationSetup(
             context,
             ref,
             provider,
+            initialGoogleServices:
+                reconnecting == null || provider != BusyProvider.google
+                ? null
+                : (
+                    calendar: reconnecting.calendarsEnabled,
+                    tasks: reconnecting.tasksEnabled,
+                  ),
             accountLabel: reconnecting == null
                 ? null
                 : reconnecting.email ??
@@ -204,7 +226,13 @@ final class LinuxAccountConnectionController extends ChangeNotifier {
           if (handle == null) return null;
           request = reconnecting == null
               ? AuthorizationRequest.newConnection(handle)
-              : AuthorizationRequest.replace(reconnecting.id, handle);
+              : AuthorizationRequest.replace(
+                  reconnecting.id,
+                  handle,
+                  googleServices: provider == BusyProvider.google
+                      ? (calendar: handle.calendar, tasks: handle.tasks)
+                      : null,
+                );
         }
         if (!begin()) return null;
         final repository = ref.read(authRepositoryProvider);

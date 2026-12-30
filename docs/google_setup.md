@@ -53,6 +53,12 @@ to return to the local loopback listener. BusyMax uses
 and stores the accepted registration and tokens together in secure storage.
 Repeat for each eligible Google identity.
 
+For an existing account, open its account settings and choose **Reconnect this
+account**. Select Calendar, Tasks or both, then authorize the same Google
+identity. Registration replacement also starts with the current selection.
+BusyMax updates the enabled services and credentials after successful
+authorization. Cached content and pending changes stay with the account.
+
 Existing imported registrations remain bound to their accounts. For an older
 shared registration, use registration replacement on the existing account,
 import the eligible JSON and sign in with the same Google identity. Cancellation

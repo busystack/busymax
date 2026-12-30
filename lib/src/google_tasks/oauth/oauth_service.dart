@@ -275,9 +275,10 @@ class OAuthService
               persistence.database.accounts,
             )..where((r) => r.id.equals(target))).getSingleOrNull(),
           );
-    final calendar =
-        account?.calendarsEnabled ?? request.registration?.calendar ?? true;
-    final tasks = account?.tasksEnabled ?? request.registration?.tasks ?? true;
+    final (:calendar, :tasks) = request.resolveGoogleServices(
+      calendar: account?.calendarsEnabled,
+      tasks: account?.tasksEnabled,
+    );
     if (!calendar && !tasks) {
       throw const OAuthException(
         'OAuthMissingRequiredScope',

@@ -126,6 +126,43 @@ void main() {
       },
     );
   }
+  test('Google reconnect changes scopes on the original account after identity verification', () async {
+    final registration = h.staging.stage(owned);
+    final selected = RegistrationHandle(
+      registration.id,
+      registration.summary,
+      tasks: false,
+    );
+    final original = await h.repository.signIn(
+      request: AuthorizationRequest.newConnection(selected),
+    );
+    final id = original.accountId!;
+    expect((await h.accounts.accountById(id))!.tasksEnabled, isFalse);
+
+    const switchToTasks = AuthorizationRequest.reconnect(
+      'google:subject',
+      googleServices: (calendar: false, tasks: true),
+    );
+    h.mode = 'wrong-account';
+    await expectLater(
+      h.repository.signIn(request: switchToTasks),
+      throwsA(isA<OAuthException>()),
+    );
+    expect(await h.persistence.generation(id), 1);
+    expect((await h.accounts.accountById(id))!.calendarsEnabled, isTrue);
+
+    h.mode = 'success';
+    final updated = await h.repository.signIn(request: switchToTasks);
+    expect(updated.accountId, id);
+    expect(await h.persistence.generation(id), 2);
+    final scopes = h.flow.lastScope.split(' ');
+    expect(scopes, contains(googleTasksReadWriteScope));
+    expect(scopes, isNot(contains(googleCalendarReadWriteScope)));
+    final account = (await h.accounts.accountById(id))!;
+    expect(account.tasksEnabled, isTrue);
+    expect(account.calendarsEnabled, isFalse);
+  });
+
   test(
     'startup idempotently retires the shared issuer without using its tokens',
     () async {
