@@ -35,9 +35,14 @@ sha256_from_report() {
 }
 fixture_cert="$(keytool -list -v -keystore "$fixture/fixture.p12" \
   -storepass fixture-password -alias fixture | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-android/gradlew -p android :app:signingReport > "$fixture/production-report"
+# Unit tests and lint do not provision a debug keystore on fresh CI runners.
+# Let AGP create its standard key before asking for signing fingerprints.
+android/gradlew -p android :app:validateSigningDebug :app:signingReport > "$fixture/production-report"
 configured_cert="$(sed -n '/^Variant: release$/,/^---/p' "$fixture/production-report" | sha256_from_report)"
-[[ -n "$fixture_cert" && "$configured_cert" = "$fixture_cert" ]]
+if [[ -z "$fixture_cert" || "$configured_cert" != "$fixture_cert" ]]; then
+  echo 'The release configuration did not select the competing fixture key.' >&2
+  exit 1
+fi
 
 for qa in busymaxNextcloudQa busymaxCalDavQa; do
   if android/gradlew -p android :app:signingReport -P"$qa=true" -PbusymaxTestSigning=false > "$fixture/rejection" 2>&1; then
@@ -48,7 +53,10 @@ for qa in busymaxNextcloudQa busymaxCalDavQa; do
   android/gradlew -p android :app:signingReport -P"$qa=true" -PbusymaxTestSigning=true > "$fixture/$qa"
   debug_cert="$(sed -n '/^Variant: debug$/,/^---/p' "$fixture/$qa" | sha256_from_report)"
   release_cert="$(sed -n '/^Variant: release$/,/^---/p' "$fixture/$qa" | sha256_from_report)"
-  [[ -n "$debug_cert" && "$debug_cert" != "$fixture_cert" && "$release_cert" = "$debug_cert" ]]
+  if [[ -z "$debug_cert" || "$debug_cert" = "$fixture_cert" || "$release_cert" != "$debug_cert" ]]; then
+    echo "Failed to verify the debug signing identity for $qa." >&2
+    exit 1
+  fi
 done
 
 tool/android/build_release.sh --all --test-signing --allow-unconfigured-providers
@@ -60,5 +68,8 @@ apk_cert="$("$sdk/build-tools/37.0.0/apksigner" verify --print-certs "$apk" \
 jarsigner -verify "$aab" > "$fixture/bundle-verification"
 aab_cert="$(keytool -printcert -jarfile "$aab" \
   | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-[[ "$apk_cert" = "$debug_cert" && "$aab_cert" = "$debug_cert" ]]
+if [[ "$apk_cert" != "$debug_cert" || "$aab_cert" != "$debug_cert" ]]; then
+  echo 'The test-signed APK and AAB must both use the verified debug certificate.' >&2
+  exit 1
+fi
 echo 'Verified both release artifacts and both QA signing configurations use the debug identity.'
