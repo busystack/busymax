@@ -78,7 +78,9 @@ redirect with its verified signing certificate and verifies the AAB upload
 signature. Set `BUSYMAX_PLAY_APP_SIGNING_SHA1` to the public Play app-signing
 certificate fingerprint for a Play-bound AAB with a different installed
 signer. If unset, the inspector expects the same installed identity as the APK.
-The script does not download tools.
+Set `BUNDLETOOL_JAR` for `tool/android/test_registration_modes.sh` and
+`tool/android/verify.sh --build-test-signed` as well. Both run the inspector.
+Hosted CI verifies the bundletool download before any of these checks.
 
 Three identities must be tracked separately:
 
