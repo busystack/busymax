@@ -199,7 +199,7 @@ test-signed MSIX described in [Windows packaging](windows_packaging.md).
 
 Follow [Android setup](android_setup.md) to select JDK 17 and install the
 Android SDK. Run `tool/android/verify.sh` on a clean checkout. It uses the
-same Gradle 9.5.0 Wrapper as Flutter and Android CI. For a focused native check,
+same Gradle 9.9.4 Wrapper as Flutter and Android CI. For a focused native check,
 run the following after locked dependency resolution.
 
 ```sh
@@ -208,7 +208,7 @@ android/gradlew -p android :busymax_android_platform:testDebugUnitTest :app:lint
 ```
 
 Keep the AGP version in `android/settings.gradle.kts` and the platform
-plugin's `android/build.gradle.kts` in sync. AGP 9.3.1 discovers Kotlin under
+plugin's `android/build.gradle.kts` in sync. AGP 9.3.3 discovers Kotlin under
 `src/main/kotlin` and `src/test/kotlin` automatically. Check the JUnit XML in
 `build/busymax_android_platform/test-results/testDebugUnitTest/` after changing
 source discovery. A successful build with a skipped or empty test task is

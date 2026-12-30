@@ -5,23 +5,12 @@ BusyMax Android is a beta application with package ID
 API 37. The supported toolchain is Flutter 3.50.4, its bundled Dart 3.14.4,
 JDK 17, Android platform 37 and Build Tools 37.0.0. Flutter selects the NDK.
 
-Use the checked-in Gradle 9.5.0 Wrapper and Android Gradle Plugin (AGP)
-9.3.1. Both BusyMax modules target Java and Kotlin JVM 17.
+Use the checked-in Gradle 9.9.4 Wrapper and Android Gradle Plugin (AGP)
+9.3.3. Both BusyMax modules target Java and Kotlin JVM 17.
 `android.newDsl=true` enables the modern DSL with Flutter's public Variant API.
 `android.builtInKotlin=true` lets AGP compile Kotlin directly. Keep both flags
 explicit so Flutter's compatibility migrations preserve them. The included
 Flutter Gradle build resolves its own compiler dependencies independently.
-
-On JDK 17, `:connectivity_plus:lintAnalyzeDebug` crashes because the lint
-parser bundled with AGP 9.3.1 calls
-[`List.removeLast()`](https://developer.android.com/build/releases/agp-9-3-0-release-notes#fixed-issues).
-The
-[lint version setting](https://developer.android.com/develop/ui/compose/tooling/lint)
-`android.experimental.lint.version=9.3.2` selects the patched lint tools
-while keeping AGP at 9.3.1. AGP prints an experimental-option warning for
-this setting. Remove it when the pinned AGP includes the fix for
-[issue 522845800](https://issuetracker.google.com/issues/522845800) and
-rerun `:app:lintDebug` on JDK 17.
 
 For Android Studio, select the project Wrapper and JDK 17 under **Settings →
 Build, Execution, Deployment → Build Tools → Gradle**. The repository pins the
