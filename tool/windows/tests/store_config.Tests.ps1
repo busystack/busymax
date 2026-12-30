@@ -13,13 +13,8 @@ BeforeAll {
       privacyPolicyUrl = 'https://busystack.org/privacy-busymax'
       supportUrl = 'https://busystack.org/support'
       homepageUrl = 'https://busystack.org'
-      googleOAuthClientId = 'owner-original.apps.googleusercontent.com'
-      googleOAuthClientSecret = ''
       microsoftOAuthClientId = '33333333-3333-3333-3333-333333333333'
       microsoftOAuthAuthorityTenant = 'common'
-      busyMaxGoogleOAuthClientId = 'owner-active.apps.googleusercontent.com'
-      busyMaxGoogleOAuthClientSecret = 'fixture-public-secret'
-      busyMaxGoogleOAuthProjectId = 'fixture-owner-project'
       busyMaxMicrosoftOAuthClientId = '66666666-6666-6666-6666-666666666666'
       fakeData = $false
       developmentBackend = $false
@@ -33,11 +28,7 @@ BeforeAll {
     $config.publisherDisplayName = 'BusyMax CI'
     $config.msixVersion = '1.0.0.0'
     $config.previousMsixVersion = ''
-    $config.googleOAuthClientId = 'busymax-ci-original.apps.googleusercontent.com'
     $config.microsoftOAuthClientId = '22222222-2222-2222-2222-222222222222'
-    $config.busyMaxGoogleOAuthClientId = 'busymax-ci-managed.apps.googleusercontent.com'
-    $config.busyMaxGoogleOAuthClientSecret = 'synthetic-ci-public-secret'
-    $config.busyMaxGoogleOAuthProjectId = 'busymax-ci-managed'
     $config.busyMaxMicrosoftOAuthClientId = '44444444-4444-4444-4444-444444444444'
     return $config
   }
@@ -87,10 +78,9 @@ Describe 'BusyMax Store configuration validation modes' {
 
   It 'reports missing production registrations as separate external prerequisites' {
     $config = New-ValidConfig
-    $config.busyMaxGoogleOAuthClientId = ''
     $config.busyMaxMicrosoftOAuthClientId = ''
     { Assert-BusyMaxStoreConfig -Config $config -Mode ProductionStore } |
-      Should -Throw -ExpectedMessage '*External prerequisite: Google*External prerequisite: Microsoft*'
+      Should -Throw -ExpectedMessage '*External prerequisite: Microsoft*'
   }
 
   It 'rejects invalid managed Microsoft IDs in production' {
@@ -116,13 +106,13 @@ Describe 'BusyMax Store configuration validation modes' {
     { Assert-BusyMaxStoreConfig -Config $config -Mode ProductionStore } |
       Should -Throw -ExpectedMessage '*Synthetic CI*'
     $config = New-ValidConfig
-    $config.busyMaxGoogleOAuthClientId = 'busymax-ci-managed.apps.googleusercontent.com'
+    $config | Add-Member -NotePropertyName busyMaxGoogleOAuthClientId -NotePropertyValue 'busymax-ci-managed.apps.googleusercontent.com'
     { Assert-BusyMaxStoreConfig -Config $config -Mode ProductionStore } |
-      Should -Throw -ExpectedMessage '*Synthetic CI*'
+      Should -Throw -ExpectedMessage '*Google OAuth*'
     $config = New-ValidConfig
-    $config.busyMaxGoogleOAuthClientSecret = 'synthetic-ci-public-secret'
+    $config | Add-Member -NotePropertyName busyMaxGoogleOAuthClientSecret -NotePropertyValue 'synthetic-ci-public-secret'
     { Assert-BusyMaxStoreConfig -Config $config -Mode ProductionStore } |
-      Should -Throw -ExpectedMessage '*Synthetic CI*'
+      Should -Throw -ExpectedMessage '*Google OAuth*'
   }
 
   It 'rejects malformed and prohibited MSIX versions' {

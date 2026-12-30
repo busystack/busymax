@@ -64,14 +64,8 @@ Describe 'BusyMax Windows release acceptance' {
       privacyPolicyUrl = 'https://fixture.invalid/privacy'
       supportUrl = 'https://fixture.invalid/support'
       homepageUrl = 'https://fixture.invalid'
-      googleOAuthClientId = ''
-      googleOAuthClientSecret = ''
-      googleOAuthProjectId = ''
       microsoftOAuthClientId = ''
       microsoftOAuthAuthorityTenant = ''
-      busyMaxGoogleOAuthClientId = ''
-      busyMaxGoogleOAuthClientSecret = ''
-      busyMaxGoogleOAuthProjectId = ''
       busyMaxMicrosoftOAuthClientId = ''
     }
     $flutterExecutable = 'Invoke-TestFlutter'
@@ -121,5 +115,19 @@ Describe 'BusyMax Windows release acceptance' {
     Invoke-BusyMaxWindowsCompile
     $script:integrityChecks | Should -Be 2
     "$releasePath.busymax-integrity.json" | Should -Not -Exist
+  }
+}
+
+Describe 'Desktop import-only artifact policy' {
+  It 'rejects a Google client ID embedded in packaged AOT data' {
+    $root = Join-Path $TestDrive 'google-import-policy'
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'data') | Out-Null
+    $app = Join-Path $root 'data/app.so'
+    [System.IO.File]::WriteAllBytes($app,
+      [System.Text.Encoding]::ASCII.GetBytes('https://accounts.google.com/'))
+    { Assert-BusyMaxPackageHasNoProhibitedFiles $root } | Should -Not -Throw
+    [System.IO.File]::WriteAllBytes($app,
+      [System.Text.Encoding]::ASCII.GetBytes('synthetic.apps.googleusercontent.com'))
+    { Assert-BusyMaxPackageHasNoProhibitedFiles $root } | Should -Throw '*Google client ID*'
   }
 }

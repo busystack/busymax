@@ -59,14 +59,8 @@ jobs:
             privacyPolicyUrl = 'https://busystack.org/privacy-busymax'
             supportUrl = 'https://busystack.org/support'
             homepageUrl = 'https://busystack.org'
-            googleOAuthClientId = 'busymax-ci-original.apps.googleusercontent.com'
-            googleOAuthClientSecret = ''
-            googleOAuthProjectId = ''
             microsoftOAuthClientId = '22222222-2222-2222-2222-222222222222'
             microsoftOAuthAuthorityTenant = 'common'
-            busyMaxGoogleOAuthClientId = 'busymax-ci-managed.apps.googleusercontent.com'
-            busyMaxGoogleOAuthClientSecret = 'synthetic-ci-public-secret'
-            busyMaxGoogleOAuthProjectId = 'busymax-ci-managed'
             busyMaxMicrosoftOAuthClientId = '44444444-4444-4444-4444-444444444444'
             fakeData = $false
             developmentBackend = $false

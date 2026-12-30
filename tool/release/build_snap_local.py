@@ -105,35 +105,6 @@ def read_object(path):
         raise ReleaseError('Cannot read a valid JSON configuration.') from None
 
 
-def google_configuration(selection, source):
-    selection = selection.resolve()
-    if selection.is_dir():
-        candidates = sorted(selection.glob('*.json'))
-        require(len(candidates) == 1,
-                'Select one explicit Google Desktop JSON; directory selection is ambiguous or empty.')
-        selection = candidates[0].resolve()
-    require(not selection.is_relative_to(source.resolve()),
-            'Keep the downloaded Google JSON outside the source repository.')
-    value = read_object(selection)
-    require(isinstance(value.get('installed'), dict) and
-            'web' not in value and 'type' not in value,
-            'Google configuration must be an installed Desktop OAuth client.')
-    installed = value['installed']
-    fields = {key: installed.get(key) for key in ('client_id', 'client_secret', 'project_id')}
-    require(all(isinstance(v, str) and v.strip() for v in fields.values()),
-            'Google Desktop JSON requires client ID, client secret and project metadata.')
-    require(re.fullmatch(r'[A-Za-z0-9_-]+\.apps\.googleusercontent\.com', fields['client_id']) and
-            re.fullmatch(r'[a-z][a-z0-9-]{4,62}[a-z0-9]', fields['project_id']) and
-            re.fullmatch(r'[A-Za-z0-9_-]{1,4096}', fields['client_secret']),
-            'Google Desktop configuration is invalid.')
-    require(not any(v.strip() in SYNTHETIC for v in fields.values()),
-            'Synthetic CI configuration cannot produce a production release.')
-    return {'BUSYMAX_GOOGLE_OAUTH_CLIENT_ID': fields['client_id'],
-            'BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET': fields['client_secret'],
-            'BUSYMAX_GOOGLE_OAUTH_PROJECT_ID': fields['project_id'],
-            'BUSYMAX_PRIVACY_POLICY_URL': PRIVACY}
-
-
 def public_configuration(path):
     if path is None:
         return {}
@@ -403,15 +374,16 @@ def source_gate(source, revision, version, *, execute=None):
     return int(previous[1]) + (main != revision)
 
 
-def checkout_gate(root, version, secret, minimum_code, execute):
+def checkout_gate(root, version, minimum_code, execute):
     paths = execute(['git', 'ls-files', '-z'], root, quiet=True)
     for name in filter(None, paths.split('\0')):
         path = root / name
-        require(not private_name(path) and path.name != 'pubspec_overrides.yaml',
+        require(not any(ord(c) < 32 for c in name) and not private_name(path) and path.name != 'pubspec_overrides.yaml',
                 'A local credential, override or configuration file is tracked by Git.')
         require(path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root),
                 'Unexpected non-file or link in the release checkout.')
-        require(secret not in path.read_bytes(), 'Downloaded client secret appears in a tracked source file.')
+        if path.suffix == '.json' and 'test' not in path.parts:
+            require(b'"client_secret"' not in path.read_bytes(), 'OAuth secret file is tracked by Git.')
     spec = importlib.util.spec_from_file_location('release_gate', root / 'tool/check_release_pull_request.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -495,6 +467,8 @@ def bundle_gate(bundle, configuration, version=None):
         require(metadata.get('version') == version and metadata.get('app_name') == 'busymax',
                 'Compiled Flutter bundle has a stale or unintended application version.')
     binary = (bundle / 'lib/libapp.so').read_bytes()
+    require(not re.search(rb'[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com', binary),
+            'Unexpected Google client ID in compiled application.')
     for value in configuration.values():
         require(value.encode() in binary or value.encode('utf-16le') in binary,
                 'The intended OAuth/application metadata is absent from the compiled application.')
@@ -571,7 +545,7 @@ def build(options):
 
 
 def qualify(options, source, workspace, log):
-    configuration = google_configuration(options.google_oauth, source)
+    configuration = {'BUSYMAX_PRIVACY_POLICY_URL': PRIVACY}
     configuration.update(public_configuration(options.local_config))
     redactions = tuple(configuration.values()) + tuple(f'{key}={value}' for key, value in configuration.items())
     root = workspace / 'busymax'
@@ -602,8 +576,7 @@ def qualify(options, source, workspace, log):
     require(step(['git', 'rev-parse', 'HEAD'], 'Confirming release revision', capture=True) == options.revision,
             'Isolated checkout does not match the requested revision.')
     require(not os.path.lexists(root / 'build'), 'A stale Flutter bundle reached the isolated source checkout.')
-    checkout_gate(root, options.version, configuration['BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET'].encode(),
-                  minimum_code, execute)
+    checkout_gate(root, options.version, minimum_code, execute)
     dart = tool_gate(root, flutter, execute=execute)
     integrity = ['python3', 'tool/verify_upstream_packages.py', '--sdk', flutter.parent.parent,
                  '--require-target', 'linux-debug', '--require-target', 'linux-release']
@@ -703,9 +676,8 @@ def qualify(options, source, workspace, log):
                 'pubspec_lock_sha256': sha256(root / 'pubspec.lock'), 'test_jobs': options.test_jobs,
                 'snapcraft': SNAPCRAFT_VERSION, 'base': 'core24', 'grade': 'devel', 'confinement': 'strict',
                 'dependencies': dependencies,
-                'google_registration': 'busymaxManaged',
-                'google_client_id_sha256': hashlib.sha256(configuration['BUSYMAX_GOOGLE_OAUTH_CLIENT_ID'].encode()).hexdigest(),
-                'google_project_id': configuration['BUSYMAX_GOOGLE_OAUTH_PROJECT_ID'], 'managed_microsoft': 'BUSYMAX_MICROSOFT_OAUTH_CLIENT_ID' in configuration,
+                'google_registration': 'importOnly',
+                'managed_microsoft': 'BUSYMAX_MICROSOFT_OAUTH_CLIENT_ID' in configuration,
                 'runtime': runtime, 'remaining_acceptance': [
                     'Google Console APIs, audience, publishing, branding and verification review',
                     'Real Google Calendar/Tasks/optional read-only contacts authorization, same-account recovery and restart',
@@ -735,7 +707,6 @@ def main():
     parser.add_argument('--revision', required=True)
     parser.add_argument('--version', required=True)
     parser.add_argument('--workspace', type=Path, required=True)
-    parser.add_argument('--google-oauth', type=Path, required=True, help='External Desktop JSON file or a directory containing exactly one JSON')
     parser.add_argument('--local-config', type=Path, help='Ignored local Microsoft public settings JSON')
     parser.add_argument('--flutter', type=Path, default=Path.home() / 'flutter-sdk/bin/flutter')
     parser.add_argument('--test-jobs', type=positive, default=4, help='Concurrent Flutter test suites (default 4)')

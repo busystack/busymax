@@ -1,12 +1,5 @@
 # Public Android registration values. Copy this file to
 # android/busymax.android.properties and never put secrets in it.
-#
-# Google Identity Services uses the package name and certificate fingerprints
-# registered in Google Cloud; it does not use the desktop OAuth client secret.
-google.androidPackage=io.busystack.busymax
-google.debugSha256=
-google.releaseSha256=
-google.playSha256=
 
 # The original MSAL client ID is retained for eligible existing bindings this
 # transitional release. New accounts configure their own public client in Settings.

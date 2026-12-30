@@ -158,6 +158,13 @@ function Test-BusyMaxProhibitedPackageFile {
 
 function Assert-BusyMaxPackageHasNoProhibitedFiles {
   param([Parameter(Mandatory)][string]$PackageRoot)
+  $application = Join-Path $PackageRoot 'data/app.so'
+  if (Test-Path -LiteralPath $application -PathType Leaf) {
+    $bytes = [System.IO.File]::ReadAllBytes($application)
+    if ([System.Text.Encoding]::ASCII.GetString($bytes) -match '[A-Za-z0-9_-]{8,}\.apps\.googleusercontent\.com') {
+      throw 'Unexpected Google client ID in the compiled Windows application.'
+    }
+  }
   $prohibited = @(Get-BusyMaxPackageFiles -PackageRoot $PackageRoot |
     Where-Object {
       Test-BusyMaxProhibitedPackageFile -PackageRoot $PackageRoot -File $_
@@ -290,7 +297,7 @@ function Assert-BusyMaxStoreConfig {
   )
   foreach ($field in @(
       'identityName', 'publisher', 'publisherDisplayName', 'msixVersion',
-      'privacyPolicyUrl', 'supportUrl', 'googleOAuthClientId',
+      'privacyPolicyUrl', 'supportUrl',
       'microsoftOAuthClientId', 'microsoftOAuthAuthorityTenant',
       'homepageUrl')) {
     if (Test-BusyMaxPlaceholder -Value ([string]$Config.$field)) {
@@ -328,12 +335,8 @@ function Assert-BusyMaxStoreConfig {
         privacyPolicyUrl = 'https://busystack.org/privacy-busymax'
         supportUrl = 'https://busystack.org/support'
         homepageUrl = 'https://busystack.org'
-        googleOAuthClientId = 'busymax-ci-original.apps.googleusercontent.com'
         microsoftOAuthClientId = '22222222-2222-2222-2222-222222222222'
         microsoftOAuthAuthorityTenant = 'common'
-        busyMaxGoogleOAuthClientId = 'busymax-ci-managed.apps.googleusercontent.com'
-        busyMaxGoogleOAuthClientSecret = 'synthetic-ci-public-secret'
-        busyMaxGoogleOAuthProjectId = 'busymax-ci-managed'
         busyMaxMicrosoftOAuthClientId = '44444444-4444-4444-4444-444444444444'
       }
       foreach ($entry in $expected.GetEnumerator()) {
@@ -348,11 +351,8 @@ function Assert-BusyMaxStoreConfig {
   # Syntax is a build gate, not proof of owner-controlled provider approval.
   $uuidPattern = '^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
   $externalPrerequisites = @()
-  if ((Test-BusyMaxPlaceholder -Value ([string]$Config.busyMaxGoogleOAuthClientId)) -or
-      [string]$Config.busyMaxGoogleOAuthClientId -notmatch '^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$' -or
-      (Test-BusyMaxPlaceholder -Value ([string]$Config.busyMaxGoogleOAuthClientSecret)) -or
-      [string]$Config.busyMaxGoogleOAuthProjectId -notmatch '^[a-z][a-z0-9-]{4,62}[a-z0-9]$') {
-    $externalPrerequisites += 'External prerequisite: Google production Desktop client ID, client secret and truthful project ID. The owner must also complete publishing, branding and required scope approval/verification.'
+  if ($Config.PSObject.Properties | Where-Object { $_.Name -match '^(busyMax)?GoogleOAuth' }) {
+    throw 'Google OAuth settings must be imported after installation.'
   }
   if ([string]$Config.busyMaxMicrosoftOAuthClientId -notmatch $uuidPattern) {
     $externalPrerequisites += 'External prerequisite: Microsoft production public app registration ID. The owner must support personal and organizational accounts and configure the desktop redirect, delegated permissions and applicable consent.'
@@ -361,11 +361,7 @@ function Assert-BusyMaxStoreConfig {
     throw ($externalPrerequisites -join "`n")
   }
   if ($Mode -ne 'CiNonProduction' -and
-      ([string]$Config.busyMaxGoogleOAuthClientId -eq 'busymax-ci-managed.apps.googleusercontent.com' -or
-       [string]$Config.busyMaxGoogleOAuthClientSecret -eq 'synthetic-ci-public-secret' -or
-       [string]$Config.busyMaxGoogleOAuthProjectId -eq 'busymax-ci-managed' -or
-       [string]$Config.busyMaxMicrosoftOAuthClientId -eq '44444444-4444-4444-4444-444444444444' -or
-       [string]$Config.googleOAuthClientId -eq 'busymax-ci-original.apps.googleusercontent.com' -or
+      ([string]$Config.busyMaxMicrosoftOAuthClientId -eq '44444444-4444-4444-4444-444444444444' -or
        [string]$Config.microsoftOAuthClientId -eq '22222222-2222-2222-2222-222222222222')) {
     throw 'Synthetic CI registrations cannot be used in official packages.'
   }
@@ -383,10 +379,6 @@ function Assert-BusyMaxStoreConfig {
   }
   if ($Config.publisher -notmatch '^CN=.+') {
     throw "Field 'publisher' must be the exact Partner Center Publisher CN in $Mode mode."
-  }
-  if (-not [string]::IsNullOrWhiteSpace($Config.googleOAuthClientSecret) -and
-      (Test-BusyMaxPlaceholder -Value ([string]$Config.googleOAuthClientSecret))) {
-    throw "Field 'googleOAuthClientSecret' is still a placeholder in $Mode mode."
   }
   try {
     Assert-BusyMaxMsixVersion -Version ([string]$Config.msixVersion) `

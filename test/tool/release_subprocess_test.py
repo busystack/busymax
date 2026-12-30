@@ -43,7 +43,7 @@ class RedactorTest(unittest.TestCase):
 
     def test_main_reports_interruption_without_traceback(self):
         arguments = ['build_snap_local.py', '--revision', 'a' * 40, '--version', '0.4.0',
-                     '--workspace', '/unused/workspace', '--google-oauth', '/unused/desktop.json']
+                     '--workspace', '/unused/workspace']
         for signum in (signal.SIGINT, signal.SIGTERM):
             error_output = io.StringIO()
             with self.subTest(signum=signum), patch.object(sys, 'argv', arguments), \

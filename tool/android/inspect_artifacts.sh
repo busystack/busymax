@@ -15,6 +15,24 @@ for artifact in "$apk" "$aab"; do
   fi
   log "ARTIFACT: $artifact"
   log "SHA-256: $(sha256sum "$artifact" | cut -d' ' -f1)"
+  python3 - "$artifact" <<'PYTHON'
+import re
+import sys
+import zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    dex = b''.join(archive.read(n) for n in archive.namelist() if n.endswith('.dex'))
+    apps = [archive.read(n) for n in archive.namelist() if n.endswith('/libapp.so')]
+    forbidden = [b'authorizeGoogleInteractive', b'authorizeGoogleSilent',
+                 b'clearRejectedGoogleToken', b'googleAuthorizationAvailable',
+                 b'com/google/android/gms/auth/api/identity/AuthorizationClient']
+    required = [b'deviceOccurrences', b'mutateDeviceEvent', b'authorizeMicrosoftSilent', b'authorizeMicrosoftInteractive']
+    if not apps or any(key not in dex for key in required):
+        sys.exit('Missing Android calendar or MSAL implementation.')
+    for payload in [dex, *apps]:
+        if any(key in payload for key in forbidden) or re.search(rb'[A-Za-z0-9_-]{8,}\.apps\.googleusercontent\.com', payload):
+            sys.exit('Unexpected native Google authorization or Google registration.')
+PYTHON
+  log 'PASSED: Device calendars and Microsoft channels present. No Google client ID or native Google authorization channel found.'
   log 'Native libraries:'
   unzip -Z1 "$artifact" '*.so' 2>/dev/null | tee -a "$report" || true
 done
@@ -45,7 +63,21 @@ if [[ -z "$sdk_root" && -f "$repo_root/android/local.properties" ]]; then
   sdk_root="$(sed -n 's/^sdk\.dir=//p' "$repo_root/android/local.properties" | head -n 1)"
 fi
 build_tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d -name '37*' | sort -V | tail -n 1)"
+"$build_tools/aapt2" dump permissions "$apk" > "$temporary/permissions"
+for permission in READ_CALENDAR WRITE_CALENDAR; do
+  grep -Fq "android.permission.$permission" "$temporary/permissions" || { log "FAILED: missing $permission"; exit 1; }
+done
 "$build_tools/aapt2" dump resources "$apk" > "$temporary/apk-resources.txt"
+# A library manifest can accidentally resolve a placeholder before the app
+# contributes its actual signer. Verify the merged intent filter as packaged.
+msal_path="$(awk '/string\/busymax_msal_signature_hash$/ {getline; split($0, fields, "\""); print "/" fields[2]}' "$temporary/apk-resources.txt")"
+"$build_tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$temporary/apk-manifest.txt"
+if [[ -z "$msal_path" || "$msal_path" == "/" ]] ||
+    ! grep -F 'android:path(' "$temporary/apk-manifest.txt" | grep -Fq "=\"$msal_path\""; then
+  log 'FAILED: APK MSAL redirect does not match the application signer configuration.'
+  exit 1
+fi
+log 'PASSED: APK MSAL redirect path matches the configured signer.'
 if ! grep -Fq 'drawable/ic_notification' "$temporary/apk-resources.txt"; then
   log 'FAILED: the startup notification drawable was removed from the release APK.'
   exit 1
@@ -75,6 +107,22 @@ if [[ -n "$apkanalyzer_bin" ]]; then
 fi
 if [[ -n "${BUNDLETOOL_JAR:-}" && -f "$BUNDLETOOL_JAR" ]]; then
   java -jar "$BUNDLETOOL_JAR" dump config --bundle="$aab" | tee -a "$report"
+  java -jar "$BUNDLETOOL_JAR" dump manifest --bundle="$aab" --module=base > "$temporary/base.xml"
+  python3 - "$temporary/base.xml" "$msal_path" <<'PYTHON'
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+android = '{http://schemas.android.com/apk/res/android}'
+permissions = {node.get(android + 'name') for node in root.findall('uses-permission')}
+if not {'android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR'} <= permissions:
+    sys.exit('AAB is missing Calendar Provider permissions.')
+if not any(node.get(android + 'scheme') == 'msauth' and
+           node.get(android + 'host') == root.get('package') and
+           node.get(android + 'path') == sys.argv[2]
+           for node in root.findall('.//intent-filter/data')):
+    sys.exit('AAB is missing the Microsoft redirect for the installed package.')
+PYTHON
+  log 'PASSED: AAB calendar permissions and Microsoft redirect host and path.'
 else
   log 'BLOCKED: AAB bundletool alignment metadata was not inspected; set BUNDLETOOL_JAR to a local bundletool jar.'
 fi

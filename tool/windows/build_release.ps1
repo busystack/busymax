@@ -114,20 +114,10 @@ function Invoke-BusyMaxWindowsCompile {
     if (-not $Ci) { throw 'Unconfigured is a CI validation build; official packages require explicit active registrations and retain protected originals.' }
   } else {
     $defines += @(
-    "--dart-define=GOOGLE_OAUTH_CLIENT_ID=$($config.googleOAuthClientId)",
     "--dart-define=MICROSOFT_OAUTH_CLIENT_ID=$($config.microsoftOAuthClientId)",
     "--dart-define=MICROSOFT_OAUTH_AUTHORITY_TENANT=$($config.microsoftOAuthAuthorityTenant)",
-    "--dart-define=BUSYMAX_GOOGLE_OAUTH_CLIENT_ID=$($config.busyMaxGoogleOAuthClientId)",
-    "--dart-define=BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET=$($config.busyMaxGoogleOAuthClientSecret)",
-    "--dart-define=BUSYMAX_GOOGLE_OAUTH_PROJECT_ID=$($config.busyMaxGoogleOAuthProjectId)",
     "--dart-define=BUSYMAX_MICROSOFT_OAUTH_CLIENT_ID=$($config.busyMaxMicrosoftOAuthClientId)"
     )
-  }
-  if (-not $Unconfigured -and -not [string]::IsNullOrWhiteSpace($config.googleOAuthClientSecret)) {
-    $defines += "--dart-define=GOOGLE_OAUTH_CLIENT_SECRET=$($config.googleOAuthClientSecret)"
-  }
-  if (-not $Unconfigured -and -not [string]::IsNullOrWhiteSpace($config.googleOAuthProjectId)) {
-    $defines += "--dart-define=GOOGLE_OAUTH_PROJECT_ID=$($config.googleOAuthProjectId)"
   }
   New-Item -ItemType Directory -Force `
     -Path 'build\windows\test-results' | Out-Null

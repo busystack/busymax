@@ -8,15 +8,9 @@
   "privacyPolicyUrl": "https://busystack.org/privacy-busymax",
   "supportUrl": "https://REPLACE_WITH_SUPPORT_URL",
   "homepageUrl": "https://busystack.org",
-  "googleOAuthClientId": "REPLACE_WITH_PROTECTED_ORIGINAL_GOOGLE_CLIENT_ID",
-  "googleOAuthClientSecret": "REPLACE_WITH_PROTECTED_ORIGINAL_GOOGLE_CLIENT_SECRET",
   "microsoftOAuthClientId": "REPLACE_WITH_PROTECTED_ORIGINAL_MICROSOFT_CLIENT_ID",
   "microsoftOAuthAuthorityTenant": "common",
   "fakeData": false,
   "developmentBackend": false,
-  "googleOAuthProjectId": "",
-  "busyMaxGoogleOAuthClientId": "REPLACE_WITH_PRODUCTION_GOOGLE_DESKTOP_CLIENT_ID",
-  "busyMaxGoogleOAuthClientSecret": "REPLACE_WITH_PRODUCTION_GOOGLE_DESKTOP_CLIENT_SECRET",
-  "busyMaxGoogleOAuthProjectId": "REPLACE_WITH_PRODUCTION_GOOGLE_PROJECT_ID",
   "busyMaxMicrosoftOAuthClientId": "REPLACE_WITH_PRODUCTION_MICROSOFT_PUBLIC_CLIENT_ID"
 }

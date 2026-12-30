@@ -17,8 +17,7 @@ in the linked development or release guides.
 against the reviewed source tree, including intentional uncommitted changes.
 Android and Windows local verification use this check; CI also requires checked-in
 generated sources. Windows `-Ci -Unconfigured -Stage WindowsCompile` validates
-setup with the recommended method unavailable. Official local Linux packaging requires the intended managed Google client from
-an external Desktop JSON; original Google credentials and managed Microsoft are optional.
+Microsoft setup without a managed client. Desktop Google credentials are imported by each user.
 See [desktop OAuth release prerequisites](../docs/desktop_oauth_release_checklist.md).
 Android's redirect/signing identity remains required even without the original
 Microsoft client. The pinned Gradle 9.4.1 supports JDK 17–26; use an installed
@@ -26,7 +25,7 @@ supported runtime without downgrading it.
 
 ## Linux and Snap
 
-- `release/build_snap_local.sh --version VERSION --revision SHA --google-oauth FILE_OR_DIRECTORY --local-config config/release.local.json --workspace NEW_DIRECTORY`
+- `release/build_snap_local.sh --version VERSION --revision SHA --local-config config/release.local.json --workspace NEW_DIRECTORY`
   is the supported official local production command. It uses `$HOME/flutter-sdk/bin/flutter`
   by default or an explicit approved `--flutter` path. It isolates the checkout,
   home, temporary files and Pub cache, validates SDK, revisions and configuration,
@@ -40,8 +39,8 @@ supported runtime without downgrading it.
 - `release/verify_snap_runtime.sh SNAP EVIDENCE_JSON` checks a new tagged Ubuntu
   24.04 LXD VM with X11 and Wayland. It retains no OAuth account data and never
   reuses or deletes an unrelated instance.
-- `check_desktop_oauth_config.dart [--config FILE]` validates production managed
-  Google and any supplied optional Microsoft/original settings without printing values.
+- `check_desktop_oauth_config.dart [--config FILE]` rejects Google OAuth build settings and validates
+  public Microsoft and privacy settings without printing values.
 - `package_source.py` remains available for explicit deterministic source archive
   production. GitHub Actions no longer uploads source archives or Snap artifacts.
 

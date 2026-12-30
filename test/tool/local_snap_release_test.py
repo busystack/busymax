@@ -38,7 +38,7 @@ class LocalReleaseTest(unittest.TestCase):
         self.credentials.write_text(json.dumps(value if value is not None else {'installed': self.installed}))
 
     def config(self):
-        return release.google_configuration(self.credentials, self.source)
+        return {'BUSYMAX_PRIVACY_POLICY_URL':release.PRIVACY}
 
     def source_files(self):
         for name in ['pubspec.yaml', 'snap/snapcraft.yaml', 'snap/local/busymax-launch',
@@ -70,80 +70,60 @@ class LocalReleaseTest(unittest.TestCase):
         (root / 'data/flutter_assets/version.json').write_text('{"app_name":"busymax","version":"0.4.0"}')
         os.chmod(root / 'busymax', 0o755)
 
-    def test_valid_desktop_derives_only_managed_fields(self):
-        values = self.config()
-        self.assertEqual(values['BUSYMAX_GOOGLE_OAUTH_PROJECT_ID'], self.installed['project_id'])
-        self.assertNotIn('GOOGLE_OAUTH_CLIENT_ID', values)
-        self.assertEqual(values['BUSYMAX_GOOGLE_OAUTH_CLIENT_ID'], self.installed['client_id'])
+    def test_registration_must_not_be_bundled(self):
+        self.bundle(self.root)
+        for key in ('installed', 'web', 'GOOGLE_OAUTH_CLIENT_ID', 'BUSYMAX_GOOGLE_OAUTH_PROJECT_ID'):
+            with self.subTest(key=key), self.assertRaises(release.ReleaseError):
+                self.write_google({key: self.installed})
+                release.public_configuration(self.credentials)
+        binary = self.root / 'lib/libapp.so'
+        binary.write_bytes(binary.read_bytes() + self.installed['client_id'].encode())
+        with self.assertRaisesRegex(release.ReleaseError, 'Unexpected Google'):
+            release.bundle_gate(self.root, self.config())
 
-    def test_wrong_client_types_rejected(self):
-        for value in [{'web': self.installed}, {'type': 'service_account'},
-                      {'installed': self.installed, 'web': {}}]:
-            self.write_google(value)
-            with self.assertRaises(release.ReleaseError): self.config()
-
-    def test_known_application_fixture_rejected(self):
-        self.installed['client_id'] = 'fixture.apps.googleusercontent.com'; self.write_google()
-        with self.assertRaises(release.ReleaseError): self.config()
-
-    def test_missing_client_id_rejected(self):
-        del self.installed['client_id']; self.write_google()
-        with self.assertRaises(release.ReleaseError): self.config()
-
-    def test_missing_project_rejected(self):
-        del self.installed['project_id']; self.write_google()
-        with self.assertRaises(release.ReleaseError): self.config()
-
-    def test_malformed_json_is_safe(self):
+    def test_malformed_public_json_is_safe(self):
         self.credentials.write_text('{"secret":"must-not-print"')
-        with self.assertRaises(release.ReleaseError) as caught: self.config()
+        with self.assertRaises(release.ReleaseError) as caught:
+            release.public_configuration(self.credentials)
         self.assertNotIn('must-not-print', str(caught.exception))
-
-    def test_directory_selection_requires_one_json(self):
-        selected = self.root / 'selection'; selected.mkdir()
-        shutil.copy2(self.credentials, selected / 'first.json')
-        self.assertEqual(release.google_configuration(selected, self.source), self.config())
-        shutil.copy2(self.credentials, selected / 'second.json')
-        with self.assertRaises(release.ReleaseError): release.google_configuration(selected, self.source)
-        self.assertEqual(release.google_configuration(selected / 'first.json', self.source), self.config())
 
     def test_secrets_redacted_in_build_output(self):
         log = self.root / 'build.log'
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaises(release.ReleaseError) as caught:
                 release.run([sys.executable, '-c', 'import sys; print(sys.argv[1]); sys.exit(1)',
-                             self.installed['client_secret']], self.source, log=log, redactions=self.config().values())
+                             self.installed['client_secret']], self.source, log=log, redactions=self.installed.values())
         self.assertNotIn(self.installed['client_secret'], log.read_text() + str(caught.exception))
 
     def test_download_must_stay_outside_git(self):
         internal = self.source / 'desktop.json'; shutil.copy2(self.credentials, internal)
-        with self.assertRaises(release.ReleaseError): release.google_configuration(internal, self.source)
+        with self.assertRaises(release.ReleaseError): release.public_configuration(internal)
         self.source_files()
         def runner(args, cwd, **kwargs):
             if args[1] == 'ls-files': return 'client_secret_download.json'
             return self.source_runner(args, cwd, **kwargs)
         with patch.object(release, 'run', side_effect=runner):
             with self.assertRaisesRegex(release.ReleaseError, 'tracked by Git'):
-                release.checkout_gate(self.source, self.version, b'fixture-secret', self.version_code, runner)
+                release.checkout_gate(self.source, self.version, self.version_code, runner)
 
     def test_tracked_secret_and_override_and_old_code_rejected_in_exact_checkout(self):
         self.source_files()
         for name in ('pubspec_overrides.yaml', 'release.local.json', 'busymax-oauth.json', 'newline\nfile'):
             (self.source / name).write_bytes(b'private-value')
             with self.subTest(name=name), self.assertRaisesRegex(release.ReleaseError, 'tracked'):
-                release.checkout_gate(self.source, self.version, b'private-value', self.version_code,
+                release.checkout_gate(self.source, self.version, self.version_code,
                                       lambda *a, **k: name + '\0')
         with self.assertRaisesRegex(release.ReleaseError, 'version code'):
-            release.checkout_gate(self.source, self.version, b'private-value', self.version_code + 1,
+            release.checkout_gate(self.source, self.version, self.version_code + 1,
                                   self.source_runner)
-        release.checkout_gate(self.source, self.version, b'private-value', self.version_code, self.source_runner)
+        release.checkout_gate(self.source, self.version, self.version_code, self.source_runner)
 
     def test_wrong_source_version_rejected(self):
         self.source_files()
         for old in ['0.2.4', '0.3.0', '0.3.2']:
             (self.source / 'pubspec.yaml').write_text(f'version: {old}\n')
             with self.assertRaisesRegex(release.ReleaseError, 'metadata'):
-                release.checkout_gate(self.source, self.version, b'fixture-secret', self.version_code,
+                release.checkout_gate(self.source, self.version, self.version_code,
                                       self.source_runner)
 
     def test_wrong_revision_rejected(self):
@@ -249,7 +229,7 @@ class LocalReleaseTest(unittest.TestCase):
     def mocked_build(self, failure=None):
         self.source_files()
         workspace = self.root / 'workspace'
-        options = argparse.Namespace(source=self.source, workspace=workspace, google_oauth=self.credentials,
+        options = argparse.Namespace(source=self.source, workspace=workspace,
                                      local_config=None, revision='a'*40, version='0.4.0', flutter=self.root/'flutter',
                                      test_jobs=4, min_test_space_mib=10**12 if failure == 'space' else None,
                                      idle_timeout=600, step_timeout=3600, grace=5)

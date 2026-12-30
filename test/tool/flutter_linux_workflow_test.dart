@@ -100,7 +100,7 @@ void main() {
     },
   );
 
-  test('production validator requires managed Google but no original or managed Microsoft', () async {
+  test('production validator rejects all Google registrations and verifies Microsoft settings', () async {
     final directory = Directory.systemTemp.createTempSync(
       'busymax-config-check-',
     );
@@ -117,12 +117,18 @@ void main() {
     }
 
     final google = <String, Object?>{
-      'BUSYMAX_GOOGLE_OAUTH_CLIENT_ID':
-          'release-fixture.apps.googleusercontent.com',
-      'BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET': 'fixture-secret-never-print',
-      'BUSYMAX_GOOGLE_OAUTH_PROJECT_ID': 'fixture-project',
       'BUSYMAX_PRIVACY_POLICY_URL': 'https://busystack.org/privacy-busymax',
     };
+    for (final prefix in ['GOOGLE_OAUTH_', 'BUSYMAX_GOOGLE_OAUTH_']) {
+      for (final suffix in ['CLIENT_ID', 'CLIENT_SECRET', 'PROJECT_ID']) {
+        final result = await check({
+          ...google,
+          '$prefix$suffix': 'fixture-secret-never-print',
+        });
+        expect(result.exitCode, 1);
+        expect(result.stderr, isNot(contains('fixture-secret-never-print')));
+      }
+    }
     final complete = await check(google);
     expect(complete.exitCode, 0);
     expect(complete.stdout, contains('still require owner review'));
