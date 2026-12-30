@@ -16,6 +16,10 @@ Future<CalendarGuestUpdatePolicy?> showAndroidGuestDeliveryDialog(
   bool deleting = false,
 }) {
   final l10n = context.l10n;
+  if (provider == BusyProvider.google ||
+      provider == BusyProvider.deviceCalendars) {
+    return Future.value();
+  }
   final message = switch (provider) {
     BusyProvider.caldav => l10n.caldavSchedulingWarning,
     BusyProvider.nextcloud => l10n.nextcloudSchedulingPending,
@@ -42,21 +46,11 @@ Future<CalendarGuestUpdatePolicy?> showAndroidGuestDeliveryDialog(
           onPressed: () => Navigator.pop(context),
           child: Text(l10n.cancel),
         ),
-        if (provider == BusyProvider.google)
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(context, CalendarGuestUpdatePolicy.doNotSend),
-            child: Text(l10n.doNotSend),
-          ),
         FilledButton(
           onPressed: () =>
               Navigator.pop(context, CalendarGuestUpdatePolicy.send),
           child: Text(
-            provider == BusyProvider.google
-                ? deleting
-                      ? l10n.sendCancellation
-                      : l10n.sendUpdates
-                : deleting
+            deleting
                 ? provider == BusyProvider.nextcloud
                       ? l10n.sendCancellation
                       : l10n.delete
@@ -71,6 +65,7 @@ Future<CalendarGuestUpdatePolicy?> showAndroidGuestDeliveryDialog(
 Future<RecurringEventMutationScope?> showAndroidRecurringScope(
   BuildContext context, {
   required bool supportsFollowing,
+  bool supportsSingle = true,
 }) => showModalBottomSheet<RecurringEventMutationScope>(
   context: context,
   showDragHandle: true,
@@ -82,8 +77,10 @@ Future<RecurringEventMutationScope?> showAndroidRecurringScope(
         children: [
           ListTile(title: Text(context.l10n.chooseRecurringEventScope)),
           for (final scope in RecurringEventMutationScope.values)
-            if (scope != RecurringEventMutationScope.thisAndFuture ||
-                supportsFollowing)
+            if ((scope != RecurringEventMutationScope.thisAndFuture ||
+                    supportsFollowing) &&
+                (scope != RecurringEventMutationScope.singleOccurrence ||
+                    supportsSingle))
               ListTile(
                 title: Text(switch (scope) {
                   RecurringEventMutationScope.singleOccurrence =>

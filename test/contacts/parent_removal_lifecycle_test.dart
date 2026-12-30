@@ -208,7 +208,7 @@ class LifecycleFixture {
   String get contactId => 'contacts:$id';
   Future<void> seed({bool granted = true, bool? enabled}) async {
     if (provider == BusyProvider.google) {
-      await h.seed();
+      await h.seed(imported: true);
     } else {
       await h.seedMicrosoft(shared: false);
     }

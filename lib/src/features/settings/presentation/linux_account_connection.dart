@@ -114,7 +114,10 @@ final class LinuxAccountConnectionController extends ChangeNotifier {
         accountId: accountId,
         cancellation: attempt,
         session: session,
-        synchronize: () => runSync(accountId, true),
+        synchronize: () => runSync(
+          accountId,
+          reconnecting == null || provider != BusyProvider.google,
+        ),
         onFollowUpFailure: (error) => onSyncFailure(accountId, error),
       );
       return true;
@@ -259,6 +262,7 @@ final class LinuxAccountConnectionController extends ChangeNotifier {
           cancellationToken: _dav,
         );
         return result.accountId;
+      case BusyProvider.deviceCalendars:
       case BusyProvider.webCal:
         throw StateError(
           'WebCal subscriptions use the calendar subscription dialog.',
@@ -364,7 +368,7 @@ String _accountConnectionErrorMessage(BuildContext context, Object error) {
     return context.l10n.networkOfflineTryAgain;
   }
   if (error is OAuthException && error.code == 'OAuthMissingRequiredScope') {
-    return context.l10n.googlePermissionsRequiredRetry;
+    return context.l10n.registrationGuideGoogleApis;
   }
   return localizedAuthorizationError(context.l10n, error);
 }

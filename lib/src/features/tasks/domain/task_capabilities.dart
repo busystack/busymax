@@ -293,5 +293,6 @@ TaskCollectionCapabilities adapterDefaultTaskCapabilities(
   BusyProvider.appleICloud => noTaskCollectionCapabilities,
   BusyProvider.nextcloud => nextcloudTaskCollectionCapabilities,
   BusyProvider.caldav => caldavTaskCollectionCapabilities,
+  BusyProvider.deviceCalendars ||
   BusyProvider.webCal => noTaskCollectionCapabilities,
 };

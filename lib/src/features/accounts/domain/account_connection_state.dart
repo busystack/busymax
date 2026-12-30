@@ -1,4 +1,5 @@
 enum AccountConnectionState {
+  retired,
   connected,
   connecting,
   reauthenticationRequired,
@@ -13,6 +14,7 @@ extension AccountConnectionStateStorage on AccountConnectionState {
   /// used by the pre-DAV schema. The typed model exposes the provider-neutral
   /// connection states required by every transport.
   String get storageValue => switch (this) {
+    AccountConnectionState.retired => 'retired',
     AccountConnectionState.connected => 'signed_in',
     AccountConnectionState.connecting => 'connecting',
     AccountConnectionState.reauthenticationRequired => 'reauth_required',
@@ -26,6 +28,7 @@ extension AccountConnectionStateStorage on AccountConnectionState {
 
 abstract final class AccountConnectionStateCodec {
   static AccountConnectionState parse(String value) => switch (value) {
+    'retired' => AccountConnectionState.retired,
     'signed_in' => AccountConnectionState.connected,
     'connecting' => AccountConnectionState.connecting,
     'reauth_required' => AccountConnectionState.reauthenticationRequired,

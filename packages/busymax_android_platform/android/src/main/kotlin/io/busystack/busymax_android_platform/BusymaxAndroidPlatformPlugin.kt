@@ -1,6 +1,5 @@
 package io.busystack.busymax_android_platform
 
-import android.accounts.Account
 import android.app.Activity
 import android.app.NotificationManager
 import androidx.core.app.NotificationManagerCompat
@@ -28,14 +27,6 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import androidx.core.text.util.LocalePreferences
-import com.google.android.gms.auth.GoogleAuthUtil
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
-import com.google.android.gms.auth.api.identity.ClearTokenRequest
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.RevokeAccessRequest
-import com.google.android.gms.common.GoogleApiAvailability
-import com.google.android.gms.common.api.Scope
 import com.microsoft.identity.client.AcquireTokenParameters
 import com.microsoft.identity.client.AcquireTokenSilentParameters
 import com.microsoft.identity.client.IAccount
@@ -257,7 +248,25 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     private var pendingInteractive: PendingInteractive? = null
     private var interactiveSequence = 0
     private var pendingDocument: PendingDocument? = null
-    private var pendingPermission: MethodChannel.Result? = null
+    private data class PermissionRequest(val code: Int, val permission: String, val result: MethodChannel.Result)
+    private var pendingPermission: PermissionRequest? = null
+    private val calendars by lazy { DeviceCalendars(context.contentResolver) }
+    private var calendarObserver: android.database.ContentObserver? = null
+    private fun observeCalendars() {
+        if (activity == null || calendarObserver != null || !calendarPermission(false)) return
+        val observer = object : android.database.ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) {
+                eventSink?.success(mapOf("kind" to "calendarChanged"))
+            }
+        }
+        context.contentResolver.registerContentObserver(android.provider.CalendarContract.CONTENT_URI, true, observer)
+        calendarObserver = observer
+    }
+
+    private fun calendarPermission(write: Boolean) = ContextCompat.checkSelfPermission(context,
+        if (write) android.Manifest.permission.WRITE_CALENDAR else android.Manifest.permission.READ_CALENDAR
+    ) == PackageManager.PERMISSION_GRANTED
+
     private val engineId = UUID.randomUUID().toString()
     @Volatile private var detached = false
     private val msalClients = MicrosoftRegistrationClients<IMultipleAccountPublicClientApplication>()
@@ -314,7 +323,10 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        calendarObserver?.let { context.contentResolver.unregisterContentObserver(it) }
+        calendarObserver = null
         detached = true
+        cancelPermission()
         cancelDocument()
         EngineOwnedAccountGateRegistry.releaseOwned(engineId)
         activePlugins.remove(this)
@@ -354,6 +366,7 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     override fun onDetachedFromActivityForConfigChanges() = detachActivity()
     override fun onDetachedFromActivity() {
         detachActivity()
+        cancelPermission()
         cancelDocument()
     }
 
@@ -364,15 +377,41 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "hasCalendarPermission" -> result.success(calendarPermission(call.argument<Boolean>("write") == true))
+            "requestCalendarPermission" -> {
+                val host = activity ?: return result.error("calendar/no-activity", "A visible activity is required.", null)
+                val write = call.argument<Boolean>("write") == true
+                if (calendarPermission(write)) return result.success(true)
+                val permission = if (write) android.Manifest.permission.WRITE_CALENDAR
+                    else android.Manifest.permission.READ_CALENDAR
+                launchPermission(CALENDAR_REQUEST, permission, result) {
+                    host.requestPermissions(arrayOf(permission), CALENDAR_REQUEST)
+                }
+            }
+            "deviceCalendars", "deviceOccurrences", "mutateDeviceEvent" -> {
+                if (!calendarPermission(false) || call.method == "mutateDeviceEvent" && !calendarPermission(true))
+                    return result.error("calendar/permission", "Calendar permission required.", null)
+                runCatching { observeCalendars() }
+                executor.execute {
+                    try {
+                        val data = when (call.method) {
+                            "deviceCalendars" -> calendars.calendars()
+                            "deviceOccurrences" -> calendars.occurrences(call.argument<Map<*, *>>("source")!!,
+                                call.argument<Number>("start")!!.toLong(), call.argument<Number>("end")!!.toLong())
+                            else -> { calendars.mutate(call.arguments as Map<*, *>); null }
+                        }
+                        postSuccess(result, data)
+                    } catch (error: Exception) {
+                        postError(result, "calendar/unavailable", "Calendar changed or unavailable.", null)
+                    }
+                }
+            }
             "currentTimeZoneId" -> result.success(TimeZone.getDefault().id)
             "uses24HourFormat" -> result.success(DateFormat.is24HourFormat(context))
             "getFirstWeekday" -> result.success(firstWeekday())
-            "googleAuthorizationAvailable" -> result.success(GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == 0)
             "microsoftAuthorizationAvailable" -> result.success(
                 runCatching { nativeMicrosoftIdentity(); true }.getOrDefault(false),
             )
-            "authorizeGoogleInteractive" -> authorizeGoogle(call, result, true)
-            "authorizeGoogleSilent" -> authorizeGoogle(call, result, false)
             "authorizeMicrosoftInteractive" -> authorizeMicrosoft(call, result, true)
             "authorizeMicrosoftSilent" -> authorizeMicrosoft(call, result, false)
             "microsoftRegistrationIdentity" -> try { result.success(nativeMicrosoftIdentity()) } catch (_: Exception) {
@@ -403,7 +442,6 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
                 if (cleared) result.success(null) else result.error("android/auth-storage-failed", "Native account binding could not be saved.", null)
             }
             "bindAuthorization" -> bindAuthorization(call, result)
-            "clearRejectedGoogleToken" -> clearGoogleToken(call, result)
             "removeAuthorization" -> removeAuthorization(call, result)
             "cancelInteractiveAuthorization" -> cancelInteractive(call, result)
             "openDocument" -> openDocument(call, result)
@@ -491,66 +529,6 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
 
     private fun firstWeekday(): Int? =
         androidxFirstWeekday()
-
-    private fun authorizeGoogle(call: MethodCall, result: MethodChannel.Result, interactive: Boolean) {
-        val scopes = stringList(call.argument<List<*>>("scopes"))
-        if (scopes.isEmpty()) return result.error("android/invalid-arguments", "Scopes are required.", null)
-        if (interactive && !reserveInteractive("google", result, call.argument<String>("authorizationAttemptId"))) return
-        val attempt = if (interactive) pendingInteractive else null
-        val builder = AuthorizationRequest.builder()
-            .setRequestedScopes(scopes.map(::Scope))
-            .setPrompt(if (interactive) AuthorizationRequest.Prompt.SELECT_ACCOUNT else AuthorizationRequest.Prompt.NOT_SET)
-        if (!interactive) {
-            val binding = readBinding("google", call.argument<String>("accountId").orEmpty())
-            val username = binding?.optString("username")?.takeIf { it.isNotBlank() }
-            if (username == null) return result.error("android/auth-interaction-required", "Google authorization must be reconnected.", null)
-            builder.setAccount(Account(username, GoogleAuthUtil.GOOGLE_ACCOUNT_TYPE))
-        }
-        Identity.getAuthorizationClient(context).authorize(builder.build())
-            .addOnSuccessListener { authorization ->
-                if (interactive && pendingInteractive !== attempt) return@addOnSuccessListener
-                if (authorization.hasResolution()) {
-                    val host = activity
-                    if (!interactive || host == null) {
-                        if (interactive) clearPendingInteractive(attempt)
-                        result.error("android/auth-interaction-required", "Authorization requires user interaction.", null)
-                        return@addOnSuccessListener
-                    }
-                    try {
-                        host.startIntentSenderForResult(authorization.pendingIntent!!.intentSender, attempt!!.requestCode, null, 0, 0, 0)
-                    } catch (error: Exception) {
-                        clearPendingInteractive(attempt)
-                        result.error("android/auth-launch-failed", "Google authorization could not be opened.", safeError(error))
-                    }
-                } else {
-                    if (interactive) clearPendingInteractive(attempt)
-                    completeGoogleAuthorization(authorization, result)
-                }
-            }
-            .addOnFailureListener { error ->
-                if (interactive && pendingInteractive !== attempt) return@addOnFailureListener
-                if (interactive) clearPendingInteractive(attempt)
-                result.error("android/google-authorization-failed", "Google authorization failed.", safeError(error))
-            }
-    }
-
-    private fun completeGoogleAuthorization(authorization: AuthorizationResult, result: MethodChannel.Result) {
-        val token = authorization.accessToken.orEmpty()
-        val account = authorization.toGoogleSignInAccount()
-        val nativeId = account?.id ?: account?.email
-        if (token.isBlank() || nativeId.isNullOrBlank()) {
-            result.error("android/google-result-invalid", "Google returned an incomplete authorization result.", null)
-            return
-        }
-        result.success(mapOf(
-            "accessToken" to token,
-            // AuthorizationResult exposes the concrete granted scopes as
-            // Scope values; Scope.toString() is its canonical URI.
-            "scopes" to authorization.grantedScopes.map { it.toString() },
-            "nativeAccountId" to nativeId,
-            "username" to account?.email,
-        ))
-    }
 
     private fun authorizeMicrosoft(call: MethodCall, result: MethodChannel.Result, interactive: Boolean) {
         val scopes = stringList(call.argument<List<*>>("scopes"))
@@ -705,28 +683,11 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
         result.success(null)
     }
 
-    private fun clearGoogleToken(call: MethodCall, result: MethodChannel.Result) {
-        val token = call.argument<String>("token").orEmpty()
-        if (token.isBlank()) return result.success(null)
-        Identity.getAuthorizationClient(context).clearToken(ClearTokenRequest.builder().setToken(token).build())
-            .addOnSuccessListener { result.success(null) }
-            .addOnFailureListener { result.error("android/google-clear-failed", "Rejected Google token could not be cleared.", safeError(it)) }
-    }
-
     private fun removeAuthorization(call: MethodCall, result: MethodChannel.Result) {
         val provider = call.argument<String>("provider").orEmpty()
         val accountId = call.argument<String>("accountId").orEmpty()
         val binding = readBinding(provider, accountId)
         fun removeBinding() { bindingPreferences().edit().remove(bindingKey(provider, accountId)).apply() }
-        if (provider == "google" && call.argument<Boolean>("revoke") == true) {
-            val username = binding?.optString("username").orEmpty()
-            if (username.isBlank()) { removeBinding(); return result.success(null) }
-            Identity.getAuthorizationClient(context).revokeAccess(
-                RevokeAccessRequest.builder().setAccount(Account(username, GoogleAuthUtil.GOOGLE_ACCOUNT_TYPE)).build(),
-            ).addOnSuccessListener { removeBinding(); result.success(null) }
-                .addOnFailureListener { result.error("android/google-revoke-failed", "Google access could not be revoked.", safeError(it)) }
-            return
-        }
         if (provider == "microsoft" && binding != null) {
             val nativeId = binding.optString("nativeAccountId")
             ensureMsal(clientId = binding.optString("clientId").takeIf { it.isNotBlank() },
@@ -766,16 +727,6 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (pendingInteractive?.provider == "google" && requestCode == pendingInteractive?.requestCode) {
-            val pending = takePendingInteractive("google") ?: return true
-            if (resultCode != Activity.RESULT_OK || data == null) {
-                pending.result.error("android/auth-cancelled", "Google sign-in was cancelled.", null)
-                return true
-            }
-            try { completeGoogleAuthorization(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data), pending.result) }
-            catch (error: Exception) { pending.result.error("android/google-authorization-failed", "Google authorization failed.", safeError(error)) }
-            return true
-        }
         val pending = pendingDocument ?: return false
         if (requestCode != pending.requestCode) return false
         pendingDocument = null
@@ -993,15 +944,36 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     private fun requestLocalNetworkAccess(result: MethodChannel.Result) {
         if (hasLocalNetworkAccess()) return result.success(true)
         val host = activity ?: return result.error("android/activity-unavailable", "Local network permission requires a visible Activity.", null)
-        if (pendingPermission != null) return result.error("android/permission-in-progress", "Another permission request is active.", null)
-        pendingPermission = result
-        host.requestPermissions(arrayOf(ACCESS_LOCAL_NETWORK), LOCAL_NETWORK_REQUEST)
+        launchPermission(LOCAL_NETWORK_REQUEST, ACCESS_LOCAL_NETWORK, result) {
+            host.requestPermissions(arrayOf(ACCESS_LOCAL_NETWORK), LOCAL_NETWORK_REQUEST)
+        }
+    }
+
+    internal fun launchPermission(code: Int, permission: String, result: MethodChannel.Result, launch: () -> Unit) {
+        if (pendingPermission != null) {
+            return result.error("android/permission-in-progress", "Another permission request is active.", null)
+        }
+        pendingPermission = PermissionRequest(code, permission, result)
+        try {
+            launch()
+        } catch (_: RuntimeException) {
+            cancelPermission()
+        }
+    }
+
+    private fun cancelPermission() {
+        val request = pendingPermission ?: return
+        pendingPermission = null
+        request.result.success(false)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray): Boolean {
-        if (requestCode != LOCAL_NETWORK_REQUEST) return false
-        val result = pendingPermission ?: return true
-        pendingPermission = null; result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED); return true
+        val request = pendingPermission ?: return false
+        if (requestCode != request.code) return false
+        pendingPermission = null
+        val index = permissions.indexOf(request.permission)
+        request.result.success(index >= 0 && grantResults.getOrNull(index) == PackageManager.PERMISSION_GRANTED)
+        return true
     }
 
     private fun acquireAccountGate(call: MethodCall, result: MethodChannel.Result) {
@@ -1085,6 +1057,7 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
         private const val OPEN_DOCUMENT_REQUEST = 7102
         private const val CREATE_DOCUMENT_REQUEST = 7103
         private const val OPEN_TREE_REQUEST = 7104
+        private const val CALENDAR_REQUEST = 7106
         private const val LOCAL_NETWORK_REQUEST = 7105
         private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
         private const val MAX_IMPORT_BYTES = 16L * 1024L * 1024L

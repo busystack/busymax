@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../app/app_bootstrap.dart';
+import '../providers/busy_provider.dart';
 import '../app/busymax_surface_colors.dart';
 import '../l10n/app_locale.dart';
 import '../l10n/locale_resolution.dart';
@@ -158,6 +159,7 @@ class AndroidHomeShell extends ConsumerStatefulWidget {
 
 class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
     with WidgetsBindingObserver {
+  Timer? _calendarChanges;
   StreamSubscription<AndroidPlatformEvent>? _platformEvents;
   StreamSubscription<AndroidReminderActivation>? _reminderActivations;
 
@@ -181,6 +183,7 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _calendarChanges?.cancel();
     unawaited(_platformEvents?.cancel());
     unawaited(_reminderActivations?.cancel());
     super.dispose();
@@ -239,6 +242,25 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
   }
 
   Future<void> _handlePlatformEvent(AndroidPlatformEvent event) async {
+    if (event.type == 'calendarChanged') {
+      _calendarChanges?.cancel();
+      _calendarChanges = Timer(const Duration(milliseconds: 500), () async {
+        final accounts = await ref
+            .read(accountsRepositoryProvider)
+            .listSyncEligibleAccounts();
+        for (final account in accounts) {
+          if (!mounted) return;
+          if (account.provider.storageValue == 'device_calendars') {
+            try {
+              await ref.read(signedInSyncRunnerProvider)(account.id, false);
+            } on Object {
+              /* Refresh again on resume. */
+            }
+          }
+        }
+      });
+      return;
+    }
     if (event.type == 'syncActivity') {
       if ((ref.read(accountSyncActivityProvider.notifier), event.data['scopes'])
           case (
@@ -361,8 +383,7 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
         MaterialPageRoute(
           builder: (_) =>
               activation.sourceType == 'conflict' &&
-                  (account?.provider == 'google' ||
-                      account?.provider == 'microsoft')
+                  account?.provider == 'microsoft'
               ? AndroidDiagnosticsScreen(accountId: account!.id)
               : AndroidSettingsScreen(
                   notificationAccountId: activation.accountId == 'all'

@@ -74,6 +74,16 @@ void main() {
         }
         return null;
       };
+      if (shared) {
+        await expectLater(
+          h.google.refreshTokenForAccount('opaque'),
+          throwsA(isA<OAuthRegistrationUnavailableException>()),
+        );
+        expect(started.isCompleted, false);
+        await h.repository.removeAccount(accountId: 'opaque');
+        expect(await h.secrets.readCredential('opaque'), isNull);
+        return;
+      }
       final refresh = h.google.refreshTokenForAccount('opaque');
       final rejected = expectLater(
         refresh,
@@ -369,10 +379,17 @@ void main() {
             await persistence.readCurrentCredential('other'),
             isA<GoogleDesktopCredential>(),
           );
-          expect(
-            await service.authorizationHeaderForAccount('other'),
-            'Bearer access',
-          );
+          if (shared) {
+            await expectLater(
+              service.authorizationHeaderForAccount('other'),
+              throwsA(isA<OAuthRegistrationUnavailableException>()),
+            );
+          } else {
+            expect(
+              await service.authorizationHeaderForAccount('other'),
+              'Bearer access',
+            );
+          }
           await persistence.run('selected', () async {});
         },
       );

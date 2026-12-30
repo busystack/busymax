@@ -124,7 +124,7 @@ void main() {
       final harness = await _pumpApp(
         tester,
         AppSettings.defaults(),
-        populated: true,
+        seedDatabase: _seedAndroidMicrosoftSchedule,
       );
       addTearDown(harness.dispose);
       const accountId = 'google:populated';
@@ -281,9 +281,9 @@ void main() {
       final harness = await _pumpApp(
         tester,
         AppSettings.defaults(),
-        populated: true,
-        notificationBackend: _PermissionOnlyNotifications(),
         onCalendarSync: (_) async {},
+        notificationBackend: _PermissionOnlyNotifications(),
+        seedDatabase: _seedAndroidMicrosoftSchedule,
       );
       addTearDown(harness.dispose);
       final repository = harness.container.read(calendarRepositoryProvider);
@@ -291,7 +291,7 @@ void main() {
         () => repository.upsertSource(
           accountId: 'google:populated',
           source: const CalendarSourceDto(
-            provider: BusyProvider.google,
+            provider: BusyProvider.microsoft,
             providerCalendarId: 'reminder-target',
             summary: 'Reminder destination',
             accessRole: 'owner',
@@ -316,12 +316,7 @@ void main() {
             end: start.add(const Duration(hours: 1)),
           ).copyWith(
             title: 'Reminder draft transition',
-            reminders: {
-              'useDefault': false,
-              'overrides': [
-                {'method': 'popup', 'minutes': 10},
-              ],
-            },
+            reminders: {'isReminderOn': true, 'reminderMinutesBeforeStart': 10},
           );
       tester
           .state<NavigatorState>(find.byType(Navigator).first)
@@ -332,7 +327,9 @@ void main() {
             ),
           );
       await tester.pumpAndSettle();
-      final reminder = find.byKey(const ValueKey('android-event-popup-0'));
+      final reminder = find.byKey(
+        ValueKey('android-event-reminder-${original.id}'),
+      );
       await _scrollUntilBuilt(tester, reminder);
       await tester.tap(reminder);
       await tester.pumpAndSettle();
@@ -357,10 +354,8 @@ void main() {
       );
       expect(saved!.calendarSourceId, target.id);
       expect(jsonDecode(saved.remindersJson!), {
-        'useDefault': false,
-        'overrides': [
-          {'method': 'popup', 'minutes': 60},
-        ],
+        'isReminderOn': true,
+        'reminderMinutesBeforeStart': 60,
       });
       await harness.dispose();
     },
@@ -1344,7 +1339,7 @@ void main() {
             id: 'hidden-list',
           ),
         ),
-        populated: true,
+        seedDatabase: _seedAndroidMicrosoftSchedule,
       );
       addTearDown(harness.dispose);
       await tester.tap(find.byTooltip('Create'));
@@ -1377,81 +1372,65 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Android event calendar movement queues the supported native move',
-    (tester) async {
-      final harness = await _pumpApp(
-        tester,
-        AppSettings.defaults(),
-        populated: true,
-        onCalendarSync: (_) async {},
-      );
-      addTearDown(harness.dispose);
-      final sources = await harness.container.read(
-        calendarSourcesStreamProvider.future,
-      );
-      await (harness.database.update(
-        harness.database.calendarEvents,
-      )..where((event) => event.id.equals('overnight'))).write(
-        const CalendarEventsCompanion(
-          organizerJson: Value('{"email":"me@example.com","self":true}'),
-          rawJson: Value(
-            '{"organizer":{"email":"me@example.com","self":true},"eventType":"default"}',
-          ),
+  testWidgets('Retired Google events cannot be moved or edited', (
+    tester,
+  ) async {
+    final harness = await _pumpApp(
+      tester,
+      AppSettings.defaults(),
+      populated: true,
+      onCalendarSync: (_) async {},
+    );
+    addTearDown(harness.dispose);
+    final sources = await harness.container.read(
+      calendarSourcesStreamProvider.future,
+    );
+    await (harness.database.update(
+      harness.database.calendarEvents,
+    )..where((event) => event.id.equals('overnight'))).write(
+      const CalendarEventsCompanion(
+        organizerJson: Value('{"email":"me@example.com","self":true}'),
+        rawJson: Value(
+          '{"organizer":{"email":"me@example.com","self":true},"eventType":"default"}',
         ),
-      );
-      final detail = await harness.container
-          .read(calendarRepositoryProvider)
-          .loadEventDetail('overnight');
-      expect(detail, isNotNull);
-      tester
-          .state<NavigatorState>(find.byType(Navigator).first)
-          .push<void>(
-            MaterialPageRoute(
-              builder: (_) => AndroidEventEditor(
-                sources: sources,
-                draft: EventEditorDraft.fromEventDetail(detail!),
-              ),
+      ),
+    );
+    final detail = await harness.container
+        .read(calendarRepositoryProvider)
+        .loadEventDetail('overnight');
+    expect(detail, isNotNull);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push<void>(
+          MaterialPageRoute(
+            builder: (_) => AndroidEventEditor(
+              sources: sources,
+              draft: EventEditorDraft.fromEventDetail(detail!),
             ),
-          );
-      await tester.pumpAndSettle();
-      final calendar = find.widgetWithText(
-        DropdownButtonFormField<String>,
-        'Calendar',
-      );
-      expect(
-        tester.widget<DropdownButtonFormField<String>>(calendar).onChanged,
-        isNotNull,
-      );
-      tester.widget<DropdownButtonFormField<String>>(calendar).onChanged!(
-        'hidden-calendar',
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Title'),
-        'Moved from Android',
-      );
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
-      await tester.pumpAndSettle();
-      expect(find.byType(AndroidEventEditor), findsNothing);
-      final operations = await harness.database
-          .select(harness.database.pendingOps)
-          .get();
-      expect(
-        operations.where((op) => op.operationType == 'event.move'),
-        hasLength(1),
-      );
-      final move = jsonDecode(
-        operations
-            .singleWhere((op) => op.operationType == 'event.move')
-            .requestJson,
-      ) as Map;
-      expect(move.values, contains('hidden-calendar'));
-      expect(move.values, contains('send'));
+          ),
+        );
+    await tester.pumpAndSettle();
+    final calendar = find.widgetWithText(
+      DropdownButtonFormField<String>,
+      'Calendar',
+    );
+    expect(
+      tester.widget<DropdownButtonFormField<String>>(calendar).onChanged,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      await harness.database.select(harness.database.pendingOps).get(),
+      isEmpty,
+    );
 
-      await harness.dispose();
-    },
-  );
+    await harness.dispose();
+  });
 
   testWidgets(
     'Agenda loads additional task buckets and completes checklist steps inline',
@@ -1961,7 +1940,7 @@ void main() {
         androidScheduleViewMode: ScheduleViewMode.agenda,
       ),
       seedDatabase: (database) async {
-        await _seedPopulatedSchedule(database);
+        await _seedAndroidMicrosoftSchedule(database);
         await database.delete(database.calendarEvents).go();
         await database.delete(database.tasks).go();
       },
@@ -2354,65 +2333,54 @@ void main() {
     await harness.dispose();
   });
 
-  testWidgets(
-    'Google event editor exposes guest availability with an error path',
-    (tester) async {
-      final harness = await _pumpApp(tester, AppSettings.defaults());
-      addTearDown(harness.dispose);
-      final now = DateTime.now();
-      const source = CalendarSourceEntity(
-        id: 'calendar',
-        accountId: 'google:editable',
-        provider: BusyProvider.google,
-        providerCalendarId: 'calendar',
-        summary: 'Editable calendar',
-        selected: true,
-        hidden: false,
-        readOnly: false,
-        isDeleted: false,
-      );
-      tester
-          .state<NavigatorState>(find.byType(Navigator).first)
-          .push<void>(
-            MaterialPageRoute(
-              builder: (_) => AndroidEventEditor(
-                sources: const [source],
-                draft: EventEditorDraft.existing(
-                  eventId: 'availability-event',
-                  accountId: source.accountId,
-                  sourceId: source.id,
-                  providerCalendarId: source.providerCalendarId,
-                  title: 'Availability event',
-                  allDay: false,
-                  start: now,
-                  end: now.add(const Duration(hours: 1)),
-                  attendees: const [
-                    EventAttendeeDraft(email: 'guest@example.com'),
-                  ],
-                ),
+  testWidgets('Google event editor cannot request guest availability', (
+    tester,
+  ) async {
+    final harness = await _pumpApp(tester, AppSettings.defaults());
+    addTearDown(harness.dispose);
+    final now = DateTime.now();
+    const source = CalendarSourceEntity(
+      id: 'calendar',
+      accountId: 'google:editable',
+      provider: BusyProvider.google,
+      providerCalendarId: 'calendar',
+      summary: 'Editable calendar',
+      selected: true,
+      hidden: false,
+      readOnly: false,
+      isDeleted: false,
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push<void>(
+          MaterialPageRoute(
+            builder: (_) => AndroidEventEditor(
+              sources: const [source],
+              draft: EventEditorDraft.existing(
+                eventId: 'availability-event',
+                accountId: source.accountId,
+                sourceId: source.id,
+                providerCalendarId: source.providerCalendarId,
+                title: 'Availability event',
+                allDay: false,
+                start: now,
+                end: now.add(const Duration(hours: 1)),
+                attendees: const [
+                  EventAttendeeDraft(email: 'guest@example.com'),
+                ],
               ),
             ),
-          );
-      await tester.pumpAndSettle();
-      final action = find.text('Check guest availability');
-      await _scrollUntilBuilt(tester, action);
-      await tester.ensureVisible(action);
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(AndroidGuestAvailabilityDialog), findsOneWidget);
-      expect(
-        find.textContaining('Availability is unavailable'),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-
-      await harness.dispose();
-    },
-  );
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('Check guest availability'), findsNothing);
+    expect(find.byType(AndroidGuestAvailabilityDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+    await harness.dispose();
+  });
 
   testWidgets(
-    'Google guest availability shows failures and missing results as unknown',
+    'Google guest availability stays disabled with an injected client',
     (tester) async {
       final client = GoogleCalendarApiClient(
         httpClient: MockClient(
@@ -2478,37 +2446,15 @@ void main() {
             ),
           );
       await tester.pumpAndSettle();
-      final action = find.text('Check guest availability');
-      await _scrollUntilBuilt(tester, action);
-      await tester.ensureVisible(action);
-      await tester.tap(action);
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('No busy periods reported for this interval'),
-        findsOneWidget,
-      );
-      expect(find.text('Availability unknown'), findsNWidgets(2));
-      final dialog = find.byType(AndroidGuestAvailabilityDialog);
-      expect(
-        find.descendant(of: dialog, matching: find.text('free@example.com')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: dialog, matching: find.text('failed@example.com')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: dialog, matching: find.text('missing@example.com')),
-        findsOneWidget,
-      );
+      expect(find.text('Check guest availability'), findsNothing);
+      expect(find.byType(AndroidGuestAvailabilityDialog), findsNothing);
       expect(tester.takeException(), isNull);
 
       await harness.dispose();
     },
   );
 
-  testWidgets('C Android Google availability resolves event wall time', (
+  testWidgets('Android cannot query Google availability for timed events', (
     tester,
   ) async {
     Map<String, dynamic>? requestBody;
@@ -2567,13 +2513,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open availability'));
     await tester.pumpAndSettle();
-    expect(requestBody?['timeMin'], '2026-07-15T16:00:00.000Z');
-    expect(requestBody?['timeMax'], '2026-07-15T17:00:00.000Z');
+    expect(requestBody, isNull);
 
     await harness.dispose();
   });
 
-  testWidgets('Google all-day availability uses selected calendar timezone', (
+  testWidgets('Android cannot query Google availability for all-day events', (
     tester,
   ) async {
     Map<String, dynamic>? requestBody;
@@ -2672,8 +2617,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open availability'));
     await tester.pumpAndSettle();
-    expect(requestBody?['timeMin'], '2026-07-14T15:00:00.000Z');
-    expect(requestBody?['timeMax'], '2026-07-15T15:00:00.000Z');
+    expect(requestBody, isNull);
 
     await harness.dispose();
   });
@@ -2909,7 +2853,7 @@ void main() {
     await harness.dispose();
   });
 
-  testWidgets('assigned task deletion warns and cancellation changes nothing', (
+  testWidgets('assigned Google task stays readable without a delete action', (
     tester,
   ) async {
     final harness = await _pumpApp(tester, AppSettings.defaults());
@@ -2948,25 +2892,14 @@ void main() {
       find.text('https://docs.google.com/document/d/example'),
       findsOneWidget,
     );
-    final editorList = find.descendant(
-      of: find.byType(AndroidTaskEditor),
-      matching: find.byType(ListView),
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))
+          .onPressed,
+      isNull,
     );
-    for (
-      var step = 0;
-      step < 40 && find.text('Delete Task').evaluate().isEmpty;
-      step++
-    ) {
-      await tester.drag(editorList, const Offset(0, -400));
-      await tester.pump();
-    }
-    expect(find.text('Delete Task'), findsOneWidget);
-    await tester.ensureVisible(find.text('Delete Task'));
-    await tester.tap(find.text('Delete Task'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('original task'), findsWidgets);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    expect(find.text('Delete Task'), findsNothing);
+    expect(find.textContaining('original task'), findsNothing);
     expect(mutationStarted, isFalse);
     expect(find.byType(AndroidTaskEditor), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -3173,7 +3106,7 @@ void main() {
     const source = CalendarSourceEntity(
       id: 'calendar',
       accountId: 'google:editable',
-      provider: BusyProvider.google,
+      provider: BusyProvider.microsoft,
       providerCalendarId: 'calendar',
       summary: 'Editable calendar',
       selected: true,
@@ -3240,7 +3173,7 @@ void main() {
           MaterialPageRoute(
             builder: (_) => const AndroidTaskEditor(
               accountId: 'google:editable',
-              provider: BusyProvider.google,
+              provider: BusyProvider.microsoft,
               task: task,
               accountLabel: 'Editable account',
               listLabel: 'Editable list',
@@ -3280,9 +3213,7 @@ void main() {
       final source = CalendarSourceEntity(
         id: 'calendar',
         accountId: 'google:editable',
-        provider: label == 'Categories'
-            ? BusyProvider.microsoft
-            : BusyProvider.google,
+        provider: BusyProvider.microsoft,
         providerCalendarId: 'calendar',
         summary: 'Editable calendar',
         selected: true,
@@ -3445,11 +3376,11 @@ void main() {
           final source = CalendarSourceEntity(
             id: CalendarRepository.sourceId(
               accountId: 'google:administration',
-              provider: BusyProvider.google,
+              provider: BusyProvider.microsoft,
               providerCalendarId: 'administration-calendar',
             ),
             accountId: 'google:administration',
-            provider: BusyProvider.google,
+            provider: BusyProvider.microsoft,
             providerCalendarId: 'administration-calendar',
             summary: 'Administration calendar',
             selected: true,
@@ -3476,7 +3407,7 @@ void main() {
           );
           const taskEditor = AndroidTaskEditor(
             accountId: 'google:move',
-            provider: BusyProvider.google,
+            provider: BusyProvider.microsoft,
             creationList: TaskListEntity(
               accountId: 'google:move',
               id: 'source-list',
@@ -3635,18 +3566,28 @@ void main() {
 
           if (synchronized) {
             if (event) {
-              final client = GoogleCalendarApiClient(
-                baseUri: Uri.parse('https://www.googleapis.com'),
+              final client = MicrosoftCalendarApiClient(
+                responseTimeZone: 'UTC',
+                baseUri: Uri.parse('https://graph.microsoft.com/v1.0'),
                 httpClient: MockClient((request) async {
                   expect(request.method, 'POST');
-                  return http.Response(request.body, 200);
+                  return http.Response(
+                    jsonEncode({
+                      ...jsonDecode(request.body) as Map,
+                      'id': 'accepted',
+                    }),
+                    201,
+                    headers: {'Content-Type': 'application/json'},
+                  );
                 }),
               );
-              final replayed = await CalendarPendingOpsReplayer(
-                database: harness.database,
-                client: client,
-                accountId: accountId,
-              ).replayDueOps();
+              final replayed = await tester.runAsync(
+                () => CalendarPendingOpsReplayer(
+                  database: harness.database,
+                  client: client,
+                  accountId: accountId,
+                ).replayDueOps(),
+              );
               expect(
                 replayed,
                 1,
@@ -3735,7 +3676,7 @@ void main() {
       const source = CalendarSourceEntity(
         id: 'calendar-a',
         accountId: 'google:administration',
-        provider: BusyProvider.google,
+        provider: BusyProvider.microsoft,
         providerCalendarId: 'administration-calendar',
         summary: 'Calendar A',
         selected: true,
@@ -4098,7 +4039,7 @@ void main() {
     const sourceA = CalendarSourceEntity(
       id: 'calendar-a',
       accountId: 'google:a',
-      provider: BusyProvider.google,
+      provider: BusyProvider.microsoft,
       providerCalendarId: 'provider-a',
       summary: 'Calendar A',
       selected: true,
@@ -4110,7 +4051,7 @@ void main() {
         CalendarSourceEntity(
           id: 'calendar-b',
           accountId: 'google:b',
-          provider: BusyProvider.google,
+          provider: BusyProvider.microsoft,
           providerCalendarId: 'provider-b',
           summary: 'Calendar B',
           selected: true,
@@ -4246,7 +4187,7 @@ void main() {
     const source = CalendarSourceEntity(
       id: 'calendar',
       accountId: 'google:a',
-      provider: BusyProvider.google,
+      provider: BusyProvider.microsoft,
       providerCalendarId: 'provider-a',
       summary: 'Calendar',
       selected: true,
@@ -4358,7 +4299,7 @@ void main() {
     const source = CalendarSourceEntity(
       id: 'calendar',
       accountId: 'google:a',
-      provider: BusyProvider.google,
+      provider: BusyProvider.microsoft,
       providerCalendarId: 'provider-a',
       summary: 'Calendar',
       selected: true,
@@ -5114,6 +5055,9 @@ void main() {
       final save = tester
           .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))
           .onPressed!;
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(ListTile, 'Due date'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, 'Due date'));
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsOneWidget);
@@ -5178,38 +5122,33 @@ void main() {
     });
   }
 
-  testWidgets(
-    'hidden unsupported Google fields do not invalidate a task save',
-    (tester) async {
-      final harness = await _pumpApp(tester, AppSettings.defaults());
-      addTearDown(harness.dispose);
-      final task = await _seedAndroidEditorTask(
-        harness.database,
-        provider: BusyProvider.google,
-        taskUrl: 'relative/path',
-        due: '2026-08-01T09:00:00',
-        start: '2026-08-02T09:00:00',
-      );
-      await _openAndroidTaskEditor(tester, task, BusyProvider.google);
-      expect(find.widgetWithText(TextField, 'URL'), findsNothing);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Title'),
-        'Google allowed change',
-      );
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
-      await tester.pumpAndSettle();
-      expect(find.byType(AndroidTaskEditor), findsNothing);
-      final operations = await harness.database
-          .select(harness.database.pendingOps)
-          .get();
-      expect(operations, hasLength(1));
-      expect(jsonDecode(operations.single.requestJson), {
-        'title': 'Google allowed change',
-      });
+  testWidgets('retired Google tasks refuse edits even with hidden fields', (
+    tester,
+  ) async {
+    final harness = await _pumpApp(tester, AppSettings.defaults());
+    addTearDown(harness.dispose);
+    final task = await _seedAndroidEditorTask(
+      harness.database,
+      provider: BusyProvider.google,
+      taskUrl: 'relative/path',
+      due: '2026-08-01T09:00:00',
+      start: '2026-08-02T09:00:00',
+    );
+    await _openAndroidTaskEditor(tester, task, BusyProvider.google);
+    expect(find.widgetWithText(TextField, 'URL'), findsNothing);
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      await harness.database.select(harness.database.pendingOps).get(),
+      isEmpty,
+    );
 
-      await harness.dispose();
-    },
-  );
+    await harness.dispose();
+  });
 
   testWidgets(
     'Android task advanced recurrence unchanged Save preserves exact timed UNTIL',
@@ -5312,71 +5251,46 @@ void main() {
     );
   }
 
-  testWidgets(
-    'Android Clear completed confirms the selected Google list and cancellation queues nothing',
-    (tester) async {
-      final harness = await _pumpApp(tester, AppSettings.defaults());
-      addTearDown(harness.dispose);
-      await _seedMovableTask(harness.database);
-      await (harness.database.update(harness.database.tasks)
-            ..where((row) => row.id.equals('move-task')))
-          .write(const TasksCompanion(status: Value('completed')));
-      await _openAndroidScheduleScreen(tester);
-      final list = (await harness.container.read(
-        scheduleTaskListsProvider.future,
-      )).firstWhere((l) => l.id == 'source-list');
-      Future<void> openActions() async {
-        final screen = tester.state<ConsumerState<AndroidScheduleScreen>>(
-          find.byType(AndroidScheduleScreen),
-        );
-        unawaited(
-          showAndroidTaskListActions(
-            screen.context,
-            screen.ref,
-            list,
-            await harness.container.read(accountsStreamProvider.future),
-          ),
-        );
-        await tester.pumpAndSettle();
-      }
+  testWidgets('retired Google lists have no Clear completed action', (
+    tester,
+  ) async {
+    final harness = await _pumpApp(tester, AppSettings.defaults());
+    addTearDown(harness.dispose);
+    await _seedMovableTask(harness.database);
+    await harness.database.customStatement(
+      "UPDATE accounts SET provider='google', auth_state='retired'",
+    );
+    await (harness.database.update(harness.database.tasks)
+          ..where((row) => row.id.equals('move-task')))
+        .write(const TasksCompanion(status: Value('completed')));
+    await _openAndroidScheduleScreen(tester);
+    final list = (await harness.container.read(
+      scheduleTaskListsProvider.future,
+    )).firstWhere((l) => l.id == 'source-list');
+    Future<void> openActions() async {
+      final screen = tester.state<ConsumerState<AndroidScheduleScreen>>(
+        find.byType(AndroidScheduleScreen),
+      );
+      unawaited(
+        showAndroidTaskListActions(
+          screen.context,
+          screen.ref,
+          list,
+          await harness.container.read(accountsStreamProvider.future),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
 
-      await openActions();
-      await tester.ensureVisible(find.text('Clear completed'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Clear completed'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Google Tasks will clear or hide'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Source list'), findsWidgets);
-      expect(find.textContaining('Currently completed: 1'), findsOneWidget);
-      expect(
-        await harness.database.select(harness.database.pendingOps).get(),
-        isEmpty,
-      );
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
-      await tester.pumpAndSettle();
-      expect(
-        await harness.database.select(harness.database.pendingOps).get(),
-        isEmpty,
-      );
-      await openActions();
-      await tester.ensureVisible(find.text('Clear completed'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Clear completed'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Clear completed'));
-      await tester.pumpAndSettle();
-      final operations = await harness.database
-          .select(harness.database.pendingOps)
-          .get();
-      expect(operations.single.operation, 'clear_completed_tasks');
-      expect(operations.single.taskListId, 'source-list');
+    await openActions();
+    expect(find.text('Clear completed'), findsNothing);
+    expect(
+      await harness.database.select(harness.database.pendingOps).get(),
+      isEmpty,
+    );
 
-      await harness.dispose();
-    },
-  );
+    await harness.dispose();
+  });
 
   testWidgets(
     'Android Nextcloud Clear completed counts root trees once and warns about descendants',
@@ -7013,8 +6927,8 @@ void main() {
               .insert(
                 AccountsCompanion.insert(
                   id: otherAccount,
-                  provider: 'google',
-                  authority: 'https://accounts.google.com',
+                  provider: 'microsoft',
+                  authority: 'https://graph.microsoft.com',
                   providerAccountId: 'other-owner',
                   credentialKind: 'oauth',
                   authState: const Value('signed_in'),
@@ -9161,7 +9075,7 @@ void main() {
     await harness.dispose();
   });
 
-  testWidgets('Android sharing entry opens owner calendar permissions', (
+  testWidgets('Android retired calendars cannot request sharing permissions', (
     tester,
   ) async {
     var permissionReads = 0;
@@ -9178,7 +9092,15 @@ void main() {
     final harness = await _pumpApp(
       tester,
       AppSettings.defaults(),
-      seedDatabase: _seedCalendarAdministration,
+      seedDatabase: (db) async {
+        await _seedCalendarAdministration(db);
+        await db.customStatement(
+          "UPDATE accounts SET provider='google', auth_state='retired'",
+        );
+        await db.customStatement(
+          "UPDATE calendar_sources SET provider='google', read_only=1",
+        );
+      },
       googleSharingClient: sharingClient,
     );
     addTearDown(harness.dispose);
@@ -9199,12 +9121,9 @@ void main() {
     final entry = find.byKey(
       const Key('android-manage-sharing-google:administration'),
     );
-    await _scrollUntilBuilt(tester, entry);
-    await tester.tap(entry);
-    await tester.pumpAndSettle();
-    expect(find.text('Manage calendar sharing'), findsWidgets);
-    expect(find.byKey(const Key('calendar-sharing-recipient')), findsOneWidget);
-    expect(permissionReads, 1);
+    expect(entry, findsNothing);
+    expect(find.byKey(const Key('calendar-sharing-recipient')), findsNothing);
+    expect(permissionReads, 0);
 
     await harness.dispose();
   });
@@ -9586,9 +9505,7 @@ void main() {
       }
     }
   }
-  testWidgets('Android event label selection queues the scoped ID', (
-    tester,
-  ) async {
+  testWidgets('Retired editor offers no Google label control', (tester) async {
     final harness = await _pumpApp(
       tester,
       AppSettings.defaults(),
@@ -9636,27 +9553,16 @@ void main() {
     final selector = find.byKey(
       const Key('android-event-label-administration-calendar'),
     );
-    await _scrollUntilBuilt(tester, selector);
-    expect(tester.takeException(), isNull);
-    tester
-        .widget<DropdownButtonFormField<String>>(selector)
-        .onChanged!
-        .call('label-1');
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.widgetWithText(TextButton, 'Save'));
-    await tester.pumpAndSettle();
-    final ops = await harness.database
-        .select(harness.database.pendingOps)
-        .get();
-    expect(ops, hasLength(1));
-    expect(jsonDecode(ops.single.requestJson)['eventLabelId'], 'label-1');
-    await tester.pump(const Duration(seconds: 6));
+    expect(selector, findsNothing);
+    expect(
+      await harness.database.select(harness.database.pendingOps).get(),
+      isEmpty,
+    );
 
     await harness.dispose();
   });
 
-  testWidgets('Android primary Google editor queues native focus time', (
+  testWidgets('Retired editor offers no Google status-event creation', (
     tester,
   ) async {
     final harness = await _pumpApp(
@@ -9698,31 +9604,12 @@ void main() {
         );
     await tester.pumpAndSettle();
     final type = find.byKey(const Key('android-google-event-type'));
-    await _scrollUntilBuilt(tester, type);
-    tester
-        .widget<DropdownButtonFormField<String>>(type)
-        .onChanged!
-        .call('focusTime');
-    await tester.pumpAndSettle();
-    final decline = find.byKey(const Key('android-google-auto-decline'));
-    await _scrollUntilBuilt(tester, decline);
-    tester
-        .widget<DropdownButtonFormField<String>>(decline)
-        .onChanged!
-        .call('declineOnlyNewConflictingInvitations');
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Save'));
-    await tester.pumpAndSettle();
-    final request = jsonDecode(
-      (await harness.database.select(harness.database.pendingOps).getSingle())
-          .requestJson,
-    ) as Map;
-    expect(request['eventType'], 'focusTime');
+    expect(type, findsNothing);
+    expect(find.byKey(const Key('android-google-auto-decline')), findsNothing);
     expect(
-      (request['googleStatusProperties'] as Map)['autoDeclineMode'],
-      'declineOnlyNewConflictingInvitations',
+      await harness.database.select(harness.database.pendingOps).get(),
+      isEmpty,
     );
-    await tester.pump(const Duration(seconds: 6));
 
     await harness.dispose();
   });
@@ -9906,7 +9793,7 @@ Future<void> _openMovableTaskEditor(
         MaterialPageRoute(
           builder: (_) => AndroidTaskEditor(
             accountId: 'google:move',
-            provider: BusyProvider.google,
+            provider: BusyProvider.nextcloud,
             task: task,
             accountLabel: 'Move account',
             listLabel: task.taskListId == 'source-list'
@@ -10154,6 +10041,19 @@ Future<_AndroidAppHarness> _pumpApp(
   return _AndroidAppHarness(tester, container, database);
 }
 
+Future<void> _seedAndroidMicrosoftSchedule(AppDatabase db) async {
+  await _seedPopulatedSchedule(db);
+  // Local keys are opaque and deliberately stable across these layout fixtures.
+  for (final table in ['accounts', 'calendar_sources', 'calendar_events']) {
+    await db.customStatement(
+      "UPDATE $table SET provider='microsoft' WHERE provider='google'",
+    );
+  }
+  await db.customStatement(
+    "UPDATE accounts SET authority='https://graph.microsoft.com' WHERE provider='microsoft'",
+  );
+}
+
 Future<void> _seedPopulatedSchedule(AppDatabase database) =>
     seedScheduleParityFixture(database, notes: _longScheduleDetailsNotes);
 
@@ -10167,8 +10067,8 @@ Future<void> _seedMovableTask(
       .insert(
         AccountsCompanion.insert(
           id: 'google:move',
-          provider: 'google',
-          authority: 'https://accounts.google.com',
+          provider: 'microsoft',
+          authority: 'https://graph.microsoft.com',
           providerAccountId: 'move',
           credentialKind: 'oauth',
           authState: const Value('signed_in'),
@@ -10232,8 +10132,8 @@ Future<void> _seedCalendarAdministration(
       .insert(
         AccountsCompanion.insert(
           id: 'google:administration',
-          provider: 'google',
-          authority: 'https://accounts.google.com',
+          provider: 'microsoft',
+          authority: 'https://graph.microsoft.com',
           providerAccountId: 'administration',
           credentialKind: 'oauth',
           authState: const Value('signed_in'),
@@ -10249,9 +10149,10 @@ Future<void> _seedCalendarAdministration(
         CalendarSourcesCompanion.insert(
           id: sourceId,
           accountId: 'google:administration',
-          provider: 'google',
+          provider: 'microsoft',
           providerCalendarId: 'administration-calendar',
           summary: 'Administration calendar',
+          isRemovable: const Value(true),
           accessRole: const Value('owner'),
           dataOwner: const Value('owner@example.com'),
           createdAtLocal: 1,

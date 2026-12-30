@@ -16,6 +16,26 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get deviceCalendars => '设备日历';
+
+  @override
+  String get deviceCalendarWrite => '允许编辑日历';
+
+  @override
+  String get deviceCalendarGuide => '选择要缓存的日历，避免重复。Android 负责同步和提醒。';
+
+  @override
+  String get deviceCalendarUnavailable => '请在设置中检查日历权限和提供方。';
+
+  @override
+  String get googleRetired =>
+      'Google 直接同步已停止。移除前请将日程、任务和待同步更改导出为私密 JSON 文件。设备日历不会迁移任务或待同步更改。';
+
+  @override
+  String get registrationPersonalGuide =>
+      '仅创建 Personal 项目的 Google 账号可授权。无法更改为 Internal 或 External。';
+
+  @override
   String get davCollectionRemovalPartial => '部分项目无法删除。集合仍然存在。请刷新后再试。';
 
   @override
@@ -434,13 +454,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get connectGoogleAccount =>
       '连接 Google、Microsoft、Apple iCloud Calendar 或 Nextcloud 账户。';
-
-  @override
-  String get googlePermissionsConsentNotice => '在 Google 权限页面上，同时选择日历和任务权限。';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      '必须授予 Google 日历和 Google Tasks 权限。请重试并选中两个复选框。';
 
   @override
   String get googleTasksProvider => 'Google Tasks';
@@ -3172,15 +3185,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get registrationSetupGuide => '设置指南';
 
   @override
-  String get registrationGoogleInstructions =>
-      '创建自己的 Google Cloud 项目，启用 Calendar 和 Tasks API，然后导入桌面 OAuth 客户端的 JSON。请授权预期的账号。';
-
-  @override
   String get registrationMicrosoftInstructions =>
       '在允许应用注册的 Entra 租户中使用公共应用注册。输入客户端 ID 和支持的账号类型。无需客户端密码。';
 
   @override
-  String get registrationImportGoogle => '选择桌面 OAuth JSON';
+  String get registrationImportGoogle => '导入 Google OAuth 凭据';
 
   @override
   String get registrationValidate => '验证注册';
@@ -3236,9 +3245,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get registrationUserOwned => '用户提供的注册';
-
-  @override
-  String get registrationNativeGoogle => 'Google Android 原生注册';
 
   @override
   String get registrationShared => '共享注册（过渡期）';
@@ -3343,16 +3349,8 @@ class AppLocalizationsZh extends AppLocalizations {
       '打开 Google Cloud Console。使用顶部的项目选择器选择您自己的项目，或选择 New project，输入名称后选择 Create。后续步骤请保持选中此项目。';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      '进入 Google Auth Platform → Branding。如果尚未开始设置，选择 Get started。在 App name 中输入 BusyMax，选择您自己的 User support email，然后选择 Next。在 Audience 中，请选择 External。选择 Next，在 Contact Information 中输入您的邮箱，再选择 Next。接受 User Data Policy，然后选择 Continue 和 Create。如果已完成设置，请检查 Branding 和 Audience。';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      '打开 Google Auth Platform → Data Access → Add or remove scopes。选择下面五个权限范围；必要时使用 Manually add scopes。手动输入时，粘贴缺少的值并选择 Add to table。选择 Update，再选择 Save。BusyMax 需要日历和任务的访问权限。';
-
-  @override
   String get registrationGuideGoogleClient =>
-      '打开 Google Auth Platform → Clients → Create client。将 Application type 设为 Desktop app，在 Name 中输入 BusyMax 并选择 Create。在创建对话框中选择 Download JSON 并保存文件。选择返回以回到表单，选择该文件并检查项目和客户端 ID。选择连接，然后在浏览器中批准日历和任务访问权限。';
+      '桌面应用 → Desktop app → JSON → 导入 Google OAuth 凭据 → 连接';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -3449,7 +3447,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get registrationGuideGoogleApis =>
-      '进入 APIs & Services → Library。搜索 Google Calendar API，打开其页面并选择 Enable。返回 Library，对 Google Tasks API 重复此操作。';
+      '为所选服务启用 Calendar 或 Tasks API。只授予所选权限。';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -3465,19 +3463,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get registrationOtherMethods => '其他连接方式';
 
   @override
-  String get registrationWorkspace => 'Google Workspace 组织';
-
-  @override
-  String get registrationGoogleCustom => '自定义 OAuth 客户端';
-
-  @override
   String get registrationMicrosoftCustom => '自定义应用注册';
 
   @override
   String get registrationMethodsIntroduction => '选择连接帐号的方式。';
-
-  @override
-  String get registrationWorkspaceDescription => '使用组织管理的配置。';
 
   @override
   String get registrationCustomDescription => '使用自行管理的注册。';
@@ -3485,13 +3474,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get registrationSharedUnavailable =>
       '此版本无法通过 BusyMax 连接。您可以使用以下其他连接方式。';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      '选择组织提供或管理的桌面 OAuth JSON。文件不能证明组织所有权、受众或验证状态。';
-
-  @override
-  String get registrationWorkspaceSetupInstructions => 'Google Workspace 设置说明';
 
   @override
   String get registrationBusyMaxManaged => 'BusyMax 管理的注册';
@@ -4199,6 +4181,26 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   AppLocalizationsZhHans() : super('zh_Hans');
 
   @override
+  String get deviceCalendars => '设备日历';
+
+  @override
+  String get deviceCalendarWrite => '允许编辑日历';
+
+  @override
+  String get deviceCalendarGuide => '选择要缓存的日历，避免重复。Android 负责同步和提醒。';
+
+  @override
+  String get deviceCalendarUnavailable => '请在设置中检查日历权限和提供方。';
+
+  @override
+  String get googleRetired =>
+      'Google 直接同步已停止。移除前请将日程、任务和待同步更改导出为私密 JSON 文件。设备日历不会迁移任务或待同步更改。';
+
+  @override
+  String get registrationPersonalGuide =>
+      '仅创建 Personal 项目的 Google 账号可授权。无法更改为 Internal 或 External。';
+
+  @override
   String get davCollectionRemovalPartial => '部分项目无法删除。集合仍然存在。请刷新后再试。';
 
   @override
@@ -4617,13 +4619,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get connectGoogleAccount =>
       '连接 Google、Microsoft、Apple iCloud Calendar 或 Nextcloud 账户。';
-
-  @override
-  String get googlePermissionsConsentNotice => '在 Google 权限页面上，同时选择日历和任务权限。';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      '必须授予 Google 日历和 Google Tasks 权限。请重试并选中两个复选框。';
 
   @override
   String get googleTasksProvider => 'Google Tasks';
@@ -7355,15 +7350,11 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get registrationSetupGuide => '设置指南';
 
   @override
-  String get registrationGoogleInstructions =>
-      '创建自己的 Google Cloud 项目，启用 Calendar 和 Tasks API，然后导入桌面 OAuth 客户端的 JSON。请授权预期的账号。';
-
-  @override
   String get registrationMicrosoftInstructions =>
       '在允许应用注册的 Entra 租户中使用公共应用注册。输入客户端 ID 和支持的账号类型。无需客户端密码。';
 
   @override
-  String get registrationImportGoogle => '选择桌面 OAuth JSON';
+  String get registrationImportGoogle => '导入 Google OAuth 凭据';
 
   @override
   String get registrationValidate => '验证注册';
@@ -7419,9 +7410,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get registrationUserOwned => '用户提供的注册';
-
-  @override
-  String get registrationNativeGoogle => 'Google Android 原生注册';
 
   @override
   String get registrationShared => '共享注册（过渡期）';
@@ -7526,16 +7514,8 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '打开 Google Cloud Console。使用顶部的项目选择器选择您自己的项目，或选择 New project，输入名称后选择 Create。后续步骤请保持选中此项目。';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      '进入 Google Auth Platform → Branding。如果尚未开始设置，选择 Get started。在 App name 中输入 BusyMax，选择您自己的 User support email，然后选择 Next。在 Audience 中，请选择 External。选择 Next，在 Contact Information 中输入您的邮箱，再选择 Next。接受 User Data Policy，然后选择 Continue 和 Create。如果已完成设置，请检查 Branding 和 Audience。';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      '打开 Google Auth Platform → Data Access → Add or remove scopes。选择下面五个权限范围；必要时使用 Manually add scopes。手动输入时，粘贴缺少的值并选择 Add to table。选择 Update，再选择 Save。BusyMax 需要日历和任务的访问权限。';
-
-  @override
   String get registrationGuideGoogleClient =>
-      '打开 Google Auth Platform → Clients → Create client。将 Application type 设为 Desktop app，在 Name 中输入 BusyMax 并选择 Create。在创建对话框中选择 Download JSON 并保存文件。选择返回以回到表单，选择该文件并检查项目和客户端 ID。选择连接，然后在浏览器中批准日历和任务访问权限。';
+      '桌面应用 → Desktop app → JSON → 导入 Google OAuth 凭据 → 连接';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -7632,7 +7612,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get registrationGuideGoogleApis =>
-      '进入 APIs & Services → Library。搜索 Google Calendar API，打开其页面并选择 Enable。返回 Library，对 Google Tasks API 重复此操作。';
+      '为所选服务启用 Calendar 或 Tasks API。只授予所选权限。';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -7648,19 +7628,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get registrationOtherMethods => '其他连接方式';
 
   @override
-  String get registrationWorkspace => 'Google Workspace 组织';
-
-  @override
-  String get registrationGoogleCustom => '自定义 OAuth 客户端';
-
-  @override
   String get registrationMicrosoftCustom => '自定义应用注册';
 
   @override
   String get registrationMethodsIntroduction => '选择连接帐号的方式。';
-
-  @override
-  String get registrationWorkspaceDescription => '使用组织管理的配置。';
 
   @override
   String get registrationCustomDescription => '使用自行管理的注册。';
@@ -7668,13 +7639,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get registrationSharedUnavailable =>
       '此版本无法通过 BusyMax 连接。您可以使用以下其他连接方式。';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      '选择组织提供或管理的桌面 OAuth JSON。文件不能证明组织所有权、受众或验证状态。';
-
-  @override
-  String get registrationWorkspaceSetupInstructions => 'Google Workspace 设置说明';
 
   @override
   String get registrationBusyMaxManaged => 'BusyMax 管理的注册';
@@ -8382,6 +8346,26 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   AppLocalizationsZhHant() : super('zh_Hant');
 
   @override
+  String get deviceCalendars => '裝置日曆';
+
+  @override
+  String get deviceCalendarWrite => '允許編輯日曆';
+
+  @override
+  String get deviceCalendarGuide => '選擇要快取的日曆，避免重複。Android 負責同步和提醒。';
+
+  @override
+  String get deviceCalendarUnavailable => '請在設定中檢查日曆權限和提供者。';
+
+  @override
+  String get googleRetired =>
+      'Google 直接同步已停止。移除前請將行程、工作和待同步變更匯出為私人 JSON 檔案。裝置日曆不會移轉工作或待同步變更。';
+
+  @override
+  String get registrationPersonalGuide =>
+      '僅建立 Personal 專案的 Google 帳戶可授權。無法變更為 Internal 或 External。';
+
+  @override
   String get davCollectionRemovalPartial => '部分項目無法刪除。集合仍然存在。請重新整理後再試。';
 
   @override
@@ -8800,13 +8784,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get connectGoogleAccount =>
       '連接 Google、Microsoft、Apple iCloud Calendar 或 Nextcloud 帳戶。';
-
-  @override
-  String get googlePermissionsConsentNotice => '在 Google 權限畫面中，同時選取行事曆和待辦事項權限。';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      '必須授予 Google 日曆和 Google Tasks 權限。請再試一次並勾選兩個核取方塊。';
 
   @override
   String get googleTasksProvider => 'Google Tasks';
@@ -11539,15 +11516,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get registrationSetupGuide => '設定指南';
 
   @override
-  String get registrationGoogleInstructions =>
-      '建立自己的 Google Cloud 專案，啟用 Calendar 和 Tasks API，然後匯入桌面 OAuth 用戶端的 JSON。請授權預期的帳戶。';
-
-  @override
   String get registrationMicrosoftInstructions =>
       '在允許應用程式註冊的 Entra 租戶中使用公用應用程式註冊。輸入用戶端 ID 和支援的帳戶類型。無需用戶端密碼。';
 
   @override
-  String get registrationImportGoogle => '選擇桌面 OAuth JSON';
+  String get registrationImportGoogle => '匯入 Google OAuth 憑證';
 
   @override
   String get registrationValidate => '驗證註冊';
@@ -11603,9 +11576,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get registrationUserOwned => '使用者提供的註冊';
-
-  @override
-  String get registrationNativeGoogle => 'Google Android 原生註冊';
 
   @override
   String get registrationShared => '共用註冊（過渡期）';
@@ -11710,16 +11680,8 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '開啟 Google Cloud Console。使用頂端的專案選擇器選擇您自己的專案，或選擇 New project，輸入名稱後選擇 Create。後續步驟請保持選取此專案。';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      '進入 Google Auth Platform → Branding。如果尚未開始設定，選擇 Get started。在 App name 中輸入 BusyMax，選擇您自己的 User support email，然後選擇 Next。在 Audience 中，請選擇 External。選擇 Next，在 Contact Information 中輸入您的電子郵件，再選擇 Next。接受 User Data Policy，然後選擇 Continue 和 Create。如果已完成設定，請檢查 Branding 和 Audience。';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      '開啟 Google Auth Platform → Data Access → Add or remove scopes。選擇下列五個權限範圍；必要時使用 Manually add scopes。手動輸入時，貼上缺少的值並選擇 Add to table。選擇 Update，再選擇 Save。BusyMax 需要日曆和工作事項的存取權限。';
-
-  @override
   String get registrationGuideGoogleClient =>
-      '開啟 Google Auth Platform → Clients → Create client。將 Application type 設為 Desktop app，在 Name 中輸入 BusyMax 並選擇 Create。在建立對話方塊中選擇 Download JSON 並儲存檔案。選擇返回以回到表單，選取該檔案並檢查專案和用戶端 ID。選擇連接，然後在瀏覽器中核准日曆和工作事項的存取權限。';
+      '桌面應用程式 → Desktop app → JSON → 匯入 Google OAuth 憑證 → 連線';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -11816,7 +11778,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get registrationGuideGoogleApis =>
-      '進入 APIs & Services → Library。搜尋 Google Calendar API，開啟其頁面並選擇 Enable。返回 Library，對 Google Tasks API 重複此操作。';
+      '為所選服務啟用 Calendar 或 Tasks API。僅授予所選權限。';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -11832,19 +11794,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get registrationOtherMethods => '其他連接方式';
 
   @override
-  String get registrationWorkspace => 'Google Workspace 組織';
-
-  @override
-  String get registrationGoogleCustom => '自訂 OAuth 用戶端';
-
-  @override
   String get registrationMicrosoftCustom => '自訂應用程式註冊';
 
   @override
   String get registrationMethodsIntroduction => '選擇連接帳號的方式。';
-
-  @override
-  String get registrationWorkspaceDescription => '使用組織管理的設定。';
 
   @override
   String get registrationCustomDescription => '使用自行管理的註冊。';
@@ -11852,13 +11805,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get registrationSharedUnavailable =>
       '此版本無法透過 BusyMax 連接。您可以使用以下其他連接方式。';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      '選擇組織提供或管理的桌面 OAuth JSON。檔案無法證明組織所有權、對象或驗證狀態。';
-
-  @override
-  String get registrationWorkspaceSetupInstructions => 'Google Workspace 設定說明';
 
   @override
   String get registrationBusyMaxManaged => 'BusyMax 管理的註冊';

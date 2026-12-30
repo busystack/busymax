@@ -476,7 +476,7 @@ final class CalendarSourceStore {
       BusyProvider.caldav => throw StateError(
         'DAV calendar colors are not mutable.',
       ),
-      BusyProvider.webCal => throw StateError(
+      BusyProvider.deviceCalendars || BusyProvider.webCal => throw StateError(
         'WebCal subscription colors use local subscription operations.',
       ),
     };
@@ -948,6 +948,7 @@ final class CalendarSourceStore {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => null,
     };
     final baselineColorId = switch (provider) {
@@ -956,6 +957,7 @@ final class CalendarSourceStore {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => null,
     };
     final baselineBackground = switch (provider) {
@@ -968,6 +970,7 @@ final class CalendarSourceStore {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => null,
     };
     await (_database.update(
@@ -1220,6 +1223,9 @@ Future<void> requireWritableCalendarSource(
   required AppDatabase database,
   required CalendarMutationOperation operation,
 }) async {
+  if (source.provider == 'device_calendars') {
+    throw CalendarMutationNotAllowed(operation: operation, sourceId: source.id);
+  }
   final collection = source.davCollectionId == null
       ? null
       : await (database.select(database.davCollections)..where(

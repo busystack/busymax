@@ -614,6 +614,7 @@ class CalendarRepository {
       case BusyProvider.appleICloud ||
           BusyProvider.nextcloud ||
           BusyProvider.caldav ||
+          BusyProvider.deviceCalendars ||
           BusyProvider.webCal:
         break;
     }
@@ -629,6 +630,7 @@ class CalendarRepository {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => throw StateError(
         'Provider event recovery is unavailable for ${provider.storageValue}.',
       ),
@@ -655,6 +657,7 @@ class CalendarRepository {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => false,
     };
   }
@@ -945,6 +948,7 @@ class CalendarRepository {
       case BusyProvider.appleICloud:
       case BusyProvider.nextcloud:
       case BusyProvider.caldav:
+      case BusyProvider.deviceCalendars:
       case BusyProvider.webCal:
         break;
     }

@@ -546,7 +546,7 @@ void main() {
 
       expect(
         find.text(
-          'Your Google account needs to be reconnected to resume calendar and task synchronization.',
+          'This account needs to be reconnected to resume synchronization.',
         ),
         findsOneWidget,
       );
@@ -766,7 +766,7 @@ Future<void> verifyAndroidAccountRefreshStatus(
 Future<_AndroidSettingsHarness> _pumpAndroidSettings(
   WidgetTester tester, {
   AndroidSettingsCategory category = AndroidSettingsCategory.accounts,
-  BusyProvider provider = BusyProvider.google,
+  BusyProvider provider = BusyProvider.microsoft,
   String? authority,
   CalendarCollectionCreator? creator,
   CalendarRepository? calendarRepository,

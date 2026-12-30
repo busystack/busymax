@@ -1,6 +1,7 @@
 import 'busy_provider.dart';
 
 enum ProviderAuthenticationMethod {
+  devicePermission,
   oauth,
   appleAppSpecificPassword,
   nextcloudLoginFlowV2,
@@ -32,6 +33,11 @@ class ProviderProfileCapabilities {
 }
 
 const providerProfiles = <BusyProvider, ProviderProfileCapabilities>{
+  BusyProvider.deviceCalendars: ProviderProfileCapabilities(
+    provider: BusyProvider.deviceCalendars,
+    authenticationMethod: ProviderAuthenticationMethod.devicePermission,
+    expectedServices: {ProviderServiceType.calendar},
+  ),
   BusyProvider.google: ProviderProfileCapabilities(
     provider: BusyProvider.google,
     authenticationMethod: ProviderAuthenticationMethod.oauth,

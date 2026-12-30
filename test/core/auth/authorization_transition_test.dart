@@ -1,3 +1,5 @@
+import 'package:busymax/src/core/auth/registration_file_reader.dart';
+
 import '../../support/desktop_registration_config.dart';
 import '../../support/native_registration_reader_fixture.dart';
 
@@ -97,6 +99,71 @@ void main() {
     h.staging.dispose();
     await h.db.close();
   });
+  for (final calendar in [true, false]) {
+    test(
+      'independent Google service selection survives restart calendar=$calendar',
+      () async {
+        final registration = h.staging.stage(owned);
+        final selected = RegistrationHandle(
+          registration.id,
+          registration.summary,
+          calendar: calendar,
+          tasks: !calendar,
+        );
+        await h.repository.signIn(
+          request: AuthorizationRequest.newConnection(selected),
+        );
+        final scopes = h.flow.lastScope.split(' ');
+        expect(scopes.contains(googleCalendarReadWriteScope), calendar);
+        expect(scopes.contains(googleTasksReadWriteScope), !calendar);
+        expect(scopes, isNot(contains(googleContactsReadScope)));
+        await h.repository.loadSession();
+        final row = (await h.accounts.listVisibleAccounts()).single;
+        expect(row.calendarsEnabled, calendar);
+        expect(row.tasksEnabled, !calendar);
+        expect(row.isSyncEligible, true);
+        expect(await h.persistence.generation(row.id), 1);
+      },
+    );
+  }
+  test(
+    'startup idempotently retires the shared issuer without using its tokens',
+    () async {
+      await h.seed();
+      await h.repository.loadSession();
+      await h.repository.loadSession();
+      expect((await h.accounts.accountById('opaque'))!.needsReconnect, true);
+      final retired = await h.db
+          .customSelect('SELECT fingerprint FROM retired_google_clients')
+          .get();
+      final newSession = RegistrationStaging(
+        syntheticDesktopConfig(originalGoogle: false),
+      );
+      addTearDown(newSession.dispose);
+      final reimport = GoogleDesktopRegistration(
+        clientId: original.clientId,
+        projectId: original.projectId,
+      );
+      expect(newSession.allowsGoogle(reimport), true);
+      newSession.restoreRetiringClients([
+        retired.single.read<String>('fingerprint'),
+      ]);
+      expect(newSession.allowsGoogle(reimport), false);
+      expect(newSession.allowsGoogle(owned), true);
+      expect(await h.persistence.generation('opaque'), 1);
+      await expectLater(
+        h.google.validTokenForAccount('opaque'),
+        throwsA(isA<OAuthRegistrationUnavailableException>()),
+      );
+      expect(h.requests, isEmpty);
+      expect(
+        (await h.secrets.readCredential(
+          'opaque',
+        ) as GoogleDesktopCredential).tokenSet.refreshToken,
+        'working-refresh',
+      );
+    },
+  );
   group('Google release registration recovery', () {
     Future<void> seedLegacy({bool verified = true}) async {
       h.staging.dispose();
@@ -138,7 +205,7 @@ void main() {
       ...await h.db.select(h.db.calendarEvents).get(),
       ...await h.db.select(h.db.pendingOps).get(),
     ];
-    test('unavailable original preserves local data and reauthorizes with managed issuer across restart', () async {
+    test('unavailable original preserves local data and reauthorizes with imported issuer across restart', () async {
       await seedLegacy();
       final data = await localData();
       await expectLater(
@@ -155,19 +222,16 @@ void main() {
       await h.repository.signIn(
         request: AuthorizationRequest.replace(
           'legacy-local',
-          h.staging.stageBusyMax(BusyProvider.google),
+          h.staging.stage(owned),
         ),
       );
       final accepted = await h.secrets.readCredential(
         'legacy-local',
       ) as GoogleDesktopCredential;
-      expect(accepted.registration.origin, RegistrationOrigin.busyMaxManaged);
-      expect(
-        accepted.registration.clientId,
-        h.buildConfig.busyMaxGoogleOAuthClientId,
-      );
+      expect(accepted.registration.origin, RegistrationOrigin.userProvided);
+      expect(accepted.registration.clientId, owned.clientId);
       expect(accepted.subject, 'subject');
-      expect(h.flow.clients, [h.buildConfig.busyMaxGoogleOAuthClientId]);
+      expect(h.flow.clients, [owned.clientId]);
       expect(
         h.requests
             .where((r) => r.method == 'POST')
@@ -209,7 +273,7 @@ void main() {
       await restarted.refreshTokenForAccount('legacy-local');
       expect(
         Uri.splitQueryString(h.requests.last.body)['client_id'],
-        h.buildConfig.busyMaxGoogleOAuthClientId,
+        owned.clientId,
       );
       expect(await localData(), data);
     });
@@ -227,7 +291,7 @@ void main() {
             h.repository.signIn(
               request: AuthorizationRequest.replace(
                 'legacy-local',
-                h.staging.stageBusyMax(BusyProvider.google),
+                h.staging.stage(owned),
               ),
             ),
             throwsA(isA<OAuthException>()),
@@ -253,7 +317,7 @@ void main() {
         h.repository.signIn(
           request: AuthorizationRequest.replace(
             'legacy-local',
-            h.staging.stageBusyMax(BusyProvider.google),
+            h.staging.stage(owned),
           ),
         ),
         throwsA(
@@ -276,13 +340,14 @@ void main() {
       test(
         'legacy identity HTTP $status remains a temporary provider failure',
         () async {
-          await seedLegacy(verified: false);
-          h.beforeRequest = (r) async => http.Response('{}', status);
+          await seedLegacy();
+          h.beforeRequest = (r) async =>
+              r.method == 'GET' ? http.Response('{}', status) : null;
           await expectLater(
             h.repository.signIn(
               request: AuthorizationRequest.replace(
                 'legacy-local',
-                h.staging.stageBusyMax(BusyProvider.google),
+                h.staging.stage(owned),
               ),
             ),
             throwsA(
@@ -291,11 +356,11 @@ void main() {
                   .having((e) => e.requiresReconnect, 'reconnect', false),
             ),
           );
-          expect(h.flow.clients, isEmpty);
+          expect(h.flow.clients, [owned.clientId]);
         },
       );
     }
-    test('rejected legacy binding preserves structured cause and avoids repeated refresh', () async {
+    test('unbound Google credentials never cause a refresh', () async {
       const id = 'rejected-legacy';
       await h.accounts.upsertSignedInAccount(
         id: id,
@@ -315,16 +380,10 @@ void main() {
       for (var i = 0; i < 2; i++) {
         await expectLater(
           h.google.boundCredentialForAccount(id),
-          throwsA(
-            isA<OAuthRegistrationUnavailableException>().having(
-              (e) => e.cause?.classification,
-              'cause',
-              OAuthFailureKind.clientRejected,
-            ),
-          ),
+          throwsA(isA<OAuthRegistrationUnavailableException>()),
         );
       }
-      expect(h.requests, hasLength(1));
+      expect(h.requests, isEmpty);
     });
   });
   test('established Microsoft public client authorizes and remains bound after restart', () async {
@@ -449,12 +508,14 @@ void main() {
   }
   for (final provider in [BusyProvider.google, BusyProvider.microsoft]) {
     test(
-      '$provider managed credentials remain account-bound after restart and a changed build',
+      '$provider credentials remain account-bound after restart and a changed build',
       () async {
         h.staging.dispose();
         await h.db.close();
         h = Harness(buildConfig: syntheticDesktopConfig());
-        final handle = h.staging.stageBusyMax(provider);
+        final handle = provider == BusyProvider.google
+            ? h.staging.stage(owned)
+            : h.staging.stageBusyMax(provider);
         if (provider == BusyProvider.google) {
           await h.repository.signIn(
             request: AuthorizationRequest.newConnection(handle),
@@ -474,7 +535,12 @@ void main() {
           id,
           SecretRecord.fromJson(jsonDecode(jsonEncode(saved.toJson()))),
         );
-        expect((await h.summary(id)).origin, RegistrationOrigin.busyMaxManaged);
+        expect(
+          (await h.summary(id)).origin,
+          provider == BusyProvider.google
+              ? RegistrationOrigin.userProvided
+              : RegistrationOrigin.busyMaxManaged,
+        );
         expect((await h.summary(id)).showRetirementNotice, isFalse);
         final later = syntheticDesktopConfig(later: true);
         final laterStaging = RegistrationStaging(later);
@@ -532,12 +598,14 @@ void main() {
         expect(finalRecord.registration.clientId, issuingClient);
         expect(
           finalRecord.registration.summary().origin,
-          RegistrationOrigin.busyMaxManaged,
+          provider == BusyProvider.google
+              ? RegistrationOrigin.userProvided
+              : RegistrationOrigin.busyMaxManaged,
         );
       },
     );
     test(
-      '$provider explicit replacement can select a managed registration without changing account identity',
+      '$provider explicit replacement can select an eligible registration without changing account identity',
       () async {
         h.staging.dispose();
         await h.db.close();
@@ -551,7 +619,9 @@ void main() {
             ? 'opaque'
             : 'microsoft:ms-user';
         final before = await h.accounts.accountById(id);
-        final selected = h.staging.stageBusyMax(provider);
+        final selected = provider == BusyProvider.google
+            ? h.staging.stage(owned)
+            : h.staging.stageBusyMax(provider);
         if (provider == BusyProvider.google) {
           await h.repository.signIn(
             request: AuthorizationRequest.replace(id, selected),
@@ -565,7 +635,12 @@ void main() {
         expect(after!.providerAccountId, before!.providerAccountId);
         expect(after.tasksEnabled, before.tasksEnabled);
         expect(await h.persistence.generation(id), 2);
-        expect((await h.summary(id)).origin, RegistrationOrigin.busyMaxManaged);
+        expect(
+          (await h.summary(id)).origin,
+          provider == BusyProvider.google
+              ? RegistrationOrigin.userProvided
+              : RegistrationOrigin.busyMaxManaged,
+        );
         expect((await h.summary(id)).showRetirementNotice, isFalse);
         expect(h.flow.clients.single, selected.summary.clientId);
       },
@@ -585,7 +660,7 @@ void main() {
             ? 'opaque'
             : 'microsoft:ms-user';
         final existing = provider == BusyProvider.google
-            ? await h.google.boundCredentialForAccount(id)
+            ? (await h.secrets.readCredential(id))! as BoundOAuthSecretRecord
             : await h.microsoft.boundCredentialForAccount(id);
         expect(
           existing.registration.summary().origin,
@@ -598,13 +673,20 @@ void main() {
               : config.microsoftOAuthClientId,
         );
         if (provider == BusyProvider.google) {
-          await h.google.connectGoogle(AuthorizationRequest.reconnect(id));
+          await expectLater(
+            h.google.connectGoogle(AuthorizationRequest.reconnect(id)),
+            throwsA(isA<OAuthRegistrationUnavailableException>()),
+          );
+          expect(h.flow.clients, isEmpty);
+          expect(h.requests, isEmpty);
         } else {
           await h.microsoft.connectMicrosoft(
             AuthorizationRequest.reconnect(id),
           );
         }
-        expect(h.flow.clients.single, existing.registration.clientId);
+        if (provider == BusyProvider.microsoft) {
+          expect(h.flow.clients.single, existing.registration.clientId);
+        }
         expect(
           (await h.secrets.readCredential(id) as BoundOAuthSecretRecord)
               .registration
@@ -812,7 +894,7 @@ void main() {
     expect(h.requests, isEmpty);
     expect(await h.accounts.listVisibleAccounts(), isEmpty);
   });
-  test('normal legacy binding during consent does not advance authorization generation', () async {
+  test('rejecting unbound legacy access during consent does not advance authorization generation', () async {
     await h.seed();
     await h.db.delete(h.db.authorizationGenerations).go();
     await h.db.delete(h.db.accountAuthorizations).go();
@@ -825,12 +907,14 @@ void main() {
       request: AuthorizationRequest.replace('opaque', h.staging.stage(owned)),
     );
     await h.flow.started.future;
-    final originalBound = await h.google.boundCredentialForAccount('opaque');
-    expect(originalBound.generation, 0);
+    await expectLater(
+      h.google.boundCredentialForAccount('opaque'),
+      throwsA(isA<OAuthRegistrationUnavailableException>()),
+    );
     expect(await h.persistence.generation('opaque'), 0);
     expect(
-      SecretRecord.fromJson(originalBound.toJson()),
-      isA<GoogleDesktopCredential>(),
+      await h.secrets.readCredential('opaque'),
+      isNot(isA<BoundOAuthSecretRecord>()),
     );
     h.flow.barrier!.complete();
     await migration;
@@ -853,7 +937,19 @@ void main() {
       await h.db.customStatement(
         "CREATE TRIGGER retain_receipt BEFORE DELETE ON authorization_commits BEGIN SELECT RAISE(ABORT, 'injected cleanup'); END",
       );
-      await h.google.boundCredentialForAccount('opaque');
+      await h.persistence.commit(
+        accountId: 'opaque',
+        expectedGeneration: 0,
+        requireExisting: true,
+        candidate: GoogleDesktopCredential(
+          registration: original,
+          tokenSet: tokens('candidate-refresh'),
+          subject: 'subject',
+          generation: 0,
+          transitionEligible: true,
+        ),
+        persistAccount: () async {},
+      );
       final journal =
           (await h.db.select(h.db.authorizationCommits).get()).single;
       expect(
@@ -954,8 +1050,14 @@ void main() {
       };
       final cancellation = AuthorizationCancellation();
       final connection = h.repository.signIn(
-        request: AuthorizationRequest.reconnect('opaque')
-            .withCancellation(cancellation),
+        request:
+            (shared
+                    ? AuthorizationRequest.replace(
+                        'opaque',
+                        h.staging.stage(owned),
+                      )
+                    : AuthorizationRequest.reconnect('opaque'))
+                .withCancellation(cancellation),
       );
       final rejected = expectLater(
         connection,
@@ -981,9 +1083,18 @@ void main() {
         (await h.secrets.readCredential('opaque'))!.toJson(),
         originalRecord.toJson(),
       );
-      await h.repository.signIn(
-        request: AuthorizationRequest.reconnect('opaque'),
-      );
+      if (shared) {
+        await expectLater(
+          h.repository.signIn(
+            request: AuthorizationRequest.reconnect('opaque'),
+          ),
+          throwsA(isA<OAuthRegistrationUnavailableException>()),
+        );
+      } else {
+        await h.repository.signIn(
+          request: AuthorizationRequest.reconnect('opaque'),
+        );
+      }
       expect((await h.summary('opaque')).showRetirementNotice, shared);
     });
     test(
@@ -1066,6 +1177,18 @@ void main() {
           id,
           OAuthSecretRecord(provider: provider, tokenSet: tokens()),
         );
+        if (provider == BusyProvider.google) {
+          for (var i = 0; i < 2; i++) {
+            await expectLater(
+              h.google.boundCredentialForAccount(id),
+              throwsA(isA<OAuthRegistrationUnavailableException>()),
+            );
+          }
+          expect(h.requests, isEmpty);
+          expect(await h.db.select(h.db.domainSyncSchedules).get(), isEmpty);
+          expect(await h.persistence.generation(id), 0);
+          return;
+        }
         h.mode = 'legacy-throttled';
         Future<BoundOAuthSecretRecord> bind() => provider == BusyProvider.google
             ? h.google.boundCredentialForAccount(id)
@@ -1136,17 +1259,19 @@ void main() {
         expect((await h.accounts.accountById(id))!.isSignedIn, true);
         expect(await h.persistence.generation(id), 0);
         expect(await h.db.select(h.db.accountAuthorizations).get(), isEmpty);
-        expect(h.requests, hasLength(1));
-        expect(
-          Uri.splitQueryString(h.requests.single.body)['client_id'],
-          provider == BusyProvider.google
-              ? config.googleOAuthClientId
-              : config.microsoftOAuthClientId,
-        );
+        if (provider == BusyProvider.google) {
+          expect(h.requests, isEmpty);
+        } else {
+          expect(h.requests, hasLength(1));
+          expect(
+            Uri.splitQueryString(h.requests.single.body)['client_id'],
+            config.microsoftOAuthClientId,
+          );
+        }
       },
     );
   }
-  test('legacy token-derived Google ID survives binding and blocks duplicate onboarding', () async {
+  test('legacy unverified Google identity stays intact and requires separate onboarding', () async {
     const id = 'legacy-token-derived-local-key';
     await h.accounts.upsertSignedInAccount(
       id: id,
@@ -1162,31 +1287,29 @@ void main() {
       id,
       OAuthSecretRecord(provider: BusyProvider.google, tokenSet: tokens()),
     );
-    final bound = await h.google.boundCredentialForAccount(id);
-    expect(bound.subject, 'subject');
-    expect(bound.registration.origin, RegistrationOrigin.retiringShared);
-    final account = (await h.accounts.accountById(id))!;
-    expect(account.id, id);
-    expect(account.providerAccountId, 'subject');
-    expect(account.tasksEnabled, false);
+    await expectLater(
+      h.google.boundCredentialForAccount(id),
+      throwsA(isA<OAuthRegistrationUnavailableException>()),
+    );
     await expectLater(
       h.repository.signIn(
-        request: AuthorizationRequest.newConnection(h.staging.stage(owned)),
+        request: AuthorizationRequest.replace(id, h.staging.stage(owned)),
       ),
       throwsA(
         isA<OAuthException>().having(
-          (error) => error.code,
-          'code',
-          'OAuthAccountAlreadyConnected',
+          (e) => e.classification,
+          'identity',
+          OAuthFailureKind.identityUnverified,
         ),
       ),
     );
-    expect((await h.accounts.listVisibleAccounts()).map((a) => a.id), [id]);
+    expect(h.requests, isEmpty);
+    final account = (await h.accounts.accountById(id))!;
+    expect(account.providerAccountId, id);
+    expect(account.tasksEnabled, false);
     expect(
-      (await h.secrets.readCredential(
-        id,
-      ) as GoogleDesktopCredential).registration.clientId,
-      original.clientId,
+      await h.secrets.readCredential(id),
+      isNot(isA<BoundOAuthSecretRecord>()),
     );
   });
   test(
@@ -1273,7 +1396,7 @@ void main() {
   test(
     'normal refresh during consent preserves latest same-client rotated token',
     () async {
-      await h.seed();
+      await h.seed(imported: true);
       h.mode = 'offline-missing';
       h.flow.barrier = Completer<void>();
       final pending = h.repository.signIn(
@@ -1605,12 +1728,8 @@ void main() {
       config,
     );
     expect(parsed.origin, RegistrationOrigin.retiringShared);
-    await expectLater(
-      h.google.connectGoogle(
-        AuthorizationRequest.newConnection(h.staging.stage(parsed)),
-      ),
-      throwsA(isA<OAuthException>()),
-    );
+    expect(() => h.staging.stage(parsed), throwsA(isA<OAuthException>()));
+    expect(h.requests, isEmpty);
   });
   test(
     'import ignores supplied destinations, snapshots file, and consumes staging once',
@@ -1678,9 +1797,28 @@ class Harness {
     CrossEngineAccountGate? gate,
     AppDatabase? database,
     FailureStore? secretStore,
+    RegistrationFileReader fileReader = const RegistrationFileReader(),
   }) : db = database ?? AppDatabase.memoryForTests(),
        secrets = secretStore ?? FailureStore() {
-    staging = RegistrationStaging(buildConfig);
+    staging = RegistrationStaging(
+      buildConfig,
+      fileReader: fileReader,
+      filePicker: () async {
+        final dir = await Directory.systemTemp.createTemp(
+          'busymax-test-import',
+        );
+        addTearDown(() => dir.delete(recursive: true));
+        final file = await File('${dir.path}/desktop.json').writeAsString(
+          jsonEncode({
+            'installed': {
+              'client_id': owned.clientId,
+              'project_id': owned.projectId,
+            },
+          }),
+        );
+        return XFile(file.path);
+      },
+    );
     persistence = AuthorizationPersistence(
       database: db,
       secrets: secrets,
@@ -1833,7 +1971,7 @@ class Harness {
     );
   }
 
-  Future<void> seed() async {
+  Future<void> seed({bool imported = false}) async {
     await accounts.upsertSignedInAccount(
       id: 'opaque',
       provider: BusyProvider.google,
@@ -1853,7 +1991,7 @@ class Harness {
           ),
         );
     final record = GoogleDesktopCredential(
-      registration: original,
+      registration: imported ? owned : original,
       tokenSet: tokens(),
       subject: 'subject',
       generation: 1,

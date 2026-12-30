@@ -7,7 +7,7 @@ extension RegistrationDescription on AppLocalizations {
       RegistrationOrigin.userProvided => registrationUserOwned,
       RegistrationOrigin.busyMaxManaged => registrationBusyMaxManaged,
       RegistrationOrigin.retiringShared => registrationShared,
-      RegistrationOrigin.nativeGoogleAndroid => registrationNativeGoogle,
+      RegistrationOrigin.nativeGoogleAndroid => googleRetired,
     },
     if (summary.origin != RegistrationOrigin.nativeGoogleAndroid)
       registrationSummary(summary.clientId),

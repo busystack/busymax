@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../core/http/retry_after.dart';
+import '../core/http/provider_throttle.dart';
 
 class GoogleCalendarApiError implements Exception {
   const GoogleCalendarApiError({
@@ -42,7 +43,10 @@ class GoogleCalendarApiError implements Exception {
       code: code,
       message: message,
       reasons: List.unmodifiable(reasons),
-      retryAfter: parseHttpRetryAfter(response.headers['retry-after']),
+      retryAfter: googleRetryDelay(
+        googleLimit(response.statusCode, response.body),
+        parseHttpRetryAfter(response.headers['retry-after']),
+      ),
     );
   }
 

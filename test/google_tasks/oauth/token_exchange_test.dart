@@ -229,6 +229,7 @@ void main() {
     );
 
     final tokenSet = await service.exchangeAuthorizationCode(
+      registration: _imported,
       code: 'code',
       codeVerifier: 'verifier',
       redirectUri: 'http://127.0.0.1:1234/',
@@ -271,6 +272,7 @@ void main() {
       );
 
       final tokenSet = await service.exchangeAuthorizationCode(
+        registration: _imported,
         code: 'code',
         codeVerifier: 'verifier',
         redirectUri: 'http://127.0.0.1:1234/',
@@ -409,14 +411,22 @@ void main() {
     'cached Google access without a refresh token requires reconnect',
     () async {
       final tokenStore = InMemorySecretStore();
-      await tokenStore.saveOAuthTokenSet(
+      await tokenStore.saveCredential(
         'google:subject',
-        BusyProvider.google,
-        OAuthTokenSet(
-          accessToken: 'still-valid-access',
-          expiresAtUtc: DateTime.utc(2026, 6, 4, 1),
-          tokenType: 'Bearer',
-          scopes: const {},
+        GoogleDesktopCredential(
+          registration: const GoogleDesktopRegistration(
+            clientId: 'client-id.apps.googleusercontent.com',
+            projectId: 'fixture-project',
+          ),
+          subject: 'subject',
+          generation: 1,
+          transitionEligible: false,
+          tokenSet: OAuthTokenSet(
+            accessToken: 'still-valid-access',
+            expiresAtUtc: DateTime.utc(2026, 6, 4, 1),
+            tokenType: 'Bearer',
+            scopes: const {},
+          ),
         ),
       );
       final service = OAuthService(
@@ -501,6 +511,7 @@ void main() {
       );
 
       await service.exchangeAuthorizationCode(
+        registration: _withSecret,
         code: 'code',
         codeVerifier: 'verifier',
         redirectUri: 'http://127.0.0.1:1234/',
@@ -547,6 +558,7 @@ void main() {
     );
 
     await service.exchangeAuthorizationCode(
+      registration: _withSecret,
       code: 'code',
       codeVerifier: 'verifier',
       redirectUri: 'http://127.0.0.1:1234/',
@@ -576,6 +588,7 @@ void main() {
 
     await expectLater(
       service.exchangeAuthorizationCode(
+        registration: _imported,
         code: 'auth-code-secret',
         codeVerifier: 'verifier-secret',
         redirectUri: 'http://127.0.0.1:1234/',
@@ -615,6 +628,7 @@ void main() {
 
     await expectLater(
       service.exchangeAuthorizationCode(
+        registration: _imported,
         code: 'auth-code-secret',
         codeVerifier: 'verifier-secret',
         redirectUri: 'http://127.0.0.1:1234/',
@@ -666,6 +680,7 @@ void main() {
 
     await expectLater(
       service.exchangeAuthorizationCode(
+        registration: _imported,
         code: 'code',
         codeVerifier: 'verifier',
         redirectUri: 'http://127.0.0.1:1234/',
@@ -693,6 +708,7 @@ void main() {
 
     await expectLater(
       service.exchangeAuthorizationCode(
+        registration: _imported,
         code: 'code',
         codeVerifier: '',
         redirectUri: 'http://127.0.0.1:1234/',
@@ -727,13 +743,7 @@ void main() {
         codeVerifier: 'verifier',
         redirectUri: 'http://127.0.0.1:1234/',
       ),
-      throwsA(
-        isA<OAuthException>().having(
-          (error) => error.code,
-          'code',
-          'OAuthMissingClientId',
-        ),
-      ),
+      throwsA(isA<OAuthRegistrationUnavailableException>()),
     );
     expect(posted, isFalse);
   });
@@ -753,6 +763,7 @@ void main() {
 
     await expectLater(
       service.exchangeAuthorizationCode(
+        registration: _imported,
         code: 'code',
         codeVerifier: 'verifier',
         redirectUri: 'https://example.com/oauth',
@@ -793,6 +804,7 @@ void main() {
 
       final tokenSet = await service.refreshToken(
         const OAuthTokenSetFixture().tokenSet,
+        registration: _imported,
       );
 
       expect(Uri.splitQueryString(captured.body), {
@@ -826,7 +838,10 @@ void main() {
       nowUtc: () => DateTime.utc(2026, 6, 4),
     );
 
-    final tokenSet = await service.refreshToken(current);
+    final tokenSet = await service.refreshToken(
+      current,
+      registration: _imported,
+    );
 
     expect(tokenSet.scopes, current.scopes);
   });
@@ -854,7 +869,10 @@ void main() {
         nowUtc: () => DateTime.utc(2026, 6, 4),
       );
 
-      await service.refreshToken(const OAuthTokenSetFixture().tokenSet);
+      await service.refreshToken(
+        const OAuthTokenSetFixture().tokenSet,
+        registration: _withSecret,
+      );
 
       expect(
         Uri.splitQueryString(captured.body)['client_secret'],
@@ -1219,6 +1237,7 @@ void main() {
         const OAuthTokenSetFixture().tokenSet.copyWith(
           refreshToken: refreshTokenSecret,
         ),
+        registration: _imported,
       ),
       throwsA(
         isA<OAuthRefreshException>()
@@ -1242,8 +1261,17 @@ void main() {
   });
 }
 
+const _imported = GoogleDesktopRegistration(
+  clientId: 'client-id.apps.googleusercontent.com',
+  projectId: 'fixture-project',
+);
+const _withSecret = GoogleDesktopRegistration(
+  clientId: 'client-id.apps.googleusercontent.com',
+  projectId: 'fixture-project',
+  clientSecret: 'desktop-secret',
+);
 const _config = BuildConfig(
-  googleOAuthClientId: 'client-id.apps.googleusercontent.com',
+  googleOAuthClientId: '',
   googleOAuthClientSecret: '',
   apiBaseUrl: 'https://tasks.googleapis.com',
   oauthAuthorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -1264,7 +1292,7 @@ BuildConfig _configWithClientId(String clientId) {
 
 BuildConfig _configWithClientSecret(String clientSecret) {
   return BuildConfig(
-    googleOAuthClientId: 'client-id.apps.googleusercontent.com',
+    googleOAuthClientId: '',
     googleOAuthClientSecret: clientSecret,
     apiBaseUrl: 'https://tasks.googleapis.com',
     oauthAuthorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',

@@ -6,6 +6,7 @@ import '../../core/http/retry_after.dart';
 import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -107,9 +108,6 @@ class OAuthService
   final Duration _authorizationRevocationTimeout;
   final RedactingLogger _logger = RedactingLogger(Logger('OAuthService'));
   final Map<String, int> _credentialGenerations = {};
-  final Map<String, (int, OAuthRegistrationUnavailableException)>
-  _unavailableRegistrations = {};
-
   @override
   Future<String?> get activeAccountId => _tokenStore.readActiveAccountId();
 
@@ -131,6 +129,9 @@ class OAuthService
     OAuthTokenSet tokenSet, {
     Future<void>? cancellation,
   }) async {
+    if (Platform.isAndroid || !_config.googleSetupAvailable) {
+      throw const OAuthRegistrationUnavailableException();
+    }
     if (tokenSet.accessToken.trim().isEmpty) {
       return null;
     }
@@ -217,6 +218,9 @@ class OAuthService
     AuthorizationAttempt attempt,
     Set<String> optionalScopes,
   ) async {
+    if (!_config.googleSetupAvailable) {
+      throw const OAuthRegistrationUnavailableException();
+    }
     final persistence = _persistence;
     if (persistence == null) {
       throw const OAuthException(
@@ -251,10 +255,7 @@ class OAuthService
         'Set up your Google Cloud project and import its Desktop OAuth JSON.',
       );
     }
-    if (registration.origin == RegistrationOrigin.retiringShared &&
-        (request.intent != AuthorizationIntent.reconnect ||
-            previous?.transitionEligible != true ||
-            !await persistence.wasPreexisting(target!))) {
+    if (!_registrations.allowsGoogle(registration)) {
       throw const OAuthException(
         'OAuthConfigurationRejected',
         'This is the retiring shared client. Select a Desktop client from your own Google Cloud project.',
@@ -267,8 +268,28 @@ class OAuthService
     final previousScopes = previousRecord is OAuthSecretRecord
         ? previousRecord.tokenSet.scopes
         : const <String>{};
+    final account = target == null
+        ? null
+        : await attempt.wait(
+            (persistence.database.select(
+              persistence.database.accounts,
+            )..where((r) => r.id.equals(target))).getSingleOrNull(),
+          );
+    final calendar =
+        account?.calendarsEnabled ?? request.registration?.calendar ?? true;
+    final tasks = account?.tasksEnabled ?? request.registration?.tasks ?? true;
+    if (!calendar && !tasks) {
+      throw const OAuthException(
+        'OAuthMissingRequiredScope',
+        'Select Calendar or Tasks.',
+      );
+    }
     final requestedScopes = <String>{
-      ...googleBusyMaxOAuthScope.split(' '),
+      'openid',
+      'email',
+      'profile',
+      if (tasks) googleTasksReadWriteScope,
+      if (calendar) googleCalendarReadWriteScope,
       ...optionalScopes,
       for (final scope in previousScopes)
         if (scope == googleContactsReadScope ||
@@ -298,11 +319,11 @@ class OAuthService
       registration: registration,
       cancellation: attempt.cancellation,
     );
-    if (!tokens.scopes.contains(googleTasksReadWriteScope) ||
-        !tokens.scopes.contains(googleCalendarReadWriteScope)) {
+    if (tasks && !tokens.scopes.contains(googleTasksReadWriteScope) ||
+        calendar && !tokens.scopes.contains(googleCalendarReadWriteScope)) {
       throw const OAuthException(
         'OAuthMissingRequiredScope',
-        'Grant both Google Tasks and Google Calendar permissions.',
+        'Grant the selected Google permissions.',
       );
     }
     if (!optionalScopes.every(
@@ -521,16 +542,6 @@ class OAuthService
         account.providerAccountId != id) {
       return account.providerAccountId;
     }
-    final record = await _persistence.readCurrentCredential(id);
-    if (record is OAuthSecretRecord && record.provider == BusyProvider.google) {
-      final user = await fetchUserInfo(
-        record.tokenSet,
-        cancellation: attempt.cancellation,
-      );
-      if (user?.subject case final subject? when subject.isNotEmpty) {
-        return subject;
-      }
-    }
     throw const OAuthException(
       'OAuthIdentityUnverified',
       'The identity of this older Google connection could not be verified. Its calendars, tasks and pending changes are preserved. Add a separate Google connection to synchronize safely; existing pending changes will remain with this account.',
@@ -545,101 +556,65 @@ class OAuthService
     if (provider == BusyProvider.google) await boundCredentialForAccount(id);
   }
 
-  /// Legacy desktop records are bound only after a successful refresh against
-  /// the protected original client, followed by provider identity validation.
+  Future<void> retireSharedAccounts() async {
+    final store = _persistence;
+    if (store == null || _config.useFakeProviderData) return;
+    final fingerprints = await store.database
+        .customSelect('SELECT fingerprint FROM retired_google_clients')
+        .get();
+    _registrations.restoreRetiringClients(
+      fingerprints.map((row) => row.read<String>('fingerprint')),
+    );
+    final table = store.database.accounts;
+    final rows = await (store.database.select(
+      table,
+    )..where((a) => a.provider.equals('google'))).get();
+    for (final row in rows) {
+      await store.run(row.id, () async {
+        SecretRecord? saved;
+        try {
+          saved = await _tokenStore.readCredential(row.id);
+        } on Object {
+          // A locked or unavailable keyring cannot establish retirement.
+          // Ordinary access independently checks the accepted credential.
+          return;
+        }
+        if (saved is GoogleDesktopCredential) {
+          if (_registrations.allowsGoogle(saved.registration)) return;
+          final fingerprint = _registrations.rememberRetiringClient(
+            saved.registration.clientId,
+          );
+          await store.database.customStatement(
+            'INSERT OR IGNORE INTO retired_google_clients (fingerprint) VALUES (?)',
+            [fingerprint],
+          );
+        } else if (saved is! OAuthSecretRecord &&
+            !await store.wasPreexisting(row.id)) {
+          return;
+        }
+        if (row.authState == 'signed_out' ||
+            row.authState == 'reauth_required') {
+          return;
+        }
+        await (store.database.update(table)..where(
+              (r) => r.id.equals(row.id) & r.authState.equals(row.authState),
+            ))
+            .write(
+              const AccountsCompanion(authState: Value('reauth_required')),
+            );
+      });
+    }
+  }
+
   Future<GoogleDesktopCredential> boundCredentialForAccount(String id) async {
-    await _tokenStore.migrateLegacyOAuthCredential(id, BusyProvider.google);
-    final record =
-        await (_persistence?.readCurrentCredential(id) ??
-            _tokenStore.readCredential(id));
-    if (record is GoogleDesktopCredential) {
-      if (record.registration.origin == RegistrationOrigin.retiringShared) {
-        _registrations.rememberRetiringClient(record.registration.clientId);
-      }
+    final record = await _existingBoundCredential(id);
+    if (record != null && _registrations.allowsGoogle(record.registration)) {
       return record;
     }
-    final persistence = _persistence;
-    if (record is! OAuthSecretRecord ||
-        record.provider != BusyProvider.google ||
-        persistence == null ||
-        !await persistence.wasPreexisting(id) ||
-        _config.googleOAuthClientId.trim().isEmpty) {
-      throw const OAuthRegistrationUnavailableException();
+    if (record != null) {
+      _registrations.rememberRetiringClient(record.registration.clientId);
     }
-    final localAccount = await (persistence.database.select(
-      persistence.database.accounts,
-    )..where((row) => row.id.equals(id))).getSingleOrNull();
-    if (localAccount?.authState == 'reauth_required') {
-      throw const OAuthRegistrationUnavailableException();
-    }
-    final expected = await persistence.generation(id);
-    final unavailable = _unavailableRegistrations[id];
-    if (unavailable != null && unavailable.$1 == expected) throw unavailable.$2;
-    final registration = GoogleDesktopRegistration(
-      clientId: _config.googleOAuthClientId.trim(),
-      clientSecret: _config.googleOAuthClientSecret.trim().isEmpty
-          ? null
-          : _config.googleOAuthClientSecret.trim(),
-      projectId: _config.googleOAuthProjectId.trim().isEmpty
-          ? null
-          : _config.googleOAuthProjectId.trim(),
-      origin: RegistrationOrigin.retiringShared,
-    );
-    await persistence.checkTokenCooldown(id, registration.clientId, _nowUtc());
-    final OAuthTokenSet tokens;
-    try {
-      tokens = await refreshToken(record.tokenSet, registration: registration);
-    } on OAuthRefreshException catch (failure) {
-      if (failure.requiresReconnect) {
-        final unavailable = OAuthRegistrationUnavailableException(
-          cause: failure,
-        );
-        _unavailableRegistrations[id] = (expected, unavailable);
-        throw unavailable;
-      }
-      await persistence.recordTokenRequestCooldown(
-        id,
-        expected,
-        registration.clientId,
-        failure,
-        _nowUtc(),
-      );
-      rethrow;
-    }
-    final user = await fetchUserInfo(tokens);
-    final account = await (persistence.database.select(
-      persistence.database.accounts,
-    )..where((r) => r.id.equals(id))).getSingleOrNull();
-    if (user?.subject == null ||
-        account == null ||
-        (account.providerAccountId != id &&
-            account.providerAccountId != user!.subject)) {
-      throw const OAuthException(
-        'OAuthRegistrationUnresolved',
-        'The original Google account identity could not be established. Account data is preserved.',
-      );
-    }
-    final bound = GoogleDesktopCredential(
-      registration: registration,
-      tokenSet: tokens,
-      subject: user!.subject!,
-      generation: expected,
-      transitionEligible: true,
-    );
-    await persistence.commit(
-      accountId: id,
-      expectedGeneration: expected,
-      candidate: bound,
-      requireExisting: true,
-      persistAccount: () async {
-        // An old token-derived local key remains unchanged. Record the
-        // independently verified subject so future onboarding recognizes it.
-        await (persistence.database.update(persistence.database.accounts)
-              ..where((row) => row.id.equals(id)))
-            .write(AccountsCompanion(providerAccountId: Value(bound.subject)));
-      },
-    );
-    return bound;
+    throw const OAuthRegistrationUnavailableException();
   }
 
   @override
@@ -658,11 +633,11 @@ class OAuthService
     GoogleDesktopRegistration? registration,
     Future<void>? cancellation,
   }) async {
-    final clientId =
-        registration?.clientId ?? _config.googleOAuthClientId.trim();
-    final clientSecret = registration == null
-        ? _config.googleOAuthClientSecret.trim()
-        : registration.clientSecret ?? '';
+    if (registration == null || !_registrations.allowsGoogle(registration)) {
+      throw const OAuthRegistrationUnavailableException();
+    }
+    final clientId = registration.clientId;
+    final clientSecret = registration.clientSecret ?? '';
     _validateTokenExchangeParameters(
       clientId: clientId,
       code: code,
@@ -770,11 +745,11 @@ class OAuthService
     OAuthTokenSet current, {
     GoogleDesktopRegistration? registration,
   }) async {
-    final clientId =
-        registration?.clientId ?? _config.googleOAuthClientId.trim();
-    final clientSecret = registration == null
-        ? _config.googleOAuthClientSecret.trim()
-        : registration.clientSecret ?? '';
+    if (registration == null || !_registrations.allowsGoogle(registration)) {
+      throw const OAuthRegistrationUnavailableException();
+    }
+    final clientId = registration.clientId;
+    final clientSecret = registration.clientSecret ?? '';
     _validateTokenRefreshParameters(
       clientId: clientId,
       refreshToken: current.refreshToken,
@@ -863,6 +838,9 @@ class OAuthService
   }
 
   Future<void> _revokeTokenSet(OAuthTokenSet? tokenSet) async {
+    if (Platform.isAndroid || !_config.googleSetupAvailable) {
+      throw const OAuthRegistrationUnavailableException();
+    }
     final token = tokenSet?.refreshToken ?? tokenSet?.accessToken;
     if (token == null || token.isEmpty) {
       throw const OAuthException(
@@ -922,10 +900,7 @@ class OAuthService
       accountId,
       BusyProvider.google,
     );
-    if (_persistence != null) {
-      return (await boundCredentialForAccount(accountId)).tokenSet;
-    }
-    return _tokenStore.readOAuthTokenSet(accountId, BusyProvider.google);
+    return (await boundCredentialForAccount(accountId)).tokenSet;
   }
 }
 
@@ -1016,7 +991,7 @@ void _validateTokenExchangeParameters({
   if (clientId.trim().isEmpty) {
     throw const OAuthException(
       'OAuthMissingClientId',
-      'BusyMax is missing GOOGLE_OAUTH_CLIENT_ID.',
+      'The imported Google Desktop OAuth configuration has no client ID.',
     );
   }
   if (code.trim().isEmpty) {
@@ -1055,7 +1030,7 @@ void _validateTokenRefreshParameters({
   if (clientId.trim().isEmpty) {
     throw const OAuthException(
       'OAuthMissingClientId',
-      'BusyMax is missing GOOGLE_OAUTH_CLIENT_ID.',
+      'The imported Google Desktop OAuth configuration has no client ID.',
     );
   }
   if (refreshToken == null || refreshToken.trim().isEmpty) {

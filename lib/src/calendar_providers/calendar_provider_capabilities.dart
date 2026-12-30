@@ -1,5 +1,25 @@
 import '../providers/busy_provider.dart';
 
+/// Match the native ownership check. Android can lose the other expanded
+/// instances when an exception is written before the adapter links a series.
+bool deviceEventAllowsMutation(
+  Object? raw, {
+  bool delete = false,
+  bool singleOccurrence = false,
+}) {
+  final event = raw is Map ? raw['event'] : null;
+  if (event is! Map) return false;
+  bool present(String key) => event[key]?.toString().trim().isNotEmpty == true;
+  if (event['original_id'] != null) {
+    if (!present('original_sync_id')) return false;
+  } else if (singleOccurrence && (!present('rrule') || !present('_sync_id'))) {
+    return false;
+  }
+  return event['isOrganizer'] == 1 ||
+      !delete && event['guestsCanModify'] == 1 ||
+      event['organizer'] == null;
+}
+
 const microsoftPersonalTenantId = '9188040d-6c67-4c5b-b112-36a304b66dad';
 
 enum MicrosoftAvailabilityAccountType { workSchool, personal, unknown }
@@ -120,6 +140,7 @@ CalendarManagementCapabilities calendarManagementCapabilities(
     BusyProvider.appleICloud ||
     BusyProvider.nextcloud ||
     BusyProvider.caldav ||
+    BusyProvider.deviceCalendars ||
     BusyProvider.webCal => null,
   };
   return CalendarManagementCapabilities(

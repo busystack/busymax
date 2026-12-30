@@ -1517,6 +1517,7 @@ class _EventEditorState extends ConsumerState<EventEditor> {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => false,
     };
     if (hasConference || canCreateConference) {

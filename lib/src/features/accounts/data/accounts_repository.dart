@@ -9,6 +9,7 @@ import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax/src/core/secrets/secret_store.dart';
 import 'package:busymax/src/providers/account_authority.dart';
 
+const accountAuthStateRetired = 'retired';
 const accountAuthStateSignedIn = 'signed_in';
 const accountAuthStateReauthRequired = 'reauth_required';
 const accountAuthStateTemporarilyUnavailable = 'temporarily_unavailable';
@@ -16,6 +17,7 @@ const accountAuthStatePermissionChanged = 'permission_changed';
 const accountAuthStateUnsupportedServer = 'unsupported_server_profile';
 
 const accountCachedAvailableStates = <String>[
+  accountAuthStateRetired,
   accountAuthStateSignedIn,
   accountAuthStateReauthRequired,
   accountAuthStateTemporarilyUnavailable,
@@ -120,11 +122,16 @@ class AccountEntity {
   AccountConnectionState get connectionState =>
       AccountConnectionStateCodec.parse(authState);
 
+  bool get isRetired => authState == accountAuthStateRetired;
   bool get isSignedIn => authState == accountAuthStateSignedIn;
   bool get isSubscription => provider == BusyProvider.webCal;
-  bool get isAuthenticationAccount => !isSubscription;
+  bool get isAuthenticationAccount =>
+      !isSubscription && !isRetired && provider != BusyProvider.deviceCalendars;
   bool get isTaskCapable =>
-      !isSubscription && tasksEnabled && provider != BusyProvider.appleICloud;
+      provider != BusyProvider.deviceCalendars &&
+      !isSubscription &&
+      tasksEnabled &&
+      provider != BusyProvider.appleICloud;
   bool get isScheduleVisible => calendarsEnabled;
   bool get isSyncEligible =>
       authState == accountAuthStateSignedIn ||
@@ -410,6 +417,7 @@ class AccountsRepository {
 }
 
 CredentialKind _credentialKindFromStorage(String value) => switch (value) {
+  'device_permission' => CredentialKind.devicePermission,
   'oauth' => CredentialKind.oauth,
   'apple_app_specific_password' => CredentialKind.appleAppSpecificPassword,
   'nextcloud_app_password' => CredentialKind.nextcloudAppPassword,

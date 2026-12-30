@@ -2,8 +2,6 @@ import 'package:busymax/src/android/android_authorization.dart';
 import 'package:busymax/src/config/build_config.dart';
 import 'package:busymax/src/core/auth/oauth_models.dart';
 import 'package:busymax/src/core/secrets/secret_store.dart';
-import 'package:busymax/src/google_tasks/api/google_tasks_api_surface.dart';
-import 'package:busymax/src/google_calendar/google_calendar_api_client.dart';
 import 'package:busymax/src/features/sync/sync_auth_error.dart';
 import 'package:busymax/src/providers/busy_provider.dart';
 import 'package:busymax_android_platform/busymax_android_platform.dart';
@@ -181,76 +179,23 @@ void main() {
     );
   }
 
-  test(
-    'Google 401 invalidates the rejected native token before retry',
-    () async {
-      var token = 'rejected-google';
-      final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        if (call.method == 'clearRejectedGoogleToken') {
-          expect((call.arguments as Map)['token'], 'rejected-google');
-          token = 'fresh-google';
-          return null;
-        }
-        expect(call.method, 'authorizeGoogleSilent');
-        return {
-          'accessToken': token,
-          'nativeAccountId': 'native',
-          'scopes': [googleTasksReadWriteScope, googleCalendarReadWriteScope],
-        };
-      });
-      final auth = broker(InMemorySecretStore());
-      final headers = <String?>[];
-      final client = GoogleCalendarApiClient(
-        httpClient: MockClient((request) async {
-          headers.add(request.headers['authorization']);
-          return http.Response(
-            headers.length == 1 ? '{"error":{"code":401}}' : '{"items":[]}',
-            headers.length == 1 ? 401 : 200,
-          );
-        }),
-        baseUri: Uri.parse('https://www.googleapis.com'),
-        authorizationHeaderProvider: () =>
-            auth.authorizationHeader(BusyProvider.google, 'google:account'),
-        unauthorizedRefreshProvider: () =>
-            auth.recoverUnauthorized(BusyProvider.google, 'google:account'),
-      );
-      expect(await client.listCalendars(), isEmpty);
-      expect(headers, ['Bearer rejected-google', 'Bearer fresh-google']);
-      expect(
-        calls.where((call) => call.method == 'clearRejectedGoogleToken'),
-        hasLength(1),
-      );
-    },
-  );
-
-  test(
-    'silent Google authorization does not invent requested grants',
-    () async {
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        expect(call.method, 'authorizeGoogleSilent');
-        return <String, Object?>{
-          'accessToken': 'token',
-          'nativeAccountId': 'native',
-          'scopes': <String>[googleTasksReadWriteScope],
-        };
-      });
-
-      await expectLater(
-        broker(InMemorySecretStore())
-            .authorizationHeader(BusyProvider.google, 'google:account'),
-        throwsA(
-          isA<OAuthException>().having(
-            (error) => error.code,
-            'code',
-            'OAuthMissingToken',
-          ),
-        ),
-      );
-    },
-  );
-
+  test('Android Google authorization and 401 recovery never reach a channel or HTTP', () async {
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    final auth = broker(InMemorySecretStore());
+    await expectLater(
+      auth.authorizationHeader(BusyProvider.google, 'google:account'),
+      throwsA(isA<OAuthException>()),
+    );
+    await expectLater(
+      auth.recoverUnauthorized(BusyProvider.google, 'google:account'),
+      throwsA(isA<OAuthException>()),
+    );
+    expect(calls, isEmpty);
+  });
   test('sync classifier defensively recognizes native reconnect errors', () {
     expect(
       isMissingOAuthTokenError(

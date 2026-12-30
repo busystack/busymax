@@ -19,7 +19,7 @@ Uri? scheduleCalendarProviderWebUri(
     ),
     BusyProvider.appleICloud => null,
     BusyProvider.nextcloud => _safeAccountWebUri(account.authority),
-    BusyProvider.webCal => null,
+    BusyProvider.deviceCalendars || BusyProvider.webCal => null,
     BusyProvider.caldav => null,
   };
 }
@@ -30,7 +30,7 @@ Uri? scheduleTaskProviderWebUri(AccountEntity account) {
     BusyProvider.microsoft => Uri.https('to-do.office.com', '/tasks/'),
     BusyProvider.appleICloud => null,
     BusyProvider.nextcloud => _safeAccountWebUri(account.authority),
-    BusyProvider.webCal => null,
+    BusyProvider.deviceCalendars || BusyProvider.webCal => null,
     BusyProvider.caldav => null,
   };
 }

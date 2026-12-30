@@ -68,7 +68,7 @@ class _RegistrationDialogState
           children: [
             SizedBox(
               width: BusyMaxSizes.headerIconButton,
-              child: wizard.page == RegistrationWizardPage.methods
+              child: !canGoBack
                   ? null
                   : BusyMaxHeaderIconButton(
                       key: const ValueKey('registration-back'),
@@ -123,12 +123,29 @@ class _RegistrationDialogState
           : [
               Text(
                 google
-                    ? wizard.method == DesktopConnectionMethod.googleWorkspace
-                          ? l10n.registrationWorkspaceIntroduction
-                          : l10n.registrationGoogleIntroduction
+                    ? l10n.registrationGoogleIntroduction
                     : l10n.registrationMicrosoftIntroduction,
               ),
               if (google) _googleForm(l10n) else _microsoftForm(l10n),
+              if (google && widget.accountLabel != null)
+                Text(
+                  l10n.reconnectSelectedAccount(widget.accountLabel!),
+                  key: const ValueKey('registration-reconnect-account'),
+                ),
+              if (google && widget.accountLabel == null) ...[
+                CheckboxListTile(
+                  value: setup.calendar,
+                  title: Text(l10n.calendar),
+                  key: const ValueKey('registration-calendar'),
+                  onChanged: (v) => setState(() => setup.calendar = v == true),
+                ),
+                CheckboxListTile(
+                  value: setup.tasks,
+                  title: Text(l10n.tasks),
+                  key: const ValueKey('registration-tasks'),
+                  onChanged: (v) => setState(() => setup.tasks = v == true),
+                ),
+              ],
               if (error != null)
                 _error(error, const ValueKey('registration-error')),
               BusyMaxGroupedList(
@@ -179,8 +196,7 @@ class _RegistrationDialogState
       ),
     ),
     const SizedBox(height: BusyMaxSpacing.sm),
-    if (widget.provider == BusyProvider.google)
-      Text(l10n.googlePermissionsConsentNotice),
+
     if (!sharedAvailable)
       Padding(
         padding: const EdgeInsets.only(top: BusyMaxSpacing.sm),
@@ -193,19 +209,9 @@ class _RegistrationDialogState
       title: l10n.registrationOtherMethods,
       filled: true,
       children: [
-        if (widget.provider == BusyProvider.google)
-          BusyMaxActionRow(
-            key: const ValueKey('registration-workspace'),
-            title: l10n.registrationWorkspace,
-            subtitleWidget: Text(l10n.registrationWorkspaceDescription),
-            trailing: const Icon(YaruIcons.go_next),
-            onTap: () => chooseMethod(DesktopConnectionMethod.googleWorkspace),
-          ),
         BusyMaxActionRow(
           key: const ValueKey('registration-custom'),
-          title: widget.provider == BusyProvider.google
-              ? l10n.registrationGoogleCustom
-              : l10n.registrationMicrosoftCustom,
+          title: l10n.registrationMicrosoftCustom,
           subtitleWidget: Text(l10n.registrationCustomDescription),
           trailing: const Icon(YaruIcons.go_next),
           onTap: () => chooseMethod(DesktopConnectionMethod.custom),

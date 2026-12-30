@@ -134,7 +134,10 @@ final class IcalImportService {
                   (row.readOnly.equals(false) |
                       row.provider.isIn(const ['nextcloud', 'caldav'])) &
                   row.isDeleted.equals(false) &
-                  row.provider.equals(BusyProvider.webCal.storageValue).not(),
+                  row.provider.equals(BusyProvider.webCal.storageValue).not() &
+                  row.provider
+                      .equals(BusyProvider.deviceCalendars.storageValue)
+                      .not(),
             ))
             .get();
     final pendingIds = <String>{
@@ -250,7 +253,8 @@ final class IcalImportService {
       );
     }
     if (!destination.capabilities.canCreateEvents ||
-        destination.provider == BusyProvider.webCal) {
+        destination.provider == BusyProvider.webCal ||
+        destination.provider == BusyProvider.deviceCalendars) {
       throw ArgumentError('The selected calendar is not writable.');
     }
     final receipts = await (_database.select(

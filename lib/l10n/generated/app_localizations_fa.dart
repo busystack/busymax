@@ -16,6 +16,28 @@ class AppLocalizationsFa extends AppLocalizations {
   AppLocalizationsFa([String locale = 'fa']) : super(locale);
 
   @override
+  String get deviceCalendars => 'تقویم‌های دستگاه';
+
+  @override
+  String get deviceCalendarWrite => 'اجازهٔ ویرایش';
+
+  @override
+  String get deviceCalendarGuide =>
+      'تقویم‌ها را بدون تکرار برای ذخیره انتخاب کنید. Android همگام‌سازی و یادآوری‌ها را مدیریت می‌کند.';
+
+  @override
+  String get deviceCalendarUnavailable =>
+      'مجوزها و ارائه‌دهندهٔ تقویم را در تنظیمات بررسی کنید.';
+
+  @override
+  String get googleRetired =>
+      'همگام‌سازی مستقیم Google پایان یافت. پیش از حذف، رویدادها، کارها و تغییرات معلق را در فایل خصوصی JSON ذخیره کنید. تقویم دستگاه کارها و تغییرات معلق را منتقل نمی‌کند.';
+
+  @override
+  String get registrationPersonalGuide =>
+      'فقط حساب Google سازندهٔ پروژهٔ Personal می‌تواند مجوز دهد. تغییر به Internal یا External ممکن نیست.';
+
+  @override
   String get davCollectionRemovalPartial =>
       'برخی موارد حذف نشدند. مجموعه همچنان باقی است. پیش از تلاش دوباره، تازه‌سازی کنید.';
 
@@ -470,14 +492,6 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get connectGoogleAccount =>
       'حساب‌های Google، Microsoft، Apple iCloud Calendar یا Nextcloud را متصل کنید.';
-
-  @override
-  String get googlePermissionsConsentNotice =>
-      'در صفحهٔ مجوزهای Google، مجوزهای تقویم و کارها را هر دو انتخاب کنید.';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      'مجوزهای Google Calendar و Google Tasks لازم هستند. دوباره تلاش کنید و هر دو کادر را علامت بزنید.';
 
   @override
   String get googleTasksProvider => 'Google Tasks';
@@ -3330,15 +3344,11 @@ class AppLocalizationsFa extends AppLocalizations {
   String get registrationSetupGuide => 'راهنمای راه‌اندازی';
 
   @override
-  String get registrationGoogleInstructions =>
-      'پروژهٔ Google Cloud خود را بسازید، APIهای Calendar و Tasks را فعال کنید و JSON کلاینت OAuth دسکتاپ را وارد کنید. به حساب موردنظر مجوز بدهید.';
-
-  @override
   String get registrationMicrosoftInstructions =>
       'از ثبت برنامهٔ عمومی در مستأجر Entra که ثبت را مجاز می‌داند استفاده کنید. شناسهٔ کلاینت و نوع حساب‌ها را وارد کنید. رمز کلاینت لازم نیست.';
 
   @override
-  String get registrationImportGoogle => 'انتخاب JSON کلاینت OAuth دسکتاپ';
+  String get registrationImportGoogle => 'وارد کردن اطلاعات ورود Google OAuth';
 
   @override
   String get registrationValidate => 'اعتبارسنجی ثبت';
@@ -3394,9 +3404,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get registrationUserOwned => 'ثبت ارائه‌شده توسط کاربر';
-
-  @override
-  String get registrationNativeGoogle => 'ثبت بومی Google برای Android';
 
   @override
   String get registrationShared => 'ثبت مشترک (دورهٔ انتقال)';
@@ -3514,16 +3521,8 @@ class AppLocalizationsFa extends AppLocalizations {
       'Google Cloud Console را باز کنید. از انتخابگر پروژه در بالا، پروژهٔ خود را انتخاب کنید یا New project را بزنید، نامی وارد کنید و Create را انتخاب کنید. در مراحل بعد همین پروژه را انتخاب‌شده نگه دارید.';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      'به Google Auth Platform → Branding بروید. اگر راه‌اندازی شروع نشده، Get started را بزنید. در App name مقدار BusyMax را وارد کنید، User support email خود را انتخاب کنید و Next را بزنید. در Audience گزینهٔ External را انتخاب کنید. Next را بزنید، ایمیل خود را در Contact Information وارد کنید و Next را بزنید. User Data Policy را بپذیرید و Continue و Create را بزنید. اگر قبلاً تنظیم شده، Branding و Audience را بررسی کنید.';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      'Google Auth Platform → Data Access → Add or remove scopes را باز کنید. پنج دامنهٔ زیر را انتخاب کنید؛ در صورت نیاز Manually add scopes را به کار ببرید. برای ورود دستی، مقادیر جاافتاده را جای‌گذاری کنید و Add to table را بزنید. Update و سپس Save را بزنید. BusyMax به دسترسی تقویم و کارها نیاز دارد.';
-
-  @override
   String get registrationGuideGoogleClient =>
-      'Google Auth Platform → Clients → Create client را باز کنید. Application type را روی Desktop app بگذارید، در Name مقدار BusyMax را وارد کنید و Create را بزنید. در پنجرهٔ ساخت، Download JSON را بزنید و فایل را ذخیره کنید. برای بازگشت به فرم، بازگشت را بزنید، فایل را انتخاب کنید و پروژه و شناسهٔ کلاینت را بررسی کنید. اتصال را بزنید و دسترسی تقویم و کارها را در مرورگر تأیید کنید.';
+      'برنامهٔ دسکتاپ → Desktop app → JSON → وارد کردن اطلاعات ورود Google OAuth → اتصال';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -3625,7 +3624,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get registrationGuideGoogleApis =>
-      'به APIs & Services → Library بروید. Google Calendar API را جست‌وجو کنید، صفحه‌اش را باز کنید و Enable را بزنید. به Library برگردید و برای Google Tasks API تکرار کنید.';
+      'برای خدمات انتخابی API مربوط به Calendar یا Tasks را فعال کرده و فقط مجوزهای انتخابی را تأیید کنید.';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -3641,21 +3640,11 @@ class AppLocalizationsFa extends AppLocalizations {
   String get registrationOtherMethods => 'روش‌های دیگر اتصال';
 
   @override
-  String get registrationWorkspace => 'سازمان Google Workspace';
-
-  @override
-  String get registrationGoogleCustom => 'کلاینت OAuth سفارشی';
-
-  @override
   String get registrationMicrosoftCustom => 'ثبت برنامهٔ سفارشی';
 
   @override
   String get registrationMethodsIntroduction =>
       'روش اتصال حساب خود را انتخاب کنید.';
-
-  @override
-  String get registrationWorkspaceDescription =>
-      'از تنظیمات تحت مدیریت سازمان خود استفاده کنید.';
 
   @override
   String get registrationCustomDescription =>
@@ -3664,14 +3653,6 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get registrationSharedUnavailable =>
       'اتصال با BusyMax در این ساخت در دسترس نیست. می‌توانید از روش اتصال دیگری در زیر استفاده کنید.';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      'فایل JSON مربوط به Desktop OAuth را که سازمان شما ارائه یا مدیریت می‌کند انتخاب کنید. فایل، مالکیت سازمان، مخاطبان یا وضعیت تأیید را اثبات نمی‌کند.';
-
-  @override
-  String get registrationWorkspaceSetupInstructions =>
-      'دستورالعمل‌های تنظیم Google Workspace';
 
   @override
   String get registrationBusyMaxManaged => 'ثبت تحت مدیریت BusyMax';

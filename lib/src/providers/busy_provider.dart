@@ -1,5 +1,13 @@
 /// Stable account provider identities persisted by BusyMax.
-enum BusyProvider { google, microsoft, appleICloud, nextcloud, webCal, caldav }
+enum BusyProvider {
+  google,
+  microsoft,
+  appleICloud,
+  nextcloud,
+  webCal,
+  caldav,
+  deviceCalendars,
+}
 
 extension BusyProviderValue on BusyProvider {
   bool get isDav => switch (this) {
@@ -8,6 +16,7 @@ extension BusyProviderValue on BusyProvider {
     BusyProvider.caldav => true,
     BusyProvider.google ||
     BusyProvider.microsoft ||
+    BusyProvider.deviceCalendars ||
     BusyProvider.webCal => false,
   };
 
@@ -16,6 +25,7 @@ extension BusyProviderValue on BusyProvider {
     BusyProvider.microsoft => 'microsoft',
     BusyProvider.appleICloud => 'apple_icloud',
     BusyProvider.nextcloud => 'nextcloud',
+    BusyProvider.deviceCalendars => 'device_calendars',
     BusyProvider.webCal => 'webcal',
     BusyProvider.caldav => 'caldav',
   };
@@ -25,6 +35,7 @@ extension BusyProviderValue on BusyProvider {
     BusyProvider.microsoft => 'Microsoft',
     BusyProvider.appleICloud => 'Apple iCloud',
     BusyProvider.nextcloud => 'Nextcloud',
+    BusyProvider.deviceCalendars => 'Device calendars',
     BusyProvider.webCal => 'WebCal',
     BusyProvider.caldav => 'CalDAV',
   };
@@ -83,6 +94,9 @@ abstract final class BusyProviderCodec {
       'microsoft' => const SupportedBusyProvider(BusyProvider.microsoft),
       'apple_icloud' => const SupportedBusyProvider(BusyProvider.appleICloud),
       'nextcloud' => const SupportedBusyProvider(BusyProvider.nextcloud),
+      'device_calendars' => const SupportedBusyProvider(
+        BusyProvider.deviceCalendars,
+      ),
       'webcal' => const SupportedBusyProvider(BusyProvider.webCal),
       'caldav' => const SupportedBusyProvider(BusyProvider.caldav),
       _ => UnsupportedStoredProvider(value),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -74,21 +75,28 @@ final class RegistrationStaging extends ChangeNotifier {
     }
   }
 
-  void rememberRetiringClient(String clientId) =>
-      _knownRetiringClients.add(clientId.toLowerCase());
+  static String _fingerprint(String clientId) =>
+      sha256.convert(utf8.encode(clientId.trim().toLowerCase())).toString();
+
+  void restoreRetiringClients(Iterable<String> fingerprints) =>
+      _knownRetiringClients.addAll(fingerprints);
+
+  String rememberRetiringClient(String clientId) {
+    final fingerprint = _fingerprint(clientId);
+    _knownRetiringClients.add(fingerprint);
+    return fingerprint;
+  }
+
+  bool allowsGoogle(GoogleDesktopRegistration value) =>
+      config.googleSetupAvailable &&
+      !Platform.isAndroid &&
+      value.origin == RegistrationOrigin.userProvided &&
+      !_knownRetiringClients.contains(_fingerprint(value.clientId)) &&
+      ![config.googleOAuthClientId, config.busyMaxGoogleOAuthClientId].any(
+        (id) => id.trim().toLowerCase() == value.clientId.trim().toLowerCase(),
+      );
 
   RegistrationHandle stageBusyMax(BusyProvider provider) {
-    if (provider == BusyProvider.google &&
-        config.hasBusyMaxGoogleRegistration) {
-      return stage(
-        GoogleDesktopRegistration(
-          clientId: config.busyMaxGoogleOAuthClientId.trim(),
-          clientSecret: config.busyMaxGoogleOAuthClientSecret.trim(),
-          projectId: config.busyMaxGoogleOAuthProjectId.trim(),
-          origin: RegistrationOrigin.busyMaxManaged,
-        ),
-      );
-    }
     if (provider == BusyProvider.microsoft &&
         config.hasMicrosoftDesktopConnection) {
       final tenant = config.microsoftDesktopAuthorityTenant
@@ -116,9 +124,7 @@ final class RegistrationStaging extends ChangeNotifier {
   }
 
   bool _isConfiguredActive(OAuthRegistration value) => switch (value) {
-    GoogleDesktopRegistration() =>
-      config.hasBusyMaxGoogleRegistration &&
-          value.clientId == config.busyMaxGoogleOAuthClientId.trim(),
+    GoogleDesktopRegistration() => false,
     MicrosoftPublicRegistration() =>
       value.platform == AuthenticationPlatform.desktop &&
           config.hasMicrosoftDesktopConnection &&
@@ -205,13 +211,19 @@ final class RegistrationStaging extends ChangeNotifier {
     OAuthRegistration value, {
     RegistrationHandle? preserve,
   }) {
+    if (value is GoogleDesktopRegistration && !allowsGoogle(value)) {
+      throw const OAuthException(
+        'OAuthRetiringRegistration',
+        'Import your own Desktop registration.',
+      );
+    }
     final known = value is GoogleDesktopRegistration
         ? config.googleOAuthClientId
         : config.microsoftOAuthClientId;
     if (value.summary().origin != RegistrationOrigin.busyMaxManaged &&
         (value.summary().origin == RegistrationOrigin.retiringShared ||
             !_isConfiguredActive(value)) &&
-        (_knownRetiringClients.contains(value.clientId.toLowerCase()) ||
+        (_knownRetiringClients.contains(_fingerprint(value.clientId)) ||
             (known.isNotEmpty &&
                 value.clientId.toLowerCase() == known.trim().toLowerCase()))) {
       value = value.withOrigin(RegistrationOrigin.retiringShared);
@@ -319,6 +331,29 @@ GoogleDesktopRegistration parseGoogleDesktopConfiguration(
     );
   }
   final installed = value['installed'] as Map;
+  if (!config.googleSetupAvailable ||
+      Platform.isAndroid ||
+      [
+        'android',
+        'ios',
+        'service_account',
+        'refresh_token',
+        'access_token',
+      ].any(value.containsKey) ||
+      [
+        'android_info',
+        'package_name',
+        'android_package_name',
+        'bundle_id',
+        'refresh_token',
+        'access_token',
+        'type',
+      ].any(installed.containsKey)) {
+    throw const OAuthException(
+      'OAuthWrongClientType',
+      'A Desktop client is required.',
+    );
+  }
   final clientId = installed['client_id'];
   final secret = installed['client_secret'];
   final project = installed['project_id'];
@@ -342,9 +377,10 @@ GoogleDesktopRegistration parseGoogleDesktopConfiguration(
     clientSecret: secret as String?,
     projectId: project,
     origin:
-        clientId == config.googleOAuthClientId.trim() &&
-            !(config.hasBusyMaxGoogleRegistration &&
-                clientId == config.busyMaxGoogleOAuthClientId.trim())
+        [
+          config.googleOAuthClientId,
+          config.busyMaxGoogleOAuthClientId,
+        ].any((id) => id.trim().toLowerCase() == clientId.toLowerCase())
         ? RegistrationOrigin.retiringShared
         : RegistrationOrigin.userProvided,
   );

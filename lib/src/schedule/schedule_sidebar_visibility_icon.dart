@@ -260,6 +260,7 @@ String scheduleAccountProviderLetter(BusyProvider provider) =>
       BusyProvider.microsoft => 'M',
       BusyProvider.nextcloud => 'N',
       BusyProvider.appleICloud => 'A',
+      BusyProvider.deviceCalendars => 'D',
       BusyProvider.webCal => 'W',
       BusyProvider.caldav => 'C',
     };

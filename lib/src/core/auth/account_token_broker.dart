@@ -146,6 +146,7 @@ final class DesktopAccountTokenBroker
         await microsoft.refreshTokenForAccount(accountId);
       case BusyProvider.appleICloud:
       case BusyProvider.nextcloud:
+      case BusyProvider.deviceCalendars:
       case BusyProvider.webCal:
       case BusyProvider.caldav:
         throw StateError('$provider does not use OAuth API authorization.');

@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -250,6 +251,9 @@ class GoogleTasksRestApiClient implements TaskRemoteClient {
     Map<String, String>? query,
     Map<String, Object?>? body,
   }) async {
+    if (Platform.isAndroid) {
+      throw UnsupportedError('Google REST is unavailable on Android.');
+    }
     final uri = _baseUri.replace(path: path, queryParameters: query);
     final encodedBody = body == null ? null : jsonEncode(body);
     var response = await _sendOnce(

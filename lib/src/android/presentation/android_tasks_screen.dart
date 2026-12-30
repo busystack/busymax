@@ -213,8 +213,9 @@ class _AndroidTaskEditorState
               )
               .valueOrNull ??
           noTaskCollectionCapabilities,
-    BusyProvider.google ||
     BusyProvider.microsoft => adapterDefaultTaskCapabilities(_provider),
+    BusyProvider.google => noTaskCollectionCapabilities,
+    BusyProvider.deviceCalendars ||
     BusyProvider.webCal => noTaskCollectionCapabilities,
   };
 
@@ -1470,7 +1471,9 @@ class _AndroidTaskEditorState
         continue;
       }
       final account = accounts.where((a) => a.id == list.accountId).firstOrNull;
-      if (account == null || !account.isTaskCapable) {
+      if (account == null ||
+          account.provider == BusyProvider.google ||
+          !account.isTaskCapable) {
         continue;
       }
       final capabilities = account.provider.isDav

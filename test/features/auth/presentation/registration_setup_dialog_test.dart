@@ -45,16 +45,13 @@ void main() {
           .split('\n'),
       googleBusyMaxOAuthScopes,
     );
-    final workspace = l10n.registrationDesktopSteps(
-      BusyProvider.google,
-      method: DesktopConnectionMethod.googleWorkspace,
-    );
-    expect(
-      workspace.singleWhere((s) => s.copyAll).values!.split('\n'),
-      googleBusyMaxOAuthScopes,
-    );
-    expect(workspace.map((s) => s.body).join(' '), isNot(contains('Testing')));
-    expect(workspace, hasLength(5));
+    final guideText = l10n
+        .registrationDesktopSteps(BusyProvider.google)
+        .map((s) => s.body)
+        .join(' ');
+    for (final audience in ['Personal', 'Internal', 'External', 'Testing']) {
+      expect(guideText, contains(audience));
+    }
     final microsoft = l10n.registrationDesktopSteps(BusyProvider.microsoft);
     final scopes = microsoft[3].values!.split(RegExp(r'\s+'));
     expect(
@@ -119,7 +116,8 @@ void main() {
             find.textContaining('existing@example.invalid'),
             findsOneWidget,
           );
-          expect(_callback(tester, 'busymax'), isNotNull);
+          expect(_key('busymax'), findsNothing);
+          expect(_key('import'), findsOneWidget);
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pumpAndSettle();
           expect(harness.results, [null]);
@@ -130,6 +128,28 @@ void main() {
           '$provider methods expose unavailable shared and usable custom paths',
           (tester) async {
             await harness.open(tester, provider, methods: true);
+            if (provider == BusyProvider.google) {
+              for (final name in [
+                'workspace',
+                'custom',
+                'busymax',
+                'methods-dialog',
+              ]) {
+                expect(_key(name), findsNothing);
+              }
+              expect(_key('import'), findsOneWidget);
+              await tester.ensureVisible(_key('guide'));
+              await tester.tap(_key('guide'));
+              await tester.pumpAndSettle();
+              expect(_key('authorize'), findsNothing);
+              await tester.tap(_key('back'));
+              await tester.pumpAndSettle();
+              expect(_key('import'), findsOneWidget);
+              await tester.tap(_key('close'));
+              await tester.pumpAndSettle();
+              expect(harness.results, [null]);
+              return;
+            }
             expect(_key('authorize'), findsNothing);
             expect(_key('back'), findsNothing);
             expect(_callback(tester, 'busymax'), isNull);
@@ -140,38 +160,11 @@ void main() {
             await tester.pumpAndSettle();
             expect(_key('methods-dialog'), findsOneWidget);
             expect(harness.results, isEmpty);
-            expect(
-              _key('workspace'),
-              provider == BusyProvider.google ? findsOneWidget : findsNothing,
-            );
-            if (provider == BusyProvider.google) {
-              await tester.tap(_key('workspace'));
-              await tester.pumpAndSettle();
-              expect(
-                find.text('Google Workspace organization'),
-                findsOneWidget,
-              );
-              await tester.tap(_key('guide'));
-              await tester.pumpAndSettle();
-              expect(
-                find.text('Google Workspace setup instructions'),
-                findsOneWidget,
-              );
-              expect(
-                find.byWidgetPredicate(
-                  (w) => w is ModalBarrier && (w.color?.a ?? 0) > 0,
-                ),
-                findsOneWidget,
-              );
-              expect(_key('authorize'), findsNothing);
-              await tester.tap(_key('back'));
-              await tester.pumpAndSettle();
-              await tester.tap(_key('back'));
-              await tester.pumpAndSettle();
-            }
+            expect(_key('workspace'), findsNothing);
             await tester.tap(_key('custom'));
             await tester.pumpAndSettle();
             expect(_key('authorize'), findsOneWidget);
+            await tester.ensureVisible(_key('guide'));
             await tester.tap(_key('guide'));
             await tester.pumpAndSettle();
             await tester.tap(_key('close'));
@@ -193,6 +186,28 @@ void main() {
             staging = RegistrationStaging(syntheticDesktopConfig());
             harness = _Harness(windows, staging);
             await harness.open(tester, provider, methods: true);
+            if (provider == BusyProvider.google) {
+              for (final name in [
+                'workspace',
+                'custom',
+                'busymax',
+                'methods-dialog',
+              ]) {
+                expect(_key(name), findsNothing);
+              }
+              expect(_key('import'), findsOneWidget);
+              await tester.ensureVisible(_key('guide'));
+              await tester.tap(_key('guide'));
+              await tester.pumpAndSettle();
+              expect(_key('authorize'), findsNothing);
+              await tester.tap(_key('back'));
+              await tester.pumpAndSettle();
+              expect(_key('import'), findsOneWidget);
+              await tester.tap(_key('close'));
+              await tester.pumpAndSettle();
+              expect(harness.results, [null]);
+              return;
+            }
             expect(_key('shared-unavailable'), findsNothing);
             expect(_key('import'), findsNothing);
             expect(_key('client-id'), findsNothing);
@@ -282,6 +297,7 @@ void main() {
           expect(_callback(tester, 'authorize'), isNotNull);
           await _audience(tester, windows, MicrosoftAudience.tenant);
           expect(_fieldText(tester, windows, 'tenant-id'), _tenantId);
+          await tester.ensureVisible(_key('guide'));
           await tester.tap(_key('guide'));
           await tester.pumpAndSettle();
           expect(_key('client-id'), findsNothing);
@@ -393,6 +409,7 @@ void main() {
           final clientController = windows
               ? tester.widget<fluent.TextBox>(_key('client-id')).controller
               : tester.widget<TextField>(_key('client-id')).controller;
+          await tester.ensureVisible(_key('guide'));
           await tester.tap(_key('guide'));
           await tester.pumpAndSettle();
           expect(find.text('Microsoft setup instructions'), findsOneWidget);
@@ -434,6 +451,7 @@ void main() {
                 : tester.widget<TextField>(_key('client-id')).controller,
             same(clientController),
           );
+          await tester.ensureVisible(_key('guide'));
           await tester.tap(_key('guide'));
           await tester.pumpAndSettle();
           await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
@@ -546,6 +564,7 @@ void main() {
           expect(_key('error'), findsOneWidget);
           expect(_key('summary'), findsOneWidget);
           expect(_callback(tester, 'authorize'), isNotNull);
+          await tester.ensureVisible(_key('guide'));
           await tester.tap(_key('guide'));
           await tester.pumpAndSettle();
           expect(_key('summary'), findsNothing);
@@ -638,6 +657,7 @@ void main() {
         await harness.open(tester, BusyProvider.microsoft);
         await tester.enterText(_key('client-id'), _clientId);
         await tester.pump();
+        await tester.ensureVisible(_key('guide'));
         await tester.tap(_key('guide'));
         await tester.pumpAndSettle();
         await tester.pump(const Duration(seconds: 3));
@@ -674,6 +694,7 @@ void main() {
                   .setMockMethodCallHandler(_launchChannel, null),
             );
             await harness.open(tester, BusyProvider.google);
+            await tester.ensureVisible(_key('guide'));
             await tester.tap(_key('guide'));
             await tester.pumpAndSettle();
             await tester.ensureVisible(find.text('Open Google Cloud Console'));
@@ -708,6 +729,7 @@ void main() {
                   .setMockMethodCallHandler(_launchChannel, null),
             );
             await harness.open(tester, provider);
+            await tester.ensureVisible(_key('guide'));
             await tester.tap(_key('guide'));
             await tester.pumpAndSettle();
             final link = find.text(
@@ -743,12 +765,14 @@ void main() {
           ),
         );
         await harness.open(tester, BusyProvider.google);
+        await tester.ensureVisible(_key('guide'));
         await tester.tap(_key('guide'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Open Google Cloud Console'));
         await tester.pump();
         await tester.tap(_key('back'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(_key('guide'));
         await tester.tap(_key('guide'));
         await tester.pumpAndSettle();
         launched.complete(false);
@@ -788,6 +812,7 @@ void main() {
           ),
         );
         await harness.open(tester, BusyProvider.microsoft);
+        await tester.ensureVisible(_key('guide'));
         await tester.tap(_key('guide'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Open Microsoft Entra admin center'));
@@ -883,7 +908,7 @@ class _Harness {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    if (!methods) {
+    if (!methods && provider == BusyProvider.microsoft) {
       await tester.tap(_key('custom'));
       await tester.pumpAndSettle();
     }

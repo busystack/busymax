@@ -15,6 +15,7 @@ import '../logging/redacting_logger.dart';
 const secretRecordSchemaVersion = 1;
 
 enum CredentialKind {
+  devicePermission,
   oauth,
   appleAppSpecificPassword,
   nextcloudAppPassword,
@@ -24,6 +25,7 @@ enum CredentialKind {
 
 extension CredentialKindValue on CredentialKind {
   String get storageValue => switch (this) {
+    CredentialKind.devicePermission => 'device_permission',
     CredentialKind.oauth => 'oauth',
     CredentialKind.appleAppSpecificPassword => 'apple_app_specific_password',
     CredentialKind.nextcloudAppPassword => 'nextcloud_app_password',
@@ -34,6 +36,7 @@ extension CredentialKindValue on CredentialKind {
 
 CredentialKind credentialKindForProvider(BusyProvider provider) =>
     switch (provider) {
+      BusyProvider.deviceCalendars => CredentialKind.devicePermission,
       BusyProvider.google || BusyProvider.microsoft => CredentialKind.oauth,
       BusyProvider.appleICloud => CredentialKind.appleAppSpecificPassword,
       BusyProvider.nextcloud => CredentialKind.nextcloudAppPassword,
@@ -95,6 +98,10 @@ sealed class SecretRecord {
       );
     }
     return switch (kind) {
+      CredentialKind.devicePermission =>
+        throw const SecretStoreCorruptException(
+          'Device permissions have no secret.',
+        ),
       CredentialKind.oauth => OAuthSecretRecord(
         provider: provider,
         tokenSet: OAuthTokenSet(

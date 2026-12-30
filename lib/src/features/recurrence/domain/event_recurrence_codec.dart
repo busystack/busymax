@@ -97,6 +97,7 @@ abstract final class EventRecurrenceCodec {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => _decodeIcalendar(value, baseDate: baseDate),
     };
   }
@@ -127,6 +128,7 @@ abstract final class EventRecurrenceCodec {
       ],
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.caldav => {
         'rules': [rule.toRrule()],
         'dates': const <String>[],

@@ -20,7 +20,7 @@ const tenantId = 'aabbccdd-1122-3344-5566-77889900aabb';
 
 void main() {
   test(
-    'Google managed setup needs neither original Google nor managed Microsoft',
+    'Google refuses a compiled client even without another registration',
     () {
       final staging = RegistrationStaging(
         syntheticDesktopConfig(originalGoogle: false),
@@ -33,11 +33,11 @@ void main() {
         controller.dispose();
         staging.dispose();
       });
-      final handle = controller.connectWithBusyMax()!;
-      expect(handle.summary.origin, RegistrationOrigin.busyMaxManaged);
+      expect(controller.connectWithBusyMax(), isNull);
+      expect(controller.errorCode, 'OAuthSharedUnavailable');
       expect(
-        staging.consume(handle).clientId,
-        staging.config.busyMaxGoogleOAuthClientId,
+        () => staging.stageBusyMax(BusyProvider.google),
+        throwsA(isA<OAuthException>()),
       );
     },
   );
@@ -58,6 +58,11 @@ void main() {
               ? staging.config.busyMaxGoogleOAuthClientId
               : staging.config.busyMaxMicrosoftOAuthClientId,
         );
+        if (provider == BusyProvider.google) {
+          expect(setup.connectWithBusyMax(), isNull);
+          expect(setup.errorCode, 'OAuthSharedUnavailable');
+          return;
+        }
         final selected = setup.connectWithBusyMax()!;
         expect(selected.summary.origin, RegistrationOrigin.busyMaxManaged);
         expect(selected.summary.showRetirementNotice, isFalse);

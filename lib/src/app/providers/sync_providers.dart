@@ -61,9 +61,8 @@ final syncEngineForAccountFactoryProvider =
           BusyProvider.caldav => throw StateError(
             'DAV task accounts must use DavSynchronizationEngine.',
           ),
-          BusyProvider.webCal => throw StateError(
-            'WebCal subscriptions do not have a task client.',
-          ),
+          BusyProvider.deviceCalendars || BusyProvider.webCal =>
+            throw StateError('WebCal subscriptions do not have a task client.'),
         };
 
         return SyncEngine(
@@ -127,6 +126,7 @@ final calendarSyncEngineForAccountFactoryProvider =
           BusyProvider.caldav => throw StateError(
             'DAV calendar accounts must use DavSynchronizationEngine.',
           ),
+          BusyProvider.deviceCalendars ||
           BusyProvider.webCal => throw StateError(
             'WebCal subscriptions use WebCalSubscriptionService.',
           ),
@@ -281,8 +281,13 @@ final accountDomainSyncTimesProvider =
       );
     });
 
+final deviceCalendarRefreshProvider =
+    Provider<Future<void> Function(String, String?)?>((ref) => null);
+
 final accountSyncOperationsProvider = Provider<AccountSyncOperations>((ref) {
   return AccountSynchronizationService(
+    refreshDeviceCalendars: ref.watch(deviceCalendarRefreshProvider),
+    allowGoogle: ref.watch(buildConfigProvider).googleSetupAvailable,
     accounts: ref.watch(accountsRepositoryProvider),
     database: ref.watch(databaseProvider),
     requireNetwork: ref
@@ -388,7 +393,11 @@ final allAccountsSyncRunnerProvider = Provider<AllAccountsSyncRunner>((ref) {
   }
 
   return () async {
-    await ref.read(networkConnectivityMonitorProvider).requireNetwork();
+    // The device projection is also available offline. Remote transports
+    // still check connectivity inside the coordinated operation.
+    if (ref.read(deviceCalendarRefreshProvider) == null) {
+      await ref.read(networkConnectivityMonitorProvider).requireNetwork();
+    }
     await runAllSyncEligibleAccountSync(
       listSyncEligibleAccounts: ref
           .read(accountsRepositoryProvider)

@@ -416,6 +416,7 @@ class _AndroidSourceActions {
   }
 
   Future<void> _editCalendarSource(CalendarSourceEntity source) async {
+    if (source.provider == BusyProvider.google) return;
     if (source.provider == BusyProvider.webCal) {
       final subscriptions = await ref.read(webCalSubscriptionsProvider.future);
       final subscription = subscriptions
@@ -452,7 +453,6 @@ class _AndroidSourceActions {
                 onTap: () => Navigator.pop(context, 'refresh'),
               ),
               if ([
-                BusyProvider.google,
                 BusyProvider.microsoft,
                 BusyProvider.nextcloud,
               ].contains(source.provider))
@@ -466,12 +466,6 @@ class _AndroidSourceActions {
                   leading: const Icon(Icons.toggle_on_outlined),
                   title: Text(context.l10n.collectionSettings),
                   onTap: () => Navigator.pop(context, 'enablement'),
-                ),
-              if (source.provider == BusyProvider.google)
-                ListTile(
-                  leading: const Icon(Icons.visibility_outlined),
-                  title: Text(context.l10n.showInGoogleCalendarList),
-                  onTap: () => Navigator.pop(context, 'visibility'),
                 ),
               if (source.provider == BusyProvider.nextcloud &&
                   source.davCollectionId != null)
@@ -492,11 +486,12 @@ class _AndroidSourceActions {
                   title: Text(context.l10n.calendarColor),
                   onTap: () => Navigator.pop(context, 'color'),
                 ),
-              ListTile(
-                leading: const Icon(Icons.notifications_outlined),
-                title: Text(context.l10n.reminders),
-                onTap: () => Navigator.pop(context, 'reminders'),
-              ),
+              if (source.provider != BusyProvider.deviceCalendars)
+                ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: Text(context.l10n.reminders),
+                  onTap: () => Navigator.pop(context, 'reminders'),
+                ),
               if (source.provider == BusyProvider.nextcloud &&
                   source.davCollectionId != null)
                 ListTile(
@@ -574,17 +569,6 @@ class _AndroidSourceActions {
           return;
         }
         await _selectCalDavCollection(source.davCollectionId!);
-      } else if (action == 'visibility') {
-        if (!context.mounted) {
-          return;
-        }
-        await showModalBottomSheet<void>(
-          context: context,
-          showDragHandle: true,
-          builder: (_) => SafeArea(
-            child: AndroidCalendarProviderVisibility(source: source),
-          ),
-        );
       } else if (action == 'metadata') {
         if (!await _networkReady(source.accountId)) {
           return;
@@ -717,6 +701,7 @@ class _AndroidSourceActions {
     final account = accounts
         .where((item) => item.id == list.accountId)
         .firstOrNull;
+    if (account?.provider == BusyProvider.google) return;
     final davCapabilities = list.davCollectionId == null
         ? null
         : await ref.read(
@@ -870,17 +855,11 @@ class _AndroidSourceActions {
         }
         final confirmed = await _confirm(
           l10n.clearCompleted,
-          account.provider == BusyProvider.google
-              ? l10n.clearCompletedGoogleConfirmation(
-                  list.title,
-                  account.displayLabel,
-                  count,
-                )
-              : l10n.clearCompletedNextcloudConfirmation(
-                  list.title,
-                  account.displayLabel,
-                  count,
-                ),
+          l10n.clearCompletedNextcloudConfirmation(
+            list.title,
+            account.displayLabel,
+            count,
+          ),
           l10n.clearCompleted,
         );
         if (confirmed && context.mounted) {
@@ -1156,8 +1135,7 @@ class _AndroidSourceActions {
   }
 
   void _requestQueuedCalendarSync(CalendarSourceEntity source) {
-    if (source.provider != BusyProvider.google &&
-        source.provider != BusyProvider.microsoft) {
+    if (source.provider != BusyProvider.microsoft) {
       return;
     }
     ref
@@ -1245,170 +1223,5 @@ class _AndroidSourceActions {
     }
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
-  }
-}
-
-class AndroidCalendarProviderVisibility extends ConsumerStatefulWidget {
-  const AndroidCalendarProviderVisibility({
-    super.key,
-    required this.source,
-    this.showSourceName = true,
-  });
-  final CalendarSourceEntity source;
-  final bool showSourceName;
-  @override
-  ConsumerState<AndroidCalendarProviderVisibility> createState() =>
-      _AndroidCalendarProviderVisibilityState();
-}
-
-class _AndroidCalendarProviderVisibilityState
-    extends ConsumerState<AndroidCalendarProviderVisibility> {
-  bool _busy = false;
-  Future<void> _resolve(String id, String requestJson, bool discard) async {
-    if (_busy) {
-      return;
-    }
-    if (discard) {
-      final request = jsonDecode(requestJson) as Map;
-      final fields = [
-        if (request.containsKey('summary')) context.l10n.title,
-        if (request.containsKey('colorId') ||
-            request.containsKey('backgroundColor'))
-          context.l10n.calendarColor,
-        if (request.containsKey('hidden'))
-          context.l10n.showInGoogleCalendarList,
-      ];
-      final confirmed = await _AndroidSourceActions(context, ref)._confirm(
-        context.l10n.discardPendingOperation,
-        context.l10n.discardCalendarSettingsConfirmation(
-          widget.source.summary,
-          fields.map((f) => '• $f').join('\n'),
-        ),
-        context.l10n.discard,
-      );
-      if (!confirmed || !mounted) {
-        return;
-      }
-    }
-    setState(() => _busy = true);
-    try {
-      final service = ref.read(
-        pendingOpResolutionServiceForAccountProvider(widget.source.accountId),
-      );
-      if (discard) {
-        await service.discard(id);
-      } else {
-        await service.retryNow(id);
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final sources =
-        ref.watch(calendarSourcesStreamProvider).valueOrNull ??
-        const <CalendarSourceEntity>[];
-    final source =
-        sources.where((s) => s.id == widget.source.id).firstOrNull ??
-        widget.source;
-    final operation = ref.watch(calendarVisibilityOperationProvider(source.id));
-    final pending = operation.valueOrNull;
-    final failed =
-        pending != null &&
-        (pending.lastErrorCode != null ||
-            !['pending', 'in_progress'].contains(pending.state));
-    var hidden = source.hidden;
-    if (failed) {
-      final request = jsonDecode(pending.requestJson) as Map;
-      final previous = request[calendarPatchPreviousValuesKey];
-      final baseline = jsonDecode(pending.baselineRawJson ?? '{}') as Map;
-      hidden = previous is Map && previous['hidden'] is bool
-          ? previous['hidden'] as bool
-          : baseline['hidden'] == true;
-    }
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SwitchListTile(
-            title: Text(context.l10n.showInGoogleCalendarList),
-            subtitle: widget.showSourceName ? Text(source.summary) : null,
-            value: !hidden,
-            onChanged:
-                !source.capabilities.canChangeProviderVisibility ||
-                    failed ||
-                    _busy ||
-                    operation.isLoading ||
-                    operation.hasError
-                ? null
-                : (visible) async {
-                    setState(() => _busy = true);
-                    try {
-                      await ref
-                          .read(calendarRepositoryProvider)
-                          .setSourceProviderHidden(source.id, !visible);
-                      ref
-                          .read(
-                            pendingCalendarMutationSyncRequesterForAccountProvider(
-                              source.accountId,
-                            ),
-                          )
-                          .request();
-                    } on Object catch (error) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text('$error')));
-                      }
-                    } finally {
-                      if (mounted) {
-                        setState(() => _busy = false);
-                      }
-                    }
-                  },
-          ),
-          if (operation.isLoading || _busy) const LinearProgressIndicator(),
-          if (operation.hasError)
-            TextButton(
-              onPressed: () => ref.invalidate(
-                calendarVisibilityOperationProvider(source.id),
-              ),
-              child: Text(context.l10n.retry),
-            ),
-          if (pending != null)
-            Text(
-              failed
-                  ? context.l10n.calendarRemoteFailed
-                  : context.l10n.calendarRemotePending,
-            ),
-          if (failed)
-            Wrap(
-              children: [
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _resolve(pending.id, pending.requestJson, false),
-                  child: Text(context.l10n.retry),
-                ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _resolve(pending.id, pending.requestJson, true),
-                  child: Text(context.l10n.discard),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
   }
 }

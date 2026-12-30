@@ -356,6 +356,7 @@ final class CalendarEventReplay {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => null,
     };
     if (identity == null ||

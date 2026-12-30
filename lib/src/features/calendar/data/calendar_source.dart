@@ -16,6 +16,7 @@ class CalendarSourceEntity {
     required this.providerCalendarId,
     required this.summary,
     required this.selected,
+    this.supportsDeviceAlerts = false,
     this.remindersEnabled = true,
     required this.hidden,
     required this.readOnly,
@@ -51,6 +52,9 @@ class CalendarSourceEntity {
       providerCalendarId: row.providerCalendarId,
       summary: row.summary,
       selected: row.selected,
+      supportsDeviceAlerts:
+          row.provider == 'device_calendars' &&
+          calendarJsonMap(row.rawJson)['alerts'] == true,
       remindersEnabled: row.remindersEnabled,
       hidden: row.hidden,
       readOnly: row.readOnly,
@@ -96,6 +100,7 @@ class CalendarSourceEntity {
   final String providerCalendarId;
   final String summary;
   final bool selected;
+  final bool supportsDeviceAlerts;
   final bool remindersEnabled;
   final bool hidden;
   final bool readOnly;

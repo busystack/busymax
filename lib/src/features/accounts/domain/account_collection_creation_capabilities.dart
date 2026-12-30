@@ -125,6 +125,7 @@ AccountCollectionCreationModes accountCollectionCreationModes(
     taskListMode: TaskListCreationMode.genericDav,
   ),
   BusyProvider.appleICloud ||
+  BusyProvider.deviceCalendars ||
   BusyProvider.webCal => const AccountCollectionCreationModes(
     calendarMode: CalendarCollectionCreationMode.unavailable,
     taskListMode: TaskListCreationMode.unavailable,

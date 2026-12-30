@@ -12,7 +12,7 @@ enum RegistrationOrigin {
 }
 
 /// Ownership guidance only; Workspace and custom use the same Google client type.
-enum DesktopConnectionMethod { busyMax, googleWorkspace, custom }
+enum DesktopConnectionMethod { busyMax, custom }
 
 enum AuthorizationIntent { newConnection, reconnect, replaceRegistration }
 
@@ -81,10 +81,13 @@ final class RegistrationSummary {
   final String? authority;
   final bool transitionEligible;
   bool get showRetirementNotice =>
+      provider == BusyProvider.google &&
+          platform == AuthenticationPlatform.desktop &&
+          origin != RegistrationOrigin.userProvided ||
       transitionEligible &&
-      origin == RegistrationOrigin.retiringShared &&
-      !(provider == BusyProvider.google &&
-          platform == AuthenticationPlatform.android);
+          origin == RegistrationOrigin.retiringShared &&
+          !(provider == BusyProvider.google &&
+              platform == AuthenticationPlatform.android);
 }
 
 sealed class OAuthRegistration {
@@ -187,7 +190,14 @@ bool isUuid(String value) =>
 
 /// Opaque, single-use reference to configuration held by the auth layer.
 final class RegistrationHandle {
-  const RegistrationHandle(this.id, this.summary);
+  const RegistrationHandle(
+    this.id,
+    this.summary, {
+    this.calendar = true,
+    this.tasks = true,
+  });
+  final bool calendar;
+  final bool tasks;
   final String id;
   final RegistrationSummary summary;
 }

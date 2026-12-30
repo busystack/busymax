@@ -40,24 +40,8 @@ class BuildConfig {
       releaseMode: kReleaseMode,
     );
     return BuildConfig(
-      googleOAuthClientId: const String.fromEnvironment(
-        'GOOGLE_OAUTH_CLIENT_ID',
-      ),
-      googleOAuthClientSecret: const String.fromEnvironment(
-        'GOOGLE_OAUTH_CLIENT_SECRET',
-      ),
-      googleOAuthProjectId: const String.fromEnvironment(
-        'GOOGLE_OAUTH_PROJECT_ID',
-      ),
-      busyMaxGoogleOAuthClientId: const String.fromEnvironment(
-        'BUSYMAX_GOOGLE_OAUTH_CLIENT_ID',
-      ),
-      busyMaxGoogleOAuthClientSecret: const String.fromEnvironment(
-        'BUSYMAX_GOOGLE_OAUTH_CLIENT_SECRET',
-      ),
-      busyMaxGoogleOAuthProjectId: const String.fromEnvironment(
-        'BUSYMAX_GOOGLE_OAUTH_PROJECT_ID',
-      ),
+      googleOAuthClientId: '',
+      googleOAuthClientSecret: '',
       busyMaxMicrosoftOAuthClientId: const String.fromEnvironment(
         'BUSYMAX_MICROSOFT_OAUTH_CLIENT_ID',
       ),
@@ -121,7 +105,7 @@ class BuildConfig {
     );
   }
 
-  /// Android uses Google Identity Services and MSAL rather than embedded
+  /// Android uses CalendarContract and MSAL rather than embedded
   /// desktop OAuth client secrets or loopback redirect listeners.
   factory BuildConfig.forAndroid() {
     final environment = BuildConfig.fromEnvironment();
@@ -169,19 +153,12 @@ class BuildConfig {
   final bool useFakeProviderData;
   final BusyMaxDemoTheme demoTheme;
 
-  /// Google setup uses the managed or user-provided Desktop registration.
-  bool get googleSetupAvailable => true;
+  /// Google setup imports a Desktop registration.
+  bool get googleSetupAvailable => !androidNativeAuthorization;
   bool get microsoftSetupAvailable => !useFakeProviderData;
 
-  /// Explicitly designated desktop registrations. Original Google values remain
-  /// reserved for establishing legacy account bindings, including on Android.
-  bool get hasBusyMaxGoogleRegistration =>
-      !androidNativeAuthorization &&
-      validGoogleDesktopConfiguration(
-        clientId: busyMaxGoogleOAuthClientId,
-        clientSecret: busyMaxGoogleOAuthClientSecret,
-        projectId: busyMaxGoogleOAuthProjectId,
-      );
+  // Retained for legacy configuration readers. Google never uses build credentials.
+  bool get hasBusyMaxGoogleRegistration => false;
   bool get hasBusyMaxMicrosoftRegistration =>
       !androidNativeAuthorization &&
       validMicrosoftDesktopConfiguration(
@@ -203,10 +180,7 @@ class BuildConfig {
         authorityTenant: microsoftDesktopAuthorityTenant,
       );
 
-  bool get hasGoogleOAuthClientId =>
-      useFakeProviderData ||
-      androidNativeAuthorization ||
-      googleOAuthClientId.trim().isNotEmpty;
+  bool get hasGoogleOAuthClientId => useFakeProviderData;
   bool get hasMicrosoftOAuthClientId =>
       !useFakeProviderData &&
       (androidNativeAuthorization || microsoftOAuthClientId.trim().isNotEmpty);
@@ -226,8 +200,6 @@ class BuildConfig {
 
     return 'Missing provider configuration. Run the platform entrypoint with '
         'at least one provider:\n'
-        '--dart-define=GOOGLE_OAUTH_CLIENT_ID=<desktop-client-id> '
-        '--dart-define=GOOGLE_OAUTH_CLIENT_SECRET=<desktop-client-secret> '
         '--dart-define=MICROSOFT_OAUTH_CLIENT_ID=<public-client-id>';
   }
 

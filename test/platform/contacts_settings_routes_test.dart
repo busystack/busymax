@@ -528,6 +528,14 @@ void main() {
             await tester.tap(entry);
             await settle(tester);
           }
+          if (!windows && provider == BusyProvider.google) {
+            expect(find.text('Enable contact suggestions'), findsNothing);
+            expect(find.text('Export'), findsOneWidget);
+            expect(find.text('Device calendars'), findsOneWidget);
+            await tester.pumpWidget(const SizedBox());
+            await settle(tester);
+            return;
+          }
           expect(
             find.text(
               'Use cached contacts from this account when adding event guests.',

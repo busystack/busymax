@@ -18,6 +18,7 @@ enum RecurringEventMutationScope {
 }
 
 bool supportsThisAndFollowingEventMutation(BusyProvider provider) =>
+    provider != BusyProvider.deviceCalendars &&
     provider != BusyProvider.microsoft;
 
 /// BusyMax matches guest addresses case-insensitively while retaining the
@@ -255,7 +256,8 @@ class EventEditorDraft {
         ? (body?['content']?.toString())
         : null;
     final isOrganizer = switch (detail.provider) {
-      BusyProvider.google => _jsonBool(organizer?['self']),
+      BusyProvider.google ||
+      BusyProvider.deviceCalendars => _jsonBool(organizer?['self']),
       BusyProvider.microsoft => _jsonBool(raw['isOrganizer']),
       BusyProvider.nextcloud ||
       BusyProvider.caldav => _jsonBool(raw['isOrganizer']),
@@ -270,6 +272,7 @@ class EventEditorDraft {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => null,
     };
 

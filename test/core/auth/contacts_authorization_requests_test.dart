@@ -186,7 +186,7 @@ void main() {
               : 'microsoft:ms-user';
           if (action != 'first-sign-in') {
             if (provider == BusyProvider.google) {
-              await h.seed();
+              await h.seed(imported: true);
             } else {
               await h.seedMicrosoft(shared: false);
             }
@@ -271,7 +271,19 @@ void main() {
           expect(params['redirect_uri'], startsWith('http://'));
           expect(params, isNot(contains('include_granted_scopes')));
           if (provider == BusyProvider.google) {
-            expect(requested, containsAll(googleBusyMaxOAuthScope.split(' ')));
+            expect(
+              requested,
+              containsAll([
+                'openid',
+                'email',
+                'profile',
+                googleCalendarReadWriteScope,
+              ]),
+            );
+            expect(
+              requested.contains(googleTasksReadWriteScope),
+              action == 'first-sign-in',
+            );
             expect(requested, isNot(contains(googleContactsWriteScope)));
             expect(
               requested.contains(googleContactsReadScope),

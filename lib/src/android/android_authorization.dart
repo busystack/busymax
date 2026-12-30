@@ -20,20 +20,11 @@ import '../config/build_config.dart';
 import '../core/auth/account_token_broker.dart';
 import '../core/auth/oauth_models.dart';
 import '../core/secrets/secret_store.dart';
-import '../google_tasks/api/google_tasks_api_surface.dart';
 import '../google_tasks/oauth/oauth_service.dart';
 import '../microsoft_todo/api/microsoft_todo_api_models.dart';
 import '../microsoft_todo/oauth/microsoft_oauth_service.dart';
 import '../calendar_providers/calendar_provider_capabilities.dart';
 import '../providers/busy_provider.dart';
-
-const _googleScopes = <String>[
-  'openid',
-  'email',
-  'profile',
-  googleTasksReadWriteScope,
-  googleCalendarReadWriteScope,
-];
 
 const _microsoftNativeScopes = <String>[
   'User.Read',
@@ -71,14 +62,12 @@ String? microsoftTenantIdFromAuthority(String? authority) {
 final class AndroidAuthorizationBroker
     implements
         OAuthGateway,
-        GoogleConnectionGateway,
         RegistrationBindingResolver,
         MicrosoftConnectionGateway,
         MicrosoftOAuthGateway,
         MicrosoftSharedCalendarAuthorization,
         MicrosoftCategoryAuthorization,
         MicrosoftContactsAuthorization,
-        GoogleContactsAuthorization,
         AccountTokenBroker,
         ContactsAuthorizationBroker,
         MicrosoftGraphAuthorizationBroker {
@@ -123,122 +112,15 @@ final class AndroidAuthorizationBroker
   @override
   Future<String?> get activeAccountId => _secretStore.readActiveAccountId();
 
+  // OAuthGateway remains a dependency of shared session and removal code.
+  static const _retired = OAuthException(
+    'OAuthRegistrationUnavailable',
+    'Direct Google accounts are retired on Android.',
+  );
   @override
-  Future<OAuthTokenSet?> readActiveTokenSet() async {
-    final accountId = await activeAccountId;
-    if (accountId == null || !accountId.startsWith('google:')) return null;
-    return _googleToken(accountId);
-  }
-
+  Future<OAuthTokenSet?> readActiveTokenSet() async => null;
   @override
-  Future<OAuthSignInResult> signIn({String? loginHint}) =>
-      connectGoogle(const AuthorizationRequest.newConnection(null));
-  @override
-  Future<OAuthSignInResult> connectGoogle(AuthorizationRequest request) {
-    final attempt = _attempts.begin(_nowUtc, request.cancellation);
-    return _connectGoogle(request, attempt, const <String>[]).catchError((
-      Object error,
-      StackTrace stack,
-    ) {
-      attempt.cancel();
-      _attempts.finish(attempt);
-      Error.throwWithStackTrace(error, stack);
-    });
-  }
-
-  Future<OAuthSignInResult> _connectGoogle(
-    AuthorizationRequest request,
-    AuthorizationAttempt attempt,
-    List<String> optional,
-  ) async {
-    if (request.registration != null ||
-        request.intent == AuthorizationIntent.replaceRegistration) {
-      throw const OAuthException(
-        'OAuthConfigurationRejected',
-        'Google Android uses its native package/signature registration. Desktop configuration cannot replace it.',
-      );
-    }
-    if (persistence == null) {
-      throw const OAuthException(
-        'OAuthConfigurationRejected',
-        'Account storage is unavailable.',
-      );
-    }
-    attempt.check();
-    await attempt.wait(persistence!.recover());
-    final cancellation = attempt.cancellation;
-    final target = request.accountId;
-    final previous = target == null
-        ? null
-        : await nativeCredential(target, BusyProvider.google);
-    var expected = target == null
-        ? 0
-        : await attempt.wait(persistence!.generation(target));
-    try {
-      final native = await _boundedNative(
-        attempt,
-        () async => _platform.authorizeGoogleInteractively(
-          scopes: {
-            ..._googleScopes,
-            ...optional,
-            ...await _existingOptionalScopes(target, BusyProvider.google),
-          }.toList(),
-          authorizationAttemptId: attempt.id,
-        ),
-      );
-      final tokens = _tokenSet(native);
-      _requireSilentScopes(BusyProvider.google, tokens, candidate: true);
-      if (!optional.every(
-        (scope) =>
-            tokens.scopes.contains(scope) ||
-            scope == googleContactsReadScope &&
-                tokens.scopes.contains(googleContactsWriteScope),
-      )) {
-        throw const OAuthException(
-          'OAuthMissingRequiredScope',
-          'The requested Google Contacts permission was not granted.',
-        );
-      }
-      final user = await fetchUserInfo(tokens, cancellation: cancellation);
-      final subject = user?.subject;
-      if (subject == null || subject.isEmpty) {
-        throw const OAuthException(
-          'OAuthIdentityUnavailable',
-          'Google account identity could not be verified.',
-        );
-      }
-      if (previous != null && previous.subject != subject) {
-        throw const OAuthException(
-          'OAuthWrongAccount',
-          'Authorize the selected Google account.',
-        );
-      }
-      final id = target ?? 'google:$subject';
-      if (target == null) expected = await persistence!.generation(id);
-      await _rejectDuplicate(target, id, subject, BusyProvider.google);
-      final candidate = GoogleAndroidCredential(
-        nativeAccountId: native.nativeAccountId,
-        subject: subject,
-        generation: expected + 1,
-        username: native.username ?? user?.email,
-      );
-      return OAuthSignInResult(
-        accountId: id,
-        tokenSet: tokens,
-        user: user,
-        commit: _nativeCommit(
-          id,
-          expected,
-          attempt,
-          candidate,
-          target != null,
-          tokens,
-        ),
-      );
-    } on PlatformException catch (error) {
-      throw _oauthError(error, provider: 'Google');
-    }
-  }
+  Future<OAuthSignInResult> signIn({String? loginHint}) async => throw _retired;
 
   @override
   Future<MicrosoftOAuthSignInResult> signInWithMicrosoft() =>
@@ -488,6 +370,7 @@ final class AndroidAuthorizationBroker
     String id,
     BusyProvider provider,
   ) async {
+    if (provider != BusyProvider.microsoft) throw _retired;
     final record =
         await (persistence?.readCurrentCredential(id) ??
             _secretStore.readCredential(id));
@@ -542,14 +425,7 @@ final class AndroidAuthorizationBroker
     }
     final generation = await store.generation(id);
     final NativeOAuthCredential candidate;
-    if (provider == BusyProvider.google) {
-      candidate = GoogleAndroidCredential(
-        nativeAccountId: binding.nativeAccountId,
-        subject: row.providerAccountId,
-        generation: generation,
-        username: binding.username,
-      );
-    } else {
+    {
       if (binding.clientId == null ||
           row.tenantId == null ||
           !binding.originalRegistration) {
@@ -752,47 +628,6 @@ final class AndroidAuthorizationBroker
   }
 
   @override
-  Future<void> authorizeGoogleContacts(
-    String id, {
-    AuthorizationCancellation? cancellation,
-    Future<void> Function()? persistContacts,
-    bool forceAuthorization = false,
-  }) async {
-    final attempt = _attempts.begin(_nowUtc, cancellation);
-    NativeOAuthCredential? current;
-    const scope = googleContactsReadScope;
-    try {
-      current = await attempt.wait(nativeCredential(id, BusyProvider.google));
-      if (!forceAuthorization &&
-          await _parentConnected(id) &&
-          await _persistExistingContacts(
-            id,
-            current!,
-            attempt,
-            persistContacts,
-          )) {
-        attempt.committed();
-        return;
-      }
-      final result = await _connectGoogle(
-        AuthorizationRequest.reconnect(id),
-        attempt,
-        <String>[scope],
-      );
-      await result.commit!(persistContacts ?? () async {});
-    } on OAuthException catch (error) {
-      if (current == null) rethrow;
-      throw AuthorizationScopedOAuthException(
-        accountId: id,
-        generation: current.generation,
-        cause: error,
-      );
-    } finally {
-      _attempts.finish(attempt);
-    }
-  }
-
-  @override
   Future<void> authorizeMicrosoftContacts(
     String id, {
     AuthorizationCancellation? cancellation,
@@ -814,12 +649,6 @@ final class AndroidAuthorizationBroker
     Future<void> Function()? persistContacts,
     bool forceAuthorization = false,
   }) => switch (provider) {
-    BusyProvider.google => authorizeGoogleContacts(
-      accountId,
-      cancellation: cancellation,
-      persistContacts: persistContacts,
-      forceAuthorization: forceAuthorization,
-    ),
     BusyProvider.microsoft => authorizeMicrosoftContacts(
       accountId,
       cancellation: cancellation,
@@ -899,13 +728,6 @@ final class AndroidAuthorizationBroker
         .split(RegExp(r'\s+'))
         .map(_storedScope)
         .toSet();
-    if (provider == BusyProvider.google) {
-      return [
-        if (scopes.contains(googleContactsReadScope) ||
-            scopes.contains(googleContactsWriteScope))
-          googleContactsReadScope,
-      ];
-    }
     return [
       if (scopes.contains(microsoftSharedCalendarScope))
         _microsoftSharedNativeScope,
@@ -924,15 +746,9 @@ final class AndroidAuthorizationBroker
     Future<void> Function()? persistContacts,
   ) async {
     final optional = await _existingOptionalScopes(id, current.provider);
-    final readScope = current.provider == BusyProvider.google
-        ? googleContactsReadScope
-        : _microsoftContactsReadNativeScope;
+    const readScope = _microsoftContactsReadNativeScope;
     if (!optional.contains(readScope)) return false;
-    final native = await attempt.wait(
-      current.provider == BusyProvider.google
-          ? _googleContactsToken(id)
-          : _microsoftContactsToken(id),
-    );
+    final native = await attempt.wait(_microsoftContactsToken(id));
     final store = persistence!;
     await store.run(id, () async {
       attempt.check();
@@ -952,21 +768,8 @@ final class AndroidAuthorizationBroker
   }
 
   @override
-  Future<GoogleUserInfo?> fetchUserInfo(
-    OAuthTokenSet tokenSet, {
-    Future<void>? cancellation,
-  }) async {
-    final response = await boundedHttpRequest(
-      _httpClient,
-      'GET',
-      Uri.https('openidconnect.googleapis.com', '/v1/userinfo'),
-      cancellation: cancellation,
-      headers: {'Authorization': 'Bearer ${tokenSet.accessToken}'},
-    );
-    if (response.statusCode < 200 || response.statusCode >= 300) return null;
-    final decoded = decodeOAuthProviderObject(response.body);
-    return GoogleUserInfo.fromJson(decoded);
-  }
+  Future<GoogleUserInfo?> fetchUserInfo(OAuthTokenSet tokenSet) async =>
+      throw _retired;
 
   Future<MicrosoftTodoUserDto> _microsoftMe(
     String accessToken, {
@@ -1000,18 +803,13 @@ final class AndroidAuthorizationBroker
     BusyProvider provider,
     String accountId,
   ) async {
+    if (provider == BusyProvider.google) throw _retired;
     try {
       final current = persistence == null
           ? null
           : await nativeCredential(accountId, provider);
       final microsoft = current is MicrosoftAndroidCredential ? current : null;
       final token = switch (provider) {
-        BusyProvider.google => await _boundedSilent(
-          _platform.authorizeGoogleSilently(
-            accountId: accountId,
-            scopes: _googleScopes,
-          ),
-        ),
         BusyProvider.microsoft => await _boundedSilent(
           _microsoftSilentToken(
             accountId: accountId,
@@ -1115,47 +913,12 @@ final class AndroidAuthorizationBroker
     String accountId, {
     String? claims,
   }) => switch (provider) {
-    BusyProvider.google => googleContactsAuthorizationHeader(accountId),
     BusyProvider.microsoft => microsoftContactsAuthorizationHeader(
       accountId,
       claims: claims,
     ),
     _ => throw StateError('$provider does not use OAuth contacts access.'),
   };
-
-  @override
-  Future<String> googleContactsAuthorizationHeader(String accountId) async =>
-      'Bearer ${(await _googleContactsToken(accountId)).accessToken}';
-
-  Future<AndroidAuthorizationToken> _googleContactsToken(
-    String accountId,
-  ) async {
-    try {
-      final current = persistence == null
-          ? null
-          : await nativeCredential(accountId, BusyProvider.google);
-      const requiredScope = googleContactsReadScope;
-      final native = await _boundedSilent(
-        _platform.authorizeGoogleSilently(
-          accountId: accountId,
-          scopes: [..._googleScopes, requiredScope],
-        ),
-      );
-      final tokenSet = _tokenSet(native);
-      _requireSilentScopes(BusyProvider.google, tokenSet);
-      if (!tokenSet.scopes.contains(requiredScope) &&
-          !tokenSet.scopes.contains(googleContactsWriteScope)) {
-        throw const OAuthException(
-          'OAuthContactsConsentRequired',
-          'Google Contacts permission must be granted for this account.',
-        );
-      }
-      await _acceptNativeToken(accountId, current, native);
-      return native;
-    } on PlatformException catch (error) {
-      throw _silentOAuthError(error, provider: BusyProvider.google);
-    }
-  }
 
   @override
   Future<String> microsoftContactsAuthorizationHeader(
@@ -1312,7 +1075,7 @@ final class AndroidAuthorizationBroker
     BusyProvider provider,
     String accountId,
   ) async {
-    final rejected = _lastAccessTokens.remove(accountId);
+    _lastAccessTokens.remove(accountId);
     if (provider == BusyProvider.microsoft) {
       // Refresh the retry's exact native request, including its optional scopes
       // and claims. Acquiring an ordinary token here could leave that request
@@ -1323,30 +1086,7 @@ final class AndroidAuthorizationBroker
       _microsoftRefreshedRequests.remove(accountId);
       return;
     }
-    if (provider == BusyProvider.google && rejected != null) {
-      await _platform.clearRejectedToken(rejected);
-    }
-    await authorizationHeader(provider, accountId);
-  }
-
-  Future<OAuthTokenSet> _googleToken(String accountId) async {
-    try {
-      final current = persistence == null
-          ? null
-          : await nativeCredential(accountId, BusyProvider.google);
-      final native = await _boundedSilent(
-        _platform.authorizeGoogleSilently(
-          accountId: accountId,
-          scopes: _googleScopes,
-        ),
-      );
-      final tokenSet = _tokenSet(native);
-      _requireSilentScopes(BusyProvider.google, tokenSet);
-      await _acceptNativeToken(accountId, current, native);
-      return tokenSet;
-    } on PlatformException catch (error) {
-      throw _silentOAuthError(error, provider: BusyProvider.google);
-    }
+    throw _retired;
   }
 
   Future<void> _acceptNativeToken(
@@ -1391,35 +1131,12 @@ final class AndroidAuthorizationBroker
   }
 
   @override
-  Future<OAuthTokenSet> refreshActiveToken() async {
-    final accountId = await activeAccountId;
-    if (accountId == null) {
-      throw const OAuthException(
-        'OAuthMissingToken',
-        'No Google account is active.',
-      );
-    }
-    await recoverUnauthorized(BusyProvider.google, accountId);
-    return _googleToken(accountId);
-  }
-
+  Future<OAuthTokenSet> refreshActiveToken() async => throw _retired;
   @override
-  Future<void> revokeAndSignOutAccount(String accountId) async {
-    await _platform.removeAuthorization(
-      provider: BusyProvider.google.storageValue,
-      accountId: accountId,
-      revoke: true,
-    );
-    await clearLocalSession(accountId: accountId);
-  }
-
+  Future<void> revokeAndSignOutAccount(String accountId) async =>
+      throw _retired;
   @override
-  Future<void> revokeAuthorization(String accountId) =>
-      _platform.removeAuthorization(
-        provider: BusyProvider.google.storageValue,
-        accountId: accountId,
-        revoke: true,
-      );
+  Future<void> revokeAuthorization(String accountId) async => throw _retired;
 
   @override
   Future<void> clearLocalSession({String? accountId}) async {
@@ -1477,9 +1194,6 @@ final class AndroidAuthorizationBroker
   }) {
     final granted = tokenSet.scopes;
     final complete = switch (provider) {
-      BusyProvider.google =>
-        granted.contains(googleTasksReadWriteScope) &&
-            granted.contains(googleCalendarReadWriteScope),
       BusyProvider.microsoft => _microsoftStoredScopes.every(granted.contains),
       _ => true,
     };

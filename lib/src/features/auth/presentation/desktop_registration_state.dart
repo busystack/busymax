@@ -35,6 +35,9 @@ abstract class DesktopRegistrationState<T extends DesktopRegistrationDialog>
   @override
   void initState() {
     super.initState();
+    if (widget.provider == BusyProvider.google) {
+      wizard.page = RegistrationWizardPage.configuration;
+    }
     setup.addListener(changed);
   }
 
@@ -60,12 +63,16 @@ abstract class DesktopRegistrationState<T extends DesktopRegistrationDialog>
 
   void back() {
     final target = wizard.previousPage;
-    if (target != null) navigate(target);
+    if (target != null && canGoBack) navigate(target);
   }
 
-  bool get sharedAvailable => widget.provider == BusyProvider.google
-      ? setup.staging.config.hasBusyMaxGoogleRegistration
-      : setup.staging.config.hasMicrosoftDesktopConnection;
+  bool get canGoBack =>
+      wizard.page == RegistrationWizardPage.instructions ||
+      widget.provider == BusyProvider.microsoft &&
+          wizard.page == RegistrationWizardPage.configuration;
+  bool get sharedAvailable =>
+      widget.provider == BusyProvider.microsoft &&
+      setup.staging.config.hasMicrosoftDesktopConnection;
 
   void connectWithBusyMax() {
     final selected = setup.connectWithBusyMax();

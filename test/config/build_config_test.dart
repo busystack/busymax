@@ -15,7 +15,7 @@ void main() {
       originalsOnly.microsoftOAuthClientId,
     );
     final configured = syntheticDesktopConfig();
-    expect(configured.hasBusyMaxGoogleRegistration, isTrue);
+    expect(configured.hasBusyMaxGoogleRegistration, isFalse);
     expect(configured.hasBusyMaxMicrosoftRegistration, isTrue);
     expect(configured.googleOAuthClientId, originalsOnly.googleOAuthClientId);
     expect(

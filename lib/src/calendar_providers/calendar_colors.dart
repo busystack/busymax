@@ -45,7 +45,9 @@ List<CalendarColorChoice> calendarColorChoices(BusyProvider provider) {
     BusyProvider.nextcloud ||
     BusyProvider.caldav => googleCalendarColorChoices,
     BusyProvider.microsoft => microsoftCalendarColorChoices,
-    BusyProvider.appleICloud || BusyProvider.webCal => const [],
+    BusyProvider.appleICloud ||
+    BusyProvider.deviceCalendars ||
+    BusyProvider.webCal => const [],
   };
 }
 

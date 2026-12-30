@@ -47,8 +47,6 @@ android {
 
     defaultConfig {
         minSdk = 24
-        manifestPlaceholders["busymaxMsalRedirectHost"] = "io.busystack.busymax"
-        manifestPlaceholders["busymaxMsalSignatureHash"] = "not-configured"
     }
 
     testOptions {
@@ -76,7 +74,6 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core:1.19.0")
-    implementation("com.google.android.gms:play-services-auth:21.5.0")
     implementation("com.microsoft.identity.client:msal:8.4.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.mockito:mockito-core:5.24.0")

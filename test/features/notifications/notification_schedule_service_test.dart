@@ -1142,6 +1142,9 @@ Future<void> _insertAccount(
             BusyProvider.google => 'https://accounts.google.com',
             BusyProvider.appleICloud => 'https://caldav.icloud.com',
             BusyProvider.nextcloud => 'https://cloud.example.com',
+            BusyProvider.deviceCalendars => throw UnsupportedError(
+              'Use a device fixture',
+            ),
             BusyProvider.webCal => 'https://calendar.example.com',
             BusyProvider.caldav => 'https://dav.example.com/',
           },
@@ -1150,6 +1153,9 @@ Future<void> _insertAccount(
             BusyProvider.google || BusyProvider.microsoft => 'oauth',
             BusyProvider.appleICloud => 'apple_app_specific_password',
             BusyProvider.nextcloud => 'nextcloud_app_password',
+            BusyProvider.deviceCalendars => throw UnsupportedError(
+              'Use a device fixture',
+            ),
             BusyProvider.webCal => 'webcal_subscription',
             BusyProvider.caldav => 'caldav_password',
           },

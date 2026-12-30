@@ -66,7 +66,7 @@ class RetryingHttpClient extends http.BaseClient {
           ),
         ]);
         var quota = false;
-        if (response.statusCode == 403 &&
+        if ((response.statusCode == 403 || response.statusCode == 429) &&
             const {
               'www.googleapis.com',
               'tasks.googleapis.com',
@@ -90,11 +90,15 @@ class RetryingHttpClient extends http.BaseClient {
           } finally {
             await iterator.cancel();
           }
-          quota = isGoogleQuotaResponse(
-            403,
+          final limit = googleLimit(
+            response.statusCode,
             utf8.decode(bytes, allowMalformed: true),
           );
           response = _buffered(response, bytes);
+          if (limit == GoogleLimit.daily || limit == GoogleLimit.operational) {
+            return finish(response);
+          }
+          quota = limit == GoogleLimit.rate;
         }
         if (!(response.statusCode == 429 ||
                 response.statusCode >= 500 ||

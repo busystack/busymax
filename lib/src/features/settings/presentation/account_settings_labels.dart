@@ -108,6 +108,7 @@ String accountProviderLabel(BuildContext context, BusyProvider provider) {
     BusyProvider.microsoft => context.l10n.microsoftProvider,
     BusyProvider.appleICloud => context.l10n.appleICloudProvider,
     BusyProvider.nextcloud => context.l10n.nextcloudProvider,
+    BusyProvider.deviceCalendars => context.l10n.deviceCalendars,
     BusyProvider.webCal => 'WebCal',
     BusyProvider.caldav => 'CalDAV',
   };
@@ -117,6 +118,7 @@ String accountConnectionIssueMessage(
   BuildContext context,
   AccountEntity account,
 ) => switch (account.connectionState) {
+  AccountConnectionState.retired => context.l10n.googleRetired,
   AccountConnectionState.reauthenticationRequired =>
     account.provider == BusyProvider.google
         ? context.l10n.googleReconnectRequired
@@ -135,6 +137,7 @@ String accountConnectionStateLabel(
   BuildContext context,
   AccountEntity account,
 ) => switch (account.connectionState) {
+  AccountConnectionState.retired => context.l10n.googleRetired,
   AccountConnectionState.connected => context.l10n.davConnected,
   AccountConnectionState.connecting => context.l10n.davConnecting,
   AccountConnectionState.reauthenticationRequired =>

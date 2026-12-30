@@ -204,6 +204,26 @@ void main() {
               "CREATE TRIGGER reject_contact_link BEFORE INSERT ON bm_contact_account_links BEGIN SELECT RAISE(ABORT,'fixture persistence'); END",
             );
           }
+          if (provider == BusyProvider.google) {
+            calls.clear();
+            await expectLater(
+              controller.enableLinkedContacts(id),
+              throwsA(isA<Object>()),
+            );
+            expect(
+              calls.where((c) => c.method.startsWith('authorize')),
+              isEmpty,
+            );
+            expect(
+              await contactStore.read((tx) => tx.account('contacts:$id')),
+              isNull,
+            );
+            expect(
+              (await accounts.accountById(id))!.grantedScopes,
+              initial.join(' '),
+            );
+            return;
+          }
           final failed = [
             'partial',
             'wrong-account',

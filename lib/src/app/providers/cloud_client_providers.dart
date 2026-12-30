@@ -26,6 +26,9 @@ import 'runtime_providers.dart';
 final googleTasksApiClientForAccountProvider =
     Provider.family<TaskRemoteClient, String>((ref, accountId) {
       final config = ref.watch(buildConfigProvider);
+      if (!config.googleSetupAvailable) {
+        throw UnsupportedError('Google Tasks is unavailable on Android.');
+      }
       return GoogleTasksRestApiClient(
         httpClient: ref.watch(retryingHttpClientProvider),
         baseUri: Uri.parse(config.googleApiBaseUrl),
@@ -41,6 +44,9 @@ final googleTasksApiClientForAccountProvider =
 final googleCalendarApiClientForAccountProvider =
     Provider.family<GoogleCalendarApiClient, String>((ref, accountId) {
       final config = ref.watch(buildConfigProvider);
+      if (!config.googleSetupAvailable) {
+        throw UnsupportedError('Google Calendar is unavailable on Android.');
+      }
       return GoogleCalendarApiClient(
         httpClient: ref.watch(retryingHttpClientProvider),
         baseUri: Uri.parse(config.googleApiBaseUrl),
@@ -270,6 +276,11 @@ final taskRemoteApiClientForAccountProvider =
       if (account == null) {
         return null;
       }
+      if (account.provider == BusyProvider.google &&
+          (!ref.watch(buildConfigProvider).googleSetupAvailable ||
+              !account.isSyncEligible)) {
+        return null;
+      }
       return switch (account.provider) {
         BusyProvider.microsoft => ref.watch(
           microsoftTodoTaskRemoteClientForAccountProvider(accountId),
@@ -280,6 +291,7 @@ final taskRemoteApiClientForAccountProvider =
         BusyProvider.appleICloud ||
         BusyProvider.nextcloud ||
         BusyProvider.caldav ||
+        BusyProvider.deviceCalendars ||
         BusyProvider.webCal => null,
       };
     });
@@ -295,6 +307,11 @@ final calendarRemoteApiClientForAccountProvider =
         }
       }
       if (account == null) return null;
+      if (account.provider == BusyProvider.google &&
+          (!ref.watch(buildConfigProvider).googleSetupAvailable ||
+              !account.isSyncEligible)) {
+        return null;
+      }
       return switch (account.provider) {
         BusyProvider.google => ref.watch(
           googleCalendarApiClientForAccountProvider(accountId),
@@ -305,6 +322,7 @@ final calendarRemoteApiClientForAccountProvider =
         BusyProvider.appleICloud ||
         BusyProvider.nextcloud ||
         BusyProvider.caldav ||
+        BusyProvider.deviceCalendars ||
         BusyProvider.webCal => null,
       };
     });

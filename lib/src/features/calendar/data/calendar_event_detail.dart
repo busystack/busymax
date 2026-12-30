@@ -180,6 +180,7 @@ final class CalendarEventDetail {
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars => providerOriginalStartKey != null,
       BusyProvider.webCal =>
         _hasProjectedIcalRecurrence(recurrence) ||
             (recurrenceIdKey?.trim().isNotEmpty ?? false),

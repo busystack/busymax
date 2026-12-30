@@ -14,6 +14,7 @@ void main() {
       BusyProvider.nextcloud,
       BusyProvider.webCal,
       BusyProvider.caldav,
+      BusyProvider.deviceCalendars,
     ]);
     expect(BusyProvider.values.map((provider) => provider.storageValue), [
       'google',
@@ -22,6 +23,7 @@ void main() {
       'nextcloud',
       'webcal',
       'caldav',
+      'device_calendars',
     ]);
   });
 

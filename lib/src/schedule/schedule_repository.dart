@@ -10,6 +10,7 @@ import 'package:busymax/src/providers/busy_provider.dart';
 import '../core/time/provider_date_time.dart';
 import '../features/maps/domain/geographic_point.dart';
 import '../calendar_providers/calendar_colors.dart';
+import '../calendar_providers/calendar_provider_capabilities.dart';
 import '../calendar_providers/calendar_description.dart';
 import '../microsoft_calendar/microsoft_shared_calendar_address.dart';
 import '../core/time/stored_temporal_projection.dart';
@@ -783,7 +784,11 @@ class ScheduleRepository {
                   sourceRaw['canViewPrivateItems'] != true));
       final isOrganizer = _eventIsOrganizer(provider, organizer, raw);
       final sourceWritable =
-          source != null && !source.readOnly && !source.isDeleted;
+          (provider != BusyProvider.deviceCalendars ||
+              deviceEventAllowsMutation(raw)) &&
+          source != null &&
+          !source.readOnly &&
+          !source.isDeleted;
       final collection = row.readTableOrNull(_database.davCollections);
       final implicitScheduling = davUsesImplicitScheduling(
         row.readTableOrNull(_database.davAccountServices),
@@ -909,6 +914,8 @@ class ScheduleRepository {
                 ),
             canDelete:
                 !restrictedPrivate &&
+                (provider != BusyProvider.deviceCalendars ||
+                    deviceEventAllowsMutation(raw, delete: true)) &&
                 (provider.isDav
                     ? davCapabilities?.canAttemptDeleteEvent == true &&
                           source?.isDeleted == false
@@ -1072,7 +1079,8 @@ bool? _eventIsOrganizer(
   Map<String, Object?> raw,
 ) {
   return switch (provider) {
-    BusyProvider.google => organizer?['self'] as bool?,
+    BusyProvider.google ||
+    BusyProvider.deviceCalendars => organizer?['self'] as bool?,
     BusyProvider.microsoft ||
     BusyProvider.caldav ||
     BusyProvider.nextcloud => raw['isOrganizer'] as bool?,
@@ -1149,6 +1157,7 @@ String? _eventJoinMeetingUrl(
     BusyProvider.nextcloud => _nextcloudConferenceUrl(raw),
     BusyProvider.appleICloud ||
     BusyProvider.caldav ||
+    BusyProvider.deviceCalendars ||
     BusyProvider.webCal => null,
   };
   return _isWebUrl(fallback) ? fallback : null;
@@ -1209,6 +1218,7 @@ List<int> _eventReminderMinutes(
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => switch (map['minutes'] ?? map['overrides']) {
         final List<Object?> values => values,
         final int value => [value],

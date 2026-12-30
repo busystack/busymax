@@ -2913,6 +2913,9 @@ Future<void> _insertScheduleAccount(
             BusyProvider.google || BusyProvider.microsoft => 'oauth',
             BusyProvider.appleICloud => 'apple_app_specific_password',
             BusyProvider.nextcloud => 'nextcloud_app_password',
+            BusyProvider.deviceCalendars => throw UnsupportedError(
+              'Use a device fixture',
+            ),
             BusyProvider.webCal => 'webcal_subscription',
             BusyProvider.caldav => 'caldav_password',
           },

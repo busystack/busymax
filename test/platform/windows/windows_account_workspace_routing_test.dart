@@ -85,8 +85,6 @@ void main() {
   );
 
   for (final choice in [
-    (BusyProvider.google, DesktopConnectionMethod.busyMax),
-    (BusyProvider.google, DesktopConnectionMethod.googleWorkspace),
     (BusyProvider.google, DesktopConnectionMethod.custom),
     (BusyProvider.microsoft, DesktopConnectionMethod.busyMax),
     (BusyProvider.microsoft, DesktopConnectionMethod.custom),
@@ -115,23 +113,28 @@ void main() {
         find.text(
           'On the Google permissions screen, select both Calendar and Tasks permissions.',
         ),
-        provider == BusyProvider.google ? findsOneWidget : findsNothing,
+        findsNothing,
       );
       expect(
         find.byKey(const ValueKey('registration-authorize')),
-        findsNothing,
+        provider == BusyProvider.google ? findsOneWidget : findsNothing,
       );
       if (method == DesktopConnectionMethod.busyMax) {
         await tester.tap(find.byKey(const ValueKey('registration-busymax')));
       } else {
-        await tester.tap(
-          find.byKey(
-            ValueKey(
-              'registration-${method == DesktopConnectionMethod.googleWorkspace ? 'workspace' : 'custom'}',
-            ),
-          ),
-        );
-        await _pumpConnectionPage(tester);
+        if (provider == BusyProvider.microsoft) {
+          await tester.tap(find.byKey(const ValueKey('registration-custom')));
+          await _pumpConnectionPage(tester);
+        } else {
+          expect(
+            find.byKey(const ValueKey('registration-busymax')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('registration-workspace')),
+            findsNothing,
+          );
+        }
         await tester.tap(find.byKey(const ValueKey('registration-guide')));
         await _pumpConnectionPage(tester);
         expect(find.byType(ContentDialog), findsOneWidget);
@@ -218,7 +221,13 @@ void main() {
         await tester.tap(replace);
         await _pumpConnectionPage(tester);
         expect(
-          find.byKey(const ValueKey('registration-methods-dialog')),
+          find.byKey(
+            ValueKey(
+              provider == BusyProvider.google
+                  ? 'registration-configuration-dialog'
+                  : 'registration-methods-dialog',
+            ),
+          ),
           findsOneWidget,
         );
         await tester.tap(find.byKey(const ValueKey('registration-close')));
@@ -235,7 +244,22 @@ void main() {
         expect(replace.hitTestable(), findsOneWidget);
         await tester.tap(replace);
         await _pumpConnectionPage(tester);
-        await tester.tap(find.byKey(const ValueKey('registration-busymax')));
+        if (provider == BusyProvider.google) {
+          await tester.runAsync(() async {
+            await (tester
+                    .widget<Button>(
+                      find.byKey(const ValueKey('registration-import')),
+                    )
+                    .onPressed
+                as dynamic)();
+          });
+          await _pumpConnectionPage(tester);
+          await tester.tap(
+            find.byKey(const ValueKey('registration-authorize')),
+          );
+        } else {
+          await tester.tap(find.byKey(const ValueKey('registration-busymax')));
+        }
         for (var i = 0; i < 40; i++) {
           await _pumpConnectionPage(tester);
           if (await tester.runAsync(() => fixture.persistence.generation(id)) ==
@@ -250,7 +274,9 @@ void main() {
         expect(replaced.subject, record.subject);
         expect(
           replaced.registration.summary().origin,
-          RegistrationOrigin.busyMaxManaged,
+          provider == BusyProvider.google
+              ? RegistrationOrigin.userProvided
+              : RegistrationOrigin.busyMaxManaged,
         );
         expect(fixture.flow.clients.last, replaced.registration.clientId);
         expect(

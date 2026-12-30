@@ -9,6 +9,7 @@ import '../../test_localized_app.dart';
 void main() {
   for (final provider in [
     BusyProvider.google,
+    BusyProvider.deviceCalendars,
     BusyProvider.microsoft,
     BusyProvider.nextcloud,
     BusyProvider.caldav,
@@ -38,11 +39,10 @@ void main() {
           );
           await tester.tap(find.text('Decide'));
           await tester.pumpAndSettle();
-          if (provider == BusyProvider.google) {
-            expect(find.text('Don’t send'), findsOneWidget);
-            await tester.tap(find.text('Don’t send'));
-            await tester.pumpAndSettle();
-            expect(result, CalendarGuestUpdatePolicy.doNotSend);
+          if (provider == BusyProvider.google ||
+              provider == BusyProvider.deviceCalendars) {
+            expect(find.byType(AlertDialog), findsNothing);
+            expect(result, isNull);
           } else {
             expect(find.text('Don’t send'), findsNothing);
             await tester.tap(find.byType(FilledButton));

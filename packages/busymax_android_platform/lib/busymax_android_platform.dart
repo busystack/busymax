@@ -36,39 +36,48 @@ final class BusyMaxAndroidPlatform {
   Future<int?> getFirstWeekday() =>
       _methodChannel.invokeMethod<int>('getFirstWeekday');
 
-  Future<bool> googleAuthorizationAvailable() async =>
-      await _methodChannel.invokeMethod<bool>('googleAuthorizationAvailable') ??
+  Future<bool> hasCalendarPermission({bool write = false}) async =>
+      await _methodChannel.invokeMethod<bool>('hasCalendarPermission', {
+        'write': write,
+      }) ??
       false;
+  Future<bool> requestCalendarPermission({bool write = false}) async =>
+      await _methodChannel.invokeMethod<bool>('requestCalendarPermission', {
+        'write': write,
+      }) ??
+      false;
+
+  Future<List<Map<String, Object?>>> _calendarRows(
+    String method, [
+    Object? arguments,
+  ]) async {
+    final rows = await _methodChannel.invokeListMethod<Object?>(
+      method,
+      arguments,
+    );
+    if (rows == null) throw StateError('Calendar Provider unavailable');
+    return rows.map(_stringMap).toList();
+  }
+
+  Future<List<Map<String, Object?>>> deviceCalendars() =>
+      _calendarRows('deviceCalendars');
+  Future<List<Map<String, Object?>>> deviceOccurrences(
+    Map<String, Object?> source,
+    int start,
+    int end,
+  ) => _calendarRows('deviceOccurrences', {
+    'source': source,
+    'start': start,
+    'end': end,
+  });
+  Future<void> mutateDeviceEvent(Map<String, Object?> command) =>
+      _methodChannel.invokeMethod<void>('mutateDeviceEvent', command);
 
   Future<bool> microsoftAuthorizationAvailable() async =>
       await _methodChannel.invokeMethod<bool>(
         'microsoftAuthorizationAvailable',
       ) ??
       false;
-
-  Future<AndroidAuthorizationToken> authorizeGoogleInteractively({
-    required List<String> scopes,
-    String? authorizationAttemptId,
-  }) async => AndroidAuthorizationToken.fromMap(
-    _stringMap(
-      await _methodChannel.invokeMethod<Object?>('authorizeGoogleInteractive', {
-        'scopes': scopes,
-        'authorizationAttemptId': ?authorizationAttemptId,
-      }),
-    ),
-  );
-
-  Future<AndroidAuthorizationToken> authorizeGoogleSilently({
-    required String accountId,
-    required List<String> scopes,
-  }) async => AndroidAuthorizationToken.fromMap(
-    _stringMap(
-      await _methodChannel.invokeMethod<Object?>('authorizeGoogleSilent', {
-        'accountId': accountId,
-        'scopes': scopes,
-      }),
-    ),
-  );
 
   Future<AndroidAuthorizationToken> authorizeMicrosoftInteractively({
     required List<String> scopes,
@@ -160,9 +169,6 @@ final class BusyMaxAndroidPlatform {
         'provider': provider,
         'accountId': accountId,
       });
-
-  Future<void> clearRejectedToken(String token) => _methodChannel
-      .invokeMethod<void>('clearRejectedGoogleToken', {'token': token});
 
   Future<void> removeAuthorization({
     required String provider,

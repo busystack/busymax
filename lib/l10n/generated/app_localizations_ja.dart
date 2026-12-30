@@ -16,6 +16,27 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get deviceCalendars => '端末のカレンダー';
+
+  @override
+  String get deviceCalendarWrite => '編集を許可';
+
+  @override
+  String get deviceCalendarGuide =>
+      '保存するカレンダーを重複しないよう選択します。同期と通知は Android が管理します。';
+
+  @override
+  String get deviceCalendarUnavailable => '設定でカレンダーの権限とプロバイダを確認してください。';
+
+  @override
+  String get googleRetired =>
+      'Google との直接同期は終了しました。削除前に予定、タスク、未同期の変更を非公開の JSON に書き出してください。端末のカレンダーにはタスクや変更は移行されません。';
+
+  @override
+  String get registrationPersonalGuide =>
+      'Personal プロジェクトを承認できるのは作成した Google アカウントのみです。Internal や External に変更できません。';
+
+  @override
   String get davCollectionRemovalPartial =>
       '一部の項目を削除できませんでした。コレクションは残っています。再試行する前に更新してください。';
 
@@ -453,14 +474,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get connectGoogleAccount =>
       'Google、Microsoft、Apple iCloud Calendar、または Nextcloud のアカウントを接続します。';
-
-  @override
-  String get googlePermissionsConsentNotice =>
-      'Google の権限画面で、カレンダーとタスクの両方の権限を選択してください。';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      'Google カレンダーと Google Tasks の権限が必要です。もう一度試して、両方のチェックボックスを選択してください。';
 
   @override
   String get googleTasksProvider => 'Google Tasks';
@@ -3220,15 +3233,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get registrationSetupGuide => '設定ガイド';
 
   @override
-  String get registrationGoogleInstructions =>
-      '独自の Google Cloud プロジェクトを作成し、Calendar と Tasks API を有効にして、デスクトップ OAuth クライアントの JSON をインポートします。目的のアカウントを認証してください。';
-
-  @override
   String get registrationMicrosoftInstructions =>
       'アプリ登録を許可する Entra テナントでパブリックアプリを登録します。クライアント ID と対象アカウントを入力します。クライアントシークレットは不要です。';
 
   @override
-  String get registrationImportGoogle => 'デスクトップ OAuth JSON を選択';
+  String get registrationImportGoogle => 'Google OAuth 認証情報をインポート';
 
   @override
   String get registrationValidate => '登録を検証';
@@ -3284,9 +3293,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get registrationUserOwned => 'ユーザーが提供した登録';
-
-  @override
-  String get registrationNativeGoogle => 'Google Android ネイティブ登録';
 
   @override
   String get registrationShared => '共有登録（移行期間）';
@@ -3398,16 +3404,8 @@ class AppLocalizationsJa extends AppLocalizations {
       'Google Cloud Console を開きます。上部のプロジェクト選択からご自身のプロジェクトを選ぶか、New project を選び、名前を入力して Create を選択します。以降の手順でも同じプロジェクトを選択したままにしてください。';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      'Google Auth Platform → Branding に移動します。未設定の場合は Get started を選択します。App name に BusyMax を入力し、ご自身の User support email を選んで Next を選択します。Audience ではExternal を選びます。Next を選び、Contact Information にメールアドレスを入力して Next を選択します。User Data Policy に同意し、Continue、Create の順に選択します。設定済みの場合は Branding と Audience を確認します。';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      'Google Auth Platform → Data Access → Add or remove scopes を開きます。以下の 5 つのスコープを選び、必要なら Manually add scopes を使います。手動で追加する場合は不足している値を貼り付け、Add to table を選択します。Update、Save の順に選択します。BusyMax にはカレンダーとタスク両方へのアクセスが必要です。';
-
-  @override
   String get registrationGuideGoogleClient =>
-      'Google Auth Platform → Clients → Create client を開きます。Application type を Desktop app にし、Name に BusyMax を入力して Create を選択します。作成ダイアログで Download JSON を選び、ファイルを保存します。戻るを選んでフォームに戻り、ファイルを選んでプロジェクトとクライアント ID を確認します。接続を選び、ブラウザーでカレンダーとタスクへのアクセスを許可します。';
+      'デスクトップアプリ → Desktop app → JSON → Google OAuth 認証情報をインポート → 接続';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -3505,7 +3503,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get registrationGuideGoogleApis =>
-      'APIs & Services → Library に移動します。Google Calendar API を検索し、ページを開いて Enable を選択します。Library に戻り、Google Tasks API でも同じ操作を行います。';
+      '選択したサービスの Calendar API または Tasks API を有効にし、選択した権限のみを許可します。';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -3521,19 +3519,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get registrationOtherMethods => 'その他の接続方法';
 
   @override
-  String get registrationWorkspace => 'Google Workspace 組織';
-
-  @override
-  String get registrationGoogleCustom => 'カスタム OAuth クライアント';
-
-  @override
   String get registrationMicrosoftCustom => 'カスタム アプリ登録';
 
   @override
   String get registrationMethodsIntroduction => 'アカウントの接続方法を選んでください。';
-
-  @override
-  String get registrationWorkspaceDescription => '組織が管理する設定を使用します。';
 
   @override
   String get registrationCustomDescription => '自分で管理する登録を使用します。';
@@ -3541,14 +3530,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get registrationSharedUnavailable =>
       'このビルドでは BusyMax による接続を利用できません。以下の別の接続方法を使用できます。';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      '組織が提供または管理するデスクトップ OAuth JSON を選びます。ファイルから組織の所有権、対象ユーザー、確認状況は証明できません。';
-
-  @override
-  String get registrationWorkspaceSetupInstructions =>
-      'Google Workspace セットアップ手順';
 
   @override
   String get registrationBusyMaxManaged => 'BusyMax が管理する登録';

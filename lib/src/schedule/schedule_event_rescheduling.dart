@@ -174,12 +174,14 @@ final class ScheduleReschedulingCoordinator {
     required this.chooseScope,
     required this.chooseGuestUpdates,
     required this.requestSync,
+    this.writeDeviceEvent,
     this.confirmSeriesTimingChange,
   });
   final CalendarRepository repository;
   final ScheduleScopeSelector chooseScope;
   final ScheduleGuestSelector chooseGuestUpdates;
   final Future<void> Function(String accountId) requestSync;
+  final Future<void> Function(EventEditorDraft draft)? writeDeviceEvent;
   final Future<bool> Function(
     SeriesTimingChange change,
     RecurringEventMutationScope scope,
@@ -206,7 +208,9 @@ final class ScheduleReschedulingCoordinator {
       throw ArgumentError('Invalid proposed event interval.');
     }
     var detail = await repository.loadEventDetail(item.id);
-    if (detail == null || !detailAllowsTimingEdit(detail)) {
+    if (detail == null ||
+        detail.provider != item.provider ||
+        !detailAllowsTimingEdit(detail)) {
       throw const StaleEventTiming();
     }
     final baseline =
@@ -241,10 +245,13 @@ final class ScheduleReschedulingCoordinator {
     }
     var draft = EventEditorDraft.fromEventDetail(detail);
     var policy = CalendarGuestUpdatePolicy.send;
-    if (request.item.mayNotifyParticipants ||
-        (request.item.provider != BusyProvider.caldav &&
-            draft.isOrganizer == true &&
-            draft.attendees.any((guest) => !guest.self && !guest.organizer))) {
+    if (item.provider != BusyProvider.deviceCalendars &&
+        (request.item.mayNotifyParticipants ||
+            (request.item.provider != BusyProvider.caldav &&
+                draft.isOrganizer == true &&
+                draft.attendees.any(
+                  (guest) => !guest.self && !guest.organizer,
+                )))) {
       final decision = await chooseGuestUpdates(draft);
       if (decision == null || !active()) {
         return ScheduleRescheduleResult.cancelled;
@@ -279,6 +286,16 @@ final class ScheduleReschedulingCoordinator {
       recurringMutationScope: scope,
     );
     if (!active()) return ScheduleRescheduleResult.cancelled;
+    if (item.provider == BusyProvider.deviceCalendars) {
+      final write = writeDeviceEvent;
+      if (write == null ||
+          detail.provider != item.provider ||
+          detail.requiresRecurringMutationScope) {
+        return ScheduleRescheduleResult.cancelled;
+      }
+      await write(changed);
+      return ScheduleRescheduleResult.saved;
+    }
     final change = await repository.prepareSeriesTimingChange(
       changed,
       timingOnly: true,

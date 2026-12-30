@@ -43,6 +43,7 @@ final class DavProviderProfile {
       BusyProvider.caldav => _sameOrigin(destination, accountAuthority),
       BusyProvider.google ||
       BusyProvider.microsoft ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => false,
     };
   }
@@ -62,6 +63,7 @@ shared.DavProviderProfile sharedDavProviderProfile(
   ),
   BusyProvider.google ||
   BusyProvider.microsoft ||
+  BusyProvider.deviceCalendars ||
   BusyProvider.webCal => throw ArgumentError.value(
     profile.provider,
     'profile',
@@ -116,6 +118,7 @@ DavProviderProfile davProviderProfile(
   ),
   BusyProvider.google ||
   BusyProvider.microsoft ||
+  BusyProvider.deviceCalendars ||
   BusyProvider.webCal => throw ArgumentError.value(
     provider,
     'provider',

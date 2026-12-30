@@ -42,17 +42,13 @@ extension RegistrationSetupContent on AppLocalizations {
     DesktopConnectionMethod method,
   ) => provider == BusyProvider.microsoft
       ? registrationMicrosoftCustom
-      : method == DesktopConnectionMethod.googleWorkspace
-      ? registrationWorkspace
-      : registrationGoogleCustom;
+      : registrationImportGoogle;
 
   String registrationInstructionsTitle(
     BusyProvider provider,
     DesktopConnectionMethod method,
   ) => provider == BusyProvider.microsoft
       ? registrationMicrosoftSetupInstructions
-      : method == DesktopConnectionMethod.googleWorkspace
-      ? registrationWorkspaceSetupInstructions
       : registrationGoogleSetupInstructions;
 
   List<RegistrationGuideStep> registrationDesktopSteps(
@@ -77,17 +73,32 @@ extension RegistrationSetupContent on AppLocalizations {
       link: link,
     );
     if (provider == BusyProvider.google) {
-      final workspace = method == DesktopConnectionMethod.googleWorkspace;
       return [
         step(
           registrationGoogleProject,
-          workspace
-              ? registrationGuideWorkspaceProject
-              : registrationGuideGoogleProject,
+          registrationGuideGoogleProject,
           linkLabel: registrationOpenGoogleConsole,
-          link: workspace
-              ? 'https://console.cloud.google.com/cloud-resource-manager'
-              : 'https://console.cloud.google.com/',
+          link: 'https://console.cloud.google.com/',
+        ),
+        step(
+          'Personal',
+          registrationPersonalGuide,
+          linkLabel: registrationGoogleAudienceHelp,
+          link: 'https://support.google.com/cloud/answer/15544987?hl=en',
+        ),
+        step(
+          'Internal',
+          '$registrationGuideWorkspaceProject\n\n$registrationGuideWorkspaceAudience\n\n$registrationGuideWorkspacePermissions',
+          linkLabel: registrationOpenBranding,
+          link: 'https://console.cloud.google.com/auth/branding',
+        ),
+        step(
+          'External',
+          '$registrationGuideGoogleBranding\n\n$registrationGuideGooglePublishing',
+          values: 'https://busystack.org/privacy-busymax',
+          valuesLabel: privacy,
+          linkLabel: registrationOpenAudience,
+          link: 'https://console.cloud.google.com/auth/audience',
         ),
         step(
           registrationEnableApis,
@@ -96,45 +107,14 @@ extension RegistrationSetupContent on AppLocalizations {
           link: 'https://console.cloud.google.com/apis/library',
         ),
         step(
-          registrationConsentScreen,
-          workspace
-              ? registrationGuideWorkspaceAudience
-              : registrationGuideGoogleAudience,
-          values: 'BusyMax',
-          valuesLabel: registrationAppName,
-          linkLabel: registrationOpenBranding,
-          link: 'https://console.cloud.google.com/auth/branding',
-        ),
-        if (!workspace)
-          step(
-            registrationBranding,
-            registrationGuideGoogleBranding,
-            values: 'https://busystack.org/privacy-busymax',
-            valuesLabel: privacy,
-            linkLabel: registrationOpenBranding,
-            link: 'https://console.cloud.google.com/auth/branding',
-          ),
-        step(
           registrationPermissions,
-          workspace
-              ? registrationGuideWorkspacePermissions
-              : registrationGuideGooglePermissions,
-          values:
-              'openid\nemail\nprofile\n'
-              'https://www.googleapis.com/auth/tasks\n'
-              'https://www.googleapis.com/auth/calendar',
+          registrationGuideGoogleApis,
+          values: 'openid\nemail\nprofile\nhttps://www.googleapis.com/auth/tasks\nhttps://www.googleapis.com/auth/calendar',
           valuesLabel: registrationScopes,
           copyAll: true,
           linkLabel: registrationOpenDataAccess,
           link: 'https://console.cloud.google.com/auth/scopes',
         ),
-        if (!workspace)
-          step(
-            registrationPublishing,
-            registrationGuideGooglePublishing,
-            linkLabel: registrationOpenAudience,
-            link: 'https://console.cloud.google.com/auth/audience',
-          ),
         step(
           registrationDesktopClient,
           registrationGuideGoogleClient,

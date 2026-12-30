@@ -16,6 +16,28 @@ class AppLocalizationsFi extends AppLocalizations {
   AppLocalizationsFi([String locale = 'fi']) : super(locale);
 
   @override
+  String get deviceCalendars => 'Laitteen kalenterit';
+
+  @override
+  String get deviceCalendarWrite => 'Salli muokkaus';
+
+  @override
+  String get deviceCalendarGuide =>
+      'Valitse tallennettavat kalenterit ilman päällekkäisyyksiä. Android hoitaa synkronoinnin ja muistutukset.';
+
+  @override
+  String get deviceCalendarUnavailable =>
+      'Tarkista kalenterin käyttöoikeudet ja palveluntarjoaja asetuksista.';
+
+  @override
+  String get googleRetired =>
+      'Suora Google-synkronointi päättyi. Vie tapahtumat, tehtävät ja odottavat muutokset yksityiseen JSON-tiedostoon ennen poistoa. Laitteen kalenterit eivät siirrä tehtäviä tai muutoksia.';
+
+  @override
+  String get registrationPersonalGuide =>
+      'Vain Personal-projektin luonut Google-tili voi valtuuttaa sen. Tilaksi ei voi vaihtaa Internal tai External.';
+
+  @override
   String get davCollectionRemovalPartial =>
       'Joitakin kohteita ei voitu poistaa. Kokoelma on yhä olemassa. Päivitä ennen uutta yritystä.';
 
@@ -475,14 +497,6 @@ class AppLocalizationsFi extends AppLocalizations {
   @override
   String get connectGoogleAccount =>
       'Yhdistä Google-, Microsoft-, Apple iCloud Calendar- tai Nextcloud-tilit.';
-
-  @override
-  String get googlePermissionsConsentNotice =>
-      'Valitse Googlen käyttöoikeusnäkymässä sekä Kalenteri- että Tehtävät-käyttöoikeudet.';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      'Google Kalenterin ja Google Tasksin käyttöoikeudet vaaditaan. Yritä uudelleen ja valitse molemmat valintaruudut.';
 
   @override
   String get googleTasksProvider => 'Google Tasks';
@@ -3327,15 +3341,11 @@ class AppLocalizationsFi extends AppLocalizations {
   String get registrationSetupGuide => 'Määritysohje';
 
   @override
-  String get registrationGoogleInstructions =>
-      'Luo oma Google Cloud -projekti, ota Calendar ja Tasks käyttöön ja tuo työpöydän OAuth-asiakkaan JSON-tiedosto. Valtuuta haluamasi tili.';
-
-  @override
   String get registrationMicrosoftInstructions =>
       'Käytä julkisen sovelluksen rekisteröintiä Entra-vuokraajassa, joka sallii rekisteröinnit. Anna asiakastunnus ja tilityypit. Asiakassalaisuutta ei tarvita.';
 
   @override
-  String get registrationImportGoogle => 'Valitse työpöydän OAuth-JSON';
+  String get registrationImportGoogle => 'Tuo Googlen OAuth-tunnukset';
 
   @override
   String get registrationValidate => 'Tarkista rekisteröinti';
@@ -3392,10 +3402,6 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get registrationUserOwned => 'Käyttäjän antama rekisteröinti';
-
-  @override
-  String get registrationNativeGoogle =>
-      'Natiivi Google Android -rekisteröinti';
 
   @override
   String get registrationShared => 'Yhteinen rekisteröinti (siirtymä)';
@@ -3514,16 +3520,8 @@ class AppLocalizationsFi extends AppLocalizations {
       'Avaa Google Cloud Console. Valitse yläreunan projektivalitsimesta oma projektisi tai valitse New project, anna nimi ja valitse Create. Pidä tämä projekti valittuna seuraavissa vaiheissa.';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      'Avaa Google Auth Platform → Branding. Aloita uusi määritys valitsemalla Get started. Anna App name -kenttään BusyMax, valitse oma User support email ja valitse Next. Valitse Audience-kohdassa External. Valitse Next, anna sähköpostiosoitteesi Contact Information -kohdassa ja valitse Next. Hyväksy User Data Policy ja valitse Continue ja Create. Tarkista aiemmassa määrityksessä Branding ja Audience.';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      'Avaa Google Auth Platform → Data Access → Add or remove scopes. Valitse alla olevat viisi käyttöoikeusaluetta; käytä tarvittaessa Manually add scopes -toimintoa. Liitä puuttuvat arvot käsin lisättäessä ja valitse Add to table. Valitse Update ja sitten Save. BusyMax tarvitsee kalenterin ja tehtävien käyttöoikeudet.';
-
-  @override
   String get registrationGuideGoogleClient =>
-      'Avaa Google Auth Platform → Clients → Create client. Valitse Application type -arvoksi Desktop app, anna Name-kenttään BusyMax ja valitse Create. Valitse luonti-ikkunassa Download JSON ja tallenna tiedosto. Valitse Takaisin palataksesi lomakkeeseen, valitse tiedosto ja tarkista projekti ja asiakastunnus. Valitse Yhdistä ja hyväksy kalenterin ja tehtävien käyttö selaimessa.';
+      'Työpöytäsovellus → Desktop app → JSON → Tuo Googlen OAuth-tunnukset → Yhdistä';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -3623,7 +3621,7 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get registrationGuideGoogleApis =>
-      'Avaa APIs & Services → Library. Etsi Google Calendar API, avaa sen sivu ja valitse Enable. Palaa Library-sivulle ja toista Google Tasks API:lle.';
+      'Ota Calendar- tai Tasks-rajapinta käyttöön valituille palveluille. Hyväksy vain valitut oikeudet.';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -3639,21 +3637,11 @@ class AppLocalizationsFi extends AppLocalizations {
   String get registrationOtherMethods => 'Muut yhdistämistavat';
 
   @override
-  String get registrationWorkspace => 'Google Workspace -organisaatio';
-
-  @override
-  String get registrationGoogleCustom => 'Oma OAuth-asiakas';
-
-  @override
   String get registrationMicrosoftCustom => 'Oma sovellusrekisteröinti';
 
   @override
   String get registrationMethodsIntroduction =>
       'Valitse, miten yhdistät tilisi.';
-
-  @override
-  String get registrationWorkspaceDescription =>
-      'Käytä organisaatiosi hallitsemaa määritystä.';
 
   @override
   String get registrationCustomDescription =>
@@ -3662,14 +3650,6 @@ class AppLocalizationsFi extends AppLocalizations {
   @override
   String get registrationSharedUnavailable =>
       'BusyMax-yhteys ei ole käytettävissä tässä koontiversiossa. Voit käyttää alla toista yhdistämistapaa.';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      'Valitse organisaatiosi toimittama tai hallitsema työpöydän OAuth-JSON. Tiedosto ei todista organisaation omistajuutta, kohderyhmää tai vahvistustilaa.';
-
-  @override
-  String get registrationWorkspaceSetupInstructions =>
-      'Google Workspacen asennusohjeet';
 
   @override
   String get registrationBusyMaxManaged => 'BusyMaxin hallitsema rekisteröinti';

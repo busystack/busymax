@@ -1246,6 +1246,7 @@ String _accountProviderName(BuildContext context, BusyProvider provider) =>
       BusyProvider.microsoft => context.l10n.microsoftProvider,
       BusyProvider.nextcloud => context.l10n.nextcloudProvider,
       BusyProvider.appleICloud => context.l10n.appleICloudProvider,
+      BusyProvider.deviceCalendars => 'Device calendars',
       BusyProvider.webCal => 'WebCal',
       BusyProvider.caldav => 'CalDAV',
     };

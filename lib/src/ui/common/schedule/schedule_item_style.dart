@@ -19,7 +19,7 @@ abstract final class ScheduleItemStyle {
         BusyProvider.appleICloud => _dedupeProvider('Apple iCloud', listName),
         BusyProvider.nextcloud => _dedupeProvider('Nextcloud Tasks', listName),
         BusyProvider.caldav => _dedupeProvider('CalDAV', listName),
-        BusyProvider.webCal => listName,
+        BusyProvider.deviceCalendars || BusyProvider.webCal => listName,
       };
     }
     return 'BusyMax';

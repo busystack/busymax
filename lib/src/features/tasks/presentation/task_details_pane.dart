@@ -162,6 +162,7 @@ class _TaskDetailsPaneState extends ConsumerState<TaskDetailsPane> {
             .valueOrNull,
       BusyProvider.google ||
       BusyProvider.microsoft ||
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => null,
     };
     final capabilities = switch (account.provider) {
@@ -170,6 +171,7 @@ class _TaskDetailsPaneState extends ConsumerState<TaskDetailsPane> {
       BusyProvider.caldav => davCapabilities ?? noTaskCollectionCapabilities,
       BusyProvider.google || BusyProvider.microsoft =>
         adapterDefaultTaskCapabilities(account.provider),
+      BusyProvider.deviceCalendars ||
       BusyProvider.webCal => noTaskCollectionCapabilities,
     };
 
@@ -839,6 +841,7 @@ String _providerEditorLabel(BuildContext context, BusyProvider provider) {
     BusyProvider.appleICloud => 'Apple iCloud',
     BusyProvider.nextcloud => 'Nextcloud Tasks',
     BusyProvider.caldav => 'CalDAV',
+    BusyProvider.deviceCalendars => 'Device calendars',
     BusyProvider.webCal => 'WebCal',
   };
 }

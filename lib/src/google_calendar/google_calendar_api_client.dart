@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -845,7 +846,8 @@ class GoogleCalendarApiClient
         nextSyncTokenOrDeltaLink: lastPage.nextSyncTokenOrDeltaLink,
       );
     } on GoogleCalendarApiError catch (error) {
-      if (error.isInvalidSyncToken) {
+      if (error.isInvalidSyncToken &&
+          syncTokenOrDeltaLink?.isNotEmpty == true) {
         return const CalendarSyncPageDto(events: [], requiresFullSync: true);
       }
       rethrow;
@@ -1037,6 +1039,9 @@ class GoogleCalendarApiClient
     Map<String, String> headers = const {},
     bool retried = false,
   }) async {
+    if (Platform.isAndroid) {
+      throw UnsupportedError('Google REST is unavailable on Android.');
+    }
     final authorizationHeaderProvider = _authorizationHeaderProvider;
     String? authorizationHeader;
     try {

@@ -149,6 +149,7 @@ class AuthRepository {
 
   Future<AuthSessionState> loadSession() async {
     await _authorizationPersistence?.recover();
+    if (_oAuth case OAuthService service) await service.retireSharedAccounts();
     final connectedAccounts = await _accountsRepository.listSignedInAccounts();
     if (connectedAccounts.isNotEmpty) {
       return AuthSessionState.signedIn(connectedAccounts.first.id);
@@ -186,7 +187,14 @@ class AuthRepository {
     final result = request != null && gateway is GoogleConnectionGateway
         ? await (gateway as GoogleConnectionGateway).connectGoogle(request)
         : await gateway.signIn();
+    final existing = await _accountsRepository.accountById(result.accountId);
+    final calendar =
+        existing?.calendarsEnabled ?? request?.registration?.calendar ?? true;
+    final tasks =
+        existing?.tasksEnabled ?? request?.registration?.tasks ?? true;
     final missingScopes = _missingRequiredGoogleApiScopes(result.tokenSet);
+    if (!calendar) missingScopes.remove(googleCalendarReadWriteScope);
+    if (!tasks) missingScopes.remove(googleTasksReadWriteScope);
     if (missingScopes.isNotEmpty) {
       throw OAuthException(
         'OAuthMissingRequiredScope',
@@ -198,6 +206,8 @@ class AuthRepository {
       result.accountId,
       result.tokenSet,
       user: result.user,
+      calendar: calendar,
+      tasks: tasks,
     );
     if (result.commit != null) {
       await result.commit!(persist);
@@ -478,14 +488,16 @@ class AuthRepository {
     String accountId,
     OAuthTokenSet tokenSet, {
     GoogleUserInfo? user,
+    required bool calendar,
+    required bool tasks,
   }) async {
     final existing = await _accountsRepository.accountById(accountId);
     final idTokenClaims = googleIdTokenClaims(tokenSet);
     final userInfo = user ?? await _fetchGoogleUserInfo(tokenSet);
     await _accountsRepository.upsertSignedInAccount(
       id: accountId,
-      calendarsEnabled: existing?.calendarsEnabled ?? true,
-      tasksEnabled: existing?.tasksEnabled ?? true,
+      calendarsEnabled: calendar,
+      tasksEnabled: tasks,
       provider: BusyProvider.google,
       providerAccountId: _firstNonBlank([
         userInfo?.subject,

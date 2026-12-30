@@ -82,6 +82,7 @@ class NotificationScheduleService {
               events.isDeleted.equals(false) &
               events.isCancelled.equals(false) &
               sources.accountId.equals(accountId) &
+              sources.provider.equals('device_calendars').not() &
               sources.remindersEnabled.equals(true) &
               sources.isDeleted.equals(false),
         );

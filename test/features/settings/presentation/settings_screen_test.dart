@@ -1,6 +1,10 @@
 import 'package:busymax/src/features/tasks/domain/task_capabilities.dart';
 
 import '../../../support/desktop_registration_config.dart';
+import '../../../support/native_registration_reader_fixture.dart';
+
+import 'package:busymax/src/core/auth/registration_file_reader.dart';
+
 import '../../../support/contacts_fixture.dart';
 import '../../../support/dav_contacts_fixture.dart' as carddav;
 import '../../../dav/nextcloud/nextcloud_admin_fixture.dart';
@@ -86,7 +90,11 @@ final _english = lookupAppLocalizations(const Locale('en'));
 
 const _nativeMenuChannel = MethodChannel(nativeMenuChannelName);
 
+late RegistrationFileReader reader;
 void main() {
+  setUpAll(() async {
+    reader = await buildNativeRegistrationReader();
+  });
   registerContactsOverviewRegressions();
   for (final sharedFailure in [false, true]) {
     testWidgets(
@@ -1249,7 +1257,10 @@ void main() {
       'Google reconnect reuses issuing registration with ${summariesFail ? 'failed' : 'loading'} summaries and revoked grant',
       (tester) async {
         await tester.runAsync(() async {
-          final h = Harness(buildConfig: syntheticDesktopConfig());
+          final h = Harness(
+            buildConfig: syntheticDesktopConfig(),
+            fileReader: reader,
+          );
           addTearDown(() async {
             h.staging.dispose();
             await h.db.close();
@@ -1306,7 +1317,10 @@ void main() {
     'Microsoft missing binding exposes explicit replacement that recovers the selected account',
     (tester) async {
       await tester.runAsync(() async {
-        final h = Harness(buildConfig: syntheticDesktopConfig());
+        final h = Harness(
+          buildConfig: syntheticDesktopConfig(),
+          fileReader: reader,
+        );
         addTearDown(() async {
           h.staging.dispose();
           await h.db.close();
@@ -1602,7 +1616,10 @@ void main() {
         'Settings renders typed exchange recovery and enables stored reconnect retry $kind shared=$shared',
         (tester) async {
           await tester.runAsync(() async {
-            final h = Harness(buildConfig: syntheticDesktopConfig());
+            final h = Harness(
+              buildConfig: syntheticDesktopConfig(),
+              fileReader: reader,
+            );
             addTearDown(() async {
               h.staging.dispose();
               await h.db.close();
@@ -4962,7 +4979,10 @@ void registerSettingsAuthorizationCancellationRegressions() {
           // The production database/transport futures run in the real I/O zone.
           // Rendering pumps cannot be used as a substitute for their barriers.
           await tester.runAsync(() async {
-            final h = Harness(buildConfig: syntheticDesktopConfig());
+            final h = Harness(
+              buildConfig: syntheticDesktopConfig(),
+              fileReader: reader,
+            );
             addTearDown(() async {
               h.staging.dispose();
               await h.db.close();
@@ -5103,7 +5123,14 @@ Future<void> _startStoredGoogleReconnect(
       find.byKey(const ValueKey('registration-reconnect-account')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('registration-busymax')));
+    await (tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('registration-import')),
+            )
+            .onPressed
+        as dynamic)();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('registration-authorize')));
     // Start the reverse animation before advancing its frame timestamp.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

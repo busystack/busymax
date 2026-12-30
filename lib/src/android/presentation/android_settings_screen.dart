@@ -9,7 +9,6 @@ import 'package:intl/intl.dart';
 
 import '../../app/app_bootstrap.dart';
 import '../../calendar_providers/calendar_colors.dart';
-import '../../calendar_providers/calendar_mutation.dart';
 import '../../core/auth/oauth_registration.dart';
 import '../../dav/auth/caldav_material_dialog.dart';
 import '../../dav/dav_errors.dart';
@@ -69,7 +68,11 @@ export '../android_local_network_access.dart'
 export 'android_ics_import.dart' show showAndroidIcsImport;
 export 'android_nextcloud_sharing_screen.dart';
 
+import '../device_calendars.dart';
+
+import 'package:drift/drift.dart' show Variable;
 part 'android_source_actions.dart';
+part 'android_device_calendars.dart';
 
 enum AndroidSettingsCategory {
   system,
@@ -1061,6 +1064,54 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
     List<CalendarSourceEntity> sources,
     List<TaskListEntity> lists,
   ) {
+    if (account.provider == BusyProvider.google ||
+        account.provider == BusyProvider.deviceCalendars) {
+      final retired = account.provider == BusyProvider.google;
+      final l10n = context.l10n;
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ListTile(
+            title: Text(account.displayLabel),
+            subtitle: Text(
+              retired ? l10n.googleRetired : l10n.deviceCalendarGuide,
+            ),
+          ),
+          if (retired)
+            ListTile(
+              leading: const Icon(Icons.file_download_outlined),
+              title: Text(l10n.export),
+              onTap: () => _exportRetired(account),
+            ),
+          ListTile(
+            leading: const Icon(Icons.calendar_month),
+            title: Text(l10n.deviceCalendars),
+            onTap: _chooseDeviceCalendars,
+          ),
+          for (final source in sources)
+            ListTile(
+              title: Text(source.summary),
+              subtitle: Text(
+                source.accessRole == 'unavailable'
+                    ? l10n.collectionsUnavailable
+                    : source.readOnly
+                    ? l10n.readOnlyCalendar
+                    : l10n.calendar,
+              ),
+            ),
+          if (retired)
+            for (final list in lists)
+              ListTile(title: Text(list.title), subtitle: Text(l10n.tasks)),
+          ListTile(
+            leading: const Icon(Icons.person_remove_outlined),
+            title: Text(l10n.removeAccount),
+            onTap: _removing.contains(account.id)
+                ? null
+                : () => _removeAccount(account),
+          ),
+        ],
+      );
+    }
     final conflicts = ref.watch(davConflictsStreamProvider).valueOrNull ?? [];
     final collections =
         (ref.watch(davCollectionsStreamProvider).valueOrNull ?? []).where(
@@ -1203,11 +1254,6 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
                                   .setSourceSelected(source.id, value),
                             ),
                     ),
-                    if (account.provider == BusyProvider.google)
-                      AndroidCalendarProviderVisibility(
-                        source: source,
-                        showSourceName: false,
-                      ),
                   ],
                 ),
               for (final list in lists)
@@ -1408,8 +1454,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
                       : Future.value(null),
                 ),
               ),
-            if (account.provider == BusyProvider.google ||
-                account.provider == BusyProvider.microsoft)
+            if (account.provider == BusyProvider.microsoft)
               AndroidRegistrationCard(
                 account: account,
                 onMigrate: () => _connect(account.provider, account, true),
@@ -1468,6 +1513,10 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
     AccountEntity? reconnecting,
     bool replaceRegistration = false,
   ]) async {
+    if (provider == BusyProvider.google) return;
+    if (provider == BusyProvider.deviceCalendars) {
+      return _chooseDeviceCalendars();
+    }
     if (_connecting != null ||
         _authorizationCancellation?.isCancelled == false) {
       return;
@@ -1536,8 +1585,6 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
               ? AuthorizationRequest.newConnection(handle)
               : AuthorizationRequest.replace(reconnecting.id, handle);
         }
-      } else if (provider == BusyProvider.google && reconnecting != null) {
-        request = AuthorizationRequest.reconnect(reconnecting.id);
       }
       setState(() => _connecting = provider);
       if (!mounted || ownedCancellation.isCancelled) {
@@ -1549,11 +1596,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
         String? accountId;
         switch (provider) {
           case BusyProvider.google:
-            accountId =
-                (await ref
-                        .read(authRepositoryProvider)
-                        .signIn(request: request))
-                    .accountId;
+            return;
           case BusyProvider.microsoft:
             accountId =
                 (await ref
@@ -1608,6 +1651,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
                   ),
               cancellationToken: davCancellation,
             )).accountId;
+          case BusyProvider.deviceCalendars:
           case BusyProvider.webCal:
             return;
         }
@@ -1662,7 +1706,6 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
 
   Future<void> _removeAccount(AccountEntity account) async {
     final l10n = context.l10n;
-    var revoke = false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1675,14 +1718,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
               if (account.provider == BusyProvider.nextcloud)
                 Text(context.l10n.nextcloudRemovalAuthorizationDescription),
               if (account.provider == BusyProvider.google)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(context.l10n.revokeGoogleAccess),
-                  subtitle: Text(context.l10n.revokeGoogleAccessDescription),
-                  value: revoke,
-                  onChanged: (value) =>
-                      setDialogState(() => revoke = value == true),
-                ),
+                Text(l10n.googleRetired),
             ],
           ),
           actions: [
@@ -1707,7 +1743,7 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
       final outcome = await removeBusyMaxAccount(
         accountId: account.id,
         provider: account.provider,
-        revokeGoogleAuthorization: revoke,
+        revokeGoogleAuthorization: false,
         auth: () => ref.read(authRepositoryProvider),
         dav: () => ref.read(davAccountOnboardingServiceProvider),
         resetScheduleVisibility: () => scheduleSettings
@@ -2538,7 +2574,11 @@ class _AccountButtons extends StatelessWidget {
           context.l10n.addNextcloudAccount,
         ),
         _button(context, BusyProvider.caldav, context.l10n.addCalDavAccount),
-        _button(context, BusyProvider.google, context.l10n.addGoogleAccount),
+        _button(
+          context,
+          BusyProvider.deviceCalendars,
+          context.l10n.deviceCalendars,
+        ),
         _button(
           context,
           BusyProvider.microsoft,
@@ -2556,8 +2596,6 @@ class _AccountButtons extends StatelessWidget {
   Widget _button(BuildContext context, BusyProvider provider, String label) =>
       FutureBuilder<bool>(
         future: switch (provider) {
-          BusyProvider.google =>
-            BusyMaxAndroidPlatform.instance.googleAuthorizationAvailable(),
           BusyProvider.microsoft =>
             BusyMaxAndroidPlatform.instance.microsoftAuthorizationAvailable(),
           _ => Future.value(true),
@@ -2604,6 +2642,7 @@ IconData _providerIcon(BusyProvider provider) => switch (provider) {
   BusyProvider.microsoft => Icons.window,
   BusyProvider.appleICloud => Icons.cloud_outlined,
   BusyProvider.nextcloud => Icons.cloud_sync_outlined,
+  BusyProvider.deviceCalendars => Icons.calendar_month,
   BusyProvider.webCal => Icons.public,
   BusyProvider.caldav => Icons.calendar_month_outlined,
 };

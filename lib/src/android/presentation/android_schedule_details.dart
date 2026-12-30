@@ -9,6 +9,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../app/app_bootstrap.dart';
 import '../../calendar_providers/calendar_mutation.dart';
+import '../../calendar_providers/calendar_provider_capabilities.dart';
 import '../../core/logging/redacting_logger.dart';
 import '../../features/attachments/presentation/dav_attachments_section.dart';
 import '../../features/calendar/domain/event_editor_draft.dart';
@@ -32,6 +33,7 @@ import '../../schedule/schedule_item.dart';
 import '../../ui/common/schedule/schedule_item_style.dart';
 import '../../schedule/schedule_range.dart';
 import '../android_local_network_access.dart';
+import '../device_calendars.dart';
 import 'android_dav_attachments_section.dart';
 import 'android_event_actions.dart';
 import 'android_event_attachments_dialog.dart';
@@ -64,6 +66,9 @@ class AndroidScheduleDetails {
     try {
       await ScheduleReschedulingCoordinator(
         repository: ref.read(calendarRepositoryProvider),
+        writeDeviceEvent: (draft) => ref
+            .read(deviceCalendarsProvider)
+            .write(draft, localZone: ref.read(localTimeZoneProvider)),
         chooseScope: (_, following) =>
             showAndroidRecurringScope(context, supportsFollowing: following),
         chooseGuestUpdates: (draft) => showAndroidGuestDeliveryDialog(
@@ -877,7 +882,15 @@ class AndroidScheduleDetails {
         }
         scope = await showAndroidRecurringScope(
           context,
+          supportsSingle:
+              item.provider != BusyProvider.deviceCalendars ||
+              deviceEventAllowsMutation(
+                detail.raw,
+                delete: true,
+                singleOccurrence: true,
+              ),
           supportsFollowing:
+              item.provider != BusyProvider.deviceCalendars &&
               !item.isDavSchedulingAttendee &&
               eventSupportsThisAndFollowing(detail),
         );
@@ -889,6 +902,7 @@ class AndroidScheduleDetails {
       if (item is CalendarScheduleItem &&
           (item.mayNotifyParticipants ||
               (item.provider != BusyProvider.caldav &&
+                  item.provider != BusyProvider.deviceCalendars &&
                   item.isOrganizer == true &&
                   item.attendees.any(
                     (a) => a['self'] != true && a['organizer'] != true,
@@ -943,6 +957,21 @@ class AndroidScheduleDetails {
         }
       }
       if (item is CalendarScheduleItem) {
+        if (item.provider == BusyProvider.deviceCalendars) {
+          final service = ref.read(deviceCalendarsProvider);
+          final zone = ref.read(localTimeZoneProvider);
+          final detail = await ref
+              .read(calendarRepositoryProvider)
+              .loadEventDetail(item.id);
+          if (detail == null) return false;
+          await service.write(
+            EventEditorDraft.fromEventDetail(detail)
+                .copyWith(recurringMutationScope: scope),
+            delete: true,
+            localZone: zone,
+          );
+          return true;
+        }
         final account = await ref
             .read(calendarRepositoryProvider)
             .deleteLocalEvent(

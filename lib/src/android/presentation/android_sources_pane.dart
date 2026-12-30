@@ -382,7 +382,8 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
               }
             },
             itemBuilder: (_) => [
-              if (capabilities.supportsCalendarCreation)
+              if (account.provider != BusyProvider.google &&
+                  capabilities.supportsCalendarCreation)
                 _androidAccountMenuItem(
                   'calendar',
                   context.l10n.newCalendar,
@@ -402,7 +403,8 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
                   ),
                   enabled: capabilities.calendarActionEnabled,
                 ),
-              if (capabilities.supportsTaskListCreation)
+              if (account.provider != BusyProvider.google &&
+                  capabilities.supportsTaskListCreation)
                 _androidAccountMenuItem(
                   'task-list',
                   context.l10n.newTaskList,
@@ -420,11 +422,12 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
                   capabilities.supportsTaskListCreation ||
                   (capabilities.supportsJournalCreation))
                 const PopupMenuDivider(),
-              _androidAccountMenuItem(
-                'refresh',
-                context.l10n.refreshAccount,
-                const Icon(Icons.refresh),
-              ),
+              if (account.provider != BusyProvider.google)
+                _androidAccountMenuItem(
+                  'refresh',
+                  context.l10n.refreshAccount,
+                  const Icon(Icons.refresh),
+                ),
               _androidAccountMenuItem(
                 'settings',
                 context.l10n.scheduleAccountSettings,
@@ -487,19 +490,21 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: _orderMenu(
-              SidebarOrderSection.taskLists,
-              list.id,
-              lists.map((l) => l.id).toList(),
-              account.id,
-              (extra) => showAndroidTaskListActions(
-                context,
-                ref,
-                list,
-                accounts,
-                extraActions: extra,
-              ),
-            ),
+            trailing: account.provider == BusyProvider.google
+                ? null
+                : _orderMenu(
+                    SidebarOrderSection.taskLists,
+                    list.id,
+                    lists.map((l) => l.id).toList(),
+                    account.id,
+                    (extra) => showAndroidTaskListActions(
+                      context,
+                      ref,
+                      list,
+                      accounts,
+                      extraActions: extra,
+                    ),
+                  ),
           ),
         for (final journal in journals)
           _journalSource(
@@ -658,18 +663,22 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
             : null,
       ),
       title: Text(source.summary, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: _orderMenu(
-        section,
-        source.id,
-        siblings,
-        accountId,
-        (extra) => showAndroidCalendarSourceActions(
-          context,
-          ref,
-          source,
-          extraActions: extra,
-        ),
-      ),
+      trailing:
+          source.provider == BusyProvider.google ||
+              source.provider == BusyProvider.deviceCalendars
+          ? null
+          : _orderMenu(
+              section,
+              source.id,
+              siblings,
+              accountId,
+              (extra) => showAndroidCalendarSourceActions(
+                context,
+                ref,
+                source,
+                extraActions: extra,
+              ),
+            ),
     );
   }
 

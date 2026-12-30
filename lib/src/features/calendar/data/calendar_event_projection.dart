@@ -74,6 +74,7 @@ CalendarEventsCompanion eventPatchProjection({
     BusyProvider.appleICloud ||
     BusyProvider.nextcloud ||
     BusyProvider.caldav ||
+    BusyProvider.deviceCalendars ||
     BusyProvider.webCal => false,
   };
   return CalendarEventsCompanion(
@@ -395,6 +396,7 @@ Object? buildConferenceRequest(EventEditorDraft draft, BusyProvider provider) {
     BusyProvider.appleICloud ||
     BusyProvider.nextcloud ||
     BusyProvider.caldav ||
+    BusyProvider.deviceCalendars ||
     BusyProvider.webCal => null,
   };
 }
@@ -552,6 +554,7 @@ Map<String, Object?> optimisticEventRaw(
     case BusyProvider.appleICloud:
     case BusyProvider.nextcloud:
     case BusyProvider.caldav:
+    case BusyProvider.deviceCalendars:
     case BusyProvider.webCal:
       break;
   }
@@ -630,6 +633,7 @@ Map<String, Object?> _optimisticEventRawForPatch(
     case BusyProvider.appleICloud:
     case BusyProvider.nextcloud:
     case BusyProvider.caldav:
+    case BusyProvider.deviceCalendars:
     case BusyProvider.webCal:
       break;
   }

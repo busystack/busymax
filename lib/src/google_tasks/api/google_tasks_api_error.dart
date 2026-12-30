@@ -24,8 +24,12 @@ class GoogleTasksApiError extends TaskRemoteError {
     required String body,
     Map<String, String> headers = const {},
   }) {
-    final retryAfter = parseHttpRetryAfter(headers['retry-after']);
-    final quotaLimited = isGoogleQuotaResponse(statusCode, body);
+    final limit = googleLimit(statusCode, body);
+    final retryAfter = googleRetryDelay(
+      limit,
+      parseHttpRetryAfter(headers['retry-after']),
+    );
+    final quotaLimited = limit != null;
     if (body.isEmpty) {
       return GoogleTasksApiError(
         statusCode: statusCode,

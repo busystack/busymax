@@ -46,6 +46,10 @@ class AndroidGuestAvailabilityDialog extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (provider == BusyProvider.google ||
+        provider == BusyProvider.deviceCalendars) {
+      return const SizedBox.shrink();
+    }
     final request = guestAvailabilityFor(
       draft,
       accountId: accountId,

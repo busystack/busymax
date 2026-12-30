@@ -18,7 +18,7 @@ final scheduleTaskListCreateEligibleProvider = Provider.autoDispose
           .valueOrNull
           ?.where((account) => account.id == list.accountId)
           .firstOrNull;
-      if (account == null || !account.isTaskCapable) {
+      if (account == null || account.isRetired || !account.isTaskCapable) {
         return false;
       }
       return account.provider.isDav

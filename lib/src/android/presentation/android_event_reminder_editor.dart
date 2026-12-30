@@ -1,6 +1,5 @@
 import 'package:busymax/src/ui/common/flutter_material.dart';
 
-import '../../features/calendar/domain/event_reminders.dart';
 import '../../l10n/l10n.dart';
 import '../../providers/busy_provider.dart';
 import '../android_event_form.dart';
@@ -13,7 +12,6 @@ class AndroidEventReminderEditor extends StatelessWidget {
     required this.form,
     required this.enabled,
     required this.onMinutesChanged,
-    required this.onGoogleChanged,
     required this.onDavChanged,
   });
 
@@ -21,14 +19,13 @@ class AndroidEventReminderEditor extends StatelessWidget {
   final AndroidEventForm form;
   final bool enabled;
   final ValueChanged<int?> onMinutesChanged;
-  final ValueChanged<Object?> onGoogleChanged;
   final ValueChanged<List<AndroidNextcloudReminderRow>> onDavChanged;
 
   @override
   Widget build(BuildContext context) => AndroidEditorGroup(
     title: context.l10n.reminder,
     children: switch (provider) {
-      BusyProvider.google => _googleReminderRows(context),
+      BusyProvider.google => const <Widget>[],
       _ when provider.isDav => _davReminderRows(context),
       _ => _singleReminderRows(context),
     },
@@ -87,114 +84,6 @@ class AndroidEventReminderEditor extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8),
           child: Text(context.l10n.unsupportedReminder),
         ),
-    ];
-  }
-
-  List<Widget> _googleReminderRows(BuildContext context) {
-    final value = form.googleReminders ?? form.draft.reminders;
-    final mode = googleReminderMode(value);
-    final popupRows = googlePopupReminderRows(value);
-    return [
-      DropdownButtonFormField<int>(
-        isExpanded: true,
-        key: ValueKey(
-          'android-event-reminder-mode-${form.draft.sourceId}-$mode',
-        ),
-        initialValue: mode,
-        decoration: InputDecoration(labelText: context.l10n.reminders),
-        items: [
-          DropdownMenuItem(
-            value: -1,
-            child: Text(context.l10n.defaultReminder),
-          ),
-          DropdownMenuItem(value: -2, child: Text(context.l10n.noReminders)),
-          DropdownMenuItem(value: -3, child: Text(context.l10n.reminders)),
-        ],
-        onChanged: !enabled
-            ? null
-            : (selection) {
-                if (selection == null) {
-                  return;
-                }
-                onGoogleChanged(setGoogleReminderMode(value, selection));
-              },
-      ),
-      if (mode == -3) ...[
-        for (final row in popupRows)
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  isExpanded: true,
-                  key: ValueKey('android-event-popup-${row.index}'),
-                  initialValue: row.minutes,
-                  decoration: InputDecoration(labelText: context.l10n.reminder),
-                  items: [
-                    for (final minute in <int>{
-                      0,
-                      5,
-                      10,
-                      30,
-                      60,
-                      1440,
-                      row.minutes,
-                    })
-                      DropdownMenuItem(
-                        value: minute,
-                        child: Text(
-                          minute == 0
-                              ? context.l10n.reminderAtStart
-                              : context.l10n.reminderMinutesBefore(minute),
-                        ),
-                      ),
-                  ],
-                  onChanged: !enabled
-                      ? null
-                      : (minute) {
-                          if (minute == null) {
-                            return;
-                          }
-                          onGoogleChanged(
-                            editGooglePopupReminder(
-                              value,
-                              overrideIndex: row.index,
-                              minutes: minute,
-                            ),
-                          );
-                        },
-                ),
-              ),
-              IconButton(
-                tooltip: context.l10n.removeReminder,
-                onPressed: !enabled
-                    ? null
-                    : () => onGoogleChanged(
-                        removeGooglePopupReminder(
-                          value,
-                          overrideIndex: row.index,
-                        ),
-                      ),
-                icon: const Icon(Icons.remove_circle_outline),
-              ),
-            ],
-          ),
-        if (googleReminderOverrideCount(value) < googleReminderLimit)
-          TextButton.icon(
-            onPressed: !enabled
-                ? null
-                : () => onGoogleChanged(
-                    editGooglePopupReminder(
-                      value,
-                      overrideIndex: null,
-                      minutes: 10,
-                    ),
-                  ),
-            icon: const Icon(Icons.add),
-            label: Text(context.l10n.addReminder),
-          ),
-        if (googleHasUnsupportedReminder(value))
-          Text(context.l10n.unsupportedReminder),
-      ],
     ];
   }
 

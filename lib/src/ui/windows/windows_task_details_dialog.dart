@@ -93,6 +93,7 @@ Future<bool> showWindowsTaskDetailsDialog(
     BusyProvider.google ||
     BusyProvider.microsoft => adapterDefaultTaskCapabilities(account.provider),
     BusyProvider.appleICloud ||
+    BusyProvider.deviceCalendars ||
     BusyProvider.webCal => noTaskCollectionCapabilities,
   };
   if (original.recurrenceIdKey != null &&

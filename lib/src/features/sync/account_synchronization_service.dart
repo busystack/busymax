@@ -29,6 +29,8 @@ final class AccountSynchronizationService {
     required this.gate,
     required this.activity,
     required this.authorization,
+    this.refreshDeviceCalendars,
+    this.allowGoogle = true,
     required this.webCalService,
     required this.davEngine,
     required this.tasksEngine,
@@ -46,6 +48,8 @@ final class AccountSynchronizationService {
   final CrossEngineAccountGate gate;
   final AccountSyncActivity activity;
   final AuthorizationPersistence authorization;
+  final Future<void> Function(String, String?)? refreshDeviceCalendars;
+  final bool allowGoogle;
   final WebCalSubscriptionService Function() webCalService;
   final DavAccountSyncEngine Function(String) davEngine;
   final SyncEngine Function(String, BusyProvider) tasksEngine;
@@ -91,6 +95,24 @@ final class AccountSynchronizationService {
   ) async {
     final scope = request.scope;
     final id = account.id;
+    if (account.provider == BusyProvider.deviceCalendars) {
+      final refresh = refreshDeviceCalendars;
+      if (refresh == null ||
+          !{
+            SyncScopeKind.account,
+            SyncScopeKind.calendar,
+            SyncScopeKind.calendarSource,
+          }.contains(scope.kind)) {
+        return SyncOutcome(request, SyncDisposition.disabled);
+      }
+      await refresh(id, scope.resourceId);
+      return SyncOutcome(
+        request,
+        SyncDisposition.completed,
+        affected: [scope],
+        completedResources: [scope],
+      );
+    }
     if (account.provider == BusyProvider.webCal) {
       return _syncWebCal(request, account);
     }
@@ -614,7 +636,8 @@ final class AccountSynchronizationService {
               if (account == null) {
                 return SyncOutcome(request, SyncDisposition.missing);
               }
-              if (!account.isSyncEligible) {
+              if (!account.isSyncEligible ||
+                  !allowGoogle && account.provider == BusyProvider.google) {
                 return SyncOutcome(
                   request,
                   SyncDisposition.disabled,
@@ -627,7 +650,9 @@ final class AccountSynchronizationService {
               }
               SyncOutcome result;
               try {
-                await requireNetwork();
+                if (account.provider != BusyProvider.deviceCalendars) {
+                  await requireNetwork();
+                }
                 result = await withSyncTrigger(
                   request.origin,
                   () => _executeForAccount(request, account),

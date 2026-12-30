@@ -3,7 +3,7 @@
 This first-party Flutter plugin is the only native Android bridge used by
 BusyMax. It exposes typed Dart APIs for:
 
-- Google Identity Services authorization and account selection;
+- CalendarContract discovery, permission requests, change observation and local event operations,
 - MSAL multiple-account interactive and silent authorization;
 - secure native-to-domain account binding;
 - Storage Access Framework import and export;

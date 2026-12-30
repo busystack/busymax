@@ -18,6 +18,28 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  for (final token in [null, '', 'checkpoint']) {
+    test('410 resets only an actual incremental cursor: $token', () async {
+      var calls = 0;
+      final client = _client((_) {
+        calls++;
+        return http.Response('{}', 410);
+      });
+      final sync = client.syncEvents(
+        calendarId: 'selected',
+        rangeStart: DateTime.utc(2026),
+        rangeEnd: DateTime.utc(2027),
+        syncTokenOrDeltaLink: token,
+      );
+      if (token?.isNotEmpty == true) {
+        expect((await sync).requiresFullSync, true);
+      } else {
+        await expectLater(sync, throwsA(isA<GoogleCalendarApiError>()));
+      }
+      expect(calls, 1);
+    });
+  }
+
   for (final syncToken in [null, 'checkpoint']) {
     test(
       'event sync rejects a token cycle with syncToken=$syncToken',

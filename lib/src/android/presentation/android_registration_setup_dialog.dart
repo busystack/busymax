@@ -15,6 +15,9 @@ Future<RegistrationHandle?> showAndroidRegistrationSetup(
   WidgetRef ref,
   BusyProvider provider,
 ) {
+  if (provider != BusyProvider.microsoft) {
+    throw UnsupportedError('Only MSAL is supported.');
+  }
   final controller = RegistrationSetupController(
     ref.read(registrationStagingProvider),
     provider,
@@ -77,7 +80,6 @@ class _RegistrationDialogState extends State<_RegistrationDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final google = widget.provider == BusyProvider.google;
     final actions = <Widget>[
       TextButton(
         onPressed: () => Navigator.pop(context),
@@ -101,16 +103,10 @@ class _RegistrationDialogState extends State<_RegistrationDialog> {
           ),
         ),
       if (identityError != null) Text(identityError!),
-      Text(
-        google
-            ? l10n.registrationGoogleInstructions
-            : l10n.registrationMicrosoftInstructions,
-      ),
+      Text(l10n.registrationMicrosoftInstructions),
       TextButton(
         onPressed: () async {
-          final text = await rootBundle.loadString(
-            google ? 'docs/google_setup.md' : 'docs/microsoft_setup.md',
-          );
+          final text = await rootBundle.loadString('docs/microsoft_setup.md');
           if (mounted) {
             setState(() => guide = registrationOnboardingGuide(text));
           }
@@ -125,15 +121,13 @@ class _RegistrationDialogState extends State<_RegistrationDialog> {
       TextButton(
         onPressed: () => launchUrl(
           Uri.parse(
-            google
-                ? 'https://developers.google.com/identity/protocols/oauth2/native-app'
-                : 'https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app',
+            'https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app',
           ),
           mode: LaunchMode.externalApplication,
         ),
         child: Text(l10n.registrationOfficialDocumentation),
       ),
-      if (!google) ...[
+      ...[
         TextField(
           key: const ValueKey('registration-client-id'),
           decoration: InputDecoration(labelText: l10n.registrationClientId),
@@ -173,14 +167,10 @@ class _RegistrationDialogState extends State<_RegistrationDialog> {
       TextButton(
         key: const ValueKey('registration-validate'),
         onPressed: setup.busy || identity == null ? null : setup.validate,
-        child: Text(
-          google ? l10n.registrationImportGoogle : l10n.registrationValidate,
-        ),
+        child: Text(l10n.registrationValidate),
       ),
       if (setup.handle case final handle?)
         Text(l10n.registrationSummary(handle.summary.clientId)),
-      if (setup.handle?.summary.projectId case final project?)
-        Text('${l10n.registrationGoogleProject}: $project'),
       if (setup.handle?.summary.authority case final authority?)
         Text('${l10n.registrationAudience}: $authority'),
       if (setup.error != null) Text(setup.error!),

@@ -9,6 +9,10 @@ extension _ScheduleTaskQueries on ScheduleRepository {
   }) {
     final query =
         _database.select(_database.tasks).join([
+            innerJoin(
+              _database.accounts,
+              _database.accounts.id.equalsExp(_database.tasks.accountId),
+            ),
             leftOuterJoin(
               _database.taskLists,
               _database.taskLists.accountId.equalsExp(
@@ -524,7 +528,10 @@ extension _ScheduleTaskQueries on ScheduleRepository {
       sourceName: list?.title,
       accountDisplayName: accountDisplayNames[task.accountId],
       accountEmail: accountEmails[task.accountId],
-      capabilities: _taskScheduleCapabilities(davCollection),
+      capabilities:
+          row.readTableOrNull(_database.accounts)?.authState == 'retired'
+          ? ScheduleItemCapabilities.readOnly
+          : _taskScheduleCapabilities(davCollection),
     );
   }
 

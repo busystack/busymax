@@ -14,7 +14,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       return switch (call.method) {
-        'googleAuthorizationAvailable' => false,
+        'hasCalendarPermission' => false,
         'microsoftAuthorizationAvailable' => true,
         'authorizeMicrosoftSilent' => <String, Object?>{
           'accessToken': 'short-lived-access-token',
@@ -40,7 +40,7 @@ void main() {
   test('reports provider availability independently', () async {
     final platform = BusyMaxAndroidPlatform(methodChannel: channel);
 
-    expect(await platform.googleAuthorizationAvailable(), isFalse);
+    expect(await platform.hasCalendarPermission(), isFalse);
     expect(await platform.microsoftAuthorizationAvailable(), isTrue);
   });
 

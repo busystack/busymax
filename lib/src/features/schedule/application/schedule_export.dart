@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/cloud_client_providers.dart';
 import '../../../app/providers/repository_providers.dart';
+import '../../../app/providers/runtime_providers.dart';
 import '../../../providers/busy_provider.dart';
 import '../../../schedule/schedule_item.dart';
 import 'cloud_calendar_series_export.dart';
@@ -28,6 +29,8 @@ final class ScheduleExport {
       final recurring = detail?.hasRecurrenceForExport == true;
       final series =
           recurring &&
+              (item.provider != BusyProvider.google ||
+                  ref.read(buildConfigProvider).googleSetupAvailable) &&
               canExportAuthoritativeEventSeries(
                 provider: item.provider,
                 providerEventId: item.providerEventId,

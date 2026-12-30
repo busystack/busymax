@@ -1,6 +1,6 @@
 part of 'app_database.dart';
 
-const latestSchemaVersion = 32;
+const latestSchemaVersion = 33;
 
 /// A recoverable, non-secret diagnostic raised when an on-disk schema cannot
 /// be migrated without guessing remote identity or losing synchronized data.
@@ -19,6 +19,7 @@ MigrationStrategy busyMaxMigrationStrategy(AppDatabase database) {
     onCreate: (migrator) async {
       await database.transaction(() async {
         await migrator.createAll();
+        await _createRetiredGoogleClients(database);
         await _createContactsSchema(database);
         await _createIndexes(database);
         await createLocationLifecycleTriggers(database);
@@ -146,7 +147,8 @@ MigrationStrategy busyMaxMigrationStrategy(AppDatabase database) {
             );
           }
         }
-        if (from < 22) {
+        if (from < 33) {
+          await _createRetiredGoogleClients(database);
           final counts = await _capturePreservedCounts(database);
           await _verifyAccountIdentity(database);
           await migrator.alterTable(TableMigration(database.accounts));
@@ -257,6 +259,13 @@ MigrationStrategy busyMaxMigrationStrategy(AppDatabase database) {
     },
   );
 }
+
+// Never retain a retired configuration or secret just to recognize reimports.
+Future<void> _createRetiredGoogleClients(AppDatabase database) =>
+    database.customStatement(
+      'CREATE TABLE IF NOT EXISTS retired_google_clients '
+      '(fingerprint TEXT PRIMARY KEY NOT NULL)',
+    );
 
 /// Only the current connection can use its registered Dart function. Keep
 /// the triggers temporary so a plain SQLite client can still open the file.
@@ -774,7 +783,7 @@ Future<void> _verifyAccountIdentity(AppDatabase database) async {
   final invalid = await database.customSelect('''
     SELECT id FROM accounts
     WHERE provider NOT IN (
-            'google', 'microsoft', 'apple_icloud', 'nextcloud', 'webcal', 'caldav'
+            'google', 'microsoft', 'apple_icloud', 'nextcloud', 'webcal', 'caldav', 'device_calendars'
           )
        OR trim(authority) = ''
        OR trim(provider_account_id) = ''
@@ -785,6 +794,7 @@ Future<void> _verifyAccountIdentity(AppDatabase database) async {
          OR (provider = 'nextcloud' AND
              credential_kind = 'nextcloud_app_password')
          OR (provider = 'caldav' AND credential_kind = 'caldav_password')
+         OR (provider = 'device_calendars' AND credential_kind = 'device_permission')
          OR (provider = 'webcal' AND
              credential_kind = 'webcal_subscription')
        )

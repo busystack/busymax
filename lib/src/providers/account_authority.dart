@@ -32,7 +32,7 @@ String normalizeProviderAccountId(BusyProvider provider, String value) {
     BusyProvider.microsoft ||
     BusyProvider.nextcloud ||
     BusyProvider.webCal => trimmed,
-    BusyProvider.caldav => value,
+    BusyProvider.deviceCalendars || BusyProvider.caldav => value,
   };
 }
 
@@ -42,6 +42,7 @@ String normalizeAccountAuthority(
   String? tenantId,
 }) {
   return switch (provider) {
+    BusyProvider.deviceCalendars => 'content://com.android.calendar',
     BusyProvider.google => googleAccountAuthority,
     BusyProvider.microsoft => _microsoftAuthority(tenantId ?? authority),
     BusyProvider.appleICloud => appleICloudAccountAuthority,

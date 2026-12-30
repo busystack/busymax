@@ -81,6 +81,7 @@ class TasksDao extends DatabaseAccessor<AppDatabase> with _$TasksDaoMixin {
                     davCollections.tasksSelected.equals(true)) &
                 accounts.authState.isIn(const [
                   'signed_in',
+                  'retired',
                   'reauth_required',
                   'temporarily_unavailable',
                   'permission_changed',

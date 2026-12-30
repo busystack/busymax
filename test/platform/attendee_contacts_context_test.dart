@@ -41,23 +41,35 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final fixture = ContactsFixture(AppDatabase.memoryForTests());
         final repository = CalendarRepository(database: fixture.database);
+        final parent = platform == 'Android'
+            ? BusyProvider.microsoft
+            : BusyProvider.google;
+        final otherId = platform == 'Android'
+            ? 'second-microsoft'
+            : 'microsoft';
         await tester.runAsync(() async {
-          await fixture.addParent(BusyProvider.google);
-          await fixture.addParent(BusyProvider.microsoft);
-          await fixture.controller.enableLinkedContacts('google');
-          await fixture.controller.synchronizeAccount('contacts:google');
-          for (final provider in [
-            BusyProvider.google,
-            BusyProvider.microsoft,
-          ]) {
+          await fixture.addParent(parent);
+          if (platform == 'Android') {
+            await fixture.accounts.upsertSignedInAccount(
+              id: otherId,
+              provider: BusyProvider.microsoft,
+              providerAccountId: 'other',
+              grantedScopes: '',
+            );
+          } else {
+            await fixture.addParent(BusyProvider.microsoft);
+          }
+          await fixture.controller.enableLinkedContacts(parent.name);
+          await fixture.controller.synchronizeAccount(
+            'contacts:${parent.name}',
+          );
+          for (final id in [parent.name, otherId]) {
             await repository.upsertSource(
-              accountId: provider.name,
+              accountId: id,
               source: CalendarSourceDto(
-                provider: provider,
-                providerCalendarId: provider.name,
-                summary: provider == BusyProvider.google
-                    ? 'Calendar A'
-                    : 'Calendar B',
+                provider: id == parent.name ? parent : BusyProvider.microsoft,
+                providerCalendarId: id,
+                summary: id == parent.name ? 'Calendar A' : 'Calendar B',
                 accessRole: 'owner',
               ),
             );
@@ -65,10 +77,10 @@ void main() {
         });
         final sources = (await tester.runAsync(
           () =>
-              repository.watchSourcesForAccounts(['google', 'microsoft']).first,
+              repository.watchSourcesForAccounts([parent.name, otherId]).first,
         ))!;
-        final a = sources.firstWhere((s) => s.accountId == 'google');
-        final b = sources.firstWhere((s) => s.accountId == 'microsoft');
+        final a = sources.firstWhere((s) => s.accountId == parent.name);
+        final b = sources.firstWhere((s) => s.accountId == otherId);
         final draft =
             EventEditorDraft.newEvent(
               accountId: a.accountId,
@@ -223,7 +235,7 @@ void main() {
         }
         if (scenario.startsWith('remove')) {
           eligibilityChange = fixture.controller.removeContactsAccount(
-            'contacts:google',
+            'contacts:${parent.name}',
           );
         }
         if (scenario.startsWith('dispose')) {

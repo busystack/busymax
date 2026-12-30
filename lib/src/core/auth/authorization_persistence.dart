@@ -72,6 +72,34 @@ final class AuthorizationPersistence {
   Future<T> run<T>(String id, Future<T> Function() operation) =>
       _coordinator.run(id, () => gate.run('authorization:$id', operation));
 
+  /// Run after journal recovery and before starting either Android engine.
+  /// Cached rows, generation, outbox and local identity remain intact.
+  Future<void> retireAndroidGoogleAccounts() async {
+    final table = database.accounts;
+    final accounts =
+        await (database.select(table)..where(
+              (r) =>
+                  r.provider.equals('google') &
+                  r.authState.equals('retired').not() &
+                  r.authState.equals('signed_out').not(),
+            ))
+            .get();
+    for (final account in accounts) {
+      await run(account.id, () async {
+        await (database.update(database.calendarSources)
+              ..where((s) => s.accountId.equals(account.id)))
+            .write(const CalendarSourcesCompanion(readOnly: Value(true)));
+        await (database.update(table)..where(
+              (r) =>
+                  r.id.equals(account.id) &
+                  r.provider.equals('google') &
+                  r.authState.equals(account.authState),
+            ))
+            .write(const AccountsCompanion(authState: Value('retired')));
+      });
+    }
+  }
+
   Future<bool> wasPreexisting(String id) async =>
       (await (database.select(
         database.oAuthTransitionAccounts,

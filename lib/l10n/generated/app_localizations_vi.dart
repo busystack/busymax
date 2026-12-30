@@ -16,6 +16,28 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
+  String get deviceCalendars => 'Lịch trên thiết bị';
+
+  @override
+  String get deviceCalendarWrite => 'Cho phép chỉnh sửa';
+
+  @override
+  String get deviceCalendarGuide =>
+      'Chọn lịch để lưu, tránh trùng lặp. Android quản lý đồng bộ và lời nhắc.';
+
+  @override
+  String get deviceCalendarUnavailable =>
+      'Kiểm tra quyền và nhà cung cấp lịch trong cài đặt.';
+
+  @override
+  String get googleRetired =>
+      'Đã ngừng đồng bộ trực tiếp với Google. Trước khi xóa, hãy xuất sự kiện, việc cần làm và thay đổi đang chờ sang tệp JSON riêng tư. Lịch thiết bị không chuyển việc cần làm hoặc thay đổi.';
+
+  @override
+  String get registrationPersonalGuide =>
+      'Chỉ tài khoản Google đã tạo dự án Personal mới có thể cấp quyền. Không thể đổi thành Internal hoặc External.';
+
+  @override
   String get davCollectionRemovalPartial =>
       'Không thể xóa một số mục. Bộ sưu tập vẫn còn. Hãy làm mới trước khi thử lại.';
 
@@ -476,14 +498,6 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get connectGoogleAccount =>
       'Kết nối tài khoản Google, Microsoft, Apple iCloud Calendar hoặc Nextcloud.';
-
-  @override
-  String get googlePermissionsConsentNotice =>
-      'Trên màn hình cấp quyền của Google, hãy chọn cả quyền truy cập Lịch và Công việc.';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      'Cần có quyền truy cập Google Calendar và Google Tasks. Vui lòng thử lại và chọn cả hai hộp kiểm.';
 
   @override
   String get googleTasksProvider => 'Google Tasks';
@@ -3296,15 +3310,12 @@ class AppLocalizationsVi extends AppLocalizations {
   String get registrationSetupGuide => 'Hướng dẫn thiết lập';
 
   @override
-  String get registrationGoogleInstructions =>
-      'Tạo dự án Google Cloud của riêng bạn, bật Calendar và Tasks, rồi nhập JSON của ứng dụng OAuth Desktop. Cấp quyền cho tài khoản mong muốn.';
-
-  @override
   String get registrationMicrosoftInstructions =>
       'Dùng đăng ký ứng dụng công khai trong đối tượng thuê Entra cho phép đăng ký. Nhập ID ứng dụng và loại tài khoản. Không cần bí mật ứng dụng.';
 
   @override
-  String get registrationImportGoogle => 'Chọn JSON OAuth Desktop';
+  String get registrationImportGoogle =>
+      'Nhập thông tin xác thực OAuth của Google';
 
   @override
   String get registrationValidate => 'Kiểm tra đăng ký';
@@ -3360,9 +3371,6 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get registrationUserOwned => 'Đăng ký do người dùng cung cấp';
-
-  @override
-  String get registrationNativeGoogle => 'Đăng ký Google gốc cho Android';
 
   @override
   String get registrationShared => 'Đăng ký chung (chuyển tiếp)';
@@ -3480,16 +3488,8 @@ class AppLocalizationsVi extends AppLocalizations {
       'Mở Google Cloud Console. Dùng bộ chọn dự án ở trên cùng để chọn dự án của bạn, hoặc chọn New project, nhập tên rồi chọn Create. Giữ dự án này được chọn trong các bước tiếp theo.';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      'Vào Google Auth Platform → Branding. Nếu chưa bắt đầu thiết lập, chọn Get started. Nhập BusyMax vào App name, chọn User support email của bạn rồi chọn Next. Trong Audience, chọn External. Chọn Next, nhập email vào Contact Information rồi chọn Next. Chấp nhận User Data Policy rồi chọn Continue và Create. Nếu đã thiết lập, kiểm tra Branding và Audience.';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      'Mở Google Auth Platform → Data Access → Add or remove scopes. Chọn năm phạm vi bên dưới; dùng Manually add scopes nếu cần. Khi nhập thủ công, dán các giá trị còn thiếu rồi chọn Add to table. Chọn Update rồi Save. BusyMax cần quyền truy cập lịch và tác vụ.';
-
-  @override
   String get registrationGuideGoogleClient =>
-      'Mở Google Auth Platform → Clients → Create client. Đặt Application type thành Desktop app, nhập BusyMax vào Name rồi chọn Create. Trong hộp thoại tạo, chọn Download JSON và lưu tệp. Chọn Quay lại để trở về biểu mẫu, chọn tệp rồi kiểm tra dự án và ID máy khách. Chọn Kết nối và cho phép truy cập lịch và tác vụ trong trình duyệt.';
+      'Ứng dụng máy tính → Desktop app → JSON → Nhập thông tin xác thực OAuth của Google → Kết nối';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -3591,7 +3591,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get registrationGuideGoogleApis =>
-      'Vào APIs & Services → Library. Tìm Google Calendar API, mở trang rồi chọn Enable. Quay lại Library và làm tương tự với Google Tasks API.';
+      'Bật API Calendar hoặc Tasks cho các dịch vụ đã chọn. Chỉ cấp quyền đã chọn.';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -3607,12 +3607,6 @@ class AppLocalizationsVi extends AppLocalizations {
   String get registrationOtherMethods => 'Các cách kết nối khác';
 
   @override
-  String get registrationWorkspace => 'Tổ chức Google Workspace';
-
-  @override
-  String get registrationGoogleCustom => 'Ứng dụng khách OAuth tùy chỉnh';
-
-  @override
   String get registrationMicrosoftCustom => 'Đăng ký ứng dụng tùy chỉnh';
 
   @override
@@ -3620,23 +3614,11 @@ class AppLocalizationsVi extends AppLocalizations {
       'Chọn cách kết nối tài khoản của bạn.';
 
   @override
-  String get registrationWorkspaceDescription =>
-      'Dùng cấu hình do tổ chức của bạn quản lý.';
-
-  @override
   String get registrationCustomDescription => 'Dùng đăng ký do bạn quản lý.';
 
   @override
   String get registrationSharedUnavailable =>
       'Kết nối bằng BusyMax không khả dụng trong bản dựng này. Bạn có thể dùng cách kết nối khác bên dưới.';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      'Chọn JSON OAuth máy tính do tổ chức cung cấp hoặc quản lý. Tệp không chứng minh quyền sở hữu của tổ chức, đối tượng hay trạng thái xác minh.';
-
-  @override
-  String get registrationWorkspaceSetupInstructions =>
-      'Hướng dẫn thiết lập Google Workspace';
 
   @override
   String get registrationBusyMaxManaged => 'Đăng ký do BusyMax quản lý';

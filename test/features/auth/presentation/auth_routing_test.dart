@@ -177,7 +177,7 @@ void main() {
           find.byKey(const ValueKey('registration-reconnect-account')),
           findsOneWidget,
         );
-        await tester.tap(find.byKey(const ValueKey('registration-busymax')));
+        await _validateAndAuthorizeGoogleSetup(tester);
         for (var i = 0; i < 20; i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -229,7 +229,7 @@ void main() {
           await tester.tap(find.text('Add a separate Google connection'));
           await tester.pumpAndSettle();
           expect(
-            find.byKey(const ValueKey('registration-methods-dialog')),
+            find.byKey(const ValueKey('registration-configuration-dialog')),
             findsOneWidget,
           );
           expect(
@@ -244,8 +244,6 @@ void main() {
     );
   }
   for (final choice in [
-    (BusyProvider.google, DesktopConnectionMethod.busyMax),
-    (BusyProvider.google, DesktopConnectionMethod.googleWorkspace),
     (BusyProvider.google, DesktopConnectionMethod.custom),
     (BusyProvider.microsoft, DesktopConnectionMethod.busyMax),
     (BusyProvider.microsoft, DesktopConnectionMethod.custom),
@@ -292,23 +290,28 @@ void main() {
         find.text(
           'On the Google permissions screen, select both Calendar and Tasks permissions.',
         ),
-        provider == BusyProvider.google ? findsOneWidget : findsNothing,
+        findsNothing,
       );
       expect(
         find.byKey(const ValueKey('registration-authorize')),
-        findsNothing,
+        provider == BusyProvider.google ? findsOneWidget : findsNothing,
       );
       if (method == DesktopConnectionMethod.busyMax) {
         await tester.tap(find.byKey(const ValueKey('registration-busymax')));
       } else {
-        await tester.tap(
-          find.byKey(
-            ValueKey(
-              'registration-${method == DesktopConnectionMethod.googleWorkspace ? 'workspace' : 'custom'}',
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+        if (provider == BusyProvider.microsoft) {
+          await tester.tap(find.byKey(const ValueKey('registration-custom')));
+          await tester.pumpAndSettle();
+        } else {
+          expect(
+            find.byKey(const ValueKey('registration-busymax')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('registration-workspace')),
+            findsNothing,
+          );
+        }
         await tester.tap(find.byKey(const ValueKey('registration-guide')));
         await tester.pumpAndSettle();
         expect(
@@ -393,7 +396,13 @@ void main() {
         await tester.tap(find.text('Replace registration'));
         await tester.pumpAndSettle();
         expect(
-          find.byKey(const ValueKey('registration-methods-dialog')),
+          find.byKey(
+            ValueKey(
+              provider == BusyProvider.google
+                  ? 'registration-configuration-dialog'
+                  : 'registration-methods-dialog',
+            ),
+          ),
           findsOneWidget,
         );
         await tester.tap(find.byKey(const ValueKey('registration-close')));
@@ -405,7 +414,11 @@ void main() {
         );
         await tester.tap(find.text('Replace registration'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('registration-busymax')));
+        if (provider == BusyProvider.google) {
+          await _validateAndAuthorizeGoogleSetup(tester);
+        } else {
+          await tester.tap(find.byKey(const ValueKey('registration-busymax')));
+        }
         for (var i = 0; i < 40; i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -423,7 +436,9 @@ void main() {
         expect(replaced.subject, record.subject);
         expect(
           replaced.registration.summary().origin,
-          RegistrationOrigin.busyMaxManaged,
+          provider == BusyProvider.google
+              ? RegistrationOrigin.userProvided
+              : RegistrationOrigin.busyMaxManaged,
         );
         expect(fixture.flow.clients.last, replaced.registration.clientId);
         expect(
@@ -816,7 +831,7 @@ void main() {
       await tester.ensureVisible(replacement);
       await tester.tap(replacement);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('registration-busymax')));
+      await _validateAndAuthorizeGoogleSetup(tester);
       for (var i = 0; i < 40; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -833,7 +848,7 @@ void main() {
       );
       expect(container.read(authSessionControllerProvider), same(original));
       expect(original.accountId, 'microsoft:existing');
-      expect(calls, [(accountId: 'account-1', initial: true)]);
+      expect(calls, [(accountId: 'account-1', initial: false)]);
       expect(find.byType(SettingsScreen), findsOneWidget);
       await _disposeApp(tester);
     },
@@ -1048,7 +1063,7 @@ void main() {
 
     expect(
       find.text(
-        'Google Calendar and Google Tasks permissions are required. Please try again and select both checkboxes.',
+        'Enable the Calendar or Tasks API for each service you select. Approve only the selected scopes.',
       ),
       findsOneWidget,
     );
@@ -2046,9 +2061,6 @@ Future<void> _authorizeGoogleSetup(WidgetTester tester) async {
 }
 
 Future<void> _validateAndAuthorizeGoogleSetup(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(const ValueKey('registration-custom')));
-  await tester.tap(find.byKey(const ValueKey('registration-custom')));
-  await tester.pumpAndSettle();
   await tester.runAsync(() async {
     final action = tester
         .widget<FilledButton>(find.byKey(const ValueKey('registration-import')))

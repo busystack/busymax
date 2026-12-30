@@ -69,6 +69,9 @@ String _testAuthority(BusyProvider provider) => switch (provider) {
   BusyProvider.microsoft => 'https://login.microsoftonline.com/common',
   BusyProvider.appleICloud => 'https://caldav.icloud.com',
   BusyProvider.nextcloud => 'https://cloud.example.test',
+  BusyProvider.deviceCalendars => throw UnsupportedError(
+    'Use a device fixture',
+  ),
   BusyProvider.webCal => 'https://calendar.example.test',
   BusyProvider.caldav => 'https://dav.example.test/',
 };

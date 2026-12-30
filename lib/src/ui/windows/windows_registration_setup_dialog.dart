@@ -61,7 +61,7 @@ class _RegistrationDialogState
         children: [
           SizedBox(
             width: 40,
-            child: wizard.page == RegistrationWizardPage.methods
+            child: !canGoBack
                 ? null
                 : Tooltip(
                     message: l10n.registrationBack,
@@ -115,16 +115,33 @@ class _RegistrationDialogState
               : [
                   Text(
                     google
-                        ? wizard.method ==
-                                  DesktopConnectionMethod.googleWorkspace
-                              ? l10n.registrationWorkspaceIntroduction
-                              : l10n.registrationGoogleIntroduction
+                        ? l10n.registrationGoogleIntroduction
                         : l10n.registrationMicrosoftIntroduction,
                   ),
                   const SizedBox(height: 12),
                   Card(
                     child: google ? _googleForm(l10n) : _microsoftForm(l10n),
                   ),
+                  if (google && widget.accountLabel != null)
+                    Text(
+                      l10n.reconnectSelectedAccount(widget.accountLabel!),
+                      key: const ValueKey('registration-reconnect-account'),
+                    ),
+                  if (google && widget.accountLabel == null) ...[
+                    Checkbox(
+                      checked: setup.calendar,
+                      content: Text(l10n.calendar),
+                      key: const ValueKey('registration-calendar'),
+                      onChanged: (v) =>
+                          setState(() => setup.calendar = v == true),
+                    ),
+                    Checkbox(
+                      checked: setup.tasks,
+                      content: Text(l10n.tasks),
+                      key: const ValueKey('registration-tasks'),
+                      onChanged: (v) => setState(() => setup.tasks = v == true),
+                    ),
+                  ],
                   if (error != null)
                     _error(error, key: const ValueKey('registration-error')),
                   const SizedBox(height: 12),
@@ -166,8 +183,7 @@ class _RegistrationDialogState
       ),
     ),
     const SizedBox(height: 8),
-    if (widget.provider == BusyProvider.google)
-      Text(l10n.googlePermissionsConsentNotice),
+
     if (!sharedAvailable)
       Padding(
         padding: const EdgeInsets.only(top: 8),
@@ -182,22 +198,9 @@ class _RegistrationDialogState
       child: Card(
         child: Column(
           children: [
-            if (widget.provider == BusyProvider.google)
-              ListTile(
-                key: const ValueKey('registration-workspace'),
-                title: Text(l10n.registrationWorkspace),
-                subtitle: Text(l10n.registrationWorkspaceDescription),
-                trailing: const Icon(FluentIcons.chevron_right),
-                onPressed: () =>
-                    chooseMethod(DesktopConnectionMethod.googleWorkspace),
-              ),
             ListTile(
               key: const ValueKey('registration-custom'),
-              title: Text(
-                widget.provider == BusyProvider.google
-                    ? l10n.registrationGoogleCustom
-                    : l10n.registrationMicrosoftCustom,
-              ),
+              title: Text(l10n.registrationMicrosoftCustom),
               subtitle: Text(l10n.registrationCustomDescription),
               trailing: const Icon(FluentIcons.chevron_right),
               onPressed: () => chooseMethod(DesktopConnectionMethod.custom),

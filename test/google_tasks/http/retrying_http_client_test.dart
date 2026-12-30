@@ -7,7 +7,45 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:busymax/src/google_tasks/api/google_tasks_api_error.dart';
+import 'package:busymax/src/google_calendar/google_calendar_errors.dart';
+
 void main() {
+  for (final entry in {
+    'quotaExceeded': const Duration(hours: 1),
+    'dailyLimitExceeded': const Duration(days: 1),
+  }.entries) {
+    for (final status in [403, 429]) {
+      test('Calendar and Tasks persist ${entry.key} delay on $status', () {
+        final body = jsonEncode({
+          'error': {
+            'errors': [
+              {'reason': entry.key},
+            ],
+          },
+        });
+        expect(
+          GoogleTasksApiError.fromResponse(
+            statusCode: status,
+            body: body,
+          ).retryAfter,
+          entry.value,
+        );
+        expect(
+          GoogleCalendarApiError.fromResponse(http.Response(body, status))
+              .retryAfter,
+          entry.value,
+        );
+        expect(
+          GoogleCalendarApiError.fromResponse(
+            http.Response(body, status, headers: {'retry-after': '172800'}),
+          ).retryAfter,
+          const Duration(days: 2),
+        );
+      });
+    }
+  }
+
   for (final hint in ['120', 'Sat, 03 Oct 2026 12:02:00 GMT']) {
     test(
       'long Retry-After $hint is returned unshortened without retry',
@@ -70,11 +108,11 @@ void main() {
         final response = await client.get(
           Uri.https('tasks.googleapis.com', '/tasks/v1/users/@me/lists'),
         );
-        expect(calls, reason == 'insufficientPermissions' ? 1 : 2);
-        expect(
-          response.statusCode,
-          reason == 'insufficientPermissions' ? 403 : 200,
-        );
+        final transient =
+            reason == 'rateLimitExceeded' || reason == 'userRateLimitExceeded';
+        expect(calls, transient ? 2 : 1);
+        expect(delays, hasLength(transient ? 1 : 0));
+        expect(response.statusCode, transient ? 200 : 403);
       },
     );
   }

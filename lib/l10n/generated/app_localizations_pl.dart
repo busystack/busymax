@@ -16,6 +16,28 @@ class AppLocalizationsPl extends AppLocalizations {
   AppLocalizationsPl([String locale = 'pl']) : super(locale);
 
   @override
+  String get deviceCalendars => 'Kalendarze urządzenia';
+
+  @override
+  String get deviceCalendarWrite => 'Zezwól na edycję';
+
+  @override
+  String get deviceCalendarGuide =>
+      'Wybierz kalendarze do zapisania bez powielania kont. Android obsługuje synchronizację i przypomnienia.';
+
+  @override
+  String get deviceCalendarUnavailable =>
+      'Sprawdź uprawnienia i dostawcę kalendarza w ustawieniach.';
+
+  @override
+  String get googleRetired =>
+      'Bezpośrednia synchronizacja Google zakończona. Przed usunięciem wyeksportuj wydarzenia, zadania i oczekujące zmiany do prywatnego pliku JSON. Kalendarze urządzenia nie przenoszą zadań ani zmian.';
+
+  @override
+  String get registrationPersonalGuide =>
+      'Tylko konto Google, które utworzyło projekt Personal, może go autoryzować. Zmiana na Internal lub External jest niemożliwa.';
+
+  @override
   String get davCollectionRemovalPartial =>
       'Nie można było usunąć niektórych elementów. Kolekcja nadal istnieje. Odśwież przed ponowną próbą.';
 
@@ -487,14 +509,6 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get connectGoogleAccount =>
       'Połącz konta Google, Microsoft, Kalendarza Apple iCloud lub Nextcloud.';
-
-  @override
-  String get googlePermissionsConsentNotice =>
-      'Na ekranie uprawnień Google zaznacz uprawnienia do Kalendarza i Zadań.';
-
-  @override
-  String get googlePermissionsRequiredRetry =>
-      'Wymagane są uprawnienia do Kalendarza Google i Zadań Google. Spróbuj ponownie i zaznacz oba pola wyboru.';
 
   @override
   String get googleTasksProvider => 'Zadania Google';
@@ -3474,15 +3488,11 @@ class AppLocalizationsPl extends AppLocalizations {
   String get registrationSetupGuide => 'Instrukcja konfiguracji';
 
   @override
-  String get registrationGoogleInstructions =>
-      'Utwórz własny projekt Google Cloud, włącz Calendar i Tasks oraz zaimportuj JSON klienta OAuth dla aplikacji komputerowej. Autoryzuj właściwe konto.';
-
-  @override
   String get registrationMicrosoftInstructions =>
       'Użyj publicznej rejestracji aplikacji w dzierżawie Entra, która zezwala na rejestracje. Podaj identyfikator klienta i typy kont. Sekret klienta nie jest potrzebny.';
 
   @override
-  String get registrationImportGoogle => 'Wybierz JSON OAuth dla komputera';
+  String get registrationImportGoogle => 'Importuj dane OAuth Google';
 
   @override
   String get registrationValidate => 'Sprawdź rejestrację';
@@ -3538,10 +3548,6 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get registrationUserOwned => 'Rejestracja podana przez użytkownika';
-
-  @override
-  String get registrationNativeGoogle =>
-      'Natywna rejestracja Google dla Androida';
 
   @override
   String get registrationShared => 'Wspólna rejestracja (okres przejściowy)';
@@ -3661,16 +3667,8 @@ class AppLocalizationsPl extends AppLocalizations {
       'Otwórz Google Cloud Console. Wybierz własny projekt w selektorze na górze lub wybierz New project, wpisz nazwę i wybierz Create. Pozostaw ten projekt wybrany w kolejnych krokach.';
 
   @override
-  String get registrationGuideGoogleAudience =>
-      'Przejdź do Google Auth Platform → Branding. Jeśli konfiguracja nie została rozpoczęta, wybierz Get started. Wpisz BusyMax w App name, wybierz własny User support email i wybierz Next. W Audience wybierz External. Wybierz Next, wpisz swój e-mail w Contact Information i wybierz Next. Zaakceptuj User Data Policy, a następnie wybierz Continue i Create. Jeśli konfiguracja już istnieje, sprawdź Branding i Audience.';
-
-  @override
-  String get registrationGuideGooglePermissions =>
-      'Otwórz Google Auth Platform → Data Access → Add or remove scopes. Wybierz pięć zakresów poniżej; w razie potrzeby użyj Manually add scopes. Przy ręcznym wprowadzaniu wklej brakujące wartości i wybierz Add to table. Wybierz Update, a następnie Save. BusyMax potrzebuje dostępu do kalendarza i zadań.';
-
-  @override
   String get registrationGuideGoogleClient =>
-      'Otwórz Google Auth Platform → Clients → Create client. Ustaw Application type na Desktop app, wpisz BusyMax w Name i wybierz Create. W oknie tworzenia wybierz Download JSON i zapisz plik. Wybierz Wstecz, aby wrócić do formularza, wybierz plik i sprawdź projekt oraz ID klienta. Wybierz Połącz i zezwól w przeglądarce na dostęp do kalendarza i zadań.';
+      'Aplikacja komputerowa → Desktop app → JSON → Importuj dane OAuth Google → Połącz';
 
   @override
   String get registrationGuideMicrosoftApp =>
@@ -3773,7 +3771,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get registrationGuideGoogleApis =>
-      'Przejdź do APIs & Services → Library. Wyszukaj Google Calendar API, otwórz stronę i wybierz Enable. Wróć do Library i powtórz dla Google Tasks API.';
+      'Włącz API Calendar lub Tasks dla wybranych usług. Zatwierdź tylko wybrane uprawnienia.';
 
   @override
   String get registrationGuideMicrosoftAudience =>
@@ -3789,21 +3787,11 @@ class AppLocalizationsPl extends AppLocalizations {
   String get registrationOtherMethods => 'Inne metody połączenia';
 
   @override
-  String get registrationWorkspace => 'Organizacja Google Workspace';
-
-  @override
-  String get registrationGoogleCustom => 'Własny klient OAuth';
-
-  @override
   String get registrationMicrosoftCustom => 'Własna rejestracja aplikacji';
 
   @override
   String get registrationMethodsIntroduction =>
       'Wybierz sposób połączenia konta.';
-
-  @override
-  String get registrationWorkspaceDescription =>
-      'Użyj konfiguracji zarządzanej przez organizację.';
 
   @override
   String get registrationCustomDescription =>
@@ -3812,14 +3800,6 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get registrationSharedUnavailable =>
       'Połączenie przez BusyMax jest niedostępne w tej kompilacji. Poniżej możesz użyć innej metody połączenia.';
-
-  @override
-  String get registrationWorkspaceIntroduction =>
-      'Wybierz plik JSON OAuth dla komputera udostępniony lub zarządzany przez organizację. Plik nie potwierdza własności organizacji, odbiorców ani weryfikacji.';
-
-  @override
-  String get registrationWorkspaceSetupInstructions =>
-      'Instrukcje konfiguracji Google Workspace';
 
   @override
   String get registrationBusyMaxManaged =>

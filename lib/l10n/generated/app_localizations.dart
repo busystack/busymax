@@ -134,6 +134,42 @@ abstract class AppLocalizations {
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
   ];
 
+  /// No description provided for @deviceCalendars.
+  ///
+  /// In en, this message translates to:
+  /// **'Device calendars'**
+  String get deviceCalendars;
+
+  /// No description provided for @deviceCalendarWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow calendar edits'**
+  String get deviceCalendarWrite;
+
+  /// No description provided for @deviceCalendarGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Select calendars to cache. Avoid duplicates with connected accounts. Android handles server sync and reminders.'**
+  String get deviceCalendarGuide;
+
+  /// No description provided for @deviceCalendarUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Check calendar permissions and provider availability in Settings.'**
+  String get deviceCalendarUnavailable;
+
+  /// No description provided for @googleRetired.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Google sync has ended. Export cached events, tasks and pending changes before removal. The JSON contains private data. Device calendars does not transfer pending changes or tasks.'**
+  String get googleRetired;
+
+  /// No description provided for @registrationPersonalGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the Google account that created the Personal project can authorize it. You cannot change it to Internal or External.'**
+  String get registrationPersonalGuide;
+
   /// No description provided for @davCollectionRemovalPartial.
   ///
   /// In en, this message translates to:
@@ -862,18 +898,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect Google, Microsoft, Apple iCloud Calendar, or Nextcloud accounts.'**
   String get connectGoogleAccount;
-
-  /// No description provided for @googlePermissionsConsentNotice.
-  ///
-  /// In en, this message translates to:
-  /// **'On the Google permissions screen, select both Calendar and Tasks permissions.'**
-  String get googlePermissionsConsentNotice;
-
-  /// No description provided for @googlePermissionsRequiredRetry.
-  ///
-  /// In en, this message translates to:
-  /// **'Google Calendar and Google Tasks permissions are required. Please try again and select both checkboxes.'**
-  String get googlePermissionsRequiredRetry;
 
   /// No description provided for @googleTasksProvider.
   ///
@@ -5521,12 +5545,6 @@ abstract class AppLocalizations {
   /// **'Setup guide'**
   String get registrationSetupGuide;
 
-  /// No description provided for @registrationGoogleInstructions.
-  ///
-  /// In en, this message translates to:
-  /// **'Create your own Google Cloud project, enable both Calendar and Tasks APIs, and download a Desktop OAuth client JSON. Import the configuration, then authorize the intended account.'**
-  String get registrationGoogleInstructions;
-
   /// No description provided for @registrationMicrosoftInstructions.
   ///
   /// In en, this message translates to:
@@ -5536,7 +5554,7 @@ abstract class AppLocalizations {
   /// No description provided for @registrationImportGoogle.
   ///
   /// In en, this message translates to:
-  /// **'Select Desktop OAuth JSON'**
+  /// **'Import Google OAuth credentials'**
   String get registrationImportGoogle;
 
   /// No description provided for @registrationValidate.
@@ -5640,12 +5658,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'User-provided registration'**
   String get registrationUserOwned;
-
-  /// No description provided for @registrationNativeGoogle.
-  ///
-  /// In en, this message translates to:
-  /// **'Native Google Android registration'**
-  String get registrationNativeGoogle;
 
   /// No description provided for @registrationShared.
   ///
@@ -5837,22 +5849,10 @@ abstract class AppLocalizations {
   /// **'Open Google Cloud Console. Use the project selector at the top to select your own project, or choose New project, enter a name and select Create. Keep that project selected for the remaining steps.'**
   String get registrationGuideGoogleProject;
 
-  /// No description provided for @registrationGuideGoogleAudience.
-  ///
-  /// In en, this message translates to:
-  /// **'Go to Google Auth Platform → Branding. If setup has not started, select Get started. Enter BusyMax as the App name, choose your own User support email and select Next. In Audience, choose External. Select Next, enter your email under Contact Information and select Next. Accept the User Data Policy, then select Continue and Create. If already configured, review Branding and Audience.'**
-  String get registrationGuideGoogleAudience;
-
-  /// No description provided for @registrationGuideGooglePermissions.
-  ///
-  /// In en, this message translates to:
-  /// **'Open Google Auth Platform → Data Access → Add or remove scopes. Select the five scopes below; use Manually add scopes if needed. For manual entry, paste the missing values and select Add to table. Select Update, then Save. BusyMax needs both calendar and task access.'**
-  String get registrationGuideGooglePermissions;
-
   /// No description provided for @registrationGuideGoogleClient.
   ///
   /// In en, this message translates to:
-  /// **'Open Google Auth Platform → Clients → Create client. Set Application type to Desktop app, enter BusyMax as the Name and select Create. In the creation dialog, select Download JSON and save the file. Select Back to return to the form, choose that file and review its project and client ID. Select Connect and approve calendar and task access in your browser.'**
+  /// **'Desktop application → Desktop app → JSON → Import Google OAuth credentials → Connect'**
   String get registrationGuideGoogleClient;
 
   /// No description provided for @registrationGuideMicrosoftApp.
@@ -6026,7 +6026,7 @@ abstract class AppLocalizations {
   /// No description provided for @registrationGuideGoogleApis.
   ///
   /// In en, this message translates to:
-  /// **'Go to APIs & Services → Library. Search for Google Calendar API, open its page and select Enable. Return to Library and repeat for Google Tasks API.'**
+  /// **'Enable the Calendar or Tasks API for each service you select. Approve only the selected scopes.'**
   String get registrationGuideGoogleApis;
 
   /// No description provided for @registrationGuideMicrosoftAudience.
@@ -6053,18 +6053,6 @@ abstract class AppLocalizations {
   /// **'Other connection methods'**
   String get registrationOtherMethods;
 
-  /// No description provided for @registrationWorkspace.
-  ///
-  /// In en, this message translates to:
-  /// **'Google Workspace organization'**
-  String get registrationWorkspace;
-
-  /// No description provided for @registrationGoogleCustom.
-  ///
-  /// In en, this message translates to:
-  /// **'Custom OAuth client'**
-  String get registrationGoogleCustom;
-
   /// No description provided for @registrationMicrosoftCustom.
   ///
   /// In en, this message translates to:
@@ -6077,12 +6065,6 @@ abstract class AppLocalizations {
   /// **'Choose how to connect your account.'**
   String get registrationMethodsIntroduction;
 
-  /// No description provided for @registrationWorkspaceDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Use a configuration managed by your organization.'**
-  String get registrationWorkspaceDescription;
-
   /// No description provided for @registrationCustomDescription.
   ///
   /// In en, this message translates to:
@@ -6094,18 +6076,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'BusyMax connection is unavailable in this build. You can use another connection method below.'**
   String get registrationSharedUnavailable;
-
-  /// No description provided for @registrationWorkspaceIntroduction.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the Desktop OAuth JSON supplied or managed by your organization. The file does not prove organization ownership, audience, or verification status.'**
-  String get registrationWorkspaceIntroduction;
-
-  /// No description provided for @registrationWorkspaceSetupInstructions.
-  ///
-  /// In en, this message translates to:
-  /// **'Google Workspace setup instructions'**
-  String get registrationWorkspaceSetupInstructions;
 
   /// No description provided for @registrationBusyMaxManaged.
   ///

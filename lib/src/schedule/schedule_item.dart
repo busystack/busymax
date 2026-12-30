@@ -162,6 +162,9 @@ class CalendarScheduleItem implements ScheduleItem {
 
   bool get canReschedule =>
       timingEditable &&
+      // Device series need the editor's linked-occurrence and anchor checks.
+      (provider != BusyProvider.deviceCalendars ||
+          providerRecurringEventId == null) &&
       start != null &&
       end != null &&
       end!.isAfter(start!) &&

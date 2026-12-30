@@ -392,6 +392,10 @@ final class RoutingAccountSyncOperations implements AccountSyncOperations {
       case BusyProvider.nextcloud:
       case BusyProvider.caldav:
         await _syncDav(accountId, full: full);
+      case BusyProvider.deviceCalendars:
+        throw UnsupportedError(
+          'Device calendars require the Android coordinator.',
+        );
       case BusyProvider.webCal:
         await _syncWebCal(accountId, full: full);
       case BusyProvider.google:
@@ -423,6 +427,10 @@ final class RoutingAccountSyncOperations implements AccountSyncOperations {
       case BusyProvider.nextcloud:
       case BusyProvider.caldav:
         await _syncDav(accountId, full: full);
+      case BusyProvider.deviceCalendars:
+        throw UnsupportedError(
+          'Device calendars require the Android coordinator.',
+        );
       case BusyProvider.webCal:
         await _syncWebCal(accountId, full: full);
       case BusyProvider.google:
@@ -438,6 +446,7 @@ final class RoutingAccountSyncOperations implements AccountSyncOperations {
       case BusyProvider.nextcloud:
       case BusyProvider.caldav:
         await _syncDav(accountId, full: full);
+      case BusyProvider.deviceCalendars:
       case BusyProvider.webCal:
         return;
       case BusyProvider.google:

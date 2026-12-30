@@ -199,6 +199,7 @@ class _AndroidContactsSettingsState
         ? null
         : ref.watch(_androidLinkedContactsProvider(widget.accountId!));
     final accounts = (accountsState.valueOrNull ?? const <ContactAccount>[])
+        .where((a) => a.provider != ContactProviderKind.google)
         .where(
           (a) => widget.independentAccountId != null
               ? a.id == widget.independentAccountId
@@ -224,7 +225,8 @@ class _AndroidContactsSettingsState
               const LinearProgressIndicator(),
             for (final account
                 in accountsState.valueOrNull ?? <ContactAccount>[])
-              if (ids.valueOrNull?.contains(account.id) == true)
+              if (account.provider != ContactProviderKind.google &&
+                  ids.valueOrNull?.contains(account.id) == true)
                 ListTile(
                   leading: const Icon(Icons.contacts_outlined),
                   title: Text(account.displayName),
@@ -306,7 +308,6 @@ class _AndroidContactsSettingsState
               Text(context.l10n.contactsLinkedDescription),
             for (final parent in parents.where(
               (p) => [
-                BusyProvider.google,
                 BusyProvider.microsoft,
                 BusyProvider.nextcloud,
               ].contains(p.provider),

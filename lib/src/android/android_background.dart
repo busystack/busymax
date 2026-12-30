@@ -28,6 +28,7 @@ import 'android_sync_activity.dart';
 import 'android_notification_gate.dart';
 import 'android_runtime_resources.dart';
 import 'android_authorization.dart';
+import 'device_calendars.dart';
 import 'android_notifications.dart';
 import 'android_settings_store.dart';
 import 'android_time_zone.dart';
@@ -219,6 +220,7 @@ final class AndroidHeadlessRuntime {
       );
       _startupTrace('recovery');
       await broker.persistence!.recover();
+      await broker.persistence!.retireAndroidGoogleAccounts();
       _startupTrace('recovered');
       late ProviderContainer container;
       final notifications = resources.own(
@@ -240,6 +242,9 @@ final class AndroidHeadlessRuntime {
           overrides: [
             buildConfigProvider.overrideWithValue(BuildConfig.forAndroid()),
             databaseProvider.overrideWithValue(database),
+            deviceCalendarRefreshProvider.overrideWith(
+              (ref) => ref.watch(deviceCalendarsProvider).refresh,
+            ),
             davServerAccessCheckProvider.overrideWithValue(
               requireAndroidDavServerAccess,
             ),

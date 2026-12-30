@@ -9,6 +9,7 @@ import '../dav/auth/dav_account_onboarding_service.dart'
     show NextcloudTrustReviewer;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:convert';
 
 import 'package:logging/logging.dart';
@@ -341,6 +342,8 @@ final class BusyMaxContactsController {
     _checkEnrollment(attempt);
     final parent = await accounts.accountById(busyMaxAccountId);
     if (parent == null ||
+        parent.isRetired ||
+        Platform.isAndroid && parent.provider == BusyProvider.google ||
         parent.provider != BusyProvider.google &&
             parent.provider != BusyProvider.microsoft) {
       throw StateError('Only Google and Microsoft accounts can reuse OAuth.');
@@ -852,6 +855,9 @@ final class BusyMaxContactsController {
     }
     switch (account.provider) {
       case ContactProviderKind.google:
+        if (Platform.isAndroid) {
+          throw StateError('Google contacts are retired.');
+        }
         final parentId = await store.linkedBusyMaxAccount(account.id);
         if (parentId == null) throw StateError('Google contacts link missing.');
         validateBinding?.call();

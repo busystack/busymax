@@ -52,39 +52,11 @@ void main() {
       picker.selection = XFile(file.path);
       await tester.tap(find.text('Add Google account'));
       await tester.pumpAndSettle();
-      await _capture(tester, '$output/google-methods.png');
-      expect(tester.widget<ElevatedButton>(_key('busymax')).onPressed, isNull);
-      expect(_key('shared-unavailable'), findsOneWidget);
-      await _back(tester);
-      expect(_key('methods-dialog'), findsOneWidget);
-      expect(find.byType(SettingsScreen), findsOneWidget);
-      await tester.tap(_key('workspace'));
-      await tester.pumpAndSettle();
-      await _capture(tester, '$output/workspace-empty.png');
-      await tester.tap(_key('import'));
-      await tester.pumpAndSettle();
-      await _capture(tester, '$output/workspace-imported.png');
-      await tester.tap(_key('guide'));
-      await tester.pumpAndSettle();
-      await _inspectInstructions(
-        tester,
-        BusyProvider.google,
-        DesktopConnectionMethod.googleWorkspace,
-        '$output/workspace',
-      );
-      await _back(tester);
-      expect(_key('summary'), findsOneWidget);
-      await _back(tester);
-      await tester.tap(_key('custom'));
-      await tester.pumpAndSettle();
-      // Both ownership pages share the same transactional importer and selection.
-      expect(_key('summary'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Add Google account'));
-      await tester.pumpAndSettle();
-      await tester.tap(_key('custom'));
-      await tester.pumpAndSettle();
+      for (final key in ['busymax', 'custom', 'workspace', 'methods-dialog']) {
+        expect(_key(key), findsNothing);
+      }
+      expect(_key('import'), findsOneWidget);
+      expect(_key('configuration-dialog'), findsOneWidget);
       await _capture(tester, '$output/google-empty.png');
       await tester.tap(_key('import'));
       await tester.pumpAndSettle();
@@ -241,15 +213,16 @@ void main() {
         await tester.pumpAndSettle();
         final mode = preference.name;
         for (final (name, methodKey) in [
-          ('Google', 'workspace'),
-          ('Google', 'custom'),
+          ('Google', 'import'),
           ('Microsoft', 'custom'),
         ]) {
           await tester.tap(find.text('Add $name account'));
           await tester.pumpAndSettle();
           final prefix = '$output/${name.toLowerCase()}-$methodKey-$mode';
           await _capture(tester, '$prefix-methods.png');
-          await tester.tap(_key(methodKey));
+          if (name == 'Microsoft') {
+            await tester.tap(_key(methodKey));
+          }
           await tester.pumpAndSettle();
           await _capture(tester, '$prefix-empty.png');
           tester.platformDispatcher.textScaleFactorTestValue = 1.6;
@@ -348,8 +321,10 @@ void main() {
           tester,
           '$output/${provider.storageValue}-narrow-german-methods.png',
         );
-        await tester.ensureVisible(_key('custom'));
-        await tester.tap(_key('custom'));
+        if (provider == BusyProvider.microsoft) {
+          await tester.ensureVisible(_key('custom'));
+          await tester.tap(_key('custom'));
+        }
         await tester.pumpAndSettle();
         if (provider == BusyProvider.google) {
           await tester.tap(_key('import'));

@@ -58,7 +58,10 @@ final class RegistrationSetupController extends ChangeNotifier {
       audience == MicrosoftAudience.tenant &&
       _tenantEdited &&
       !isUuid(tenantId.trim());
+  bool calendar = true;
+  bool tasks = true;
   bool get canConnect =>
+      (calendar || tasks) &&
       !_disposed &&
       !_accepted &&
       !busy &&
@@ -234,6 +237,14 @@ final class RegistrationSetupController extends ChangeNotifier {
       }
     }
     _accepted = true;
+    if (provider == BusyProvider.google) {
+      return RegistrationHandle(
+        handle!.id,
+        handle!.summary,
+        calendar: calendar,
+        tasks: tasks,
+      );
+    }
     return handle;
   }
 

@@ -19,9 +19,7 @@ import '../../features/calendar/data/calendar_repository.dart';
 import '../../features/calendar/domain/event_editor_draft.dart';
 import '../../features/calendar/application/event_edit_move.dart';
 import '../../features/calendar/domain/event_move_policy.dart';
-import '../../features/calendar/domain/event_reminders.dart';
 import '../../features/calendar/domain/event_timing_policy.dart';
-import '../../features/calendar/domain/google_status_event.dart';
 import '../../features/people/dav_item_people_providers.dart';
 import '../../features/people/presentation/dav_item_participants_editor.dart';
 import '../../features/recurrence/domain/event_recurrence_codec.dart';
@@ -43,7 +41,7 @@ import 'android_editor_group.dart';
 import 'android_event_actions.dart';
 import 'android_event_description_editor.dart';
 import 'android_event_reminder_editor.dart';
-import 'android_google_event_fields.dart';
+import '../device_calendars.dart';
 import 'android_journal_controls.dart';
 import 'android_journal_dialog.dart';
 import 'android_recurrence_dialog.dart';
@@ -93,7 +91,6 @@ class _AndroidEventEditorState
   final _suggestionSession = AttendeeSuggestionSession();
   StreamSubscription<void>? _contactsChanges;
   int? _reminderMinutes;
-  Object? _editedGoogleReminders;
   List<AndroidNextcloudReminderRow>? _editedNextcloudReminders;
   late RecurrenceRule _recurrenceRule = EventRecurrenceCodec.decode(
     _provider,
@@ -147,16 +144,9 @@ class _AndroidEventEditorState
   }
 
   BusyProvider get _deliveryProvider =>
-      [
-        BusyProvider.google,
-        BusyProvider.microsoft,
-        BusyProvider.nextcloud,
-      ].contains(_provider)
+      [BusyProvider.microsoft, BusyProvider.nextcloud].contains(_provider)
       ? _provider
-      : [
-          BusyProvider.google,
-          BusyProvider.microsoft,
-        ].contains(_originalSource?.provider)
+      : [BusyProvider.microsoft].contains(_originalSource?.provider)
       ? _originalSource!.provider
       : _provider;
 
@@ -206,13 +196,6 @@ class _AndroidEventEditorState
 
   void _selectDestination(CalendarSourceEntity source) {
     if (!mounted || !_canEdit) return;
-    if (googleStatusEventTypes.contains(_draft.eventType) &&
-        (source.provider != BusyProvider.google || !source.primaryCalendar)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.googleStatusPrimaryOnly)),
-      );
-      return;
-    }
     if (_provider != source.provider &&
         (!_recurrenceRule.isSupported ||
             !EventRecurrenceCodec.canEncode(
@@ -241,7 +224,6 @@ class _AndroidEventEditorState
       _draft = next;
       if (changedProvider) {
         _recurrenceChanged = true;
-        _editedGoogleReminders = null;
         _editedNextcloudReminders = null;
         _reminderMinutes = null;
       }
@@ -258,8 +240,23 @@ class _AndroidEventEditorState
       _draft.originalDetail?.provider ??
       BusyProvider.google;
 
+  bool _deviceWritable({bool deleting = false}) {
+    if (_provider != BusyProvider.deviceCalendars || _draft.eventId == null) {
+      return true;
+    }
+    return deviceEventAllowsMutation(
+      _draft.originalDetail?.raw,
+      delete: deleting,
+    );
+  }
+
   bool get _canEdit {
-    if (locked || !recovery.ready) return false;
+    if (!_deviceWritable() ||
+        _provider == BusyProvider.google ||
+        locked ||
+        !recovery.ready) {
+      return false;
+    }
     final source = _source;
     if (source == null) {
       return false;
@@ -270,6 +267,8 @@ class _AndroidEventEditorState
   }
 
   bool get _canManageGuests =>
+      _provider != BusyProvider.google &&
+      _provider != BusyProvider.deviceCalendars &&
       _draft.canManageAttendees &&
       _provider != BusyProvider.appleICloud &&
       ((_provider != BusyProvider.nextcloud &&
@@ -277,6 +276,8 @@ class _AndroidEventEditorState
           _source?.davEffectivePermissions['canInvite'] == true);
 
   bool get _canDelete =>
+      _provider != BusyProvider.google &&
+      _deviceWritable(deleting: true) &&
       _draft.eventId != null &&
       (_originalSource?.capabilities.canDeleteEvents ?? false);
 
@@ -295,7 +296,6 @@ class _AndroidEventEditorState
               .join(', ') ||
       _guestOptionalOverrides.isNotEmpty ||
       _reminderMinutes != null ||
-      _editedGoogleReminders != null ||
       _editedNextcloudReminders != null ||
       _recurrenceChanged;
 
@@ -307,7 +307,7 @@ class _AndroidEventEditorState
     guestDisplayNames: _suggestedGuestNames,
     pendingLink: _pendingAttachmentLink,
     reminderMinutes: _reminderMinutes,
-    googleReminders: _editedGoogleReminders,
+    googleReminders: null,
     davReminders: _editedNextcloudReminders,
     recurrence: _recurrenceRule,
     recurrenceChanged: _recurrenceChanged,
@@ -432,10 +432,15 @@ class _AndroidEventEditorState
 
   List<CalendarSourceEntity> get _selectableEventSources => [
     for (final source in widget.sources)
-      if (matchesEventSource(source, _draft) ||
-          (source.capabilities.canCreateEvents &&
-              (_draft.eventId == null || !source.pendingCreate)))
-        source,
+      if (source.provider != BusyProvider.google &&
+          (_draft.eventId == null ||
+              matchesEventSource(source, _draft) ||
+              source.provider != BusyProvider.deviceCalendars &&
+                  _originalSource?.provider != BusyProvider.deviceCalendars))
+        if (matchesEventSource(source, _draft) ||
+            (source.capabilities.canCreateEvents &&
+                (_draft.eventId == null || !source.pendingCreate)))
+          source,
   ];
 
   List<Widget> _eventDestinationRows() {
@@ -978,7 +983,9 @@ class _AndroidEventEditorState
                     ],
                   ],
                 ),
-              if (_draft.providerRecurringEventId == null)
+              if (_draft.providerRecurringEventId == null &&
+                  (_provider != BusyProvider.deviceCalendars ||
+                      _draft.eventId == null))
                 AndroidEditorGroup(
                   children: [
                     ListTile(
@@ -1002,17 +1009,18 @@ class _AndroidEventEditorState
                     ),
                   ],
                 ),
-              AndroidEventReminderEditor(
-                provider: _provider,
-                form: _form,
-                enabled: _canEdit,
-                onMinutesChanged: (value) =>
-                    _applyPickerEdit(() => _reminderMinutes = value),
-                onGoogleChanged: (value) =>
-                    _applyPickerEdit(() => _editedGoogleReminders = value),
-                onDavChanged: (value) =>
-                    _applyPickerEdit(() => _editedNextcloudReminders = value),
-              ),
+              if (_provider != BusyProvider.deviceCalendars ||
+                  _source?.supportsDeviceAlerts == true &&
+                      _draft.providerRecurringEventId == null)
+                AndroidEventReminderEditor(
+                  provider: _provider,
+                  form: _form,
+                  enabled: _canEdit,
+                  onMinutesChanged: (value) =>
+                      _applyPickerEdit(() => _reminderMinutes = value),
+                  onDavChanged: (value) =>
+                      _applyPickerEdit(() => _editedNextcloudReminders = value),
+                ),
               if (_canManageGuests || _currentAttendees().isNotEmpty)
                 AndroidEditorGroup(
                   title: context.l10n.guests,
@@ -1029,201 +1037,174 @@ class _AndroidEventEditorState
                   ),
                 ),
               ],
-              AndroidEditorGroup(
-                title: context.l10n.organizationSection,
-                expanded: _eventOrganizationPopulated,
-                key: const ValueKey('android-event-organization'),
-                children: [
-                  if ((_provider == BusyProvider.google ||
-                          _provider == BusyProvider.microsoft) &&
-                      _draft.isOrganizer != false)
-                    AndroidEditorGroup(
-                      title: context.l10n.meetingSection,
-                      children: [
-                        if (_draft.conference != null ||
-                            (_provider == BusyProvider.google &&
-                                (_source?.allowedConferenceSolutions.contains(
-                                      'hangoutsMeet',
-                                    ) ??
-                                    false)) ||
-                            (_provider == BusyProvider.microsoft &&
-                                (_source?.allowedConferenceSolutions.contains(
-                                      'teamsForBusiness',
-                                    ) ??
-                                    false)))
-                          SwitchListTile(
-                            key: const ValueKey(
-                              'android-event-create-conference',
+              if (_provider != BusyProvider.deviceCalendars)
+                AndroidEditorGroup(
+                  title: context.l10n.organizationSection,
+                  expanded: _eventOrganizationPopulated,
+                  key: const ValueKey('android-event-organization'),
+                  children: [
+                    if (_provider == BusyProvider.microsoft &&
+                        _draft.isOrganizer != false)
+                      AndroidEditorGroup(
+                        title: context.l10n.meetingSection,
+                        children: [
+                          if (_draft.conference != null ||
+                              (_provider == BusyProvider.microsoft &&
+                                  (_source?.allowedConferenceSolutions.contains(
+                                        'teamsForBusiness',
+                                      ) ??
+                                      false)))
+                            SwitchListTile(
+                              key: const ValueKey(
+                                'android-event-create-conference',
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(context.l10n.addTeamsMeeting),
+                              subtitle: _draft.conference == null
+                                  ? null
+                                  : Text(context.l10n.onlineMeetingAdded),
+                              value:
+                                  _draft.conference != null ||
+                                  _draft.createConference,
+                              onChanged: _canEdit && _draft.conference == null
+                                  ? (value) => setState(
+                                      () => _draft = _draft.copyWith(
+                                        createConference: value,
+                                      ),
+                                    )
+                                  : null,
                             ),
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              _provider == BusyProvider.google
-                                  ? context.l10n.addGoogleMeet
-                                  : context.l10n.addTeamsMeeting,
-                            ),
-                            subtitle: _draft.conference == null
-                                ? null
-                                : Text(context.l10n.onlineMeetingAdded),
-                            value:
-                                _draft.conference != null ||
-                                _draft.createConference,
-                            onChanged: _canEdit && _draft.conference == null
-                                ? (value) => setState(
-                                    () => _draft = _draft.copyWith(
-                                      createConference: value,
+                          if (_provider == BusyProvider.microsoft)
+                            SwitchListTile(
+                              title: Text(context.l10n.requestResponses),
+                              value: _draft.responseRequested ?? true,
+                              onChanged: !_canEdit || !_canManageGuests
+                                  ? null
+                                  : (value) => setState(
+                                      () => _draft = _draft.copyWith(
+                                        responseRequested: value,
+                                      ),
                                     ),
-                                  )
-                                : null,
-                          ),
-                        if (_provider == BusyProvider.microsoft)
+                            ),
                           SwitchListTile(
-                            title: Text(context.l10n.requestResponses),
-                            value: _draft.responseRequested ?? true,
+                            title: Text(context.l10n.hideGuestList),
+                            value: _draft.hideAttendees ?? false,
                             onChanged: !_canEdit || !_canManageGuests
                                 ? null
                                 : (value) => setState(
                                     () => _draft = _draft.copyWith(
-                                      responseRequested: value,
+                                      hideAttendees: value,
                                     ),
                                   ),
                           ),
-                        SwitchListTile(
-                          title: Text(context.l10n.hideGuestList),
-                          value: _draft.hideAttendees ?? false,
-                          onChanged: !_canEdit || !_canManageGuests
-                              ? null
-                              : (value) => setState(
-                                  () => _draft = _draft.copyWith(
-                                    hideAttendees: value,
-                                  ),
-                                ),
+                          if (_provider == BusyProvider.microsoft)
+                            SwitchListTile(
+                              title: Text(context.l10n.allowNewTimeProposals),
+                              value: _draft.allowNewTimeProposals ?? true,
+                              onChanged: !_canEdit || !_canManageGuests
+                                  ? null
+                                  : (value) => setState(
+                                      () => _draft = _draft.copyWith(
+                                        allowNewTimeProposals: value,
+                                      ),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    if (_provider == BusyProvider.microsoft || _provider.isDav)
+                      AndroidCategoryEditor(
+                        values: _draft.categories,
+                        onChanged: _canEdit ? _setEventCategories : null,
+                      ),
+                    if (_provider == BusyProvider.microsoft && _source != null)
+                      AndroidMicrosoftCategories(
+                        accountId: _source!.accountId,
+                        values: _draft.categories,
+                        onChanged: _canEdit ? _setEventCategories : null,
+                      ),
+                    if (_provider == BusyProvider.microsoft)
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        initialValue: _draft.importance ?? 'normal',
+                        decoration: InputDecoration(
+                          labelText: context.l10n.importance,
                         ),
-                        if (_provider == BusyProvider.microsoft)
-                          SwitchListTile(
-                            title: Text(context.l10n.allowNewTimeProposals),
-                            value: _draft.allowNewTimeProposals ?? true,
-                            onChanged: !_canEdit || !_canManageGuests
-                                ? null
-                                : (value) => setState(
-                                    () => _draft = _draft.copyWith(
-                                      allowNewTimeProposals: value,
-                                    ),
-                                  ),
-                          ),
-                      ],
-                    ),
-                  if (_provider == BusyProvider.microsoft || _provider.isDav)
-                    AndroidCategoryEditor(
-                      values: _draft.categories,
-                      onChanged: _canEdit ? _setEventCategories : null,
-                    ),
-                  if (_provider == BusyProvider.microsoft && _source != null)
-                    AndroidMicrosoftCategories(
-                      accountId: _source!.accountId,
-                      values: _draft.categories,
-                      onChanged: _canEdit ? _setEventCategories : null,
-                    ),
-                  if (_provider == BusyProvider.microsoft)
+                        items: [
+                          for (final value in ['low', 'normal', 'high'])
+                            DropdownMenuItem(
+                              value: value,
+                              child: Text(
+                                value == 'low'
+                                    ? context.l10n.importanceLow
+                                    : value == 'high'
+                                    ? context.l10n.importanceHigh
+                                    : context.l10n.importanceNormal,
+                              ),
+                            ),
+                        ],
+                        onChanged: !_canEdit
+                            ? null
+                            : (value) => setState(
+                                () =>
+                                    _draft = _draft.copyWith(importance: value),
+                              ),
+                      ),
                     DropdownButtonFormField<String>(
                       isExpanded: true,
-                      initialValue: _draft.importance ?? 'normal',
+                      key: ValueKey('android-event-show-as-${_provider.name}'),
+                      initialValue:
+                          _eventShowAsValues(_provider).contains(_draft.showAs)
+                          ? _draft.showAs
+                          : _eventShowAsValues(_provider).first,
                       decoration: InputDecoration(
-                        labelText: context.l10n.importance,
+                        labelText: context.l10n.availabilityShowAs,
                       ),
                       items: [
-                        for (final value in ['low', 'normal', 'high'])
+                        for (final value in _eventShowAsValues(_provider))
                           DropdownMenuItem(
                             value: value,
                             child: Text(
-                              value == 'low'
-                                  ? context.l10n.importanceLow
-                                  : value == 'high'
-                                  ? context.l10n.importanceHigh
-                                  : context.l10n.importanceNormal,
+                              _eventAvailabilityLabel(context, value),
                             ),
                           ),
                       ],
                       onChanged: !_canEdit
                           ? null
                           : (value) => setState(
-                              () => _draft = _draft.copyWith(importance: value),
+                              () => _draft = _draft.copyWith(showAs: value),
                             ),
                     ),
-                  if (_provider == BusyProvider.google &&
-                      (_source?.primaryCalendar == true ||
-                          googleStatusEventTypes.contains(_draft.eventType)))
-                    ...androidGoogleStatusRows(
-                      context,
-                      draft: _draft,
-                      enabled: _canEdit,
-                      onEdit: (edit) =>
-                          _applyPickerEdit(() => _draft = edit(_draft)),
-                    ),
-                  if (_provider == BusyProvider.google && _source != null)
-                    AndroidGoogleEventLabelField(
-                      source: _source!,
-                      current: _draft.eventLabelId,
-                      enabled: _canEdit,
-                      onChanged: (id) => _applyPickerEdit(() {
-                        _draft = id == null || id.isEmpty
-                            ? _draft.copyWith(clearEventLabelId: true)
-                            : _draft.copyWith(eventLabelId: id);
-                      }),
-                    ),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    key: ValueKey('android-event-show-as-${_provider.name}'),
-                    initialValue:
-                        _eventShowAsValues(_provider).contains(_draft.showAs)
-                        ? _draft.showAs
-                        : _eventShowAsValues(_provider).first,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.availabilityShowAs,
-                    ),
-                    items: [
-                      for (final value in _eventShowAsValues(_provider))
-                        DropdownMenuItem(
-                          value: value,
-                          child: Text(_eventAvailabilityLabel(context, value)),
-                        ),
-                    ],
-                    onChanged:
-                        !_canEdit ||
-                            googleStatusEventTypes.contains(_draft.eventType)
-                        ? null
-                        : (value) => setState(
-                            () => _draft = _draft.copyWith(showAs: value),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      key: ValueKey(
+                        'android-event-visibility-${_provider.name}',
+                      ),
+                      initialValue:
+                          _eventVisibilityValues(_provider)
+                              .contains(_draft.visibilityOrSensitivity)
+                          ? _draft.visibilityOrSensitivity
+                          : _eventVisibilityValues(_provider).first,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.visibility,
+                      ),
+                      items: [
+                        for (final value in _eventVisibilityValues(_provider))
+                          DropdownMenuItem(
+                            value: value,
+                            child: Text(_eventVisibilityLabel(context, value)),
                           ),
-                  ),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    key: ValueKey('android-event-visibility-${_provider.name}'),
-                    initialValue:
-                        _eventVisibilityValues(_provider)
-                            .contains(_draft.visibilityOrSensitivity)
-                        ? _draft.visibilityOrSensitivity
-                        : _eventVisibilityValues(_provider).first,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.visibility,
-                    ),
-                    items: [
-                      for (final value in _eventVisibilityValues(_provider))
-                        DropdownMenuItem(
-                          value: value,
-                          child: Text(_eventVisibilityLabel(context, value)),
-                        ),
-                    ],
-                    onChanged:
-                        !_canEdit || _draft.eventType == 'workingLocation'
-                        ? null
-                        : (value) => setState(
-                            () => _draft = _draft.copyWith(
-                              visibilityOrSensitivity: value,
+                      ],
+                      onChanged:
+                          !_canEdit || _draft.eventType == 'workingLocation'
+                          ? null
+                          : (value) => setState(
+                              () => _draft = _draft.copyWith(
+                                visibilityOrSensitivity: value,
+                              ),
                             ),
-                          ),
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
               AndroidEditorGroup(
                 children: [
                   if (_canDelete) ...[
@@ -1281,6 +1262,19 @@ class _AndroidEventEditorState
           clearParticipantEdits: _draft.participants == null,
           clearAttachmentEdits: _draft.attachments == null,
         );
+      }
+      if (!mounted) return;
+      if (_provider == BusyProvider.deviceCalendars) {
+        await ref
+            .read(deviceCalendarsProvider)
+            .write(
+              draft,
+              minutes: _reminderMinutes,
+              localZone: ref.read(localTimeZoneProvider),
+              creationId: _creationId,
+            );
+        if (mounted) await finishMutation<void>();
+        return;
       }
       if (!mounted) {
         return;
@@ -1366,7 +1360,6 @@ class _AndroidEventEditorState
       if (approved == null || !mounted) return;
       draft = approved;
       if ((_reminderMinutes ?? -2) >= 0 ||
-          googlePopupReminderRows(_editedGoogleReminders).isNotEmpty ||
           (_editedNextcloudReminders?.isNotEmpty ?? false)) {
         final notifications = ref.read(androidNotificationServiceProvider);
         final granted = await notifications.requestNotificationPermission();
@@ -1450,9 +1443,6 @@ class _AndroidEventEditorState
     if (!hasGuests) {
       return false;
     }
-    if (source.provider == BusyProvider.google) {
-      return true;
-    }
     if (source.provider == BusyProvider.microsoft) {
       final account = ref
           .watch(accountsStreamProvider)
@@ -1495,7 +1485,15 @@ class _AndroidEventEditorState
       final detail = draft.originalDetail;
       final scope = await showAndroidRecurringScope(
         context,
+        supportsSingle:
+            _provider != BusyProvider.deviceCalendars ||
+            deviceEventAllowsMutation(
+              detail?.raw,
+              delete: true,
+              singleOccurrence: true,
+            ),
         supportsFollowing:
+            _provider != BusyProvider.deviceCalendars &&
             draft.isOrganizer != false &&
             (detail == null
                 ? supportsThisAndFollowingEventMutation(
@@ -1551,7 +1549,8 @@ class _AndroidEventEditorState
     var guestPolicy = CalendarGuestUpdatePolicy.send;
     if ((_originalSource?.usesImplicitScheduling == true &&
             draft.attendees.isNotEmpty) ||
-        (draft.isOrganizer == true &&
+        (_provider != BusyProvider.deviceCalendars &&
+            draft.isOrganizer == true &&
             draft.attendees.any((a) => !a.self && !a.organizer))) {
       final decision = await showAndroidGuestDeliveryDialog(
         context,
@@ -1565,6 +1564,17 @@ class _AndroidEventEditorState
     }
     _startSaving();
     try {
+      if (_provider == BusyProvider.deviceCalendars) {
+        await ref
+            .read(deviceCalendarsProvider)
+            .write(
+              draft,
+              delete: true,
+              localZone: ref.read(localTimeZoneProvider),
+            );
+        if (mounted) await finishMutation<void>();
+        return;
+      }
       await ref
           .read(calendarRepositoryProvider)
           .deleteLocalEvent(
@@ -1600,6 +1610,17 @@ class _AndroidEventEditorState
   }
 
   bool _scopeAvailable(RecurringEventMutationScope scope) {
+    if (_provider == BusyProvider.deviceCalendars) {
+      return switch (scope) {
+        RecurringEventMutationScope.singleOccurrence =>
+          deviceEventAllowsMutation(
+            _draft.originalDetail?.raw,
+            singleOccurrence: true,
+          ),
+        RecurringEventMutationScope.entireSeries => true,
+        RecurringEventMutationScope.thisAndFuture => false,
+      };
+    }
     if (scope == RecurringEventMutationScope.singleOccurrence) {
       return true;
     }
@@ -1634,25 +1655,27 @@ class _AndroidEventEditorState
             children: [
               ListTile(title: Text(context.l10n.chooseRecurringEventScope)),
               for (final value in RecurringEventMutationScope.values)
-                ListTile(
-                  leading: Icon(
-                    _draft.recurringMutationScope == value
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
+                if (_provider != BusyProvider.deviceCalendars ||
+                    _scopeAvailable(value))
+                  ListTile(
+                    leading: Icon(
+                      _draft.recurringMutationScope == value
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    title: Text(androidScopeLabel(context, value)),
+                    enabled: _scopeAvailable(value),
+                    subtitle: _scopeAvailable(value)
+                        ? null
+                        : Text(
+                            value == RecurringEventMutationScope.thisAndFuture
+                                ? context.l10n.thisAndFutureMoveUnavailable
+                                : context.l10n.entireSeriesMoveUnavailable,
+                          ),
+                    onTap: !_scopeAvailable(value)
+                        ? null
+                        : () => Navigator.pop(context, value),
                   ),
-                  title: Text(androidScopeLabel(context, value)),
-                  enabled: _scopeAvailable(value),
-                  subtitle: _scopeAvailable(value)
-                      ? null
-                      : Text(
-                          value == RecurringEventMutationScope.thisAndFuture
-                              ? context.l10n.thisAndFutureMoveUnavailable
-                              : context.l10n.entireSeriesMoveUnavailable,
-                        ),
-                  onTap: !_scopeAvailable(value)
-                      ? null
-                      : () => Navigator.pop(context, value),
-                ),
             ],
           ),
         ),
@@ -1733,7 +1756,6 @@ class _AndroidEventEditorState
       ..clear()
       ..addAll(form.guestDisplayNames);
     _reminderMinutes = form.reminderMinutes;
-    _editedGoogleReminders = form.googleReminders;
     _editedNextcloudReminders = form.davReminders;
     _recurrenceRule = form.recurrence;
     _recurrenceChanged = form.recurrenceChanged;

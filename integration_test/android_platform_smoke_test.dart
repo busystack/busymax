@@ -10,7 +10,7 @@ void main() {
 
     expect(await platform.currentTimeZoneId(), isNotEmpty);
     expect(await platform.uses24HourFormat(), isA<bool>());
-    expect(await platform.googleAuthorizationAvailable(), isA<bool>());
+    expect(await platform.hasCalendarPermission(), isA<bool>());
     expect(await platform.microsoftAuthorizationAvailable(), isA<bool>());
     expect(await platform.hasLocalNetworkAccess(), isA<bool>());
     // Loopback is never an Android local-network destination. Null means that
