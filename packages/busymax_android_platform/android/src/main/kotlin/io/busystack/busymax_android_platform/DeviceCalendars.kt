@@ -4,6 +4,7 @@ import android.content.ContentProviderOperation as Op
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.OperationApplicationException
 import android.database.Cursor
 import android.net.Uri
 import android.provider.CalendarContract
@@ -33,6 +34,7 @@ internal object DeviceCalendarPolicy {
 }
 
 internal class UncertainCalendarCreation : IllegalStateException()
+internal class RejectedCalendarCreation : IllegalStateException()
 
 /** Ordinary app operations only. No adapter flags, account changes or remote calls. */
 internal class DeviceCalendars(private val resolver: ContentResolver) {
@@ -119,7 +121,7 @@ internal class DeviceCalendars(private val resolver: ContentResolver) {
     }
 
     // All related writes are one local transaction. The adapter owns later delivery.
-    fun mutate(args: Map<*, *>) {
+    fun mutate(args: Map<*, *>, onBatchStart: () -> Unit) {
         val source = args["source"] as Map<*, *>
         val calendar = verify(source, true)
         val expected = args["event"] as? Map<*, *>
@@ -132,7 +134,8 @@ internal class DeviceCalendars(private val resolver: ContentResolver) {
         val markerSelection = "${E.CALENDAR_ID}=? AND ${E.CUSTOM_APP_URI}=?"
         if (args["recoverCreation"] == true) {
             checkNotNull(marker)
-            val matches = query(E.CONTENT_URI, arrayOf(E._ID), markerSelection, arrayOf(calendar, marker))
+            val matches = query(E.CONTENT_URI, arrayOf(E._ID), "$markerSelection AND ${E.DELETED}=0",
+                arrayOf(calendar, marker))
             if (matches.size != 1) throw UncertainCalendarCreation()
             return
         }
@@ -244,6 +247,18 @@ internal class DeviceCalendars(private val resolver: ContentResolver) {
                 operations.add(alarm.build())
             }
         }
-        resolver.applyBatch(CalendarContract.AUTHORITY, operations)
+        onBatchStart()
+        val results = try {
+            resolver.applyBatch(CalendarContract.AUTHORITY, operations)
+        } catch (error: OperationApplicationException) {
+            if (marker == null) throw error
+            // Calendar Provider runs this batch in a transaction without
+            // yielding. Check for an existing marker before allowing a retry.
+            if (query(E.CONTENT_URI, arrayOf(E._ID), markerSelection, arrayOf(calendar, marker)).isNotEmpty())
+                throw UncertainCalendarCreation()
+            throw RejectedCalendarCreation()
+        }
+        if (marker != null && results.getOrNull(index)?.uri == null)
+            throw UncertainCalendarCreation()
     }
 }

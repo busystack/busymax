@@ -393,19 +393,28 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
                     return result.error("calendar/permission", "Calendar permission required.", null)
                 runCatching { observeCalendars() }
                 executor.execute {
+                    val creation = call.method == "mutateDeviceEvent" &&
+                        call.argument<String>("creationMarker") != null
+                    val recovering = creation && call.argument<Boolean>("recoverCreation") == true
+                    var batchStarted = false
                     try {
                         val data = when (call.method) {
                             "deviceCalendars" -> calendars.calendars()
                             "deviceOccurrences" -> calendars.occurrences(call.argument<Map<*, *>>("source")!!,
                                 call.argument<Number>("start")!!.toLong(), call.argument<Number>("end")!!.toLong())
-                            else -> { calendars.mutate(call.arguments as Map<*, *>); null }
+                            else -> { calendars.mutate(call.arguments as Map<*, *>) { batchStarted = true }; null }
                         }
                         postSuccess(result, data)
                     } catch (_: UncertainCalendarCreation) {
-                        postError(result, "calendar/creation-uncertain",
-                            "BusyMax could not confirm the previous save. Check the system calendar before creating a new event.", null)
+                        postError(result, "calendar/creation-uncertain", null, null)
                     } catch (error: Exception) {
-                        postError(result, "calendar/unavailable", "Calendar changed or unavailable.", null)
+                        when {
+                            creation && !recovering && (!batchStarted || error is RejectedCalendarCreation) ->
+                                postError(result, "calendar/creation-rejected", "The calendar provider rejected the event.", null)
+                            creation ->
+                                postError(result, "calendar/creation-uncertain", null, null)
+                            else -> postError(result, "calendar/unavailable", "Calendar changed or unavailable.", null)
+                        }
                     }
                 }
             }
@@ -1039,7 +1048,7 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     private fun stringList(values: List<*>?) = values.orEmpty().mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }.distinct()
     private fun safeError(error: Throwable) = error.javaClass.simpleName
     private fun postSuccess(result: MethodChannel.Result, value: Any?) { main.post { result.success(value) } }
-    private fun postError(result: MethodChannel.Result, code: String, message: String, error: Throwable?) { main.post { result.error(code, message, error?.let(::safeError)) } }
+    private fun postError(result: MethodChannel.Result, code: String, message: String?, error: Throwable?) { main.post { result.error(code, message, error?.let(::safeError)) } }
 
     private data class PendingInteractive(val provider: String, val result: MethodChannel.Result, val requestCode: Int, val authorizationAttemptId: String?)
     internal data class ExportResource(val name: String, val bytes: ByteArray)
