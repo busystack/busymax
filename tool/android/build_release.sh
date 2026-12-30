@@ -75,6 +75,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 remove_release_outputs
 
+if [[ -f pubspec_overrides.yaml ]]; then
+  echo 'Remove pubspec_overrides.yaml before building Android releases.' >&2
+  exit 1
+fi
+
 export ORG_GRADLE_PROJECT_busymaxTestSigning="$test_signing"
 export PUB_CACHE="$temporary/pub-cache"
 export PUB_HOSTED_URL=https://pub.dev

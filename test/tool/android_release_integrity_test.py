@@ -94,7 +94,16 @@ raise SystemExit(1 if stage == failure or (after_bundle and failure == 'after-ap
                  'PUB_CACHE': str(self.global_cache), 'PUB_HOSTED_URL': 'https://fixture.invalid',
                  'COMMAND_LOG': str(self.log), 'FAILURE': failure, 'REGISTRANT': str(self.registrant)},
         )
-        return result, [json.loads(line) for line in self.log.read_text().splitlines()]
+        lines = self.log.read_text().splitlines() if self.log.exists() else []
+        return result, [json.loads(line) for line in lines]
+
+    def test_release_rejects_local_overrides_before_resolution(self):
+        (self.root / 'pubspec_overrides.yaml').write_text(
+            'dependency_overrides:\n  busystack_dav:\n    path: ../busystack_dav\n')
+        result, commands = self.build('--all')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('pubspec_overrides.yaml', result.stderr)
+        self.assertEqual(commands, [])
 
     def test_locked_restore_and_integrity_bracket_both_builds(self):
         result, commands = self.build('--all')
