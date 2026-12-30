@@ -100,10 +100,12 @@ BusyMax requests internet and network-state access for provider sync. Android
 13+ notification permission is requested only when a notification feature is
 enabled. Exact-alarm access is optional: if unavailable, BusyMax clearly uses
 inexact Android scheduling. Android 17 local-network permission is requested
-contextually when the user enters a local Nextcloud or CalDAV host; denial is kept
-distinct from an authentication failure. No broad media or storage permission,
-contacts permission, device-calendar permission, location permission,
-advertising ID, analytics, Firebase, microphone, or camera access is used.
+contextually when the user enters a local Nextcloud or CalDAV host. BusyMax
+requests calendar read access when you choose to connect Device calendars and
+write access for edits. It uses the system document picker for file access and
+does not request broad storage, device contacts, device location, microphone,
+camera, or advertising ID permissions. BusyMax includes no analytics or
+Firebase SDK.
 
 ICS input and output use the Storage Access Framework. BusyMax consumes bounded
 `content:` URI data selected or shared by the user and does not turn a content
@@ -178,12 +180,73 @@ local archive. Its optional JSON export includes private cached content and queu
 changes. The user chooses the destination, which may itself sync to a cloud
 service. Removing an account from BusyMax does not erase a separate export.
 
-For each Play release, review [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)
-against the signed APK, dependencies and enabled features. Document the optional
-permission request, local use and retention in the privacy policy. Distinguish
-on-device processing from off-device collection. Evaluate Calendar events,
-Contacts and identifiers for actual transfers, including the remaining network
-providers, feedback, user-directed exports and sharing. Check purpose, user
-choice, recipients, applicable exceptions, encryption in transit and deletion
-claims. Removing Google sign-in alone does not establish the app's disclosure
-answers. The publisher must verify the final form and all distributed versions.
+### Google Play Data safety worksheet
+
+Use these draft answers for the Android app. Review the behavior of all
+versions actively distributed on Play when completing the form. Play treats
+transfers to the developer, account providers, and SDK destinations as
+collection when they leave the device. Check any sharing exemption separately
+for each transfer. [Google Play Data safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)
+
+| Play data type | Outbound flow | Draft selection |
+|---|---|---|
+| Calendar events | Configured network accounts receive queries and event content for synchronization and edits. Attendees and locations can be part of an event. | Collected, optional, app functionality. Treat independent provider transfers as shared unless a specific Play exception applies. |
+| Contacts | Optional Microsoft, Nextcloud, and CardDAV connections authenticate and retrieve contacts. Selected attendees can be sent on event mutations or when the user requests availability from a supported provider. | Collected, optional, app functionality. Review provider transfers for sharing. |
+| Name, email address, and user IDs | Sign-in, account routing, provider operations, and sharing or invitation actions can transmit identity information. An explicit feedback submission may include a reply email. | Collected, optional. Use app functionality and, for reply email, developer communications. Review sharing with providers or recipients separately. |
+| Other user-generated content | Selected task providers receive task content and changes. BusyStack receives the subject and message of explicit feedback submissions. | Collected, optional. Use app functionality for task data and developer communications for feedback. Review task-provider sharing separately. |
+| Files and docs | Microsoft attachment uploads and DAV synchronization can transmit user-selected files, attachment metadata or calendar objects containing attachments. A local import or export alone stays on the device unless the selected application or destination transfers it. | Collected, optional, app functionality for network attachment operations. Review sharing, including the user-initiated transfer exception, per destination. |
+| App info and performance | Explicit feedback includes app version, build and platform. Optional technical details include OS version and locale. The Android MSAL library can send client metadata and authentication diagnostics to Microsoft as part of authentication. | Treat these flows as optional. Review Diagnostics and Other app performance data against the packaged SDK and feedback backend. Use app functionality for authentication and developer communications for feedback. |
+| Device or other IDs | Review SDK authentication headers, feedback request logging, and other distributed versions before answering. The feedback submission ID is generated per submission. | Do not claim advertising IDs or a stable BusyMax device identifier from the submission ID. Evaluate any SDK identifier separately. |
+
+Device calendars discovery and caching are local processing. Edits are handed
+to Android Calendar Provider on the device. Installed adapters can then
+synchronize changes to the calendar service you use. Disclose that handoff and
+subsequent adapter delivery in the policy. Account sync, feedback and document
+exports have separate recipients and retention practices. Local archives, read
+permission and write permission alone do not establish that BusyMax sends event
+content to BusyStack.
+
+Verify encryption in transit against the exact distributed build and actual
+destinations. The supported BusyMax provider and production feedback requests
+use HTTPS. An external map link or document destination can have its own
+transport and retention. The local SQLite cache is protected by Android's
+application sandbox. BusyMax does not encrypt its calendar and task database.
+
+BusyMax connects to existing service accounts and does not create a BusyStack
+app account. Removing a connection erases the applicable BusyMax cache and
+credentials. It leaves the external account, remote content, Android accounts,
+and separate exports under their respective owners' control. For feedback,
+confirm the public request method, retention period, processing recipients and
+deletion process with the feedback service owner before answering the deletion
+and retention questions. [Play account and data deletion guidance](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en)
+
+### Android privacy policy copy for publisher review
+
+> BusyMax for Android can display selected calendars made available by Android.
+> If you enable Device calendars, BusyMax requests calendar read permission
+> to list and display calendars you select. If you enable edits, it requests
+> write permission to save your changes to Android Calendar Provider. Android
+> and the installed calendar adapters can synchronize those changes with
+> your calendar service. You can change the selected calendars in BusyMax and
+> revoke calendar permissions in Android Settings.
+>
+> BusyMax keeps selected calendar content and related metadata in its private
+> app storage. This can include event details, participants and reminders.
+> Permission loss stops new access. The cached copy remains until you remove
+> it from BusyMax. Removing a BusyMax connection does not remove your
+> Android account or delete your online calendar. BusyMax for Android does
+> not sign in to Google directly or use Google Tasks. Desktop Google
+> connections use credentials you import and the permissions you select.
+>
+> When you connect Microsoft, Nextcloud, CalDAV, iCloud or WebCal, BusyMax
+> exchanges the information needed for the features you use with the chosen
+> service. Contacts access is optional and is used for suggestions. If you
+> send feedback, BusyStack receives the fields you submit and app metadata
+> described in this policy. Your saved account data is not attached to feedback
+> automatically. Exports go to the destination you select.
+
+Update the published policy to cover Android and generic CalDAV and to explain
+the platform differences in Google and Microsoft authorization. The public
+policy currently introduces BusyMax as a desktop app. Confirm the publisher's
+contact information and feedback retention and deletion language before
+submitting any Play form. [Published BusyMax privacy policy](https://busystack.org/privacy-busymax)
