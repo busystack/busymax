@@ -29,12 +29,28 @@ fi
   --expected-flutter 3.50.4 \
   --expected-dart 3.14.4
 
-java_version="$(java -version 2>&1 | sed -n '1s/.*version "\([^"]*\)".*/\1/p')"
-# The pinned Gradle 9.4.1 supports running on Java 17 through 26.
-# https://docs.gradle.org/9.4.1/userguide/compatibility.html
-java_major="${java_version%%.*}"
-if [[ ! "$java_major" =~ ^[0-9]+$ ]] || ((java_major < 17 || java_major > 26)); then
-  echo "The pinned Gradle requires supported JDK 17–26; the active Java reports '${java_version:-unknown}'." >&2
+# The Wrapper prefers JAVA_HOME. Flutter can independently select Studio's JDK.
+check_jdk() {
+  local java_bin="$1" version
+  if [[ -x "$java_bin" && -x "$(dirname "$java_bin")/javac" ]]; then
+    version="$("$java_bin" -version 2>&1 | sed -n 's/.*version "\([^"]*\)".*/\1/p')"
+    if [[ "${version%%.*}" == 17 ]]; then return 0; fi
+  fi
+  echo "$2 requires JDK 17. Found ${version:-no JDK} at ${java_bin:-unknown path}." >&2
+  echo 'Set JAVA_HOME to JDK 17 and run flutter config --jdk-dir="$JAVA_HOME".' >&2
+  exit 1
+}
+java_bin="$(command -v java || true)"
+if [[ -n "${JAVA_HOME:-}" ]]; then java_bin="$JAVA_HOME/bin/java"; fi
+check_jdk "$java_bin" 'Gradle'
+flutter_java="$("$flutter_bin" doctor -v | sed -n 's/^.*Java binary at: //p')"
+check_jdk "$flutter_java" 'Flutter'
+
+# Gradle 9.5.0, https://gradle.org/release-checksums/
+wrapper_jar="$repo_root/android/gradle/wrapper/gradle-wrapper.jar"
+if [[ ! -x "$repo_root/android/gradlew" ]] ||
+    ! echo "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  $wrapper_jar" | sha256sum --check; then
+  echo 'Restore the Gradle 9.5.0 Wrapper from the repository.' >&2
   exit 1
 fi
 
@@ -50,9 +66,8 @@ if [[ ! -d "$sdk_root/platforms/android-37" && ! -d "$sdk_root/platforms/android
   echo 'Android SDK platform API 37 is required.' >&2
   exit 1
 fi
-build_tools=("$sdk_root"/build-tools/37*)
-if [[ ! -d "${build_tools[0]}" ]]; then
-  echo 'Android SDK Build Tools 37.x are required.' >&2
+if [[ ! -d "$sdk_root/build-tools/37.0.0" ]]; then
+  echo 'Android SDK Build Tools 37.0.0 are required.' >&2
   exit 1
 fi
 
@@ -84,6 +99,6 @@ if $require_signing; then
   done
 fi
 
-echo 'PASSED: Flutter 3.50.4, bundled Dart 3.14.4, supported JDK, Android API 37, and Build Tools 37.x are available.'
+echo 'PASSED: Flutter 3.50.4, bundled Dart 3.14.4, JDK 17, Gradle 9.5.0 Wrapper, Android API 37, and Build Tools 37.0.0 are available.'
 echo "Flutter: $flutter_bin"
 echo "Android SDK: $sdk_root"

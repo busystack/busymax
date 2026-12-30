@@ -62,7 +62,7 @@ sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 if [[ -z "$sdk_root" && -f "$repo_root/android/local.properties" ]]; then
   sdk_root="$(sed -n 's/^sdk\.dir=//p' "$repo_root/android/local.properties" | head -n 1)"
 fi
-build_tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d -name '37*' | sort -V | tail -n 1)"
+build_tools="$sdk_root/build-tools/37.0.0"
 "$build_tools/aapt2" dump permissions "$apk" > "$temporary/permissions"
 for permission in READ_CALENDAR WRITE_CALENDAR; do
   grep -Fq "android.permission.$permission" "$temporary/permissions" || { log "FAILED: missing $permission"; exit 1; }

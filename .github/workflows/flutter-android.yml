@@ -40,6 +40,9 @@ jobs:
           flutter-version: '3.50.4'
           cache: true
 
+      - name: Use the same JDK for Flutter and the Gradle Wrapper
+        run: flutter config --jdk-dir="$JAVA_HOME"
+
       - name: Install Android API and Build Tools 37
         run: >-
           "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
