@@ -1,9 +1,3 @@
 {
-  "@@locale": "pt",
-  "registrationPersonalOnboarding": "Para uso individual, abra a configuração Personal mode. Se aparecer o seletor de projetos, escolha Create a new project. O Google dá um nome automático ao projeto.",
-  "registrationPersonalClientForm": "Escolha Desktop app e digite um nome para o cliente. Deixe Use this client for an AI-powered agent desmarcado, aceite a política e selecione Continue.",
-  "registrationGoogleDownloadJson": "Em OAuth client created, selecione Download JSON antes de fechar. Guarde o arquivo em local privado e fora do controle de versões. O Google não mostrará o segredo completo novamente.",
-  "registrationGoogleApiChoices": "Em API Library, ative Google Calendar API para calendário e Google Tasks API para tarefas. Ative People API apenas para os contatos opcionais de somente leitura.",
-  "registrationGoogleScopeSelection": "Abra Data Access → Add or remove scopes. Mantenha openid, email e profile (os dois últimos podem aparecer como userinfo.email e userinfo.profile). Adicione os escopos exatos dos serviços e contacts.readonly somente para contatos. Filter encontra correspondências parciais. Confira os nomes completos, clique em Update e depois em Save.",
-  "registrationGoogleConnectServices": "No BusyMax, importe o JSON com as credenciais do Google OAuth. Escolha Calendário, Tarefas ou ambos e aprove a conexão no navegador. Habilite contatos de somente leitura separadamente nas configurações da conta."
+  "@@locale": "pt"
 }

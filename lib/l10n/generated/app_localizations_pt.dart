@@ -4415,27 +4415,27 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get registrationPersonalOnboarding =>
-      'Para uso individual, abra a configuração Personal mode. Se aparecer o seletor de projetos, escolha Create a new project. O Google dá um nome automático ao projeto.';
+      'For individual use, start on the Personal mode onboarding page. Choose Create a new project if the project picker appears. Google names the new project automatically.';
 
   @override
   String get registrationPersonalClientForm =>
-      'Escolha Desktop app e digite um nome para o cliente. Deixe Use this client for an AI-powered agent desmarcado, aceite a política e selecione Continue.';
+      'Choose Desktop app, enter a client name, leave Use this client for an AI-powered agent unchecked, accept the applicable policy, and select Continue.';
 
   @override
   String get registrationGoogleDownloadJson =>
-      'Em OAuth client created, selecione Download JSON antes de fechar. Guarde o arquivo em local privado e fora do controle de versões. O Google não mostrará o segredo completo novamente.';
+      'In OAuth client created, click Download JSON before closing the dialog. Keep the file private and outside source control. Google will not show the full secret again after you close it.';
 
   @override
   String get registrationGoogleApiChoices =>
-      'Em API Library, ative Google Calendar API para calendário e Google Tasks API para tarefas. Ative People API apenas para os contatos opcionais de somente leitura.';
+      'In the API Library, enable Google Calendar API for Calendar and Google Tasks API for Tasks. Enable People API only for optional read-only Contacts.';
 
   @override
   String get registrationGoogleScopeSelection =>
-      'Abra Data Access → Add or remove scopes. Mantenha openid, email e profile (os dois últimos podem aparecer como userinfo.email e userinfo.profile). Adicione os escopos exatos dos serviços e contacts.readonly somente para contatos. Filter encontra correspondências parciais. Confira os nomes completos, clique em Update e depois em Save.';
+      'Open Data Access → Add or remove scopes. Keep openid, email and profile (email and profile may appear as userinfo.email and userinfo.profile). Add the exact Calendar and Tasks scopes for the services you want. Add contacts.readonly only for Contacts. Filter matches partial names, so compare the full scope and select only exact matches. Click Update, then Save on Data Access.';
 
   @override
   String get registrationGoogleConnectServices =>
-      'No BusyMax, importe o JSON com as credenciais do Google OAuth. Escolha Calendário, Tarefas ou ambos e aprove a conexão no navegador. Habilite contatos de somente leitura separadamente nas configurações da conta.';
+      'Back in BusyMax, choose Import Google OAuth credentials and select the JSON. Choose Calendar, Tasks or both, then Connect and approve those services in your browser. Enable read-only Contacts separately in account settings.';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
