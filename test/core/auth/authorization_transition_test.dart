@@ -126,6 +126,99 @@ void main() {
       },
     );
   }
+  test(
+    'two Google accounts import and refresh independent registrations',
+    () async {
+      final session = Harness(
+        fileReader: await buildNativeRegistrationReader(),
+      );
+      addTearDown(() async {
+        session.staging.dispose();
+        await session.db.close();
+      });
+      final directory = await Directory.systemTemp.createTemp(
+        'busymax-google-accounts-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      const identities = ['first', 'second'];
+      String client(String subject) => '$subject.apps.googleusercontent.com';
+      final refreshed = <String>[];
+      session.beforeRequest = (request) async {
+        if (request.method == 'GET') {
+          final subject = identities.singleWhere(
+            (id) => request.headers['authorization'] == 'Bearer access-$id',
+          );
+          return http.Response(
+            jsonEncode({'sub': subject, 'email': '$subject@example.invalid'}),
+            200,
+          );
+        }
+        final form = Uri.splitQueryString(request.body);
+        final subject = identities.singleWhere(
+          (id) => form['client_id'] == client(id),
+        );
+        if (form['grant_type'] == 'refresh_token') {
+          expect(form['refresh_token'], 'refresh-$subject');
+          refreshed.add(subject);
+        }
+        return http.Response(
+          jsonEncode({
+            'access_token': 'access-$subject',
+            'refresh_token': 'refresh-$subject',
+            'expires_in': 3600,
+            'scope': subject == 'first'
+                ? googleCalendarReadWriteScope
+                : googleTasksReadWriteScope,
+          }),
+          200,
+        );
+      };
+      for (final subject in identities) {
+        final file = await File('${directory.path}/$subject.json')
+            .writeAsString(
+              jsonEncode({
+                'installed': {
+                  'client_id': client(subject),
+                  'project_id': '$subject-project',
+                },
+              }),
+            );
+        final imported = await session.staging.importGoogle(XFile(file.path));
+        final result = await session.repository.signIn(
+          request: AuthorizationRequest.newConnection(
+            RegistrationHandle(
+              imported.id,
+              imported.summary,
+              calendar: subject == 'first',
+              tasks: subject == 'second',
+            ),
+          ),
+        );
+        expect(result.accountId, 'google:$subject');
+      }
+      await session.repository.loadSession();
+      final accounts = await session.accounts.listVisibleAccounts();
+      expect(
+        accounts.map((account) => account.id),
+        unorderedEquals(['google:first', 'google:second']),
+      );
+      for (final subject in identities.reversed) {
+        final id = 'google:$subject';
+        final account = (await session.accounts.accountById(id))!;
+        expect(account.calendarsEnabled, subject == 'first');
+        expect(account.tasksEnabled, subject == 'second');
+        expect(
+          (await session.google.boundCredentialForAccount(id))
+              .registration
+              .clientId,
+          client(subject),
+        );
+        await session.google.refreshTokenForAccount(id);
+      }
+      expect(refreshed, ['second', 'first']);
+      expect(session.flow.clients, identities.map(client));
+    },
+  );
   test('Google reconnect changes scopes on the original account after identity verification', () async {
     final registration = h.staging.stage(owned);
     final selected = RegistrationHandle(
