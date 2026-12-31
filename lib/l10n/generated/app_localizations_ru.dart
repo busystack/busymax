@@ -4457,4 +4457,16 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'В BusyMax импортируйте JSON с данными Google OAuth. Выберите календарь, задачи или оба сервиса, подключитесь и подтвердите доступ в браузере. Чтение контактов включается отдельно в настройках аккаунта.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Другие варианты настройки';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'Чтобы подключить несколько аккаунтов Google, в каждом из них создайте отдельный проект Personal и файл Desktop OAuth JSON. Добавьте каждый аккаунт Google в BusyMax, импортируйте его файл и войдите с аккаунтом создателя проекта.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Для Personal mode не нужны проверка OAuth, публикация External и регистрация тестовых пользователей. Семидневный срок действия для External Testing не применяется. Если в Data Access видно предупреждение о проверке, проверьте выбранный проект и тип Personal в Google Auth Platform → Audience.';
 }

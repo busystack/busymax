@@ -4459,4 +4459,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'في BusyMax اختر استيراد بيانات Google OAuth وحدد JSON. اختر التقويم أو المهام أو كليهما، ثم اتصل ووافق في المتصفح. فعّل جهات الاتصال للقراءة فقط بشكل منفصل في إعدادات الحساب.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'طرق الإعداد البديلة';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'لربط عدة حسابات Google، أنشئ مشروع Personal منفصلاً وملف Desktop OAuth JSON أثناء تسجيل الدخول إلى كل حساب. اختر إضافة حساب Google في BusyMax، واستورد كل ملف وسجّل الدخول بحساب منشئ مشروعه.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'لا يتطلب Personal mode التحقق من OAuth أو نشر External أو تسجيل مستخدمين تجريبيين. لا تنطبق مهلة السبعة أيام الخاصة باختبار External. إذا عرض Data Access تحذير التحقق، فتحقق من المشروع المحدد ثم افتح Google Auth Platform → Audience وتأكد من أن نوع المستخدم Personal.';
 }

@@ -4302,4 +4302,15 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'BusyMax에서 Google OAuth 사용자 인증 정보를 가져오고 JSON을 선택하세요. 캘린더나 작업 또는 둘 다를 선택한 뒤 브라우저에서 연결 권한을 승인하세요. 읽기 전용 연락처는 계정 설정에서 별도로 사용하도록 설정하세요.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations => '대체 설정';
+
+  @override
+  String get registrationPersonalAccounts =>
+      '여러 Google 계정을 연결하려면 각 계정으로 로그인해 별도의 Personal 프로젝트와 Desktop OAuth JSON을 만드세요. BusyMax에서 Google 계정을 추가하고 각 파일을 가져온 다음 해당 프로젝트의 생성자 계정으로 로그인하세요.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode에는 OAuth 검증, External 게시, 테스트 사용자 등록이 필요하지 않습니다. External 테스트의 7일 만료도 적용되지 않습니다. Data Access에 검증 경고가 표시되면 선택된 프로젝트를 확인하고 Google Auth Platform → Audience에서 사용자 유형이 Personal인지 확인하세요.';
 }

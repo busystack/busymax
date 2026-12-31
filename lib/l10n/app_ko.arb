@@ -1525,5 +1525,8 @@
   "registrationGoogleDownloadJson": "OAuth client created 창을 닫기 전에 Download JSON을 선택하세요. 파일은 버전 관리 밖에 비공개로 보관하세요. 창을 닫으면 Google은 전체 비밀값을 다시 표시하지 않습니다.",
   "registrationGoogleApiChoices": "API Library에서 캘린더에는 Google Calendar API, 작업에는 Google Tasks API를 활성화하세요. People API는 선택 사항인 읽기 전용 연락처에만 필요합니다.",
   "registrationGoogleScopeSelection": "Data Access → Add or remove scopes를 여세요. openid, email, profile을 유지하세요(뒤 두 항목은 userinfo.email과 userinfo.profile로 표시될 수 있습니다). 사용할 서비스의 정확한 범위를 추가하고 contacts.readonly는 연락처에만 추가하세요. Filter는 부분 일치도 찾으므로 전체 범위를 확인한 다음 Update, Save를 누르세요.",
-  "registrationGoogleConnectServices": "BusyMax에서 Google OAuth 사용자 인증 정보를 가져오고 JSON을 선택하세요. 캘린더나 작업 또는 둘 다를 선택한 뒤 브라우저에서 연결 권한을 승인하세요. 읽기 전용 연락처는 계정 설정에서 별도로 사용하도록 설정하세요."
+  "registrationGoogleConnectServices": "BusyMax에서 Google OAuth 사용자 인증 정보를 가져오고 JSON을 선택하세요. 캘린더나 작업 또는 둘 다를 선택한 뒤 브라우저에서 연결 권한을 승인하세요. 읽기 전용 연락처는 계정 설정에서 별도로 사용하도록 설정하세요.",
+  "registrationGoogleAlternativeConfigurations": "대체 설정",
+  "registrationPersonalAccounts": "여러 Google 계정을 연결하려면 각 계정으로 로그인해 별도의 Personal 프로젝트와 Desktop OAuth JSON을 만드세요. BusyMax에서 Google 계정을 추가하고 각 파일을 가져온 다음 해당 프로젝트의 생성자 계정으로 로그인하세요.",
+  "registrationPersonalExemptions": "Personal mode에는 OAuth 검증, External 게시, 테스트 사용자 등록이 필요하지 않습니다. External 테스트의 7일 만료도 적용되지 않습니다. Data Access에 검증 경고가 표시되면 선택된 프로젝트를 확인하고 Google Auth Platform → Audience에서 사용자 유형이 Personal인지 확인하세요."
 }

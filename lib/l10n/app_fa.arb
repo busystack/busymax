@@ -1615,5 +1615,8 @@
   "registrationGoogleDownloadJson": "در OAuth client created پیش از بستن پنجره Download JSON را بزنید. فایل را خصوصی و بیرون از کنترل نسخه نگه دارید. پس از بستن، گوگل راز کامل را دوباره نمایش نمی‌دهد.",
   "registrationGoogleApiChoices": "در API Library برای تقویم Google Calendar API و برای وظایف Google Tasks API را فعال کنید. People API فقط برای مخاطبان اختیاری و فقط‌خواندنی است.",
   "registrationGoogleScopeSelection": "Data Access → Add or remove scopes را باز کنید. openid، email و profile را نگه دارید (ممکن است دو مورد آخر userinfo.email و userinfo.profile باشند). مجوزهای دقیق خدمات دلخواه و contacts.readonly را فقط برای مخاطبان اضافه کنید. Filter تطبیق جزئی دارد. نام کامل را بررسی کنید، Update و سپس Save را بزنید.",
-  "registrationGoogleConnectServices": "در BusyMax فایل JSON را با وارد کردن اطلاعات Google OAuth انتخاب کنید. تقویم، وظایف یا هر دو را انتخاب و اتصال را در مرورگر تأیید کنید. مخاطبان فقط‌خواندنی را جداگانه در تنظیمات حساب فعال کنید."
+  "registrationGoogleConnectServices": "در BusyMax فایل JSON را با وارد کردن اطلاعات Google OAuth انتخاب کنید. تقویم، وظایف یا هر دو را انتخاب و اتصال را در مرورگر تأیید کنید. مخاطبان فقط‌خواندنی را جداگانه در تنظیمات حساب فعال کنید.",
+  "registrationGoogleAlternativeConfigurations": "روش‌های جایگزین راه‌اندازی",
+  "registrationPersonalAccounts": "برای اتصال چند حساب گوگل، در هر حساب یک پروژهٔ Personal و فایل Desktop OAuth JSON جداگانه بسازید. در BusyMax افزودن حساب گوگل را انتخاب کنید، هر فایل را وارد کنید و با حساب سازندهٔ همان پروژه وارد شوید.",
+  "registrationPersonalExemptions": "Personal mode به تأیید OAuth، انتشار External یا ثبت کاربران آزمایشی نیاز ندارد. انقضای هفت‌روزهٔ External Testing اعمال نمی‌شود. اگر Data Access هشدار تأیید نشان داد، پروژهٔ انتخاب‌شده را بررسی کنید و در Google Auth Platform → Audience مطمئن شوید نوع کاربر Personal است."
 }

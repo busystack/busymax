@@ -40,7 +40,7 @@ void main() {
     expect(
       l10n
           .registrationDesktopSteps(BusyProvider.google)
-          .singleWhere((s) => s.valuesLabel == l10n.registrationScopes)
+          .firstWhere((s) => s.valuesLabel == l10n.registrationScopes)
           .values!
           .split('\n'),
       unorderedEquals([
@@ -80,6 +80,14 @@ void main() {
   ) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
     final guide = l10n.registrationDesktopSteps(BusyProvider.google);
+    final personal = guide.where((step) => !step.alternative).toList();
+    expect(personal, hasLength(6));
+    expect(personal.last.body, contains(l10n.registrationPersonalAccounts));
+    expect(personal.last.body, contains(l10n.registrationPersonalExemptions));
+    expect(
+      guide.where((step) => step.alternative).map((step) => step.heading),
+      ['Internal', 'External', l10n.registrationDesktopClient],
+    );
     final images = guide.expand((step) => step.images).toList();
     expect(images, hasLength(11));
     for (final image in images) {
@@ -621,6 +629,16 @@ void main() {
           await tester.ensureVisible(saveScopes);
           await tester.pumpAndSettle();
           expect(saveScopes.hitTestable(), findsOneWidget);
+          final l10n = lookupAppLocalizations(const Locale('en'));
+          final alternatives = find.text(
+            l10n.registrationGoogleAlternativeConfigurations,
+          );
+          await tester.ensureVisible(alternatives);
+          await tester.pumpAndSettle();
+          expect(alternatives.hitTestable(), findsOneWidget);
+          expect(find.text('Internal'), findsOneWidget);
+          expect(find.text('External'), findsOneWidget);
+          expect(find.text('7. Internal'), findsNothing);
           await tester.tap(_key('back'));
           await tester.pumpAndSettle();
           expect(_key('summary'), findsOneWidget);

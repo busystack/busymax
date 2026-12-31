@@ -4393,4 +4393,16 @@ class AppLocalizationsEt extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'Impordi BusyMaxis Google OAuthi JSON. Vali kalender, ülesanded või mõlemad ning kinnita ühendus brauseris. Lülita kirjutuskaitstud kontaktid eraldi konto seadetes sisse.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Alternatiivsed seadistused';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'Mitme Google’i konto ühendamiseks loo iga kontoga sisse logides eraldi Personal-projekt ja töölaua OAuthi JSON. Kasuta BusyMaxis Google’i konto lisamist, impordi iga fail ja logi vastava projekti loojana sisse.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode ei vaja OAuthi kinnitamist, External-avaldamist ega testkasutajate registreerimist. External-testimise seitsmepäevane aegumine ei kehti. Kui Data Access kuvab kinnitamishoiatuse, kontrolli projektivalikut ja veendu lehel Google Auth Platform → Audience, et kasutajatüüp on Personal.';
 }

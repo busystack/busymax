@@ -4447,4 +4447,16 @@ class AppLocalizationsFi extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'Tuo JSON BusyMaxissa Google OAuth -tunnistetietoina. Valitse Kalenteri, Tehtävät tai molemmat ja hyväksy yhteys selaimessa. Ota vain luku -yhteystiedot käyttöön erikseen tilin asetuksissa.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Vaihtoehtoiset asetukset';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'Jos haluat liittää useita Google-tilejä, luo jokaisella tilillä erillinen Personal-projekti ja työpöydän OAuth-JSON. Lisää kukin tili BusyMaxiin, tuo oikea tiedosto ja kirjaudu projektin luoneella tilillä.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode ei vaadi OAuth-vahvistusta, External-julkaisua eikä testikäyttäjien rekisteröintiä. External-testauksen seitsemän päivän vanheneminen ei koske sitä. Jos Data Access näyttää vahvistusvaroituksen, tarkista valittu projekti ja varmista kohdassa Google Auth Platform → Audience, että käyttäjätyyppi on Personal.';
 }

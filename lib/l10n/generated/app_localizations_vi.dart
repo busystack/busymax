@@ -4403,4 +4403,16 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'Trong BusyMax, nhập thông tin xác thực Google OAuth từ JSON. Chọn Lịch, Công việc hoặc cả hai rồi kết nối và chấp thuận trong trình duyệt. Bật danh bạ chỉ đọc riêng trong phần cài đặt tài khoản.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Cách thiết lập khác';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'Để kết nối nhiều tài khoản Google, đăng nhập từng tài khoản để tạo một dự án Personal và tệp Desktop OAuth JSON riêng. Trong BusyMax, thêm từng tài khoản, nhập đúng tệp và đăng nhập bằng tài khoản đã tạo dự án.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode không cần xác minh OAuth, xuất bản External hoặc đăng ký người dùng thử. Thời hạn bảy ngày của External Testing không áp dụng. Nếu Data Access hiển thị cảnh báo xác minh, kiểm tra dự án đang chọn rồi xác nhận loại người dùng Personal trong Google Auth Platform → Audience.';
 }

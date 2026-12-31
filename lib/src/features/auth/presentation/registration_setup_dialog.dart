@@ -375,10 +375,22 @@ class _RegistrationDialogState
     return [
       for (var i = 0; i < steps.length; i++) ...[
         if (i > 0) const SizedBox(height: BusyMaxSpacing.lg),
+        if (steps[i].alternative && (i == 0 || !steps[i - 1].alternative)) ...[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.registrationGoogleAlternativeConfigurations,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Semantics(
           header: true,
           child: Text(
-            '${i + 1}. ${steps[i].heading}',
+            steps[i].alternative
+                ? steps[i].heading
+                : '${i + 1}. ${steps[i].heading}',
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),

@@ -1525,5 +1525,8 @@
   "registrationGoogleDownloadJson": "В окне OAuth client created перед закрытием выберите Download JSON. Храните файл в закрытом месте вне системы контроля версий. Google больше не покажет полный секрет.",
   "registrationGoogleApiChoices": "В API Library включите Google Calendar API для календаря и Google Tasks API для задач. Включайте People API только для необязательного чтения контактов.",
   "registrationGoogleScopeSelection": "Откройте Data Access → Add or remove scopes. Оставьте openid, email и profile (последние два могут называться userinfo.email и userinfo.profile). Добавьте точные разрешения нужных служб и contacts.readonly только для контактов. Filter ищет по части имени. Проверьте полные имена и нажмите Update, затем Save.",
-  "registrationGoogleConnectServices": "В BusyMax импортируйте JSON с данными Google OAuth. Выберите календарь, задачи или оба сервиса, подключитесь и подтвердите доступ в браузере. Чтение контактов включается отдельно в настройках аккаунта."
+  "registrationGoogleConnectServices": "В BusyMax импортируйте JSON с данными Google OAuth. Выберите календарь, задачи или оба сервиса, подключитесь и подтвердите доступ в браузере. Чтение контактов включается отдельно в настройках аккаунта.",
+  "registrationGoogleAlternativeConfigurations": "Другие варианты настройки",
+  "registrationPersonalAccounts": "Чтобы подключить несколько аккаунтов Google, в каждом из них создайте отдельный проект Personal и файл Desktop OAuth JSON. Добавьте каждый аккаунт Google в BusyMax, импортируйте его файл и войдите с аккаунтом создателя проекта.",
+  "registrationPersonalExemptions": "Для Personal mode не нужны проверка OAuth, публикация External и регистрация тестовых пользователей. Семидневный срок действия для External Testing не применяется. Если в Data Access видно предупреждение о проверке, проверьте выбранный проект и тип Personal в Google Auth Platform → Audience."
 }

@@ -1525,5 +1525,8 @@
   "registrationGoogleDownloadJson": "在关闭 OAuth client created 对话框前选择 Download JSON。请私下保存该文件，不要纳入版本控制。关闭后 Google 不会再显示完整密钥。",
   "registrationGoogleApiChoices": "在 API Library 中为日历启用 Google Calendar API，为任务启用 Google Tasks API。仅在需要可选的只读联系人时启用 People API。",
   "registrationGoogleScopeSelection": "打开 Data Access → Add or remove scopes。保留 openid、email 和 profile（后两项可能显示为 userinfo.email 和 userinfo.profile）。只添加所需服务的确切范围，联系人只添加 contacts.readonly。Filter 支持部分匹配，请核对完整范围，再依次选择 Update 和 Save。",
-  "registrationGoogleConnectServices": "在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。"
+  "registrationGoogleConnectServices": "在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。",
+  "registrationGoogleAlternativeConfigurations": "其他配置方式",
+  "registrationPersonalAccounts": "要连接多个 Google 账号，请分别登录每个账号，创建独立的 Personal 项目和 Desktop OAuth JSON。在 BusyMax 中使用添加 Google 账号导入每个文件，并用相应的项目创建者账号登录。",
+  "registrationPersonalExemptions": "Personal mode 无需 OAuth 验证、External 发布或注册测试用户。External Testing 的七天有效期不适用。如果 Data Access 显示验证警告，请先核对所选项目，然后在 Google Auth Platform → Audience 确认用户类型为 Personal。"
 }

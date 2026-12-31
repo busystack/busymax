@@ -4430,4 +4430,16 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'Importiere in BusyMax die Google-OAuth-Zugangsdaten aus der JSON-Datei. Wähle Kalender, Aufgaben oder beides und bestätige nach Connect im Browser. Aktiviere Kontakte mit Lesezugriff separat in den Kontoeinstellungen.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Alternative Einrichtung';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'Erstelle für jedes Google-Konto in dessen eigener Anmeldung ein separates Personal-Projekt mit eigener Desktop-OAuth-JSON-Datei. Importiere jede Datei in BusyMax über Google-Konto hinzufügen und melde dich als Ersteller des jeweiligen Projekts an.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Im Personal mode entfallen OAuth-Überprüfung, externe Veröffentlichung und Testnutzerregistrierung. Die Sieben-Tage-Frist für externe Tests gilt hier nicht. Wenn Data Access eine Warnung zur Überprüfung zeigt, prüfe das ausgewählte Projekt und bestätige unter Google Auth Platform → Audience den Nutzertyp Personal.';
 }

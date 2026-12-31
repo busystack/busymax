@@ -69,6 +69,20 @@ void main() {
       );
       expect(tester.widget<RawImage>(raster).image, isNotNull);
     }
+    final exemptions = find.textContaining(l10n.registrationPersonalExemptions);
+    await tester.ensureVisible(exemptions);
+    await tester.pumpAndSettle();
+    expect(exemptions.hitTestable(), findsOneWidget);
+
+    final alternatives = find.text(
+      l10n.registrationGoogleAlternativeConfigurations,
+    );
+    await tester.ensureVisible(alternatives);
+    await tester.pumpAndSettle();
+    expect(alternatives.hitTestable(), findsOneWidget);
+    expect(find.text('Internal'), findsOneWidget);
+    expect(find.text('External'), findsOneWidget);
+
     await tester.tap(find.byKey(const ValueKey('registration-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('registration-import')), findsOneWidget);

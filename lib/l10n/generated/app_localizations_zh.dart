@@ -4217,6 +4217,17 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       '在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations => '其他配置方式';
+
+  @override
+  String get registrationPersonalAccounts =>
+      '要连接多个 Google 账号，请分别登录每个账号，创建独立的 Personal 项目和 Desktop OAuth JSON。在 BusyMax 中使用添加 Google 账号导入每个文件，并用相应的项目创建者账号登录。';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode 无需 OAuth 验证、External 发布或注册测试用户。External Testing 的七天有效期不适用。如果 Data Access 显示验证警告，请先核对所选项目，然后在 Google Auth Platform → Audience 确认用户类型为 Personal。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -8425,6 +8436,17 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get registrationGoogleConnectServices =>
       '在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations => '其他配置方式';
+
+  @override
+  String get registrationPersonalAccounts =>
+      '要连接多个 Google 账号，请分别登录每个账号，创建独立的 Personal 项目和 Desktop OAuth JSON。在 BusyMax 中使用添加 Google 账号导入每个文件，并用相应的项目创建者账号登录。';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode 无需 OAuth 验证、External 发布或注册测试用户。External Testing 的七天有效期不适用。如果 Data Access 显示验证警告，请先核对所选项目，然后在 Google Auth Platform → Audience 确认用户类型为 Personal。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -12634,4 +12656,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get registrationGoogleConnectServices =>
       '在 BusyMax 匯入 Google OAuth 憑證並選擇 JSON。選擇日曆、工作或兩者，然後連線並在瀏覽器授權。唯讀聯絡人須在帳戶設定另行啟用。';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations => '其他設定方式';
+
+  @override
+  String get registrationPersonalAccounts =>
+      '若要連線多個 Google 帳號，請分別登入各帳號，建立獨立的 Personal 專案和 Desktop OAuth JSON。在 BusyMax 中新增各 Google 帳號、匯入對應檔案，並以專案建立者的 Google 帳號登入。';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode 無須 OAuth 驗證、External 發布或註冊測試使用者。External Testing 的七天到期限制不適用。如果 Data Access 顯示驗證警告，請核對所選專案，再於 Google Auth Platform → Audience 確認使用者類型為 Personal。';
 }

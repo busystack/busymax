@@ -4436,4 +4436,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'Back in BusyMax, choose Import Google OAuth credentials and select the JSON. Choose Calendar, Tasks or both, then Connect and approve those services in your browser. Enable read-only Contacts separately in account settings.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Alternative setups';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'To connect multiple Google accounts, create a separate Personal project and Desktop OAuth JSON while signed into each Google account. In BusyMax, use Add Google account to import each file and sign in as that project\'s creator.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode requires no OAuth verification, External publishing or test-user registration. The seven-day External Testing expiration does not apply. If Data Access shows a verification warning, check the project selector, then open Google Auth Platform → Audience and confirm the user type is Personal.';
 }

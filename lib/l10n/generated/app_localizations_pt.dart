@@ -4436,6 +4436,18 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get registrationGoogleConnectServices =>
       'Back in BusyMax, choose Import Google OAuth credentials and select the JSON. Choose Calendar, Tasks or both, then Connect and approve those services in your browser. Enable read-only Contacts separately in account settings.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Alternative setups';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'To connect multiple Google accounts, create a separate Personal project and Desktop OAuth JSON while signed into each Google account. In BusyMax, use Add Google account to import each file and sign in as that project\'s creator.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode requires no OAuth verification, External publishing or test-user registration. The seven-day External Testing expiration does not apply. If Data Access shows a verification warning, check the project selector, then open Google Auth Platform → Audience and confirm the user type is Personal.';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -8873,4 +8885,16 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   @override
   String get registrationGoogleConnectServices =>
       'No BusyMax, importe o JSON com as credenciais Google OAuth. Escolha Calendário, Tarefas ou ambos e aprove a ligação no navegador. Ative os contactos só de leitura separadamente nas definições da conta.';
+
+  @override
+  String get registrationGoogleAlternativeConfigurations =>
+      'Configurações alternativas';
+
+  @override
+  String get registrationPersonalAccounts =>
+      'Para ligar várias contas Google, crie um projeto Personal e um ficheiro Desktop OAuth JSON separados em cada conta. No BusyMax, utilize Adicionar conta Google para importar cada ficheiro e iniciar sessão com a conta que criou o projeto.';
+
+  @override
+  String get registrationPersonalExemptions =>
+      'Personal mode dispensa a verificação OAuth, a publicação External e o registo de utilizadores de teste. A expiração de sete dias dos testes External não se aplica. Se Data Access mostrar um aviso de verificação, confirme o projeto selecionado e verifique o tipo Personal em Google Auth Platform → Audience.';
 }

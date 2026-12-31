@@ -1525,5 +1525,8 @@
   "registrationGoogleDownloadJson": "OAuth client created विंडो बंद करने से पहले Download JSON चुनें। फ़ाइल निजी रखें और संस्करण नियंत्रण से बाहर रखें। बंद करने के बाद Google पूरा सीक्रेट फिर नहीं दिखाएगा।",
   "registrationGoogleApiChoices": "API Library में कैलेंडर के लिए Google Calendar API तथा कार्यों के लिए Google Tasks API सक्षम करें। People API केवल वैकल्पिक केवल-पठन संपर्कों के लिए सक्षम करें।",
   "registrationGoogleScopeSelection": "Data Access → Add or remove scopes खोलें। openid, email और profile रखें (अंतिम दो userinfo.email और userinfo.profile दिख सकते हैं)। चुनी सेवाओं के ठीक वही स्कोप और संपर्कों के लिए ही contacts.readonly जोड़ें। Filter आंशिक नाम भी मिलाता है। पूरा स्कोप जाँचकर Update और फिर Save चुनें।",
-  "registrationGoogleConnectServices": "BusyMax में Google OAuth क्रेडेंशियल आयात करके JSON चुनें। कैलेंडर, कार्य या दोनों चुनें, फिर कनेक्ट करके ब्राउज़र में अनुमति दें। केवल-पठन संपर्क अलग से खाता सेटिंग में सक्षम करें।"
+  "registrationGoogleConnectServices": "BusyMax में Google OAuth क्रेडेंशियल आयात करके JSON चुनें। कैलेंडर, कार्य या दोनों चुनें, फिर कनेक्ट करके ब्राउज़र में अनुमति दें। केवल-पठन संपर्क अलग से खाता सेटिंग में सक्षम करें।",
+  "registrationGoogleAlternativeConfigurations": "वैकल्पिक सेटअप",
+  "registrationPersonalAccounts": "कई Google खाते जोड़ने के लिए हर खाते में साइन इन करके अलग Personal प्रोजेक्ट और Desktop OAuth JSON बनाएँ। BusyMax में हर फ़ाइल के लिए Google खाता जोड़ें, फ़ाइल आयात करें और उस प्रोजेक्ट के निर्माता खाते से साइन इन करें।",
+  "registrationPersonalExemptions": "Personal mode में OAuth सत्यापन, External प्रकाशन या परीक्षण उपयोगकर्ता पंजीकरण की ज़रूरत नहीं है। External Testing की सात दिन की समाप्ति लागू नहीं होती। यदि Data Access सत्यापन चेतावनी दिखाए, तो प्रोजेक्ट चयन जाँचें और Google Auth Platform → Audience में पुष्टि करें कि उपयोगकर्ता प्रकार Personal है।"
 }

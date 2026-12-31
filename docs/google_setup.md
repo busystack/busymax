@@ -6,10 +6,19 @@ Android has no direct Google connection, Google Tasks or Google People sync.
 
 ## Personal mode for individual use
 
-Choose Personal mode if you are the only person who will connect BusyMax to
-this project. Only the Google account that creates the Personal project can
-authorize it. Google does not allow the project to switch to Internal or
-External later. [Google Auth Platform setup](https://support.google.com/cloud/answer/15544987?hl=en)
+Choose Personal mode for individual use. You can connect more than one Google
+account to BusyMax. Create a separate Personal project while signed into each
+account, then import that project's Desktop OAuth JSON using **Add Google
+account**. Authorize each connection with the Google account that created its
+project. A Personal project cannot switch to Internal or External later.
+[Google Auth Platform setup](https://support.google.com/cloud/answer/15544987?hl=en)
+
+Personal mode is exempt from OAuth verification and the seven-day expiration
+for External projects in Testing. External publishing and test-user enrollment
+do not apply. If **Data Access** shows a verification warning, check the selected
+project and open **Google Auth Platform → Audience**. Confirm the user type is
+**Personal**. If the user type is Internal or External, use the corresponding
+instructions below. [Google audience and publishing status](https://support.google.com/cloud/answer/15549945?hl=en)
 
 1. Open [Personal mode onboarding](https://console.cloud.google.com/auth/overview/personal)
    with the Google account you plan to use in BusyMax. Choose **Create a new
@@ -68,7 +77,7 @@ External later. [Google Auth Platform setup](https://support.google.com/cloud/an
    To add optional read-only Contacts, enable them separately in the connected
    account's settings and approve the additional request.
 
-## Organization-managed and existing External projects
+## Alternative setups for organization-managed and existing External projects
 
 In the [Google Cloud console](https://console.cloud.google.com/), select a project
 you control or one your administrator has authorized for this use. Check **Google

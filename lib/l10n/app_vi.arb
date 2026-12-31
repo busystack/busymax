@@ -1525,5 +1525,8 @@
   "registrationGoogleDownloadJson": "Trong OAuth client created, chọn Download JSON trước khi đóng. Giữ tệp ở nơi riêng tư, ngoài hệ thống quản lý phiên bản. Google sẽ không hiển thị lại toàn bộ bí mật.",
   "registrationGoogleApiChoices": "Trong API Library, bật Google Calendar API cho lịch và Google Tasks API cho công việc. Chỉ bật People API cho danh bạ chỉ đọc tùy chọn.",
   "registrationGoogleScopeSelection": "Mở Data Access → Add or remove scopes. Giữ openid, email và profile (hai mục sau có thể hiện là userinfo.email và userinfo.profile). Thêm đúng phạm vi của dịch vụ cần dùng và contacts.readonly chỉ cho danh bạ. Filter cũng khớp một phần tên. Kiểm tra tên đầy đủ, chọn Update rồi Save.",
-  "registrationGoogleConnectServices": "Trong BusyMax, nhập thông tin xác thực Google OAuth từ JSON. Chọn Lịch, Công việc hoặc cả hai rồi kết nối và chấp thuận trong trình duyệt. Bật danh bạ chỉ đọc riêng trong phần cài đặt tài khoản."
+  "registrationGoogleConnectServices": "Trong BusyMax, nhập thông tin xác thực Google OAuth từ JSON. Chọn Lịch, Công việc hoặc cả hai rồi kết nối và chấp thuận trong trình duyệt. Bật danh bạ chỉ đọc riêng trong phần cài đặt tài khoản.",
+  "registrationGoogleAlternativeConfigurations": "Cách thiết lập khác",
+  "registrationPersonalAccounts": "Để kết nối nhiều tài khoản Google, đăng nhập từng tài khoản để tạo một dự án Personal và tệp Desktop OAuth JSON riêng. Trong BusyMax, thêm từng tài khoản, nhập đúng tệp và đăng nhập bằng tài khoản đã tạo dự án.",
+  "registrationPersonalExemptions": "Personal mode không cần xác minh OAuth, xuất bản External hoặc đăng ký người dùng thử. Thời hạn bảy ngày của External Testing không áp dụng. Nếu Data Access hiển thị cảnh báo xác minh, kiểm tra dự án đang chọn rồi xác nhận loại người dùng Personal trong Google Auth Platform → Audience."
 }

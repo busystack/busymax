@@ -393,10 +393,22 @@ class _RegistrationDialogState
     return [
       for (var i = 0; i < steps.length; i++) ...[
         if (i > 0) const SizedBox(height: 20),
+        if (steps[i].alternative && (i == 0 || !steps[i - 1].alternative)) ...[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.registrationGoogleAlternativeConfigurations,
+              style: FluentTheme.of(context).typography.title,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Semantics(
           header: true,
           child: Text(
-            '${i + 1}. ${steps[i].heading}',
+            steps[i].alternative
+                ? steps[i].heading
+                : '${i + 1}. ${steps[i].heading}',
             style: FluentTheme.of(context).typography.subtitle,
           ),
         ),

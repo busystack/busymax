@@ -1525,5 +1525,8 @@
   "registrationGoogleDownloadJson": "في OAuth client created اختر Download JSON قبل الإغلاق. احفظ الملف بشكل خاص خارج مستودع الشفرة. لن تعرض Google السر الكامل بعد الإغلاق.",
   "registrationGoogleApiChoices": "في API Library فعّل Google Calendar API للتقويم وGoogle Tasks API للمهام. فعّل People API فقط لجهات الاتصال الاختيارية للقراءة فقط.",
   "registrationGoogleScopeSelection": "افتح Data Access → Add or remove scopes. احتفظ بـ openid وemail وprofile (قد يظهر الأخيران باسم userinfo.email وuserinfo.profile). أضف النطاق المطابق لكل خدمة مطلوبة وأضف contacts.readonly لجهات الاتصال فقط. يطابق Filter أجزاء الأسماء؛ تحقق من النطاق الكامل، ثم انقر Update وبعدها Save.",
-  "registrationGoogleConnectServices": "في BusyMax اختر استيراد بيانات Google OAuth وحدد JSON. اختر التقويم أو المهام أو كليهما، ثم اتصل ووافق في المتصفح. فعّل جهات الاتصال للقراءة فقط بشكل منفصل في إعدادات الحساب."
+  "registrationGoogleConnectServices": "في BusyMax اختر استيراد بيانات Google OAuth وحدد JSON. اختر التقويم أو المهام أو كليهما، ثم اتصل ووافق في المتصفح. فعّل جهات الاتصال للقراءة فقط بشكل منفصل في إعدادات الحساب.",
+  "registrationGoogleAlternativeConfigurations": "طرق الإعداد البديلة",
+  "registrationPersonalAccounts": "لربط عدة حسابات Google، أنشئ مشروع Personal منفصلاً وملف Desktop OAuth JSON أثناء تسجيل الدخول إلى كل حساب. اختر إضافة حساب Google في BusyMax، واستورد كل ملف وسجّل الدخول بحساب منشئ مشروعه.",
+  "registrationPersonalExemptions": "لا يتطلب Personal mode التحقق من OAuth أو نشر External أو تسجيل مستخدمين تجريبيين. لا تنطبق مهلة السبعة أيام الخاصة باختبار External. إذا عرض Data Access تحذير التحقق، فتحقق من المشروع المحدد ثم افتح Google Auth Platform → Audience وتأكد من أن نوع المستخدم Personal."
 }

@@ -14,6 +14,7 @@ typedef RegistrationGuideStep = ({
   String? linkLabel,
   String? link,
   List<({String asset, String caption})> images,
+  bool alternative,
 });
 
 extension RegistrationSetupContent on AppLocalizations {
@@ -65,6 +66,7 @@ extension RegistrationSetupContent on AppLocalizations {
       String? linkLabel,
       String? link,
       List<({String asset, String caption})> images = const [],
+      bool alternative = false,
     }) => (
       heading: heading,
       body: body,
@@ -74,8 +76,13 @@ extension RegistrationSetupContent on AppLocalizations {
       linkLabel: linkLabel,
       link: link,
       images: images,
+      alternative: alternative,
     );
     if (provider == BusyProvider.google) {
+      const scopes =
+          'openid\nemail\nprofile\nhttps://www.googleapis.com/auth/calendar\n'
+          'https://www.googleapis.com/auth/tasks\n'
+          'https://www.googleapis.com/auth/contacts.readonly';
       ({String asset, String caption}) image(String name, String caption) =>
           (asset: 'docs/images/google-personal/$name.webp', caption: caption);
       return [
@@ -117,7 +124,7 @@ extension RegistrationSetupContent on AppLocalizations {
         step(
           registrationPermissions,
           registrationGoogleScopeSelection,
-          values: 'openid\nemail\nprofile\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/tasks\nhttps://www.googleapis.com/auth/contacts.readonly',
+          values: scopes,
           valuesLabel: registrationScopes,
           linkLabel: registrationOpenDataAccess,
           link: 'https://console.cloud.google.com/auth/scopes',
@@ -129,12 +136,20 @@ extension RegistrationSetupContent on AppLocalizations {
             image('google-save-scopes', 'Save'),
           ],
         ),
-        step(registrationConnect, registrationGoogleConnectServices),
+        step(
+          registrationConnect,
+          '$registrationGoogleConnectServices\n\n$registrationPersonalAccounts\n\n$registrationPersonalExemptions',
+          linkLabel: registrationOpenAudience,
+          link: 'https://console.cloud.google.com/auth/audience',
+        ),
         step(
           'Internal',
           '$registrationGuideWorkspaceProject\n\n$registrationGuideWorkspaceAudience\n\n$registrationGuideWorkspacePermissions',
+          values: scopes,
+          valuesLabel: registrationScopes,
           linkLabel: registrationOpenBranding,
           link: 'https://console.cloud.google.com/auth/branding',
+          alternative: true,
         ),
         step(
           'External',
@@ -143,12 +158,14 @@ extension RegistrationSetupContent on AppLocalizations {
           valuesLabel: privacy,
           linkLabel: registrationOpenAudience,
           link: 'https://console.cloud.google.com/auth/audience',
+          alternative: true,
         ),
         step(
           registrationDesktopClient,
           registrationGuideGoogleClient,
           linkLabel: registrationOpenClients,
           link: 'https://console.cloud.google.com/auth/clients',
+          alternative: true,
         ),
       ];
     }
