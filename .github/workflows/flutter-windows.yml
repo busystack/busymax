@@ -99,6 +99,10 @@ jobs:
           -ConfigPath build/windows/store-ci.json
           -Ci -Stage StaticAnalysis
 
+      - name: Verify the illustrated Google guide in a native window
+        shell: pwsh
+        run: flutter test --no-pub -d windows integration_test/windows_google_setup_guide_test.dart
+
       - name: Run Dart and Flutter tests
         id: flutter-tests
         shell: pwsh
