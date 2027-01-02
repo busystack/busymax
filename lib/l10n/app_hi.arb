@@ -1135,7 +1135,7 @@
   "searchSources": "स्रोत",
   "searchClearFilters": "फ़िल्टर रीसेट करें",
   "searchFiltersAction": "फ़िल्टर",
-  "searchNoSources": "कोई खोज स्रोत नहीं चुना गया",
+  "searchNoSources": "कोई स्रोत दिखाई नहीं दे रहा है",
   "searchClearText": "पाठ साफ़ करें",
   "windowMinimize": "छोटा करें",
   "windowMaximize": "अधिकतम करें",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "BusyMax में Google OAuth क्रेडेंशियल आयात करके JSON चुनें। कैलेंडर, कार्य या दोनों चुनें, फिर कनेक्ट करके ब्राउज़र में अनुमति दें। केवल-पठन संपर्क अलग से खाता सेटिंग में सक्षम करें।",
   "registrationGoogleAlternativeConfigurations": "वैकल्पिक सेटअप",
   "registrationPersonalAccounts": "कई Google खाते जोड़ने के लिए हर खाते में साइन इन करके अलग Personal प्रोजेक्ट और Desktop OAuth JSON बनाएँ। BusyMax में हर फ़ाइल के लिए Google खाता जोड़ें, फ़ाइल आयात करें और उस प्रोजेक्ट के निर्माता खाते से साइन इन करें।",
-  "registrationPersonalExemptions": "Personal mode में OAuth सत्यापन, External प्रकाशन या परीक्षण उपयोगकर्ता पंजीकरण की ज़रूरत नहीं है। External Testing की सात दिन की समाप्ति लागू नहीं होती। यदि Data Access सत्यापन चेतावनी दिखाए, तो प्रोजेक्ट चयन जाँचें और Google Auth Platform → Audience में पुष्टि करें कि उपयोगकर्ता प्रकार Personal है।"
+  "registrationPersonalExemptions": "Personal mode में OAuth सत्यापन, External प्रकाशन या परीक्षण उपयोगकर्ता पंजीकरण की ज़रूरत नहीं है। External Testing की सात दिन की समाप्ति लागू नहीं होती। यदि Data Access सत्यापन चेतावनी दिखाए, तो प्रोजेक्ट चयन जाँचें और Google Auth Platform → Audience में पुष्टि करें कि उपयोगकर्ता प्रकार Personal है।",
+  "accountsAndSubscriptions": "खाते और सदस्यताएँ",
+  "contactAccountsHeading": "संपर्क खाते",
+  "addContactAccount": "संपर्क खाता जोड़ें",
+  "subscribedCalendars": "सदस्यता वाले कैलेंडर",
+  "subscribeToCalendar": "कैलेंडर की सदस्यता लें",
+  "calendarLink": "कैलेंडर लिंक",
+  "showAllSources": "सभी दिखाएँ",
+  "hideAllSources": "सभी छिपाएँ",
+  "generalSection": "सामान्य",
+  "exportIcsFile": ".ics फ़ाइल निर्यात करें…",
+  "checkCalendarLink": "लिंक जाँचें",
+  "subscriptionAutomaticReadOnly": "सदस्यता वाले कैलेंडर अपने आप अपडेट होते हैं। उनकी सामग्री केवल पढ़ी जा सकती है।",
+  "calendarColorCustom": "कस्टम रंग…"
 }

@@ -454,7 +454,12 @@ class _ScheduleItemDetails extends StatelessWidget {
             journal?.sourceName ??
             ScheduleItemStyle.sourceLabelForScheduleItem(item),
       ),
-      if (_accountLabel(item) case final account? when account.isNotEmpty)
+      if (item.provider == BusyProvider.webCal)
+        _ScheduleDetailRow(
+          icon: YaruIcons.lock,
+          text: context.l10n.readOnlySharedCollection,
+        )
+      else if (_accountLabel(item) case final account? when account.isNotEmpty)
         _ScheduleDetailRow(icon: YaruIcons.user, text: account),
       DavSchedulePeopleDetails(
         item: item,
@@ -645,7 +650,6 @@ List<Widget> _eventDetails(
   CalendarScheduleItem item,
   ExternalLocationDestination? locationDestination,
 ) {
-  final description = scheduleEventDescriptionSpan(item);
   final organizer = _organizerName(item.organizer);
   final attendeeResponses = [
     for (final attendee in item.attendees)
@@ -710,7 +714,7 @@ List<Widget> _eventDetails(
         icon: YaruIcons.tag,
         text: '${context.l10n.categories}: ${item.categories.join(', ')}',
       ),
-    if (description.toPlainText().trim().isNotEmpty)
+    if (scheduleEventDetailsDescription(item) case final description?)
       _ScheduleDetailRow.rich(
         icon: YaruIcons.text_editor,
         description: description,

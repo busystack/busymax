@@ -1135,7 +1135,7 @@
   "searchSources": "المصادر",
   "searchClearFilters": "إعادة ضبط عوامل التصفية",
   "searchFiltersAction": "عوامل التصفية",
-  "searchNoSources": "لم يتم تحديد مصادر للبحث",
+  "searchNoSources": "لا توجد مصادر ظاهرة",
   "searchClearText": "مسح النص",
   "windowMinimize": "تصغير",
   "windowMaximize": "تكبير",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "في BusyMax اختر استيراد بيانات Google OAuth وحدد JSON. اختر التقويم أو المهام أو كليهما، ثم اتصل ووافق في المتصفح. فعّل جهات الاتصال للقراءة فقط بشكل منفصل في إعدادات الحساب.",
   "registrationGoogleAlternativeConfigurations": "طرق الإعداد البديلة",
   "registrationPersonalAccounts": "لربط عدة حسابات Google، أنشئ مشروع Personal منفصلاً وملف Desktop OAuth JSON أثناء تسجيل الدخول إلى كل حساب. اختر إضافة حساب Google في BusyMax، واستورد كل ملف وسجّل الدخول بحساب منشئ مشروعه.",
-  "registrationPersonalExemptions": "لا يتطلب Personal mode التحقق من OAuth أو نشر External أو تسجيل مستخدمين تجريبيين. لا تنطبق مهلة السبعة أيام الخاصة باختبار External. إذا عرض Data Access تحذير التحقق، فتحقق من المشروع المحدد ثم افتح Google Auth Platform → Audience وتأكد من أن نوع المستخدم Personal."
+  "registrationPersonalExemptions": "لا يتطلب Personal mode التحقق من OAuth أو نشر External أو تسجيل مستخدمين تجريبيين. لا تنطبق مهلة السبعة أيام الخاصة باختبار External. إذا عرض Data Access تحذير التحقق، فتحقق من المشروع المحدد ثم افتح Google Auth Platform → Audience وتأكد من أن نوع المستخدم Personal.",
+  "accountsAndSubscriptions": "الحسابات والاشتراكات",
+  "contactAccountsHeading": "حسابات جهات الاتصال",
+  "addContactAccount": "أضف حساب جهات اتصال",
+  "subscribedCalendars": "التقاويم المُشترك بها",
+  "subscribeToCalendar": "اشترك في تقويم",
+  "calendarLink": "رابط التقويم",
+  "showAllSources": "أظهر الكل",
+  "hideAllSources": "أخفِ الكل",
+  "generalSection": "عام",
+  "exportIcsFile": "صدّر ملف ‎.ics…",
+  "checkCalendarLink": "تحقّق من الرابط",
+  "subscriptionAutomaticReadOnly": "تُحدّث التقاويم المُشترك بها تلقائيًا. محتوياتها للقراءة فقط.",
+  "calendarColorCustom": "لون مخصّص…"
 }

@@ -93,6 +93,9 @@ void main() {
                 person: personFilter ? term : '',
               ),
             );
+            if (provider == BusyProvider.webCal) {
+              expect(scheduleSearchSourceLabel(items.single), 'Work');
+            }
             expect(
               items,
               hasLength(1),
@@ -582,6 +585,7 @@ void main() {
         first
             .copyWith(person: 'Alex')
             .copyWith(type: ScheduleSearchType.tasks)
+            .filters('')
             .person,
         isEmpty,
       );

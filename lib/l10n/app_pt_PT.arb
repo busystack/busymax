@@ -1128,7 +1128,7 @@
   "searchSources": "Origens",
   "searchClearFilters": "Repor filtros",
   "searchFiltersAction": "Filtros",
-  "searchNoSources": "Nenhuma origem de pesquisa selecionada",
+  "searchNoSources": "Nenhuma origem visível",
   "searchClearText": "Limpar texto",
   "windowMinimize": "Minimizar",
   "windowMaximize": "Maximizar",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "No BusyMax, importe o JSON com as credenciais Google OAuth. Escolha Calendário, Tarefas ou ambos e aprove a ligação no navegador. Ative os contactos só de leitura separadamente nas definições da conta.",
   "registrationGoogleAlternativeConfigurations": "Configurações alternativas",
   "registrationPersonalAccounts": "Para ligar várias contas Google, crie um projeto Personal e um ficheiro Desktop OAuth JSON separados em cada conta. No BusyMax, utilize Adicionar conta Google para importar cada ficheiro e iniciar sessão com a conta que criou o projeto.",
-  "registrationPersonalExemptions": "Personal mode dispensa a verificação OAuth, a publicação External e o registo de utilizadores de teste. A expiração de sete dias dos testes External não se aplica. Se Data Access mostrar um aviso de verificação, confirme o projeto selecionado e verifique o tipo Personal em Google Auth Platform → Audience."
+  "registrationPersonalExemptions": "Personal mode dispensa a verificação OAuth, a publicação External e o registo de utilizadores de teste. A expiração de sete dias dos testes External não se aplica. Se Data Access mostrar um aviso de verificação, confirme o projeto selecionado e verifique o tipo Personal em Google Auth Platform → Audience.",
+  "accountsAndSubscriptions": "Contas e subscrições",
+  "contactAccountsHeading": "Contas de contactos",
+  "addContactAccount": "Adicionar conta de contactos",
+  "subscribedCalendars": "Calendários subscritos",
+  "subscribeToCalendar": "Subscrever calendário",
+  "calendarLink": "Ligação do calendário",
+  "showAllSources": "Mostrar tudo",
+  "hideAllSources": "Ocultar tudo",
+  "generalSection": "Geral",
+  "exportIcsFile": "Exportar ficheiro .ics…",
+  "checkCalendarLink": "Verificar ligação",
+  "subscriptionAutomaticReadOnly": "Os calendários subscritos são atualizados automaticamente. O seu conteúdo é só de leitura.",
+  "calendarColorCustom": "Cor personalizada…"
 }

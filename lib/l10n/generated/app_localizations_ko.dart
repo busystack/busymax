@@ -3124,7 +3124,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get searchFiltersAction => '필터';
 
   @override
-  String get searchNoSources => '선택한 검색 소스가 없습니다';
+  String get searchNoSources => '표시되는 소스가 없습니다';
 
   @override
   String get searchClearText => '텍스트 지우기';
@@ -4313,4 +4313,44 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode에는 OAuth 검증, External 게시, 테스트 사용자 등록이 필요하지 않습니다. External 테스트의 7일 만료도 적용되지 않습니다. Data Access에 검증 경고가 표시되면 선택된 프로젝트를 확인하고 Google Auth Platform → Audience에서 사용자 유형이 Personal인지 확인하세요.';
+
+  @override
+  String get accountsAndSubscriptions => '계정 및 구독';
+
+  @override
+  String get contactAccountsHeading => '연락처 계정';
+
+  @override
+  String get addContactAccount => '연락처 계정 추가';
+
+  @override
+  String get subscribedCalendars => '구독한 캘린더';
+
+  @override
+  String get subscribeToCalendar => '캘린더 구독';
+
+  @override
+  String get calendarLink => '캘린더 링크';
+
+  @override
+  String get showAllSources => '모두 표시';
+
+  @override
+  String get hideAllSources => '모두 숨기기';
+
+  @override
+  String get generalSection => '일반';
+
+  @override
+  String get exportIcsFile => '.ics 파일 내보내기…';
+
+  @override
+  String get checkCalendarLink => '링크 확인';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      '구독한 캘린더는 자동으로 업데이트됩니다. 콘텐츠는 읽기 전용입니다.';
+
+  @override
+  String get calendarColorCustom => '사용자 지정 색…';
 }

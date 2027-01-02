@@ -1163,7 +1163,8 @@ static void queue_external_calendar_open(MyApplication* self,
 static gboolean queue_supported_external_file(MyApplication* self,
                                               GFile* file) {
   g_autofree gchar* uri = g_file_get_uri(file);
-  if (uri != nullptr && g_ascii_strncasecmp(uri, "webcal:", 7) == 0) {
+  if (uri != nullptr && (g_ascii_strncasecmp(uri, "webcal:", 7) == 0 ||
+                         g_ascii_strncasecmp(uri, "webcals:", 8) == 0)) {
     queue_external_calendar_open(self, "webcal", uri);
     return TRUE;
   }

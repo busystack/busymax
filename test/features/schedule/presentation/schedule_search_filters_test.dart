@@ -1,11 +1,8 @@
 import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/app/busymax_design.dart';
-import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
-import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_search_filters.dart';
-import 'package:busymax/src/features/task_lists/data/task_lists_repository.dart';
 import 'package:busymax/src/features/tasks/presentation/desktop_date_time_fields.dart';
-import 'package:busymax/src/providers/busy_provider.dart';
+import 'package:busymax/src/platform/native_menu_service.dart';
 import 'package:busymax/src/schedule/schedule_filters.dart';
 import 'package:busymax/src/schedule/schedule_search_criteria.dart';
 import 'package:busymax/src/ui/common/flutter_material.dart';
@@ -16,7 +13,7 @@ import 'package:yaru/yaru.dart';
 import '../../../test_localized_app.dart';
 
 void main() {
-  testWidgets('uses the Settings-style BusyMax sidebar and grouped rows', (
+  testWidgets('shows structured controls without a second resource inventory', (
     tester,
   ) async {
     final state = _FilterState(
@@ -30,9 +27,17 @@ void main() {
     );
     await _pumpFilters(tester, state: state);
 
-    expect(find.byType(BusyMaxSidebarSurface), findsOneWidget);
-    expect(find.byType(BusyMaxGroupedList), findsNWidgets(4));
-    expect(find.byType(BusyMaxComboRow<ScheduleSearchType>), findsOneWidget);
+    expect(find.byType(BusyMaxSidebarSurface), findsNothing);
+    expect(find.byType(BusyMaxGroupedList), findsNWidgets(3));
+    expect(
+      tester
+          .widget<BusyMaxMenuButton<ScheduleSearchType>>(
+            find.byKey(const ValueKey('schedule-content-type-filter')),
+          )
+          .entries
+          .map((entry) => entry.role),
+      everyElement(BusyMaxMenuEntryRole.toggle),
+    );
     expect(find.byType(BusyMaxComboRow<ScheduleSearchDate>), findsOneWidget);
     expect(
       find.byType(BusyMaxComboRow<ScheduleTaskCompletion>),
@@ -40,8 +45,11 @@ void main() {
     );
     expect(find.byType(BusyMaxComboRow<ScheduleTaskDueState>), findsOneWidget);
     expect(find.byType(DesktopDateValueRow), findsNWidgets(2));
-    expect(find.byType(BusyMaxSwitchRow), findsNWidgets(2));
-    expect(find.byType(BusyMaxActionRow), findsOneWidget);
+    expect(find.byType(BusyMaxSwitchRow), findsNothing);
+    expect(
+      find.byKey(const ValueKey('schedule-search-clear-filters')),
+      findsOneWidget,
+    );
     expect(find.text('Deleted calendar'), findsNothing);
     expect(find.text('Deleted task list'), findsNothing);
   });
@@ -59,7 +67,7 @@ void main() {
     );
     await _pumpFilters(tester, state: state);
     final l10n = AppLocalizations.of(
-      tester.element(find.byType(ScheduleSearchFilters)),
+      tester.element(find.byType(ScheduleFilterControls)),
     );
 
     final personField = find.descendant(
@@ -80,21 +88,14 @@ void main() {
     expect(state.value.person, 'Taylor');
     expect(state.value.location, 'Office');
 
-    _combo<ScheduleSearchType>(
-      tester,
-      l10n.searchType,
-    ).onSelected(ScheduleSearchType.tasks);
-    await tester.pump();
+    await _toggleContentType(tester, l10n.calendarEvents);
     expect(find.byKey(const ValueKey('schedule-search-person')), findsNothing);
-    expect(state.value.person, isEmpty);
+    expect(state.value.person, 'Taylor');
     expect(_comboFinder(l10n.searchTaskStatus), findsOneWidget);
     expect(_comboFinder(l10n.searchTaskDue), findsOneWidget);
 
-    _combo<ScheduleSearchType>(
-      tester,
-      l10n.searchType,
-    ).onSelected(ScheduleSearchType.events);
-    await tester.pump();
+    await _toggleContentType(tester, l10n.calendarEvents);
+    await _toggleContentType(tester, l10n.tasks);
     expect(
       find.byKey(const ValueKey('schedule-search-person')),
       findsOneWidget,
@@ -102,51 +103,31 @@ void main() {
     expect(_comboFinder(l10n.searchTaskStatus), findsNothing);
     expect(_comboFinder(l10n.searchTaskDue), findsNothing);
     expect(find.text('Work tasks'), findsNothing);
-    expect(find.text('Work calendar'), findsOneWidget);
+    expect(find.text('Work calendar'), findsNothing);
   });
 
-  testWidgets('source switches are temporary and Clear Filters delegates', (
-    tester,
-  ) async {
-    var cleared = false;
-    final state = _FilterState(
-      _criteria(
-        sourceIds: {'calendar'},
-        taskListKeys: {
-          ScheduleTaskListKey(accountId: 'account', taskListId: 'tasks'),
-        },
-      ),
-    );
-    await _pumpFilters(tester, state: state, onClear: () => cleared = true);
+  testWidgets(
+    'type selections are independent and Clear preserves resource IDs',
+    (tester) async {
+      final state = _FilterState(_criteria(sourceIds: {'calendar'}));
+      var cleared = false;
+      await _pumpFilters(tester, state: state, onClear: () => cleared = true);
+      final labels = AppLocalizations.of(
+        tester.element(find.byType(ScheduleFilterControls)),
+      );
 
-    tester
-        .widget<BusyMaxSwitchRow>(
-          find.byKey(const ValueKey(('schedule-search-source', 'calendar'))),
-        )
-        .onChanged(false);
-    await tester.pump();
-    expect(state.value.sourceIds, isEmpty);
-    expect(_sources.first.selected, isTrue);
+      await _toggleContentType(tester, labels.calendarEvents);
+      expect(state.value.includesEvents, isFalse);
+      expect(state.value.includesTasks, isTrue);
+      expect(state.value.includesJournals, isTrue);
+      expect(state.value.sourceIds, {'calendar'});
 
-    tester
-        .widget<BusyMaxSwitchRow>(
-          find.byKey(
-            const ValueKey(('schedule-search-task-list', 'account', 'tasks')),
-          ),
-        )
-        .onChanged(false);
-    await tester.pump();
-    expect(state.value.taskListKeys, isEmpty);
-
-    final l10n = AppLocalizations.of(
-      tester.element(find.byType(ScheduleSearchFilters)),
-    );
-    expect(find.text(l10n.searchNoSources), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('schedule-search-clear-filters')),
-    );
-    expect(cleared, isTrue);
-  });
+      await tester.tap(
+        find.byKey(const ValueKey('schedule-search-clear-filters')),
+      );
+      expect(cleared, isTrue);
+    },
+  );
 
   testWidgets('Linux custom range uses the BusyMax calendar popover', (
     tester,
@@ -158,10 +139,10 @@ void main() {
         customEnd: DateTime(2026, 6, 14),
       ),
     );
-    await _pumpFilters(tester, state: state, includeSources: false);
+    await _pumpFilters(tester, state: state);
     expect(find.byType(DesktopDateField), findsNWidgets(2));
     final labels = AppLocalizations.of(
-      tester.element(find.byType(ScheduleSearchFilters)),
+      tester.element(find.byType(ScheduleFilterControls)),
     );
 
     Future<void> openPicker(String label) async {
@@ -211,22 +192,39 @@ void main() {
   });
 }
 
+Future<void> _toggleContentType(WidgetTester tester, String label) async {
+  const channel = MethodChannel(nativeMenuChannelName);
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  var opened = false;
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    expect(call.method, 'show');
+    final entries = (call.arguments as Map)['entries'] as List;
+    final index = entries.indexWhere((entry) => entry['label'] == label);
+    expect(index, greaterThanOrEqualTo(0));
+    expect(entries[index]['role'], 'toggle');
+    opened = true;
+    return index;
+  });
+  final row = find.byKey(const ValueKey('schedule-content-type-filter'));
+  try {
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+  } finally {
+    messenger.setMockMethodCallHandler(channel, null);
+  }
+}
+
 Finder _comboFinder(String title) => find.byWidgetPredicate(
   (widget) => widget is BusyMaxComboRow<dynamic> && widget.title == title,
 );
-
-BusyMaxComboRow<T> _combo<T>(WidgetTester tester, String title) =>
-    tester.widget<BusyMaxComboRow<T>>(
-      find.byWidgetPredicate(
-        (widget) => widget is BusyMaxComboRow<T> && widget.title == title,
-      ),
-    );
 
 Future<void> _pumpFilters(
   WidgetTester tester, {
   required _FilterState state,
   VoidCallback? onClear,
-  bool includeSources = true,
 }) async {
   tester.view
     ..physicalSize = const Size(400, 1600)
@@ -238,13 +236,12 @@ Future<void> _pumpFilters(
         body: SizedBox(
           width: BusyMaxSizes.sidebarWidth,
           child: StatefulBuilder(
-            builder: (context, setState) => ScheduleSearchFilters(
+            builder: (context, setState) => ScheduleFilterControls(
               value: state.value,
               onChanged: (value) => setState(() => state.value = value),
               onClear: onClear ?? () {},
-              accounts: includeSources ? _accounts : const [],
-              sources: includeSources ? _sources : const [],
-              taskLists: includeSources ? _taskLists : const [],
+              applicableTypes: ScheduleSearchCriteria.allContentTypes,
+              searching: true,
             ),
           ),
         ),
@@ -275,58 +272,3 @@ class _FilterState {
 
   ScheduleSearchCriteria value;
 }
-
-const _accounts = [
-  AccountEntity(
-    id: 'account',
-    provider: BusyProvider.google,
-    authority: 'https://accounts.google.com',
-    providerAccountId: 'person@example.com',
-    authState: accountAuthStateSignedIn,
-    displayName: 'Personal',
-  ),
-];
-
-const _sources = [
-  CalendarSourceEntity(
-    id: 'calendar',
-    accountId: 'account',
-    provider: BusyProvider.google,
-    providerCalendarId: 'calendar',
-    summary: 'Work calendar',
-    selected: true,
-    hidden: false,
-    readOnly: false,
-    isDeleted: false,
-  ),
-  CalendarSourceEntity(
-    id: 'deleted-calendar',
-    accountId: 'account',
-    provider: BusyProvider.google,
-    providerCalendarId: 'deleted-calendar',
-    summary: 'Deleted calendar',
-    selected: true,
-    hidden: false,
-    readOnly: false,
-    isDeleted: true,
-  ),
-];
-
-const _taskLists = [
-  TaskListEntity(
-    accountId: 'account',
-    id: 'tasks',
-    title: 'Work tasks',
-    localDirty: false,
-    pendingDelete: false,
-    rawJson: '{}',
-  ),
-  TaskListEntity(
-    accountId: 'account',
-    id: 'deleted-tasks',
-    title: 'Deleted task list',
-    localDirty: false,
-    pendingDelete: true,
-    rawJson: '{}',
-  ),
-];

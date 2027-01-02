@@ -275,6 +275,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       await _openSettings(tester);
+      await _openProviderChooser(tester);
       await tester.ensureVisible(
         find.text('Add ${provider.displayName} account'),
       );
@@ -966,7 +967,6 @@ void main() {
       'Add Google account',
       'Add Microsoft account',
       'Add Apple iCloud Calendar account',
-      'Add calendar subscription',
     ]) {
       final row = find.widgetWithText(BusyMaxActionRow, label);
       expect(row, findsOneWidget);
@@ -975,6 +975,7 @@ void main() {
         findsWidgets,
       );
     }
+    expect(find.text('Subscribe to Calendar…'), findsNothing);
     expect(
       find.text(
         'On the Google permissions screen, select both Calendar and Tasks permissions.',
@@ -982,8 +983,8 @@ void main() {
       findsNothing,
     );
     expect(
-      tester.getTopLeft(find.text('Add Nextcloud account')).dy,
-      lessThan(tester.getTopLeft(find.text('Add Google account')).dy),
+      tester.getTopLeft(find.text('Add Google account')).dy,
+      lessThan(tester.getTopLeft(find.text('Add Nextcloud account')).dy),
     );
     await _sendAltLeft(tester);
     expect(tester.state(find.byType(ScheduleWorkspace)), same(workspace));
@@ -1014,10 +1015,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ScheduleWorkspace), findsOneWidget);
     expect(find.text('Add account'), findsOneWidget);
-    expect(find.text('Subscriptions'), findsOneWidget);
+    expect(find.text('Subscribed Calendars'), findsOneWidget);
     expect(find.textContaining('Subscribed calendar'), findsOneWidget);
     expect(oAuth.signInCalls, 0);
-    await tester.tap(find.text('Add account'));
+    final workspace = tester.element(find.byType(ScheduleWorkspace));
+    unawaited(GoRouter.of(workspace).push<void>('/settings?page=accounts'));
+    await tester.pumpAndSettle();
+    final subscription = find.text('Subscribed calendar');
+    await tester.ensureVisible(subscription);
+    await tester.tap(subscription);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Unsubscribe'));
     await tester.tap(find.text('Unsubscribe'));
@@ -1836,6 +1842,15 @@ Future<void> _disposeApp(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 1));
 }
 
+Future<void> _openProviderChooser(WidgetTester tester) async {
+  final row = find.byKey(const ValueKey('settings-add-account'));
+  if (row.evaluate().isNotEmpty) {
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+  }
+}
+
 Future<void> _openSettings(WidgetTester tester) async {
   final schedule = find.byType(ScheduleWorkspace);
   expect(schedule, findsOneWidget);
@@ -2065,6 +2080,7 @@ Future<void> _authorizeGoogleSetup(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('schedule-add-account')));
     await tester.pumpAndSettle();
   }
+  await _openProviderChooser(tester);
   await tester.ensureVisible(find.text('Add Google account'));
   await tester.tap(find.text('Add Google account'));
   await tester.pumpAndSettle();
@@ -2141,6 +2157,7 @@ Future<void> _connectControlledProvider(
   WidgetTester tester,
   BusyProvider provider,
 ) async {
+  await _openProviderChooser(tester);
   final label = switch (provider) {
     BusyProvider.microsoft => 'Add Microsoft account',
     BusyProvider.appleICloud => 'Add Apple iCloud Calendar account',

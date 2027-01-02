@@ -3219,7 +3219,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get searchFiltersAction => 'Фильтры';
 
   @override
-  String get searchNoSources => 'Источники поиска не выбраны';
+  String get searchNoSources => 'Нет видимых источников';
 
   @override
   String get searchClearText => 'Очистить текст';
@@ -4469,4 +4469,44 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Для Personal mode не нужны проверка OAuth, публикация External и регистрация тестовых пользователей. Семидневный срок действия для External Testing не применяется. Если в Data Access видно предупреждение о проверке, проверьте выбранный проект и тип Personal в Google Auth Platform → Audience.';
+
+  @override
+  String get accountsAndSubscriptions => 'Учётные записи и подписки';
+
+  @override
+  String get contactAccountsHeading => 'Учётные записи контактов';
+
+  @override
+  String get addContactAccount => 'Добавить учётную запись контактов';
+
+  @override
+  String get subscribedCalendars => 'Календари по подписке';
+
+  @override
+  String get subscribeToCalendar => 'Подписаться на календарь';
+
+  @override
+  String get calendarLink => 'Ссылка на календарь';
+
+  @override
+  String get showAllSources => 'Показать все';
+
+  @override
+  String get hideAllSources => 'Скрыть все';
+
+  @override
+  String get generalSection => 'Основные';
+
+  @override
+  String get exportIcsFile => 'Экспортировать файл .ics…';
+
+  @override
+  String get checkCalendarLink => 'Проверить ссылку';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Календари по подписке обновляются автоматически. Их содержимое доступно только для чтения.';
+
+  @override
+  String get calendarColorCustom => 'Другой цвет…';
 }

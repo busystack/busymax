@@ -19,6 +19,7 @@ Future<void> showIcsImportFlow(
   BuildContext context,
   WidgetRef ref, {
   String? filePath,
+  String? destinationId,
 }) async {
   const typeGroup = XTypeGroup(
     label: 'iCalendar',
@@ -39,7 +40,9 @@ Future<void> showIcsImportFlow(
     }
     final service = ref.read(icalImportServiceProvider);
     final preview = service.parsePreview(await file.readAsBytes());
-    final destinations = await service.writableDestinations();
+    final destinations = await service.writableDestinations(
+      destinationId: destinationId,
+    );
     final accountLabels = {
       for (final account
           in await ref.read(accountsRepositoryProvider).watchAccounts().first)

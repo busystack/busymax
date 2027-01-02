@@ -1,3 +1,4 @@
+import 'package:busymax/src/features/sync/domain_sync_schedule.dart';
 import 'package:busymax/src/platform/gtk_animation_settings_service.dart';
 import 'package:go_router/go_router.dart';
 import 'package:busymax/l10n/generated/app_localizations.dart';
@@ -7,6 +8,7 @@ import 'dart:async';
 import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:busymax/src/dav/dav_errors.dart';
+import 'package:busymax/src/dav/discovery/dav_discovery_models.dart';
 import 'package:busymax/src/dav/nextcloud/nextcloud_dav_context.dart';
 import 'package:busymax/l10n/generated/app_localizations_en.dart';
 
@@ -60,6 +62,54 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_nativeMenuChannel, null);
+  });
+
+  testWidgets('a mixed DAV resource has one sidebar row', (tester) async {
+    final database = AppDatabase.memoryForTests();
+    addTearDown(database.close);
+    final account = _account(BusyProvider.caldav, id: 'mixed-account');
+    const collectionId = 'mixed';
+    await tester.runAsync(() async {
+      await seedLocalJournalCollection(
+        database,
+        accountId: account.id,
+        collectionId: collectionId,
+        displayName: 'Mixed collection',
+      );
+      await (database.update(
+        database.davCollections,
+      )..where((row) => row.id.equals(collectionId))).write(
+        const DavCollectionsCompanion(
+          eventProjectionEnabled: Value(true),
+          supportedComponentMask: Value(
+            davComponentEvent | davComponentJournal,
+          ),
+        ),
+      );
+    });
+    await _pumpSidebar(
+      tester,
+      [account],
+      database: database,
+      calendarSources: [
+        _calendar(
+          account.id,
+          'event-projection',
+          title: 'Mixed collection',
+          provider: BusyProvider.caldav,
+          davCollectionId: collectionId,
+        ),
+      ],
+    );
+    expect(find.text('Mixed collection'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey(('schedule-collection', collectionId))),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey(('schedule-journal', collectionId))),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -871,11 +921,60 @@ void main() {
         ('subscription-source', 's2'),
         ('subscription-source', 's1'),
       ]);
-      expect(find.text('Subscriptions'), findsOneWidget);
+      expect(find.text('Subscribed Calendars'), findsOneWidget);
       expect(
         find.byKey(const ValueKey(('schedule-account', 'feed'))),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'section refresh menus use the sources belonging to their section',
+    (tester) async {
+      final account = _account(BusyProvider.google, id: 'account');
+      final subscription = _account(BusyProvider.webCal, id: 'feed');
+      final calls = <SyncScope>[];
+      await _pumpSidebar(
+        tester,
+        [account, subscription],
+        calendarSources: [
+          _calendar(account.id, 'calendar'),
+          _calendar(
+            subscription.id,
+            'feed-source',
+            provider: BusyProvider.webCal,
+          ),
+        ],
+        manualSync: (scope, {strategy = SyncStrategy.ordinary}) async {
+          calls.add(scope);
+          return SyncOutcome((
+            scope: scope,
+            origin: SyncTrigger.manual,
+            strategy: strategy,
+          ), SyncDisposition.completed);
+        },
+      );
+      for (final (key, label, id) in [
+        ('account-section-options', 'Accounts · Options', account.id),
+        (
+          'subscription-section-options',
+          'Subscribed Calendars · Options',
+          subscription.id,
+        ),
+      ]) {
+        final menu = find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byTooltip(label),
+        );
+        await tester.ensureVisible(menu);
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Refresh all'));
+        await tester.pumpAndSettle();
+        expect(calls.single, accountSyncScope(id));
+        calls.clear();
+      }
     },
   );
 
@@ -889,8 +988,29 @@ void main() {
     ]) {
       await _pumpSidebar(tester, [_account(provider)]);
 
-      expect(find.byTooltip('Options'), findsOneWidget);
-      await tester.tap(find.byTooltip('Options'));
+      expect(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (widget) =>
+                widget.key is ValueKey<(String, String)> &&
+                (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                    'account-collection-options',
+          ),
+          matching: find.byTooltip('Options'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (widget) =>
+                widget.key is ValueKey<(String, String)> &&
+                (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                    'account-collection-options',
+          ),
+          matching: find.byTooltip('Options'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('New calendar…'), findsOneWidget);
       expect(find.text('New task list…'), findsOneWidget);
@@ -1195,7 +1315,18 @@ void main() {
   ) async {
     await _pumpSidebar(tester, [_account(BusyProvider.appleICloud)]);
 
-    expect(find.byTooltip('Options'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<(String, String)> &&
+              (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                  'account-collection-options',
+        ),
+        matching: find.byTooltip('Options'),
+      ),
+      findsOneWidget,
+    );
     final menu = tester
         .widget<BusyMaxMenuButton<AccountHeaderCollectionAction>>(
           find.byKey(
@@ -1226,9 +1357,20 @@ void main() {
   ) async {
     await _pumpSidebar(tester, [_account(BusyProvider.webCal)]);
 
-    expect(find.text('Subscriptions'), findsOneWidget);
+    expect(find.text('Subscribed Calendars'), findsOneWidget);
     expect(find.text('WebCal account'), findsNothing);
-    expect(find.byTooltip('Options'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<(String, String)> &&
+              (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                  'account-collection-options',
+        ),
+        matching: find.byTooltip('Options'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('Options remains available while collapsed and does not toggle', (
@@ -1243,9 +1385,30 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('No calendars synced yet.').hitTestable(), findsNothing);
-    expect(find.byTooltip('Options'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<(String, String)> &&
+              (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                  'account-collection-options',
+        ),
+        matching: find.byTooltip('Options'),
+      ),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.byTooltip('Options'));
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<(String, String)> &&
+              (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                  'account-collection-options',
+        ),
+        matching: find.byTooltip('Options'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('New calendar…'), findsOneWidget);
     expect(find.text('No calendars synced yet.').hitTestable(), findsNothing);
@@ -1265,7 +1428,17 @@ void main() {
     expect(find.text('New calendar'), findsNothing);
     expect(find.text('New task list'), findsNothing);
 
-    await tester.tap(find.byTooltip('Options'));
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<(String, String)> &&
+              (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                  'account-collection-options',
+        ),
+        matching: find.byTooltip('Options'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('New calendar…'), findsOneWidget);
     expect(find.text('New task list…'), findsOneWidget);
@@ -1282,7 +1455,17 @@ void main() {
       ),
     ]);
 
-    await tester.tap(find.byTooltip('Options'));
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<(String, String)> &&
+              (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                  'account-collection-options',
+        ),
+        matching: find.byTooltip('Options'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('New calendar…'), findsNothing);
     expect(find.text('New task list…'), findsOneWidget);
@@ -1324,7 +1507,17 @@ void main() {
       _account(BusyProvider.google),
     ], creationService: creationService);
 
-    await tester.tap(find.byTooltip('Options'));
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<(String, String)> &&
+              (widget.key! as ValueKey<(String, String)>).value.$1 ==
+                  'account-collection-options',
+        ),
+        matching: find.byTooltip('Options'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('New calendar…'));
     await tester.pumpAndSettle();
@@ -1539,7 +1732,10 @@ void main() {
       await mount();
       expect(icon(accountIcon).visible, isFalse);
       expect(icon(personal).visible, isFalse);
+      expect(personal.hitTestable(), findsNothing);
       await tester.tap(accountIcon);
+      await tester.pumpAndSettle();
+      await tester.tap(_row(('account-collapse', 'a')));
       await tester.pumpAndSettle();
       expect(icon(personal).visible, isTrue);
       expect(icon(tasks).visible, isFalse);
@@ -1751,6 +1947,7 @@ Future<void> _pumpSidebar(
   AccountsRepository? accountsRepository,
   AuthRepository? authRepository,
   AccountSyncOperations? syncOperations,
+  ManualSyncRunner? manualSync,
   bool recoveryRouter = false,
   bool? gtkAnimations,
 }) async {
@@ -1820,6 +2017,8 @@ Future<void> _pumpSidebar(
           accountsRepositoryProvider.overrideWithValue(accountsRepository),
         if (authRepository != null)
           authRepositoryProvider.overrideWithValue(authRepository),
+        if (manualSync != null)
+          manualSyncRunnerProvider.overrideWithValue(manualSync),
         if (syncOperations != null)
           accountSyncOperationsProvider.overrideWithValue(syncOperations),
         if (networkAvailability != null)
@@ -1887,6 +2086,7 @@ CalendarSourceEntity _calendar(
   String? title,
   BusyProvider provider = BusyProvider.google,
   String? backgroundColor,
+  String? davCollectionId,
 }) => CalendarSourceEntity(
   id: id,
   accountId: accountId,
@@ -1898,6 +2098,7 @@ CalendarSourceEntity _calendar(
   readOnly: true,
   isDeleted: false,
   backgroundColor: backgroundColor,
+  davCollectionId: davCollectionId,
 );
 
 TaskListEntity _list(String accountId, String id, {String? title}) =>

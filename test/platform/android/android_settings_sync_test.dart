@@ -315,13 +315,8 @@ void main() {
         );
       }
       await tester.pumpAndSettle();
-      final action = find.widgetWithText(ListTile, 'Refresh all');
-      await tester.scrollUntilVisible(
-        action,
-        500,
-        scrollable: find.byType(Scrollable).first,
-      );
-      tester.widget<ListTile>(action).onTap!();
+      await _openAndroidWorkspace(tester);
+      await _refreshAndroidWorkspace(tester);
       // Permission recovery remains available for the blocked account.
       for (
         var i = 0;
@@ -345,7 +340,7 @@ void main() {
       );
       expect(syncs, 0);
       granted = true;
-      tester.widget<ListTile>(action).onTap!();
+      await _refreshAndroidWorkspace(tester);
       await tester.pumpAndSettle();
       expect(syncs, 1);
       expect(strategies, everyElement(SyncStrategy.ordinary));
@@ -599,21 +594,11 @@ void main() {
       manualSyncRunner: (request) async => throw failure,
     );
     addTearDown(harness.dispose);
-    final syncAll = find.widgetWithText(ListTile, 'Refresh all');
-    await tester.scrollUntilVisible(
-      syncAll,
-      500,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(syncAll);
-    await tester.pumpAndSettle();
-
-    await tester.tap(syncAll);
-    await tester.pumpAndSettle();
+    await _openAndroidWorkspace(tester);
+    await _refreshAndroidWorkspace(tester);
 
     // The shared failure is inspectable through the same command.
-    await tester.tap(syncAll);
-    await tester.pumpAndSettle();
+    await _refreshAndroidWorkspace(tester);
     expect(
       find.text(AppLocalizationsEn().accountReconnectRequired),
       findsOneWidget,
@@ -623,6 +608,27 @@ void main() {
     expect(find.textContaining('InternalOAuthException'), findsNothing);
     expect(find.textContaining('sync-all-secret'), findsNothing);
   });
+}
+
+Future<void> _openAndroidWorkspace(WidgetTester tester) async {
+  tester
+      .state<NavigatorState>(find.byType(Navigator).first)
+      .push<void>(
+        MaterialPageRoute(builder: (_) => const AndroidScheduleScreen()),
+      );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _refreshAndroidWorkspace(WidgetTester tester) async {
+  final direct = find.byTooltip('Refresh all').hitTestable();
+  if (direct.evaluate().isNotEmpty) {
+    await tester.tap(direct);
+  } else {
+    await tester.tap(find.byKey(const ValueKey('android-workspace-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh all'));
+  }
+  await tester.pumpAndSettle();
 }
 
 Future<void> verifyAndroidAccountRefreshStatus(

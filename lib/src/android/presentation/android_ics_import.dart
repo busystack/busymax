@@ -17,6 +17,7 @@ Future<void> showAndroidIcsImport(
   BuildContext context,
   WidgetRef ref, {
   AndroidDocument? document,
+  String? destinationId,
 }) async {
   try {
     final selected =
@@ -29,7 +30,9 @@ Future<void> showAndroidIcsImport(
     }
     final service = ref.read(icalImportServiceProvider);
     final preview = service.parsePreview(selected.bytes);
-    final destinations = await service.writableDestinations();
+    final destinations = await service.writableDestinations(
+      destinationId: destinationId,
+    );
     if (!context.mounted) {
       return;
     }

@@ -626,6 +626,7 @@ void main() {
       [for (final entry in entries) (entry! as Map<Object?, Object?>)['icon']],
       const [
         'view-refresh-symbolic',
+        'document-open-symbolic',
         'preferences-system-symbolic',
         'input-keyboard-symbolic',
         'dialog-warning-symbolic',
@@ -785,9 +786,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
-      findsNWidgets(4),
+      findsNWidgets(5),
     );
     expect(find.byType(YaruRadio<int>), findsNothing);
+    expect(find.text('Import .ics file…'), findsOneWidget);
     expect(find.text('Report an issue'), findsOneWidget);
     expect(find.text('Journals'), findsNothing);
     await tester.tap(find.text('Settings'));
@@ -842,9 +844,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.byWidgetPredicate((widget) => widget is PopupMenuItem<int>),
-      findsNWidgets(5),
+      findsNWidgets(6),
     );
     expect(find.text('Journals'), findsNothing);
+    expect(find.text('Import .ics file…'), findsOneWidget);
     await tester.tap(find.text('Refresh all'));
     await tester.pumpAndSettle();
 

@@ -171,7 +171,7 @@ final class DesktopActivation {
       case DesktopActivationKind.webCal:
         final uri = Uri.tryParse(value ?? '');
         return uri != null &&
-            uri.scheme.toLowerCase() == 'webcal' &&
+            const {'webcal', 'webcals'}.contains(uri.scheme.toLowerCase()) &&
             uri.host.isNotEmpty &&
             uri.userInfo.isEmpty &&
             !uri.hasFragment;

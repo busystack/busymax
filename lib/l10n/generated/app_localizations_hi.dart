@@ -3192,7 +3192,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get searchFiltersAction => 'फ़िल्टर';
 
   @override
-  String get searchNoSources => 'कोई खोज स्रोत नहीं चुना गया';
+  String get searchNoSources => 'कोई स्रोत दिखाई नहीं दे रहा है';
 
   @override
   String get searchClearText => 'पाठ साफ़ करें';
@@ -4417,4 +4417,44 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode में OAuth सत्यापन, External प्रकाशन या परीक्षण उपयोगकर्ता पंजीकरण की ज़रूरत नहीं है। External Testing की सात दिन की समाप्ति लागू नहीं होती। यदि Data Access सत्यापन चेतावनी दिखाए, तो प्रोजेक्ट चयन जाँचें और Google Auth Platform → Audience में पुष्टि करें कि उपयोगकर्ता प्रकार Personal है।';
+
+  @override
+  String get accountsAndSubscriptions => 'खाते और सदस्यताएँ';
+
+  @override
+  String get contactAccountsHeading => 'संपर्क खाते';
+
+  @override
+  String get addContactAccount => 'संपर्क खाता जोड़ें';
+
+  @override
+  String get subscribedCalendars => 'सदस्यता वाले कैलेंडर';
+
+  @override
+  String get subscribeToCalendar => 'कैलेंडर की सदस्यता लें';
+
+  @override
+  String get calendarLink => 'कैलेंडर लिंक';
+
+  @override
+  String get showAllSources => 'सभी दिखाएँ';
+
+  @override
+  String get hideAllSources => 'सभी छिपाएँ';
+
+  @override
+  String get generalSection => 'सामान्य';
+
+  @override
+  String get exportIcsFile => '.ics फ़ाइल निर्यात करें…';
+
+  @override
+  String get checkCalendarLink => 'लिंक जाँचें';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'सदस्यता वाले कैलेंडर अपने आप अपडेट होते हैं। उनकी सामग्री केवल पढ़ी जा सकती है।';
+
+  @override
+  String get calendarColorCustom => 'कस्टम रंग…';
 }

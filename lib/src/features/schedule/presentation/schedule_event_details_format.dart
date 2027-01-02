@@ -64,6 +64,12 @@ TextSpan scheduleEventDescriptionSpan(CalendarScheduleItem event) {
   return calendarDescriptionTextSpan(document.text, document.ranges);
 }
 
+TextSpan? scheduleEventDetailsDescription(CalendarScheduleItem event) {
+  final description = scheduleEventDescriptionSpan(event);
+  final text = description.toPlainText().trim();
+  return text.isEmpty || text == event.title.trim() ? null : description;
+}
+
 CalendarDescriptionDocument _scheduleEventDescription(
   CalendarScheduleItem event,
 ) {

@@ -260,12 +260,21 @@ void main() {
             ),
           );
           await settle(tester);
-          final add = find.text(
-            nextcloud ? 'Add Nextcloud contacts' : 'Add CardDAV contacts',
+          final add = find.text('Add Contact Account');
+          final provider = find.text(
+            nextcloud ? 'Nextcloud' : 'Add CardDAV contacts',
           );
-          await tester.ensureVisible(add);
-          await tester.tap(add);
-          await tester.pump(const Duration(milliseconds: 400));
+          Future<void> openEnrollment() async {
+            await tester.ensureVisible(add);
+            await tester.tap(add);
+            await tester.pumpAndSettle();
+            await tester.tap(provider);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
+            await tester.pump(const Duration(milliseconds: 350));
+          }
+
+          await openEnrollment();
           await tester.tap(find.text('Cancel').last);
           await settle(tester);
           expect(
@@ -275,8 +284,7 @@ void main() {
             ),
             isEmpty,
           );
-          await tester.tap(add);
-          await tester.pump(const Duration(milliseconds: 400));
+          await openEnrollment();
           final fields = windows
               ? find.byType(fluent.TextBox)
               : find.byType(TextField);
@@ -302,9 +310,7 @@ void main() {
             await settle(tester);
             expect(settingsOpened, 1);
             requestAllowed = true;
-            await tester.ensureVisible(add);
-            await tester.tap(add);
-            await tester.pump(const Duration(milliseconds: 400));
+            await openEnrollment();
             await tester.enterText(
               find.byType(TextField).at(0),
               'Independent fixture',

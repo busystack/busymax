@@ -1,3 +1,6 @@
+import 'windows_calendar_resource_settings.dart';
+import 'windows_subscription_settings.dart';
+import '../../schedule/schedule_sidebar_visibility_icon.dart';
 import '../../features/settings/presentation/account_sync_status.dart';
 import '../../features/sync/sync_request.dart';
 import '../../features/sync/sync_activity_icon.dart';
@@ -44,7 +47,6 @@ import '../../features/calendar/data/calendar_repository.dart';
 import '../../features/calendar/data/cloud_calendar_sharing_service.dart';
 import '../../features/calendar/data/microsoft_shared_calendar_service.dart';
 import '../../features/notifications/desktop_notification_backend.dart';
-import '../../features/sync/sync_auth_error.dart';
 import '../../features/settings/presentation/launch_at_login_refresh.dart';
 import '../../l10n/app_locale.dart';
 import '../../l10n/week_preferences_scope.dart';
@@ -87,6 +89,7 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
   AuthorizationCancellation? _sharedConsentCancellation;
   final _scrollController = ScrollController();
   final _accountsKey = GlobalKey();
+  final _subscriptionsKey = GlobalKey();
   final _accountsFocus = FocusNode();
   final _requestedAccountKey = GlobalKey();
   final _requestedAccountFocus = FocusNode(
@@ -99,7 +102,8 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
 
   void _revealAccounts() {
     if (!mounted ||
-        widget.initialPage != 'accounts' && widget.accountDetailId == null) {
+        !const {'accounts', 'subscriptions'}.contains(widget.initialPage) &&
+            widget.accountDetailId == null) {
       return;
     }
     final requestedAccount = _requestedAccountKey.currentContext;
@@ -108,10 +112,17 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
       _requestedAccountFocus.requestFocus();
       return;
     }
-    final target = _accountsKey.currentContext;
+    final target =
+        (widget.initialPage == 'subscriptions'
+                ? _subscriptionsKey
+                : _accountsKey)
+            .currentContext;
     if (target != null) {
       unawaited(Scrollable.ensureVisible(target));
-      if (widget.accountDetailId == null) _accountsFocus.requestFocus();
+      if (widget.accountDetailId == null &&
+          widget.initialPage != 'subscriptions') {
+        _accountsFocus.requestFocus();
+      }
     } else if (_scrollController.hasClients) {
       // ListView builds lazily. Advance until the account section is laid out,
       // then align and focus its first connection action.
@@ -716,7 +727,10 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
         ),
         const SizedBox(height: 20),
         const WindowsContactsSettings(),
-        KeyedSubtree(key: _accountsKey, child: _SectionTitle(l10n.accounts)),
+        KeyedSubtree(
+          key: _accountsKey,
+          child: _SectionTitle(l10n.accountsAndSubscriptions),
+        ),
         Card(
           child: accounts.when(
             loading: () => const Padding(
@@ -737,17 +751,6 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
                     title: Text(l10n.scheduleAccountUnavailable),
                     severity: InfoBarSeverity.warning,
                   ),
-                ListTile(
-                  title: Text(l10n.refreshAll),
-                  leading: SyncActivityIcon(
-                    scope: allSyncScope,
-                    refresh: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.refresh)),
-                    warning: const Icon(FluentIcons.warning),
-                    child: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.refresh)),
-                  ),
-                  onPressed: () =>
-                      refreshWindowsScope(context, ref, allSyncScope),
-                ),
                 if (session.message != null || _davError != null)
                   InfoBar(
                     title: Text(
@@ -763,44 +766,71 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
                 ListTile(
                   leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
                   focusNode: _accountsFocus,
-                  title: Text(l10n.addNextcloudAccount),
+                  title: Text(l10n.addAccount),
+                  trailing: const Icon(FluentIcons.chevron_right),
                   onPressed: busy
                       ? null
-                      : () => _connectDav(BusyProvider.nextcloud),
-                ),
-                ListTile(
-                  leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
-                  title: Text(l10n.addCalDavAccount),
-                  onPressed: busy
-                      ? null
-                      : () => _connectDav(BusyProvider.caldav),
-                ),
-                ListTile(
-                  leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
-                  title: Text(l10n.addGoogleAccount),
-                  subtitle: config.googleSetupAvailable
-                      ? null
-                      : Text(l10n.providerNotConfigured),
-                  onPressed: busy || !config.googleSetupAvailable
-                      ? null
-                      : () => _signIn(() => _setup(BusyProvider.google)),
-                ),
-                ListTile(
-                  leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
-                  title: Text(l10n.addMicrosoftAccount),
-                  subtitle: config.microsoftSetupAvailable
-                      ? null
-                      : Text(l10n.providerNotConfigured),
-                  onPressed: busy || !config.microsoftSetupAvailable
-                      ? null
-                      : () => _signIn(() => _setup(BusyProvider.microsoft)),
-                ),
-                ListTile(
-                  leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
-                  title: Text(l10n.addAppleICloudAccount),
-                  onPressed: busy
-                      ? null
-                      : () => _connectDav(BusyProvider.appleICloud),
+                      : () async {
+                          final selected = await showDialog<BusyProvider>(
+                            context: context,
+                            builder: (dialog) => ContentDialog(
+                              title: Text(l10n.addAccount),
+                              content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final (provider, name, enabled) in [
+                                    (
+                                      BusyProvider.google,
+                                      l10n.googleProvider,
+                                      config.googleSetupAvailable,
+                                    ),
+                                    (
+                                      BusyProvider.microsoft,
+                                      l10n.microsoftProvider,
+                                      config.microsoftSetupAvailable,
+                                    ),
+                                    (
+                                      BusyProvider.nextcloud,
+                                      l10n.nextcloudProvider,
+                                      true,
+                                    ),
+                                    (
+                                      BusyProvider.appleICloud,
+                                      l10n.appleICloudProvider,
+                                      true,
+                                    ),
+                                    (BusyProvider.caldav, 'CalDAV', true),
+                                  ])
+                                    ListTile(
+                                      leading: Text(
+                                        scheduleAccountProviderLetter(provider),
+                                      ),
+                                      title: Text(name),
+                                      subtitle: enabled
+                                          ? null
+                                          : Text(l10n.providerNotConfigured),
+                                      onPressed: enabled
+                                          ? () =>
+                                                Navigator.pop(dialog, provider)
+                                          : null,
+                                    ),
+                                ],
+                              ),
+                              actions: [
+                                Button(
+                                  onPressed: () => Navigator.pop(dialog),
+                                  child: Text(l10n.cancel),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (selected == null || !context.mounted) return;
+                          if (selected.isDav) {
+                            await _connectDav(selected);
+                          } else {
+                            await _signIn(() => _setup(selected));
+                          }
+                        },
                 ),
                 if (busy) ...[
                   const ProgressRing(),
@@ -1045,20 +1075,6 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
                             in calendarSources.valueOrNull ?? const [])
                           if (source.accountId == values[index].id) source,
                       ],
-                      onSelected: (source, selected) => unawaited(
-                        ref
-                            .read(calendarRepositoryProvider)
-                            .setSourceSelected(source.id, selected),
-                      ),
-                      onProviderVisibilityChanged: (source, visible) =>
-                          unawaited(
-                            _setWindowsCalendarProviderVisibility(
-                              context,
-                              ref,
-                              source,
-                              visible,
-                            ),
-                          ),
                     ),
                   ],
                   if (values[index].isTaskCapable &&
@@ -1157,97 +1173,35 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
           ),
         ),
         const SizedBox(height: 20),
-        _SectionTitle(l10n.calendarImport),
+        KeyedSubtree(
+          key: _subscriptionsKey,
+          child: _SectionTitle(l10n.subscribedCalendars),
+        ),
         Card(
           child: Column(
             children: [
-              ListTile(
-                leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.calendar)),
-                title: Text(l10n.importIcsFile),
-                subtitle: Text(l10n.calendarImportDescription),
-                onPressed: () => showWindowsIcsImportFlow(context, ref),
-              ),
-              const Divider(),
+              for (final subscription
+                  in subscriptions.valueOrNull ??
+                      const <WebCalSubscriptionEntity>[])
+                ListTile(
+                  leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.calendar)),
+                  title: Text(subscription.name),
+                  subtitle: Text(
+                    [
+                      Uri.tryParse(subscription.safeOrigin)?.host ?? '',
+                      if (subscription.lastFailureCode != null)
+                        l10n.accountSyncProblem,
+                    ].join(' · '),
+                  ),
+                  trailing: const Icon(FluentIcons.chevron_right),
+                  onPressed: () =>
+                      showWindowsSubscriptionSettings(context, subscription.id),
+                ),
               ListTile(
                 leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.add)),
-                title: Text(l10n.addCalendarSubscription),
-                subtitle: Text(l10n.calendarSubscriptionsDescription),
+                title: Text('${l10n.subscribeToCalendar}…'),
                 onPressed: () =>
                     showWindowsWebCalSubscriptionFlow(context, ref),
-              ),
-              ...subscriptions.maybeWhen(
-                data: (values) => [
-                  for (final subscription in values) ...[
-                    const Divider(),
-                    ListTile(
-                      leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.calendar)),
-                      title: Text(subscription.name),
-                      subtitle: Text(subscription.safeOrigin),
-                      trailing: DropDownButton(
-                        title: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.more)),
-                        items: [
-                          MenuFlyoutItem(
-                            leading: Icon(
-                              windowsBusyMaxGlyph(BusyMaxGlyph.refresh),
-                            ),
-                            text: Text(l10n.refreshCalendar),
-                            onPressed: () => unawaited(
-                              _refreshWindowsSubscription(
-                                context,
-                                ref,
-                                subscription,
-                              ),
-                            ),
-                          ),
-                          MenuFlyoutItem(
-                            leading: Icon(
-                              windowsBusyMaxGlyph(BusyMaxGlyph.edit),
-                            ),
-                            text: Text(l10n.rename),
-                            onPressed: () => unawaited(
-                              _renameWindowsSubscription(
-                                context,
-                                ref,
-                                subscription,
-                              ),
-                            ),
-                          ),
-                          MenuFlyoutItem(
-                            leading: Icon(
-                              windowsBusyMaxGlyph(BusyMaxGlyph.settings),
-                            ),
-                            text: Text(l10n.calendarColor),
-                            onPressed: () => unawaited(
-                              _colorWindowsSubscription(
-                                context,
-                                ref,
-                                subscription,
-                              ),
-                            ),
-                          ),
-                          MenuFlyoutItem(
-                            leading: Icon(
-                              windowsBusyMaxGlyph(BusyMaxGlyph.delete),
-                            ),
-                            text: Text(l10n.unsubscribe),
-                            closeAfterClick: false,
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              unawaited(
-                                _unsubscribeWindowsSubscription(
-                                  context,
-                                  ref,
-                                  subscription,
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-                orElse: () => const <Widget>[],
               ),
             ],
           ),
@@ -1321,116 +1275,40 @@ class _WindowsSettingsPageState extends ConsumerState<WindowsSettingsPage> {
 }
 
 class _WindowsAccountCalendars extends StatelessWidget {
-  const _WindowsAccountCalendars({
-    required this.sources,
-    required this.onSelected,
-    required this.onProviderVisibilityChanged,
-  });
+  const _WindowsAccountCalendars({required this.sources});
 
   final List<CalendarSourceEntity> sources;
-  final void Function(CalendarSourceEntity source, bool selected) onSelected;
-  final void Function(CalendarSourceEntity source, bool visible)
-  onProviderVisibilityChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final showsProviderVisibility = sources.any(
-      (source) => source.capabilities.canChangeProviderVisibility,
-    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
+            container: true,
             header: true,
             child: Text(
               l10n.calendars,
-              style: FluentTheme.of(context).typography.caption
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: FluentTheme.of(context).typography.bodyStrong,
             ),
           ),
           const SizedBox(height: 8),
-          if (sources.isEmpty)
-            Text(l10n.noCalendarsSynced)
-          else ...[
-            _WindowsCalendarSettingsColumnHeader(
-              showsProviderVisibility: showsProviderVisibility,
-            ),
-            for (final source in sources) ...[
-              _WindowsCalendarSettingsRow(
-                key: ValueKey('settings-calendar-${source.id}'),
-                source: source,
-                showsProviderVisibility: showsProviderVisibility,
-                onSelected: onSelected,
-                onProviderVisibilityChanged: onProviderVisibilityChanged,
-              ),
-              if (source != sources.last) const Divider(),
-            ],
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-const _windowsCalendarSettingsColumnWidth = 92.0;
-
-class _WindowsCalendarSettingsColumnHeader extends StatelessWidget {
-  const _WindowsCalendarSettingsColumnHeader({
-    required this.showsProviderVisibility,
-  });
-
-  final bool showsProviderVisibility;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final style = FluentTheme.of(context).typography.caption
-        ?.copyWith(fontWeight: FontWeight.w600);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: Row(
-        children: [
-          const Expanded(child: SizedBox()),
-          _WindowsCalendarSettingsColumnLabel(
-            key: const ValueKey('settings-calendar-column-schedule'),
-            label: l10n.scheduleSettings,
-            style: style,
-          ),
-          if (showsProviderVisibility)
-            _WindowsCalendarSettingsColumnLabel(
-              key: const ValueKey('settings-calendar-column-provider'),
-              label: l10n.googleProvider,
-              style: style,
+          if (sources.isEmpty) Text(l10n.noCalendarsSynced),
+          for (final source in sources)
+            ListTile(
+              key: ValueKey('settings-calendar-${source.id}'),
+              leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.calendar)),
+              title: Text(source.summary),
+              subtitle: source.readOnly
+                  ? Text(l10n.readOnlySharedCollection)
+                  : null,
+              trailing: const Icon(FluentIcons.chevron_right),
+              onPressed: () => showWindowsCalendarSettings(context, source),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _WindowsCalendarSettingsColumnLabel extends StatelessWidget {
-  const _WindowsCalendarSettingsColumnLabel({
-    super.key,
-    required this.label,
-    required this.style,
-  });
-
-  final String label;
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: _windowsCalendarSettingsColumnWidth,
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: style,
       ),
     );
   }
@@ -1454,128 +1332,6 @@ class _WindowsCollectionRefresh extends ConsumerWidget {
       onPressed: () => refreshWindowsScope(context, ref, scope),
     ),
   );
-}
-
-class _WindowsCalendarSettingsRow extends ConsumerWidget {
-  const _WindowsCalendarSettingsRow({
-    super.key,
-    required this.source,
-    required this.showsProviderVisibility,
-    required this.onSelected,
-    required this.onProviderVisibilityChanged,
-  });
-
-  final CalendarSourceEntity source;
-  final bool showsProviderVisibility;
-  final void Function(CalendarSourceEntity source, bool selected) onSelected;
-  final void Function(CalendarSourceEntity source, bool visible)
-  onProviderVisibilityChanged;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final canChangeProviderVisibility =
-        source.capabilities.canChangeProviderVisibility;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Icon(windowsBusyMaxGlyph(BusyMaxGlyph.calendar), size: 16),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              source.summary,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          _WindowsCalendarSettingsSwitchCell(
-            child: ToggleSwitch(
-              key: ValueKey('settings-calendar-schedule-${source.id}'),
-              checked: source.selected && !source.hidden,
-              onChanged: source.hidden
-                  ? null
-                  : (selected) => onSelected(source, selected),
-              semanticLabel: l10n.showInSchedule,
-            ),
-          ),
-          if (showsProviderVisibility)
-            _WindowsCalendarSettingsSwitchCell(
-              child: ToggleSwitch(
-                key: ValueKey('settings-calendar-provider-${source.id}'),
-                checked: !source.hidden,
-                onChanged: canChangeProviderVisibility
-                    ? (visible) => onProviderVisibilityChanged(source, visible)
-                    : null,
-                semanticLabel: l10n.visibility,
-              ),
-            ),
-          _WindowsCollectionRefresh(
-            scope: calendarSyncScope(source.accountId, source.id),
-            label: l10n.refreshCalendar,
-          ),
-          if (source.provider == BusyProvider.microsoft &&
-              source.capabilities.removalMode ==
-                  CalendarRemovalMode.removeFromList)
-            IconButton(
-              key: ValueKey('settings-calendar-remove-${source.id}'),
-              icon: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.delete)),
-              onPressed: () async {
-                final confirmed = await showDialog<bool>(
-                  context: context,
-                  barrierDismissible: false,
-                  builder: (dialogContext) => ContentDialog(
-                    title: Text(l10n.removeFromMyCalendars),
-                    content: Text(
-                      l10n.removeOpenedSharedCalendarConfirmation(
-                        source.summary,
-                      ),
-                    ),
-                    actions: [
-                      Button(
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                        child: Text(l10n.cancel),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(dialogContext, true),
-                        child: Text(l10n.removeAction),
-                      ),
-                    ],
-                  ),
-                );
-                if (confirmed != true || !context.mounted) return;
-                try {
-                  await ref
-                      .read(calendarRepositoryProvider)
-                      .deleteLocalSource(source.id);
-                } on Object catch (error) {
-                  if (context.mounted) {
-                    await _showWindowsMessage(
-                      context,
-                      l10n.calendarUpdateFailed('$error'),
-                    );
-                  }
-                }
-              },
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WindowsCalendarSettingsSwitchCell extends StatelessWidget {
-  const _WindowsCalendarSettingsSwitchCell({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: _windowsCalendarSettingsColumnWidth,
-      child: Center(child: child),
-    );
-  }
 }
 
 class WindowsNotificationReadinessInfoBar extends StatelessWidget {
@@ -1621,39 +1377,6 @@ class WindowsNotificationReadinessInfoBar extends StatelessWidget {
       ),
       severity: unpackaged ? InfoBarSeverity.warning : InfoBarSeverity.error,
     );
-  }
-}
-
-Future<void> _setWindowsCalendarProviderVisibility(
-  BuildContext context,
-  WidgetRef ref,
-  CalendarSourceEntity source,
-  bool visible,
-) async {
-  try {
-    await ref
-        .read(calendarRepositoryProvider)
-        .setSourceProviderHidden(source.id, !visible);
-    ref
-        .read(
-          pendingCalendarMutationSyncRequesterForAccountProvider(
-            source.accountId,
-          ),
-        )
-        .request();
-  } on Object catch (error) {
-    if (context.mounted) {
-      final l10n = AppLocalizations.of(context);
-      await _showWindowsMessage(
-        context,
-        l10n.calendarUpdateFailed(
-          syncFailureMessage(
-            error,
-            networkUnavailableMessage: l10n.networkOfflineTryAgain,
-          ),
-        ),
-      );
-    }
   }
 }
 
@@ -1721,111 +1444,6 @@ Future<void> _removeWindowsAccount(
       await _showWindowsMessage(
         context,
         localizedAccountRemovalError(l10n, error),
-      );
-    }
-  }
-}
-
-Future<void> _refreshWindowsSubscription(
-  BuildContext context,
-  WidgetRef ref,
-  WebCalSubscriptionEntity subscription,
-) => refreshWindowsScope(
-  context,
-  ref,
-  calendarSyncScope(subscription.accountId, subscription.calendarSourceId),
-);
-
-Future<void> _renameWindowsSubscription(
-  BuildContext context,
-  WidgetRef ref,
-  WebCalSubscriptionEntity subscription,
-) async {
-  final l10n = AppLocalizations.of(context);
-  final value = await _showWindowsTextPrompt(
-    context,
-    title: l10n.rename,
-    label: l10n.subscriptionName,
-    initialValue: subscription.name,
-    actionLabel: l10n.rename,
-  );
-  if (value == null || !context.mounted) return;
-  await _runWindowsSubscriptionOperation(
-    context,
-    () => ref
-        .read(webCalSubscriptionServiceProvider)
-        .renameSubscription(subscription.id, value),
-  );
-}
-
-Future<void> _colorWindowsSubscription(
-  BuildContext context,
-  WidgetRef ref,
-  WebCalSubscriptionEntity subscription,
-) async {
-  final l10n = AppLocalizations.of(context);
-  final value = await _showWindowsTextPrompt(
-    context,
-    title: l10n.calendarColor,
-    label: l10n.subscriptionColor,
-    initialValue: subscription.color ?? '',
-    actionLabel: l10n.save,
-    message: l10n.subscriptionColorHelp,
-  );
-  if (value == null || !context.mounted) return;
-  await _runWindowsSubscriptionOperation(
-    context,
-    () => ref
-        .read(webCalSubscriptionServiceProvider)
-        .changeSubscriptionColor(subscription.id, value),
-  );
-}
-
-Future<void> _unsubscribeWindowsSubscription(
-  BuildContext context,
-  WidgetRef ref,
-  WebCalSubscriptionEntity subscription,
-) async {
-  final l10n = AppLocalizations.of(context);
-  final confirmed = await showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogContext) => ContentDialog(
-      title: Text(l10n.unsubscribeCalendarTitle(subscription.name)),
-      content: Text(l10n.unsubscribeCalendarConfirmation),
-      actions: [
-        Button(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text(l10n.unsubscribe),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-  await _runWindowsSubscriptionOperation(
-    context,
-    () => ref
-        .read(webCalSubscriptionServiceProvider)
-        .unsubscribe(subscription.id),
-  );
-}
-
-Future<void> _runWindowsSubscriptionOperation(
-  BuildContext context,
-  Future<void> Function() operation,
-) async {
-  try {
-    await operation();
-  } on Object {
-    if (context.mounted) {
-      final l10n = AppLocalizations.of(context);
-      await _showWindowsMessage(
-        context,
-        l10n.subscriptionOperationFailed(l10n.operationFailed),
       );
     }
   }

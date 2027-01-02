@@ -7,6 +7,7 @@ import 'package:busymax/src/app/busymax_design.dart';
 import 'package:busymax/src/app/busymax_yaru_theme.dart';
 import 'package:busymax/src/android/presentation/android_settings_screen.dart';
 import 'package:busymax/src/dav/presentation/nextcloud_collection_dialog.dart';
+import 'package:busymax/src/features/settings/presentation/resource_settings_page.dart';
 import 'package:busymax/src/ui/windows/windows_nextcloud_dialogs.dart';
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:busymax/src/ui/common/flutter_material.dart';
@@ -102,12 +103,6 @@ void main() {
 
   for (final (property, invalid, valid, message) in [
     ('displayname', ' ', 'Repaired QA collection', 'This field is required.'),
-    (
-      'calendar-color',
-      'red?',
-      '#12345678',
-      'Enter a six- or eight-digit hexadecimal color, starting with #.',
-    ),
     ('calendar-order', 'first', '4', 'Enter a whole number.'),
     (
       'calendar-timezone',
@@ -123,7 +118,7 @@ void main() {
         await tester.runAsync(fixture.seed);
         addTearDown(fixture.close);
         await _pump(tester, fixture, false);
-        if (property == 'calendar-timezone') {
+        if (property == 'calendar-timezone' || property == 'calendar-order') {
           await tester.ensureVisible(find.text('Advanced'));
           await tester.tap(find.text('Advanced'));
           await tester.pumpAndSettle();
@@ -153,6 +148,35 @@ void main() {
       },
     );
   }
+
+  testWidgets('Linux stages a graphical calendar color before saving', (
+    tester,
+  ) async {
+    final fixture = NextcloudAdminFixture();
+    await tester.runAsync(fixture.seed);
+    addTearDown(fixture.close);
+    await _pump(tester, fixture, false);
+    final color = find.text('Calendar color');
+    await tester.ensureVisible(color);
+    await tester.tap(color);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Color 2'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BusyMaxDialogShell),
+        matching: find.text('Save'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(fixture.requests.where((r) => r.method == 'PROPPATCH'), isEmpty);
+    await tester.tap(find.text('Save'));
+    await _settle(tester);
+    expect(
+      fixture.requests.where((r) => r.method == 'PROPPATCH'),
+      hasLength(1),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final windows in [false, true]) {
     final platform = windows ? 'Windows' : 'Linux';
@@ -209,7 +233,7 @@ void main() {
         } else {
           expect(tester.widget<TextField>(title).enabled, isTrue);
           expect(find.byType(fluent.ContentDialog), findsNothing);
-          expect(find.byType(BusyMaxDialogShell), findsOneWidget);
+          expect(find.byType(ResourceSettingsPage), findsOneWidget);
           expect(find.byType(BusyMaxGroupedList), findsWidgets);
           expect(find.byType(AlertDialog), findsNothing);
         }

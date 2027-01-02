@@ -43,7 +43,7 @@ import '../../auth/application/account_removal.dart';
 import '../../calendar/data/calendar_repository.dart';
 import '../../calendar/data/cloud_calendar_sharing_service.dart';
 import '../../calendar/presentation/cloud_calendar_sharing_content.dart';
-import '../../calendar/presentation/ical_import_flow.dart';
+import '../../calendar/presentation/calendar_color_dialog.dart';
 import '../../diagnostics/presentation/diagnostics_screen.dart';
 import '../../feedback/presentation/feedback_dialog.dart';
 import '../../schedule/presentation/schedule_toolbar.dart';
@@ -77,11 +77,15 @@ class SettingsScreen extends ConsumerStatefulWidget {
     this.reconnectAccountId,
     this.notificationAccountId,
     this.accountDetailId,
+    this.accountSection,
+    this.subscriptionDetailId,
   });
 
   final String? reconnectAccountId;
   final String? notificationAccountId;
   final String? accountDetailId;
+  final String? accountSection;
+  final String? subscriptionDetailId;
 
   final SettingsPage initialPage;
 
@@ -101,6 +105,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         final id? => (id: id, contactsOnly: false),
         null => null,
       };
+  late AccountSettingsView _accountView = switch (widget.accountSection) {
+    'add' => AccountSettingsView.providers,
+    'subscriptions' => AccountSettingsView.subscriptions,
+    _ => AccountSettingsView.overview,
+  };
+  late String? _subscriptionDetails = widget.subscriptionDetailId;
+
+  void _openAccountView(AccountSettingsView view) {
+    if (_contentScroll.hasClients &&
+        _accountView == AccountSettingsView.overview) {
+      _accountsOverviewOffset = _contentScroll.offset;
+    }
+    setState(() => _accountView = view);
+    _restoreAccountScroll(0, focus: _headerBackFocus);
+  }
+
+  void _openSubscriptionDetails(String id) {
+    if (_contentScroll.hasClients &&
+        _accountView == AccountSettingsView.overview) {
+      _accountsOverviewOffset = _contentScroll.offset;
+    }
+    setState(() => _subscriptionDetails = id);
+    _restoreAccountScroll(0, focus: _headerBackFocus);
+  }
+
   final _contentScroll = ScrollController();
   final _headerBackFocus = FocusNode(debugLabel: 'settings-back');
   final _accountEntryFocus = <String, FocusNode>{};
@@ -159,7 +188,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _connectionChanged() => setState(() {});
-
   @override
   void dispose() {
     _connection.dispose();
@@ -237,11 +265,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final detailContact = _accountDetails?.contactsOnly == true
         ? contactAccounts.where((a) => a.id == _accountDetails!.id).firstOrNull
         : null;
-    final title = _page == SettingsPage.accounts && _accountDetails != null
-        ? detailAccount?.displayLabel ??
+    final title = _page != SettingsPage.accounts
+        ? _settingsPageLabel(context, _page)
+        : detailAccount?.displayLabel ??
               detailContact?.displayName ??
-              l10n.accounts
-        : _settingsPageLabel(context, _page);
+              subscriptions
+                  .where((item) => item.id == _subscriptionDetails)
+                  .firstOrNull
+                  ?.name ??
+              switch (_accountView) {
+                AccountSettingsView.providers => l10n.addAccount,
+                AccountSettingsView.contactProviders => l10n.addContactAccount,
+                AccountSettingsView.subscriptions => l10n.subscribedCalendars,
+                AccountSettingsView.overview => l10n.accountsAndSubscriptions,
+              };
     ref.listen(accountManagementStreamProvider, (_, next) {
       final target = _accountDetails;
       if (target != null &&
@@ -309,20 +346,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         googleConfigured: config.googleSetupAvailable,
         microsoftConfigured: config.microsoftSetupAvailable,
         connectingProvider: _connection.connectingProvider,
-        onAddGoogle: () =>
-            unawaited(_connection.connect(context, BusyProvider.google)),
-        onAddMicrosoft: () =>
-            unawaited(_connection.connect(context, BusyProvider.microsoft)),
+        onAddGoogle: () => unawaited(_addAccount(BusyProvider.google)),
+        onAddMicrosoft: () => unawaited(_addAccount(BusyProvider.microsoft)),
         onOpenSharedCalendar: (account) =>
             unawaited(_connection.openSharedCalendar(context, account)),
         onManageCalendarSharing: (account) =>
             unawaited(_manageCalendarSharing(account, calendarSources)),
-        onAddApple: () =>
-            unawaited(_connection.connect(context, BusyProvider.appleICloud)),
-        onAddCalDav: () =>
-            unawaited(_connection.connect(context, BusyProvider.caldav)),
-        onAddNextcloud: () =>
-            unawaited(_connection.connect(context, BusyProvider.nextcloud)),
+        onAddApple: () => unawaited(_addAccount(BusyProvider.appleICloud)),
+        onAddCalDav: () => unawaited(_addAccount(BusyProvider.caldav)),
+        onAddNextcloud: () => unawaited(_addAccount(BusyProvider.nextcloud)),
         onCancelConnection: _connection.cancel,
         onMigrate: (account) => unawaited(
           _connection.connect(
@@ -373,19 +405,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         davConflicts: davConflicts,
         onRefreshCollections: (account) =>
             unawaited(_refreshCollections(account)),
-        onEventsSelected: (collection, selected) => unawaited(
-          ref
-              .read(davSettingsRepositoryProvider)
-              .setEventsSelected(collection.id, selected),
-        ),
-        onTasksSelected: (collection, selected) => unawaited(
-          ref
-              .read(davSettingsRepositoryProvider)
-              .setTasksSelected(collection.id, selected),
-        ),
         onResolveConflict: (conflict, resolution) =>
             unawaited(_resolveConflict(conflict, resolution)),
-        onImportIcs: () => unawaited(showIcsImportFlow(context, ref)),
+        view: _accountView,
+        onOpenView: _openAccountView,
+        selectedSubscriptionId: _subscriptionDetails,
+        onOpenSubscription: _openSubscriptionDetails,
         subscriptions: subscriptions,
         busySubscriptionIds: _busySubscriptionIds,
         onAddSubscription: () => unawaited(_addSubscription()),
@@ -948,6 +973,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _addAccount(BusyProvider provider) async {
+    final generation = _accountNavigationGeneration;
+    if (await _connection.connect(context, provider) &&
+        mounted &&
+        generation == _accountNavigationGeneration &&
+        _accountView == AccountSettingsView.providers) {
+      _showAccountsOverview();
+      setState(() => _accountView = AccountSettingsView.overview);
+    }
+  }
+
   Future<void> _addSubscription({String? initialUrl}) async {
     await showAddCalendarSubscriptionFlow(context, ref, initialUrl: initialUrl);
   }
@@ -983,19 +1019,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _changeSubscriptionColor(
     WebCalSubscriptionEntity subscription,
   ) async {
-    final value = await showBusyMaxTextPrompt(
+    final value = await showCalendarColorDialog(
       context,
-      title: context.l10n.calendarColor,
-      label: context.l10n.subscriptionColor,
-      actionLabel: context.l10n.save,
-      initialValue: subscription.color,
-      message: context.l10n.subscriptionColorHelp,
+      provider: BusyProvider.webCal,
+      currentBackgroundColor: subscription.color,
+      currentColorId: null,
     );
     if (value == null || !mounted) return;
     await _runSubscriptionOperation(subscription.id, () async {
       await ref
           .read(webCalSubscriptionServiceProvider)
-          .changeSubscriptionColor(subscription.id, value);
+          .changeSubscriptionColor(subscription.id, value.backgroundColor);
     });
   }
 
@@ -1012,6 +1046,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref
           .read(webCalSubscriptionServiceProvider)
           .unsubscribe(subscription.id);
+      if (mounted && _subscriptionDetails == subscription.id) {
+        setState(() => _subscriptionDetails = null);
+      }
     });
   }
 
@@ -1061,6 +1098,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void _handleMenuAction(ScheduleToolbarMenuAction action) {
     switch (action) {
       case ScheduleToolbarMenuAction.refresh:
+      case ScheduleToolbarMenuAction.importIcs:
         return;
       case ScheduleToolbarMenuAction.settings:
         _selectPage(SettingsPage.system);
@@ -1079,6 +1117,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _goBack() {
+    if (_page == SettingsPage.accounts && _subscriptionDetails != null) {
+      setState(() => _subscriptionDetails = null);
+      _restoreAccountScroll(
+        _accountView == AccountSettingsView.overview
+            ? _accountsOverviewOffset
+            : 0,
+      );
+      return;
+    }
+    if (_page == SettingsPage.accounts &&
+        _accountView != AccountSettingsView.overview) {
+      _abandonAccountAuthorization();
+      final directView = switch (widget.accountSection) {
+        'add' => AccountSettingsView.providers,
+        'subscriptions' => AccountSettingsView.subscriptions,
+        _ => null,
+      };
+      if (_accountView == directView && context.canPop()) {
+        context.pop();
+        return;
+      }
+      setState(() => _accountView = AccountSettingsView.overview);
+      _restoreAccountScroll(
+        _accountsOverviewOffset,
+        focus: _accountEntryFocus['add-account'],
+      );
+      return;
+    }
     if (_page == SettingsPage.accounts && _accountDetails != null) {
       _showAccountsOverview();
       return;
@@ -1095,6 +1161,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (_page != page) {
       _abandonAccountAuthorization();
       _accountDetails = null;
+      _subscriptionDetails = null;
+      _accountView = AccountSettingsView.overview;
       if (page == SettingsPage.system) {
         ref.invalidate(launchAtLoginStateProvider);
       }
@@ -1147,6 +1215,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _originatingAccountEntry = '${contactsOnly ? 'contacts' : 'account'}:$id';
     setState(() {
       _page = SettingsPage.accounts;
+      _accountView = AccountSettingsView.overview;
       _accountDetails = (id: id, contactsOnly: contactsOnly);
     });
     _restoreAccountScroll(0, focus: _headerBackFocus);
@@ -1616,7 +1685,7 @@ String settingsPageRouteValue(SettingsPage page) => page.name;
 String _settingsPageLabel(BuildContext context, SettingsPage page) {
   final l10n = context.l10n;
   return switch (page) {
-    SettingsPage.accounts => l10n.accounts,
+    SettingsPage.accounts => l10n.accountsAndSubscriptions,
     SettingsPage.schedule => l10n.scheduleSettings,
     SettingsPage.system => l10n.settingsSystem,
     SettingsPage.notifications => l10n.notifications,

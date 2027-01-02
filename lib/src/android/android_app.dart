@@ -1,3 +1,4 @@
+import 'presentation/android_subscription_flow.dart';
 import 'android_sync_activity.dart';
 import '../features/sync/domain_sync_schedule.dart';
 import '../features/notifications/notification_schedule_service.dart';
@@ -225,14 +226,23 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
   }
 
   Future<void> _consumeInitialActivations() async {
-    final document = await BusyMaxAndroidPlatform.instance
-        .takeInitialActivation();
-    if (document != null) {
-      await _openDocumentActivation(document);
+    final pending = <AndroidActivation>[];
+    while (mounted) {
+      final request = await BusyMaxAndroidPlatform.instance
+          .takeInitialActivation();
+      if (request == null) break;
+      pending.add(request);
     }
-    if (!mounted) {
-      return;
+    if (!mounted) return;
+    final initial = [...pending, ..._earlyCalendarActivations];
+    _earlyCalendarActivations.clear();
+    _calendarActivationReady = true;
+    for (final request in initial) {
+      if (!mounted) return;
+      unawaited(_openDocumentActivation(request));
     }
+    await _calendarActivationTail;
+    if (!mounted) return;
     final reminder = ref
         .read(androidNotificationServiceProvider)
         .takeInitialActivation();
@@ -301,8 +311,13 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
       await ref.read(notificationReconcilerProvider).reconcile();
       return;
     }
-    if (event.type == 'document') {
-      await _openDocumentActivation(AndroidActivation.fromMap(event.data));
+    if (event.type == 'document' || event.type == 'webCal') {
+      final request = AndroidActivation.fromMap(event.data);
+      if (_calendarActivationReady) {
+        await _openDocumentActivation(request);
+      } else {
+        _earlyCalendarActivations.add(request);
+      }
     }
   }
 
@@ -330,11 +345,35 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
     ref.invalidate(webCalSubscriptionsProvider);
   }
 
-  Future<void> _openDocumentActivation(AndroidActivation activation) async {
+  var _calendarActivationReady = false;
+  final _earlyCalendarActivations = <AndroidActivation>[];
+  Future<void> _calendarActivationTail = Future.value();
+
+  Future<void> _openDocumentActivation(AndroidActivation activation) {
+    final next = _calendarActivationTail.then(
+      (_) => _openCalendarActivation(activation),
+    );
+    _calendarActivationTail = next.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return next;
+  }
+
+  Future<void> _openCalendarActivation(AndroidActivation activation) async {
     final uri = activation.uri;
-    if (!mounted || activation.kind != 'document' || uri == null) {
+    if (!mounted || uri == null) {
       return;
     }
+    if (activation.kind == 'webCal') {
+      await showAndroidSubscriptionFlow(
+        context,
+        ref,
+        initialUrl: uri.toString(),
+      );
+      return;
+    }
+    if (activation.kind != 'document') return;
     try {
       final document = await BusyMaxAndroidPlatform.instance.readDocumentUri(
         uri,
@@ -343,10 +382,14 @@ class _AndroidHomeShellState extends ConsumerState<AndroidHomeShell>
         return;
       }
       await showAndroidIcsImport(context, ref, document: document);
-    } on Object catch (error) {
+    } on Object {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.importIcsFailed('$error'))),
+          SnackBar(
+            content: Text(
+              context.l10n.importIcsFailed(context.l10n.operationFailed),
+            ),
+          ),
         );
       }
     }

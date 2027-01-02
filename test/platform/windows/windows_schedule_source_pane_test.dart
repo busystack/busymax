@@ -205,15 +205,30 @@ void main() {
         _account('s2', BusyProvider.webCal),
         _account('b', BusyProvider.microsoft),
       ];
-      await _pumpPane(tester, store, accounts, const [], const []);
+      final subscriptions = [
+        for (final id in ['s1', 's2'])
+          CalendarSourceEntity(
+            id: id,
+            accountId: id,
+            provider: BusyProvider.webCal,
+            providerCalendarId: id,
+            summary: id,
+            selected: true,
+            hidden: false,
+            readOnly: true,
+            isDeleted: false,
+          ),
+      ];
+      await _pumpPane(tester, store, accounts, subscriptions, const []);
       accounts.add(_account('new', BusyProvider.nextcloud));
-      await _pumpPane(tester, store, accounts, const [], const []);
+      await _pumpPane(tester, store, accounts, subscriptions, const []);
       final authIds = [...saved.where((id) => !id.startsWith('s')), 'new'];
       void checkOrder(List<String> auth, List<String> subs) {
         _expectRows(tester, [
-          for (final id in [...auth, ...subs]) ('schedule-account', id),
+          for (final id in auth) ('schedule-account', id),
+          for (final id in subs) ('subscription-source', id),
         ]);
-        final heading = tester.getTopLeft(find.text('Subscriptions')).dy;
+        final heading = tester.getTopLeft(find.text('Subscribed Calendars')).dy;
         for (final id in auth) {
           expect(
             tester.getTopLeft(_row(('schedule-account', id))).dy,
@@ -222,22 +237,21 @@ void main() {
         }
         for (final id in subs) {
           expect(
-            tester.getTopLeft(_row(('schedule-account', id))).dy,
+            tester.getTopLeft(_row(('subscription-source', id))).dy,
             greaterThan(heading),
           );
-          expect(
-            tester.getTopLeft(find.text(id)).dx,
-            tester.getTopLeft(find.text(auth.first)).dx,
-          );
         }
-        expect(find.text('Subscriptions'), findsOneWidget);
+        expect(find.text('Subscribed Calendars'), findsOneWidget);
         expect(find.text('Add account'), findsNothing);
       }
 
       MenuFlyoutItem movement(String id, String label) => tester
           .widget<DropDownButton>(
             find.descendant(
-              of: _row(('schedule-account', id)),
+              of: _row((
+                id.startsWith('s') ? 'subscription-source' : 'schedule-account',
+                id,
+              )),
               matching: find.byType(DropDownButton),
             ),
           )
@@ -262,7 +276,7 @@ void main() {
       checkOrder(moved, ['s1', 's2']);
       await tester.tap(
         find.descendant(
-          of: _row(('schedule-account', 's2')),
+          of: _row(('subscription-source', 's2')),
           matching: find.byType(DropDownButton),
         ),
       );
@@ -271,7 +285,7 @@ void main() {
       await tester.pumpAndSettle();
       checkOrder(moved, ['s2', 's1']);
       await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpPane(tester, store, accounts, const [], const []);
+      await _pumpPane(tester, store, accounts, subscriptions, const []);
       checkOrder(moved, ['s2', 's1']);
       expect(tester.takeException(), isNull);
     });
@@ -308,7 +322,7 @@ void main() {
         const [],
       );
       expect(find.text('Add account'), findsOneWidget);
-      expect(find.text('Subscriptions'), findsOneWidget);
+      expect(find.text('Subscribed Calendars'), findsOneWidget);
       for (final provider in [BusyProvider.appleICloud, BusyProvider.google]) {
         await _pumpPane(
           tester,
@@ -626,6 +640,9 @@ void main() {
           testDatabaseOverride(),
           localSettingsStoreProvider.overrideWithValue(MemorySettingsStore()),
           networkConnectivityMonitorProvider.overrideWithValue(monitor),
+          calendarSourcesStreamProvider.overrideWith(
+            (_) => Stream.value(const [source]),
+          ),
         ],
         child: FluentApp(
           localizationsDelegates: const [AppLocalizations.delegate],
@@ -652,15 +669,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Work calendar'), findsOneWidget);
-    expect(find.byType(DropDownButton), findsNWidgets(2));
-
-    await tester.tap(find.byType(DropDownButton).last);
+    await tester.tap(
+      find.descendant(
+        of: _row(('schedule-calendar', 'account-1', 'calendar-1')),
+        matching: find.byType(DropDownButton),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Event reminders — On'), findsOneWidget);
     expect(find.text('Calendar color'), findsOneWidget);
     expect(find.text('Rename'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
+    await tester.tap(find.text('Settings').hitTestable());
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-calendar-schedule-calendar-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-calendar-provider-calendar-1')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -11,6 +11,8 @@ import '../../dav/xml/dav_xml.dart';
 import '../../journal/presentation/journal_pane.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/nextcloud_collection_error_description.dart';
+import '../../providers/busy_provider.dart';
+import 'android_calendar_color.dart';
 import 'android_dav_collection_export.dart';
 import 'android_editor_group.dart';
 import 'android_journal_dialog.dart';
@@ -108,6 +110,30 @@ class _AndroidNextcloudCollectionScreenState
       onChanged: (value) => model.change(property, value),
     ),
   );
+  Widget _color(String label) {
+    const property = DavPropertyName(appleIcalNamespace, 'calendar-color');
+    final currentColor = model.values[property];
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        backgroundColor: androidCalendarSwatch(currentColor),
+      ),
+      title: Text(label),
+      enabled: !model.busy && model.state?.collection.canWriteMetadata == true,
+      onTap: () async {
+        final choice = await showAndroidCalendarColor(
+          context,
+          BusyProvider.nextcloud,
+          label,
+          currentColor,
+        );
+        if (mounted && choice != null) {
+          model.change(property, choice.backgroundColor);
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final stored = model.state?.collection.collection;
@@ -199,21 +225,16 @@ class _AndroidNextcloudCollectionScreenState
                   model.state!.collection.canWriteMetadata)
                 Text(context.l10n.nextcloudMetadataEditable),
               AndroidEditorGroup(
-                title: context.l10n.metadata,
+                title: context.l10n.generalSection,
                 children: [
                   _field(
                     const DavPropertyName(davNamespace, 'displayname'),
                     context.l10n.title,
                   ),
-                  _field(
-                    const DavPropertyName(appleIcalNamespace, 'calendar-color'),
+                  _color(
                     journalOnly
                         ? context.l10n.journalColor
                         : context.l10n.calendarColor,
-                  ),
-                  _field(
-                    const DavPropertyName(appleIcalNamespace, 'calendar-order'),
-                    context.l10n.nextcloudServerOrder,
                   ),
                   _field(
                     const DavPropertyName(
@@ -229,6 +250,13 @@ class _AndroidNextcloudCollectionScreenState
                       (property) => property.localName == 'calendar-timezone',
                     ),
                     children: [
+                      _field(
+                        const DavPropertyName(
+                          appleIcalNamespace,
+                          'calendar-order',
+                        ),
+                        context.l10n.nextcloudServerOrder,
+                      ),
                       if (model.state!.collection.collection.ownerHref
                           case final owner?)
                         ListTile(

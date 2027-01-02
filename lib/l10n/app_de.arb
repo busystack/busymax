@@ -1198,7 +1198,7 @@
   "searchSources": "Quellen",
   "searchClearFilters": "Filter zurücksetzen",
   "searchFiltersAction": "Suchfilter öffnen",
-  "searchNoSources": "Keine Suchquellen ausgewählt",
+  "searchNoSources": "Keine Quellen sichtbar",
   "searchClearText": "Text löschen",
   "windowMinimize": "Minimieren",
   "windowMaximize": "Maximieren",
@@ -1591,5 +1591,18 @@
   "registrationGoogleConnectServices": "Importiere in BusyMax die Google-OAuth-Zugangsdaten aus der JSON-Datei. Wähle Kalender, Aufgaben oder beides und bestätige nach Connect im Browser. Aktiviere Kontakte mit Lesezugriff separat in den Kontoeinstellungen.",
   "registrationGoogleAlternativeConfigurations": "Alternative Einrichtung",
   "registrationPersonalAccounts": "Erstelle für jedes Google-Konto in dessen eigener Anmeldung ein separates Personal-Projekt mit eigener Desktop-OAuth-JSON-Datei. Importiere jede Datei in BusyMax über Google-Konto hinzufügen und melde dich als Ersteller des jeweiligen Projekts an.",
-  "registrationPersonalExemptions": "Im Personal mode entfallen OAuth-Überprüfung, externe Veröffentlichung und Testnutzerregistrierung. Die Sieben-Tage-Frist für externe Tests gilt hier nicht. Wenn Data Access eine Warnung zur Überprüfung zeigt, prüfe das ausgewählte Projekt und bestätige unter Google Auth Platform → Audience den Nutzertyp Personal."
+  "registrationPersonalExemptions": "Im Personal mode entfallen OAuth-Überprüfung, externe Veröffentlichung und Testnutzerregistrierung. Die Sieben-Tage-Frist für externe Tests gilt hier nicht. Wenn Data Access eine Warnung zur Überprüfung zeigt, prüfe das ausgewählte Projekt und bestätige unter Google Auth Platform → Audience den Nutzertyp Personal.",
+  "accountsAndSubscriptions": "Konten und Abonnements",
+  "contactAccountsHeading": "Kontaktkonten",
+  "addContactAccount": "Kontaktkonto hinzufügen",
+  "subscribedCalendars": "Abonnierte Kalender",
+  "subscribeToCalendar": "Kalender abonnieren",
+  "calendarLink": "Kalenderlink",
+  "showAllSources": "Alle anzeigen",
+  "hideAllSources": "Alle ausblenden",
+  "generalSection": "Allgemein",
+  "exportIcsFile": ".ics-Datei exportieren …",
+  "checkCalendarLink": "Link prüfen",
+  "subscriptionAutomaticReadOnly": "Abonnierte Kalender werden automatisch aktualisiert. Ihre Inhalte sind schreibgeschützt.",
+  "calendarColorCustom": "Eigene Farbe …"
 }

@@ -47,6 +47,80 @@ void main() {
 
   tearDown(() async => database.close());
 
+  test(
+    'previews extensionless feeds by content and tracks metadata overrides',
+    () async {
+      final endpoint = Uri.parse(
+        'https://canada-holidays.ca/ics/BC?private=example-in-test',
+      );
+      Uint8List feed(String name, String color) => utf8.encode(
+        _calendar('''
+NAME;LANGUAGE=en:$name
+NAME;LANGUAGE=fr:Congés de la Colombie-Britannique
+X-WR-CALNAME:Compatibility name
+DESCRIPTION:Collection description
+COLOR:$color
+SOURCE:https://publisher.example/private-token
+REFRESH-INTERVAL;VALUE=DURATION:PT12H
+BEGIN:VEVENT
+UID:bc-day
+DTSTAMP:20260829T000000Z
+DTSTART;VALUE=DATE:20260829
+SUMMARY:Public holiday
+END:VEVENT
+'''),
+      );
+      transport.responses.add(
+        _response(
+          uri: endpoint,
+          body: feed('BC holidays', 'RoyalBlue'),
+          contentType: 'application/vnd.example.calendar',
+        ),
+      );
+      final preview = await service.previewSubscription(
+        endpoint.toString(),
+        languageTag: 'fr-CA',
+      );
+      expect(preview.metadata.name, 'Congés de la Colombie-Britannique');
+      expect(preview.metadata.color, '#4169E1');
+      expect(preview.metadata.description, 'Collection description');
+      expect(preview.metadata.publisherHost, 'publisher.example');
+      expect(await service.listSubscriptions(), isEmpty);
+
+      final id = await service.confirmSubscription(preview);
+      expect(transport.requests, hasLength(1));
+      final first = (await service.listSubscriptions()).single;
+      expect(first.name, preview.metadata.name);
+      expect(first.safeOrigin, 'https://canada-holidays.ca');
+      expect(
+        first.nextRefreshAtUtc.difference(now).inHours,
+        greaterThanOrEqualTo(12),
+      );
+      expect(await service.subscriptionLink(id), endpoint.toString());
+      expect(
+        (await database.select(database.webCalSubscriptions).getSingle())
+            .snapshotIcsBody,
+        isNot(contains('private-token')),
+      );
+
+      transport.responses.add(
+        _response(uri: endpoint, body: feed('New name', 'rebeccapurple')),
+      );
+      await service.refreshSubscription(id, force: true);
+      expect((await service.listSubscriptions()).single.color, '#663399');
+
+      await service.renameSubscription(id, 'My holidays');
+      await service.changeSubscriptionColor(id, '#123456');
+      transport.responses.add(
+        _response(uri: endpoint, body: feed('Third name', 'orange')),
+      );
+      await service.refreshSubscription(id, force: true);
+      final updated = (await service.listSubscriptions()).single;
+      expect(updated.name, 'My holidays');
+      expect(updated.color, '#123456');
+    },
+  );
+
   test('read-only WebCal projects undated journal notes from the accepted snapshot', () async {
     final uri = Uri.parse('https://calendar.example.test/journals.ics');
     transport.responses.add(
@@ -216,7 +290,7 @@ END:VEVENT
       expect(source.readOnly, isTrue);
       expect(source.accessRole, 'reader');
       expect(source.backgroundColor, '#336699');
-      expect(source.rawJson, '{"transport":"webcal"}');
+      expect(jsonDecode(source.rawJson!), containsPair('nameOverride', true));
 
       final subscription = await database
           .select(database.webCalSubscriptions)

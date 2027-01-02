@@ -171,11 +171,6 @@ void main() {
           provider: BusyProvider.google,
           providerCalendarId: 'calendar',
         );
-        final otherSourceId = CalendarRepository.sourceId(
-          accountId: 'account',
-          provider: BusyProvider.google,
-          providerCalendarId: 'other',
-        );
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -320,8 +315,17 @@ void main() {
           );
         }
         await tester.pumpAndSettle();
+        if (platform == _Platform.windows) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(fluent.ContentDialog),
+              matching: find.widgetWithText(fluent.Button, 'Filters'),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         var panel = find.byType(switch (platform) {
-          _Platform.linux => ScheduleSearchFilters,
+          _Platform.linux => ScheduleFilterControls,
           _Platform.windows => WindowsScheduleSearchPane,
           _Platform.android => AndroidScheduleSearchFilters,
         });
@@ -336,7 +340,7 @@ void main() {
           );
         }
         final (criteria, update) = switch (tester.widget(panel)) {
-          ScheduleSearchFilters(:final value, :final onChanged) => (
+          ScheduleFilterControls(:final value, :final onChanged) => (
             value,
             onChanged,
           ),
@@ -356,7 +360,6 @@ void main() {
           date: ScheduleSearchDate.thisWeek,
           type: ScheduleSearchType.events,
           location: 'Office',
-          sourceIds: {otherSourceId},
         );
         update(bounded);
         Navigator.of(tester.element(panel)).pop();
@@ -391,7 +394,7 @@ void main() {
         final retry = calls.last;
         expect(retry.range.start, bounded.range!.start);
         expect(retry.range.end, bounded.range!.end);
-        expect(retry.filters.sourceIds, {otherSourceId});
+        expect(retry.filters.sourceIds, {sourceId});
         expect(retry.filters.sourceFilterActive, isTrue);
         expect(retry.filters.query, 'Planning');
         expect(retry.filters.location, 'Office');

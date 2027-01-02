@@ -156,6 +156,22 @@ tool/install_linux_dev_desktop.sh --uninstall
 Remove this user-level launcher before testing an installed Snap. Desktop
 search can prefer it over the packaged launcher.
 
+### Calendar activation
+
+Use a disposable profile with a working operating-system credential store.
+Open a public WebCal link in a browser, accept the application prompt, and
+verify that BusyMax prepopulates the subscription form. Check the feed and
+review its suggested name before confirming. Use an HTTPS feed without a
+filename extension to verify that the subscription form recognizes the
+calendar data in its response.
+
+Open a downloaded `.ics` file from the file manager and verify that BusyMax
+offers the one-time import review. Repeat both checks with BusyMax closed and
+while it is running. Check the strict Snap, the test-signed MSIX, and an
+installed Android build using their own operating-system associations.
+Android file tests should include a granted `content:` URI. Keep the test
+associations inside the disposable profile.
+
 ## Windows development
 
 BusyMax targets Windows 11 24H2 (`10.0.26100.0`) or newer on x64. Windows 10,

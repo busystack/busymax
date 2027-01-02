@@ -3225,7 +3225,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get searchFiltersAction => 'Filters';
 
   @override
-  String get searchNoSources => 'No search sources selected';
+  String get searchNoSources => 'No sources are visible';
 
   @override
   String get searchClearText => 'Clear text';
@@ -4448,6 +4448,46 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode requires no OAuth verification, External publishing or test-user registration. The seven-day External Testing expiration does not apply. If Data Access shows a verification warning, check the project selector, then open Google Auth Platform → Audience and confirm the user type is Personal.';
+
+  @override
+  String get accountsAndSubscriptions => 'Accounts and Subscriptions';
+
+  @override
+  String get contactAccountsHeading => 'Contact Accounts';
+
+  @override
+  String get addContactAccount => 'Add Contact Account';
+
+  @override
+  String get subscribedCalendars => 'Subscribed Calendars';
+
+  @override
+  String get subscribeToCalendar => 'Subscribe to Calendar';
+
+  @override
+  String get calendarLink => 'Calendar link';
+
+  @override
+  String get showAllSources => 'Show all';
+
+  @override
+  String get hideAllSources => 'Hide all';
+
+  @override
+  String get generalSection => 'General';
+
+  @override
+  String get exportIcsFile => 'Export .ics file…';
+
+  @override
+  String get checkCalendarLink => 'Check link';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Subscribed calendars update automatically. Their contents are read-only.';
+
+  @override
+  String get calendarColorCustom => 'Custom color…';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -7655,7 +7695,7 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   String get searchFiltersAction => 'Filtros';
 
   @override
-  String get searchNoSources => 'Nenhuma origem de pesquisa selecionada';
+  String get searchNoSources => 'Nenhuma origem visível';
 
   @override
   String get searchClearText => 'Limpar texto';
@@ -8897,4 +8937,44 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode dispensa a verificação OAuth, a publicação External e o registo de utilizadores de teste. A expiração de sete dias dos testes External não se aplica. Se Data Access mostrar um aviso de verificação, confirme o projeto selecionado e verifique o tipo Personal em Google Auth Platform → Audience.';
+
+  @override
+  String get accountsAndSubscriptions => 'Contas e subscrições';
+
+  @override
+  String get contactAccountsHeading => 'Contas de contactos';
+
+  @override
+  String get addContactAccount => 'Adicionar conta de contactos';
+
+  @override
+  String get subscribedCalendars => 'Calendários subscritos';
+
+  @override
+  String get subscribeToCalendar => 'Subscrever calendário';
+
+  @override
+  String get calendarLink => 'Ligação do calendário';
+
+  @override
+  String get showAllSources => 'Mostrar tudo';
+
+  @override
+  String get hideAllSources => 'Ocultar tudo';
+
+  @override
+  String get generalSection => 'Geral';
+
+  @override
+  String get exportIcsFile => 'Exportar ficheiro .ics…';
+
+  @override
+  String get checkCalendarLink => 'Verificar ligação';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Os calendários subscritos são atualizados automaticamente. O seu conteúdo é só de leitura.';
+
+  @override
+  String get calendarColorCustom => 'Cor personalizada…';
 }

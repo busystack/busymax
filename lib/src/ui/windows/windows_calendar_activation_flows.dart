@@ -8,6 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../app/app_bootstrap.dart';
+import '../../providers/busy_provider.dart';
+import 'windows_calendar_color.dart';
+import '../../webcal/webcal_subscription_service.dart';
 import '../../features/calendar/data/calendar_repository.dart';
 import '../../ical/ical_import_service.dart';
 import '../../ical/ical_import_session.dart';
@@ -17,6 +20,7 @@ Future<void> showWindowsIcsImportFlow(
   BuildContext context,
   WidgetRef ref, {
   String? filePath,
+  String? destinationId,
 }) async {
   const typeGroup = XTypeGroup(
     label: 'iCalendar',
@@ -36,7 +40,9 @@ Future<void> showWindowsIcsImportFlow(
     }
     final service = ref.read(icalImportServiceProvider);
     final preview = service.parsePreview(await selected.readAsBytes());
-    final destinations = await service.writableDestinations();
+    final destinations = await service.writableDestinations(
+      destinationId: destinationId,
+    );
     if (!context.mounted) return;
     final selection = await showDialog<IcalImportSelection>(
       context: context,
@@ -219,7 +225,8 @@ Future<void> showWindowsWebCalSubscriptionFlow(
   final url = TextEditingController(text: initialUrl);
   final name = TextEditingController();
   var busy = false;
-  String? error;
+  String? error, color;
+  WebCalSubscriptionPreview? preview;
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -227,21 +234,58 @@ Future<void> showWindowsWebCalSubscriptionFlow(
       builder: (context, setState) {
         final l10n = AppLocalizations.of(context);
         return ContentDialog(
-          title: Text(l10n.addCalendarSubscription),
+          title: Text(l10n.subscribeToCalendar),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(l10n.calendarSubscriptionsDescription),
+              Text(l10n.subscriptionAutomaticReadOnly),
               const SizedBox(height: 12),
               InfoLabel(
-                label: l10n.subscriptionUrl,
-                child: TextBox(controller: url, enabled: !busy),
+                label: l10n.calendarLink,
+                child: TextBox(
+                  controller: url,
+                  enabled: !busy,
+                  onChanged: (_) => setState(() {
+                    preview = null;
+                    error = null;
+                  }),
+                ),
               ),
               const SizedBox(height: 12),
               InfoLabel(
                 label: l10n.subscriptionName,
-                child: TextBox(controller: name, enabled: !busy),
+                child: TextBox(
+                  controller: name,
+                  enabled: !busy,
+                  placeholder: preview?.metadata.name,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                title: Text(l10n.calendarColor),
+                leading: Icon(
+                  FluentIcons.circle_fill,
+                  color: _calendarSwatch(color ?? preview?.metadata.color),
+                ),
+                trailing: const Icon(FluentIcons.chevron_right),
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final current = color ?? preview?.metadata.color;
+                        final choice = await showWindowsCalendarColor(
+                          context,
+                          BusyProvider.webCal,
+                          l10n.calendarColor,
+                          (choice) =>
+                              choice.backgroundColor.toLowerCase() ==
+                              current?.toLowerCase(),
+                          currentColor: current,
+                        );
+                        if (choice != null && dialogContext.mounted) {
+                          setState(() => color = choice.backgroundColor);
+                        }
+                      },
               ),
               if (error != null) ...[
                 const SizedBox(height: 12),
@@ -263,27 +307,54 @@ Future<void> showWindowsWebCalSubscriptionFlow(
                         error = null;
                       });
                       try {
-                        await ref
-                            .read(webCalSubscriptionServiceProvider)
-                            .addSubscription(
-                              subscriptionUrl: url.text.trim(),
-                              localName: name.text.trim().isEmpty
-                                  ? null
-                                  : name.text.trim(),
-                            );
-                        if (dialogContext.mounted) Navigator.pop(dialogContext);
-                      } on Object catch (_) {
-                        setState(() {
-                          busy = false;
-                          error = l10n.subscriptionOperationFailed(
-                            l10n.operationFailed,
+                        final service = ref.read(
+                          webCalSubscriptionServiceProvider,
+                        );
+                        final loaded = preview;
+                        if (loaded == null) {
+                          final result = await service.previewSubscription(
+                            url.text,
+                            languageTag: Localizations.localeOf(context)
+                                .toLanguageTag(),
                           );
-                        });
+                          if (dialogContext.mounted) {
+                            setState(() => preview = result);
+                          }
+                        } else {
+                          await service.confirmSubscription(
+                            loaded,
+                            localName: name.text,
+                            color: color,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext);
+                          }
+                        }
+                      } on FormatException {
+                        if (dialogContext.mounted) {
+                          setState(() => error = l10n.subscriptionUrlInvalid);
+                        }
+                      } on Object catch (failure) {
+                        if (dialogContext.mounted) {
+                          final code = failure is WebCalSubscriptionException
+                              ? failure.code
+                              : l10n.operationFailed;
+                          setState(
+                            () =>
+                                error = l10n.subscriptionOperationFailed(code),
+                          );
+                        }
+                      } finally {
+                        if (dialogContext.mounted) setState(() => busy = false);
                       }
                     },
               child: busy
                   ? const SizedBox(width: 16, height: 16, child: ProgressRing())
-                  : Text(l10n.addSubscriptionAction),
+                  : Text(
+                      preview == null
+                          ? l10n.checkCalendarLink
+                          : l10n.addSubscriptionAction,
+                    ),
             ),
           ],
         );
@@ -293,3 +364,6 @@ Future<void> showWindowsWebCalSubscriptionFlow(
   url.dispose();
   name.dispose();
 }
+
+Color? _calendarSwatch(String? hex) =>
+    hex == null ? null : Color(int.parse('ff${hex.substring(1)}', radix: 16));

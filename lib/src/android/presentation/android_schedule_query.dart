@@ -19,7 +19,9 @@ final androidScheduleItemsProvider = FutureProvider.autoDispose
         ScheduleViewMode mode,
         String query,
         int firstWeekday,
-        ScheduleSearchCriteria? search,
+        ScheduleSearchCriteria filters,
+        bool searching,
+        ScheduleTaskListKey? taskList,
         int agendaDays,
         int overdueLimit,
         int noDateLimit,
@@ -54,37 +56,35 @@ final androidScheduleItemsProvider = FutureProvider.autoDispose
           ).future,
         );
       }
-      final agenda = key.search == null && key.mode == ScheduleViewMode.agenda;
-      final range = agenda
+      final agenda = !key.searching && key.mode == ScheduleViewMode.agenda;
+      final view = agenda
           ? ScheduleRange.days(DateTime.now(), count: key.agendaDays)
-          : key.search?.range ??
-                androidRangeFor(
-                  key.anchor,
-                  key.mode,
-                  firstWeekday: key.firstWeekday,
-                );
-      final filters =
-          (key.search == null
-              ? null
-              : visibility.maskSearch(key.search!).filters(key.query)) ??
-          ScheduleFilters(
-            query: key.query,
-            sourceIds: visibility.visibleCalendarSourceIds,
-            taskListKeys: visibility.visibleTaskListKeys,
-            journalSourceIds: visibility.visibleJournalSourceIds,
-            sourceFilterActive: true,
-            taskListFilterActive: true,
-            journalSourceFilterActive: true,
-            includeJournals: true,
-            taskCompletion: ScheduleTaskCompletion.all,
-            showNoDateTasks: false,
-          );
+          : androidRangeFor(
+              key.anchor,
+              key.mode,
+              firstWeekday: key.firstWeekday,
+            );
+      final criteria = visibility.applyTo(key.filters, taskList: key.taskList);
+      final range = key.searching
+          ? criteria.range ?? view
+          : criteria.within(view);
+      if (range == null) return ScheduleAgendaPage(items: const []);
+      final filters = criteria.filters(
+        key.searching ? key.query : '',
+        searching: key.searching,
+        showNoDateTasks: false,
+      );
       return ref.watch(
         schedulePageProvider(
           ScheduleQuery(
             range,
             filters,
-            agenda: agenda
+            agenda:
+                agenda &&
+                    criteria.activeCount(
+                          ScheduleSearchCriteria.allContentTypes,
+                        ) ==
+                        0
                 ? (overdue: key.overdueLimit, noDate: key.noDateLimit)
                 : null,
           ),

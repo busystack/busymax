@@ -1313,7 +1313,7 @@
   "searchSources": "Allikad",
   "searchClearFilters": "Lähtesta filtrid",
   "searchFiltersAction": "Filtrid",
-  "searchNoSources": "Otsinguallikaid pole valitud",
+  "searchNoSources": "Ühtegi allikat pole näha",
   "searchClearText": "Tühjenda tekst",
   "windowMinimize": "Minimeeri",
   "windowMaximize": "Maksimeeri",
@@ -1706,5 +1706,18 @@
   "registrationGoogleConnectServices": "Impordi BusyMaxis Google OAuthi JSON. Vali kalender, ülesanded või mõlemad ning kinnita ühendus brauseris. Lülita kirjutuskaitstud kontaktid eraldi konto seadetes sisse.",
   "registrationGoogleAlternativeConfigurations": "Alternatiivsed seadistused",
   "registrationPersonalAccounts": "Mitme Google’i konto ühendamiseks loo iga kontoga sisse logides eraldi Personal-projekt ja töölaua OAuthi JSON. Kasuta BusyMaxis Google’i konto lisamist, impordi iga fail ja logi vastava projekti loojana sisse.",
-  "registrationPersonalExemptions": "Personal mode ei vaja OAuthi kinnitamist, External-avaldamist ega testkasutajate registreerimist. External-testimise seitsmepäevane aegumine ei kehti. Kui Data Access kuvab kinnitamishoiatuse, kontrolli projektivalikut ja veendu lehel Google Auth Platform → Audience, et kasutajatüüp on Personal."
+  "registrationPersonalExemptions": "Personal mode ei vaja OAuthi kinnitamist, External-avaldamist ega testkasutajate registreerimist. External-testimise seitsmepäevane aegumine ei kehti. Kui Data Access kuvab kinnitamishoiatuse, kontrolli projektivalikut ja veendu lehel Google Auth Platform → Audience, et kasutajatüüp on Personal.",
+  "accountsAndSubscriptions": "Kontod ja tellimused",
+  "contactAccountsHeading": "Kontaktikontod",
+  "addContactAccount": "Lisa kontaktikonto",
+  "subscribedCalendars": "Tellitud kalendrid",
+  "subscribeToCalendar": "Telli kalender",
+  "calendarLink": "Kalendri link",
+  "showAllSources": "Näita kõiki",
+  "hideAllSources": "Peida kõik",
+  "generalSection": "Üldine",
+  "exportIcsFile": "Ekspordi .ics-fail…",
+  "checkCalendarLink": "Kontrolli linki",
+  "subscriptionAutomaticReadOnly": "Tellitud kalendreid uuendatakse automaatselt. Nende sisu on kirjutuskaitstud.",
+  "calendarColorCustom": "Kohandatud värv…"
 }

@@ -1,16 +1,9 @@
-import '../../db/app_database.dart' show DavCollection;
-
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../../features/accounts/data/accounts_repository.dart';
-import '../../features/calendar/data/calendar_repository.dart';
-import '../../features/task_lists/data/task_lists_repository.dart';
 import '../../features/schedule/presentation/schedule_search_labels.dart';
 import '../../schedule/schedule_search_criteria.dart';
 import '../../schedule/schedule_filters.dart';
-import '../common/busymax_glyph.dart';
-import 'windows_busymax_glyphs.dart';
 
 class WindowsScheduleSearchPane extends StatelessWidget {
   const WindowsScheduleSearchPane({
@@ -18,18 +11,13 @@ class WindowsScheduleSearchPane extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.onClear,
-    required this.accounts,
-    required this.sources,
-    required this.taskLists,
-    this.journalSources = const [],
+    this.embedded = false,
+    required this.searching,
   });
   final ScheduleSearchCriteria value;
   final ValueChanged<ScheduleSearchCriteria> onChanged;
   final VoidCallback onClear;
-  final List<AccountEntity> accounts;
-  final List<CalendarSourceEntity> sources;
-  final List<TaskListEntity> taskLists;
-  final List<DavCollection> journalSources;
+  final bool embedded, searching;
 
   @override
   Widget build(BuildContext context) {
@@ -37,24 +25,26 @@ class WindowsScheduleSearchPane extends StatelessWidget {
     return ListView(
       key: const ValueKey('windows-search-filters'),
       padding: const EdgeInsetsDirectional.all(16),
+      shrinkWrap: embedded,
+      primary: false,
+      physics: embedded ? const NeverScrollableScrollPhysics() : null,
       children: [
-        Text(
-          l.searchFilters,
-          style: FluentTheme.of(context).typography.subtitle,
-        ),
-        const SizedBox(height: 16),
-        _select(
-          l.searchType,
-          value.type,
-          ScheduleSearchType.values,
-          (v) => searchTypeLabel(l, v),
-          (v) => onChanged(value.copyWith(type: v)),
-        ),
+        if (!embedded) Text(l.searchFiltersAction),
+        Text(l.searchType),
+        for (final type in ScheduleSearchCriteria.allContentTypes)
+          Checkbox(
+            checked: value.contentTypes.contains(type),
+            content: Text(searchTypeLabel(l, type)),
+            onChanged: (selected) =>
+                onChanged(value.toggleContentType(type, selected == true)),
+          ),
         _select(
           l.searchDate,
           value.date,
           ScheduleSearchDate.values,
-          (v) => searchDateLabel(l, v),
+          (v) => !searching && v == ScheduleSearchDate.any
+              ? l.all
+              : searchDateLabel(l, v),
           (v) => onChanged(value.copyWith(date: v)),
         ),
         if (value.date == ScheduleSearchDate.custom) ...[
@@ -89,134 +79,11 @@ class WindowsScheduleSearchPane extends StatelessWidget {
             value.location,
             (v) => onChanged(value.copyWith(location: v)),
           ),
-        Text(
-          l.searchSources,
-          style: FluentTheme.of(context).typography.bodyStrong,
-        ),
-        for (final account in accounts) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.only(top: 12, bottom: 8),
-            child: Text(
-              account.displayLabel,
-              style: FluentTheme.of(context).typography.bodyStrong,
-            ),
-          ),
-          if (value.includesEvents)
-            for (final source in sources.where(
-              (s) => s.accountId == account.id && !s.isDeleted,
-            ))
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: 8),
-                child: _sourceToggle(
-                  source.summary,
-                  BusyMaxGlyph.calendar,
-                  checked: value.sourceIds.contains(source.id),
-                  onChanged: (selected) {
-                    final ids = {...value.sourceIds};
-                    if (selected == true) {
-                      ids.add(source.id);
-                    } else {
-                      ids.remove(source.id);
-                    }
-                    onChanged(value.copyWith(sourceIds: ids));
-                  },
-                ),
-              ),
-          if (value.includesTasks)
-            for (final list in taskLists.where(
-              (s) => s.accountId == account.id && !s.pendingDelete,
-            ))
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: 8),
-                child: _sourceToggle(
-                  list.title,
-                  BusyMaxGlyph.task,
-                  checked: value.taskListKeys.contains(
-                    ScheduleTaskListKey(
-                      accountId: list.accountId,
-                      taskListId: list.id,
-                    ),
-                  ),
-                  onChanged: (selected) {
-                    final keys = {...value.taskListKeys};
-                    final key = ScheduleTaskListKey(
-                      accountId: list.accountId,
-                      taskListId: list.id,
-                    );
-                    if (selected == true) {
-                      keys.add(key);
-                    } else {
-                      keys.remove(key);
-                    }
-                    onChanged(value.copyWith(taskListKeys: keys));
-                  },
-                ),
-              ),
-          if (value.includesJournals)
-            for (final (id, label) in [
-              for (final source in journalSources.where(
-                (source) => source.accountId == account.id,
-              ))
-                (source.id, source.displayName),
-              for (final source in sources.where(
-                (source) =>
-                    source.accountId == account.id &&
-                    account.isSubscription &&
-                    !source.isDeleted,
-              ))
-                (source.id, source.summary),
-            ])
-              Padding(
-                padding: const EdgeInsetsDirectional.only(bottom: 8),
-                child: _sourceToggle(
-                  label,
-                  BusyMaxGlyph.journal,
-                  checked: value.journalSourceIds.contains(id),
-                  onChanged: (selected) => onChanged(
-                    value.copyWith(
-                      journalSourceIds: {
-                        ...value.journalSourceIds.where((entry) => entry != id),
-                        if (selected == true) id,
-                      },
-                    ),
-                  ),
-                ),
-              ),
-        ],
-        if (!value.hasSources)
-          Padding(
-            padding: const EdgeInsetsDirectional.symmetric(vertical: 12),
-            child: Text(l.searchNoSources),
-          ),
-        const SizedBox(height: 12),
-        Button(onPressed: onClear, child: Text(l.searchClearFilters)),
+        if (value.activeCount(ScheduleSearchCriteria.allContentTypes) > 0)
+          Button(onPressed: onClear, child: Text(l.searchClearFilters)),
       ],
     );
   }
-
-  Widget _sourceToggle(
-    String title,
-    BusyMaxGlyph glyph, {
-    required bool checked,
-    required ValueChanged<bool?> onChanged,
-  }) => LayoutBuilder(
-    builder: (context, constraints) => Checkbox(
-      checked: checked,
-      onChanged: onChanged,
-      content: SizedBox(
-        width: (constraints.maxWidth - 36).clamp(0, double.infinity).toDouble(),
-        child: Row(
-          children: [
-            Icon(windowsBusyMaxGlyph(glyph), size: 16),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 
   Widget _select<T>(
     String label,

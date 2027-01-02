@@ -127,6 +127,9 @@ class AppSettings {
     this.defaultTaskList,
     this.lastUsedCalendar,
     this.lastUsedTaskList,
+    this.scheduleFiltersExpanded = false,
+    this.subscribedCalendarsExpanded = true,
+    this.collapsedScheduleAccounts = const {},
     this.sidebarOrder = const ScheduleSidebarOrder.empty(),
   });
 
@@ -265,6 +268,12 @@ class AppSettings {
           ?.toString(),
       taskListScheduleVisibility: _boolMap(json['taskListScheduleVisibility']),
       accountScheduleVisibility: _boolMap(json['accountScheduleVisibility']),
+      scheduleFiltersExpanded: json['scheduleFiltersExpanded'] == true,
+      subscribedCalendarsExpanded: json['subscribedCalendarsExpanded'] != false,
+      collapsedScheduleAccounts: switch (json['collapsedScheduleAccounts']) {
+        final List<Object?> ids => Set.unmodifiable(ids.whereType<String>()),
+        _ => const {},
+      },
       sidebarOrder: ScheduleSidebarOrder.fromJson(json['sidebarOrder']),
       scheduleViewMode: _enumFromName(
         ScheduleViewMode.values,
@@ -307,6 +316,9 @@ class AppSettings {
   final String dueTodayNotificationTime;
   final Map<String, bool> taskListScheduleVisibility;
   final Map<String, bool> accountScheduleVisibility;
+  final bool scheduleFiltersExpanded;
+  final bool subscribedCalendarsExpanded;
+  final Set<String> collapsedScheduleAccounts;
   final ScheduleSidebarOrder sidebarOrder;
   final ScheduleViewMode scheduleViewMode;
   final ScheduleViewMode? androidScheduleViewMode;
@@ -346,6 +358,9 @@ class AppSettings {
       'dueTodayNotificationTime': dueTodayNotificationTime,
       'taskListScheduleVisibility': taskListScheduleVisibility,
       'accountScheduleVisibility': accountScheduleVisibility,
+      'scheduleFiltersExpanded': scheduleFiltersExpanded,
+      'subscribedCalendarsExpanded': subscribedCalendarsExpanded,
+      'collapsedScheduleAccounts': [...collapsedScheduleAccounts],
       'sidebarOrder': sidebarOrder.toJson(),
       'scheduleViewMode': scheduleViewMode.name,
       'androidScheduleViewMode': androidScheduleViewMode?.name,
@@ -382,6 +397,9 @@ class AppSettings {
     String? dueTodayNotificationTime,
     Map<String, bool>? taskListScheduleVisibility,
     Map<String, bool>? accountScheduleVisibility,
+    bool? scheduleFiltersExpanded,
+    bool? subscribedCalendarsExpanded,
+    Set<String>? collapsedScheduleAccounts,
     ScheduleSidebarOrder? sidebarOrder,
     ScheduleViewMode? scheduleViewMode,
     Object? androidScheduleViewMode = _unset,
@@ -437,6 +455,12 @@ class AppSettings {
           taskListScheduleVisibility ?? this.taskListScheduleVisibility,
       accountScheduleVisibility:
           accountScheduleVisibility ?? this.accountScheduleVisibility,
+      scheduleFiltersExpanded:
+          scheduleFiltersExpanded ?? this.scheduleFiltersExpanded,
+      subscribedCalendarsExpanded:
+          subscribedCalendarsExpanded ?? this.subscribedCalendarsExpanded,
+      collapsedScheduleAccounts:
+          collapsedScheduleAccounts ?? this.collapsedScheduleAccounts,
       sidebarOrder: sidebarOrder ?? this.sidebarOrder,
       scheduleViewMode: scheduleViewMode ?? this.scheduleViewMode,
       androidScheduleViewMode: identical(androidScheduleViewMode, _unset)
@@ -587,6 +611,26 @@ class AppSettingsController extends StateNotifier<AppSettings> {
 
   Future<void> rememberTaskList(CreationDestination value) =>
       _mutate((current) => current.copyWith(lastUsedTaskList: value));
+
+  Future<void> setScheduleFiltersExpanded(bool expanded) =>
+      _mutate((current) => current.copyWith(scheduleFiltersExpanded: expanded));
+
+  Future<void> setSubscribedCalendarsExpanded(bool expanded) => _mutate(
+    (current) => current.copyWith(subscribedCalendarsExpanded: expanded),
+  );
+
+  Future<void> setAccountExpandedInSchedule(String accountId, bool expanded) =>
+      _mutate((current) {
+        final ids = Set.of(current.collapsedScheduleAccounts);
+        if (expanded) {
+          ids.remove(accountId);
+        } else {
+          ids.add(accountId);
+        }
+        return current.copyWith(
+          collapsedScheduleAccounts: Set.unmodifiable(ids),
+        );
+      });
 
   Future<void> registerSidebarIds(
     SidebarOrderSection section,
@@ -811,15 +855,25 @@ class AppSettingsController extends StateNotifier<AppSettings> {
   Future<void> setAccountVisibleInSchedule({
     required String accountId,
     required bool visible,
-  }) => _mutate((current) {
-    final next = Map<String, bool>.of(current.accountScheduleVisibility);
-    if (visible) {
-      next.remove(accountId);
-    } else {
-      next[accountId] = false;
-    }
-    return current.copyWith(accountScheduleVisibility: next);
-  });
+  }) => setAccountsVisibleInSchedule([accountId], visible: visible);
+
+  Future<void> setAccountsVisibleInSchedule(
+    Iterable<String> accountIds, {
+    required bool visible,
+  }) {
+    final ids = accountIds.toList(growable: false);
+    return _mutate((current) {
+      final next = Map<String, bool>.of(current.accountScheduleVisibility);
+      for (final id in ids) {
+        if (visible) {
+          next.remove(id);
+        } else {
+          next[id] = false;
+        }
+      }
+      return current.copyWith(accountScheduleVisibility: next);
+    });
+  }
 
   Future<void> _load() async {
     final loaded = await loadInitialAppSettings(_store);

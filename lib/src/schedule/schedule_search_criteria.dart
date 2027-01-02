@@ -20,6 +20,7 @@ enum ScheduleSearchDate {
 class ScheduleSearchCriteria {
   ScheduleSearchCriteria({
     this.type = ScheduleSearchType.all,
+    Set<ScheduleSearchType>? contentTypes,
     this.date = ScheduleSearchDate.any,
     this.taskCompletion = ScheduleTaskCompletion.all,
     this.taskDueState = ScheduleTaskDueState.any,
@@ -32,11 +33,22 @@ class ScheduleSearchCriteria {
     required Set<String> sourceIds,
     required Set<ScheduleTaskListKey> taskListKeys,
     Set<String> journalSourceIds = const {},
-  }) : sourceIds = Set.unmodifiable(sourceIds),
+  }) : contentTypes = Set.unmodifiable(
+         contentTypes ??
+             (type == ScheduleSearchType.all ? allContentTypes : {type}),
+       ),
+       sourceIds = Set.unmodifiable(sourceIds),
        taskListKeys = Set.unmodifiable(taskListKeys),
        journalSourceIds = Set.unmodifiable(journalSourceIds);
 
+  static const allContentTypes = {
+    ScheduleSearchType.events,
+    ScheduleSearchType.tasks,
+    ScheduleSearchType.journals,
+  };
+
   final ScheduleSearchType type;
+  final Set<ScheduleSearchType> contentTypes;
   final ScheduleSearchDate date;
   final ScheduleTaskCompletion taskCompletion;
   final ScheduleTaskDueState taskDueState;
@@ -49,12 +61,44 @@ class ScheduleSearchCriteria {
   final Set<String> sourceIds;
   final Set<ScheduleTaskListKey> taskListKeys;
   final Set<String> journalSourceIds;
-  bool get includesEvents =>
-      type == ScheduleSearchType.all || type == ScheduleSearchType.events;
-  bool get includesTasks =>
-      type == ScheduleSearchType.all || type == ScheduleSearchType.tasks;
+  bool get includesEvents => contentTypes.contains(ScheduleSearchType.events);
+  bool get includesTasks => contentTypes.contains(ScheduleSearchType.tasks);
   bool get includesJournals =>
-      type == ScheduleSearchType.all || type == ScheduleSearchType.journals;
+      contentTypes.contains(ScheduleSearchType.journals);
+
+  int activeCount(Set<ScheduleSearchType> applicableTypes) {
+    final events =
+        includesEvents && applicableTypes.contains(ScheduleSearchType.events);
+    final tasks =
+        includesTasks && applicableTypes.contains(ScheduleSearchType.tasks);
+    return [
+      !applicableTypes.every(contentTypes.contains),
+      date != ScheduleSearchDate.any,
+      events && person.trim().isNotEmpty,
+      (events || tasks) && location.trim().isNotEmpty,
+      tasks && taskCompletion != ScheduleTaskCompletion.all,
+      tasks && taskDueState != ScheduleTaskDueState.any,
+    ].where((active) => active).length;
+  }
+
+  ScheduleSearchCriteria toggleContentType(
+    ScheduleSearchType type,
+    bool selected,
+  ) => copyWith(
+    contentTypes: {
+      ...contentTypes.where((old) => old != type),
+      if (selected) type,
+    },
+  );
+
+  ScheduleRange? within(ScheduleRange view) {
+    final filter = range;
+    if (filter == null) return view;
+    final start = view.start.isAfter(filter.start) ? view.start : filter.start;
+    final end = view.end.isBefore(filter.end) ? view.end : filter.end;
+    return end.isAfter(start) ? ScheduleRange(start: start, end: end) : null;
+  }
+
   bool get hasSources =>
       (includesEvents && sourceIds.isNotEmpty) ||
       (includesTasks && taskListKeys.isNotEmpty) ||
@@ -82,7 +126,11 @@ class ScheduleSearchCriteria {
     ),
   };
 
-  ScheduleFilters filters(String query) => ScheduleFilters(
+  ScheduleFilters filters(
+    String query, {
+    bool searching = true,
+    bool showNoDateTasks = true,
+  }) => ScheduleFilters(
     query: query,
     sourceIds: sourceIds,
     taskListKeys: taskListKeys,
@@ -93,18 +141,19 @@ class ScheduleSearchCriteria {
     includeCalendarEvents: includesEvents,
     includeTasks: includesTasks,
     includeJournals: includesJournals,
-    ignoreDateRange: range == null,
+    ignoreDateRange: searching && range == null,
     datePresence: switch (date) {
       ScheduleSearchDate.dated => ScheduleDatePresence.dated,
       ScheduleSearchDate.undated => ScheduleDatePresence.undated,
       _ => ScheduleDatePresence.any,
     },
-    useTaskDueDate: true,
+    useTaskDueDate: searching,
+    showNoDateTasks: showNoDateTasks,
     taskCompletion: taskCompletion,
     taskDueState: taskDueState,
     referenceDate: referenceDate,
     person: includesEvents ? person : '',
-    location: location,
+    location: includesEvents || includesTasks ? location : '',
   );
 
   ScheduleSearchCriteria remapTaskLists(
@@ -118,6 +167,7 @@ class ScheduleSearchCriteria {
 
   ScheduleSearchCriteria copyWith({
     ScheduleSearchType? type,
+    Set<ScheduleSearchType>? contentTypes,
     ScheduleSearchDate? date,
     ScheduleTaskCompletion? taskCompletion,
     ScheduleTaskDueState? taskDueState,
@@ -126,24 +176,21 @@ class ScheduleSearchCriteria {
     DateTime? customStart,
     DateTime? customEnd,
     int? firstWeekday,
+    DateTime? referenceDate,
     Set<String>? sourceIds,
     Set<ScheduleTaskListKey>? taskListKeys,
     Set<String>? journalSourceIds,
   }) => ScheduleSearchCriteria(
     type: type ?? this.type,
+    contentTypes: contentTypes ?? (type == null ? this.contentTypes : null),
     date: date ?? this.date,
     taskCompletion: taskCompletion ?? this.taskCompletion,
     taskDueState: taskDueState ?? this.taskDueState,
-    person:
-        type == ScheduleSearchType.tasks || type == ScheduleSearchType.journals
-        ? ''
-        : person ?? this.person,
-    location: type == ScheduleSearchType.journals
-        ? ''
-        : location ?? this.location,
+    person: person ?? this.person,
+    location: location ?? this.location,
     customStart: customStart ?? this.customStart,
     customEnd: customEnd ?? this.customEnd,
-    referenceDate: referenceDate,
+    referenceDate: referenceDate ?? this.referenceDate,
     firstWeekday: firstWeekday ?? this.firstWeekday,
     sourceIds: sourceIds ?? this.sourceIds,
     taskListKeys: taskListKeys ?? this.taskListKeys,
@@ -166,6 +213,10 @@ class ScheduleSearchCriteria {
   bool operator ==(Object other) =>
       other is ScheduleSearchCriteria &&
       _values == other._values &&
+      const SetEquality<ScheduleSearchType>().equals(
+        contentTypes,
+        other.contentTypes,
+      ) &&
       const SetEquality<String>().equals(sourceIds, other.sourceIds) &&
       const SetEquality<String>().equals(
         journalSourceIds,
@@ -178,6 +229,7 @@ class ScheduleSearchCriteria {
   @override
   int get hashCode => Object.hash(
     _values,
+    const SetEquality<ScheduleSearchType>().hash(contentTypes),
     const SetEquality<String>().hash(sourceIds),
     const SetEquality<String>().hash(journalSourceIds),
     const SetEquality<ScheduleTaskListKey>().hash(taskListKeys),

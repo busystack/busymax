@@ -330,7 +330,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Only first server'), findsNothing);
-      expect(find.text('Add Google account'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-add-account')),
+        findsOneWidget,
+      );
       final entry = find.byKey(const ValueKey('account-entry-cloud-two'));
       await tester.ensureVisible(entry);
       final scroll = tester
@@ -418,7 +421,7 @@ void main() {
               find.byKey(const ValueKey('settings-header-title')),
             )
             .text,
-        'Accounts',
+        'Accounts and Subscriptions',
       );
       await _disposeDiagnosticsWidget(tester);
     },
@@ -1436,31 +1439,39 @@ void main() {
         logicalSize: const Size(640, 900),
         openSelectedAccount: false,
       );
+      final add = find.byKey(const ValueKey('settings-add-account'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
       for (final label in [
         'Add Google account',
         'Add Microsoft account',
         'Add Nextcloud account',
       ]) {
         final row = tester.widget<BusyMaxActionRow>(
-          find.ancestor(
-            of: find.text(label),
-            matching: find.byType(BusyMaxActionRow),
-          ),
+          find.widgetWithText(BusyMaxActionRow, label),
         );
         expect(row.onTap, isNotNull);
       }
-      expect(
-        find.text(
-          'Quality Assurance 1 with a deliberately long account name · alex · https://cloud1.example.test',
-        ),
-        findsOneWidget,
+      await tester.tap(
+        find.byKey(const ValueKey('settings-header-back-button')),
       );
-      expect(
-        find.text(
-          'Quality Assurance 2 with a deliberately long account name · alex · https://cloud2.example.test',
-        ),
-        findsOneWidget,
-      );
+      await tester.pumpAndSettle();
+      for (final index in [1, 2]) {
+        final nextcloud = find.byKey(
+          ValueKey('account-entry-nextcloud:$index'),
+        );
+        expect(
+          find.descendant(
+            of: nextcloud,
+            matching: find.text(
+              'Quality Assurance $index with a deliberately long account name',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('cloud$index.example.test'), findsOneWidget);
+      }
       final entry = find.byKey(const ValueKey('account-entry-google:1'));
       await tester.ensureVisible(entry);
       await tester.tap(entry);
@@ -1968,32 +1979,23 @@ void main() {
 
     await _pumpSettings(tester, container, logicalSize: const Size(1000, 700));
 
-    await _expandCalendar(tester, 'visible');
-    await _expandCalendar(tester, 'hidden');
     expect(find.text('Visible calendar'), findsOneWidget);
     expect(find.text('Hidden calendar'), findsOneWidget);
-    final visibleSchedule = tester.widget<YaruSwitch>(
-      find.byKey(const ValueKey('settings-calendar-schedule-visible')),
-    );
-    final hiddenSchedule = tester.widget<YaruSwitch>(
-      find.byKey(const ValueKey('settings-calendar-schedule-hidden')),
-    );
-    final hiddenProvider = tester.widget<YaruSwitch>(
-      find.byKey(const ValueKey('settings-calendar-provider-hidden')),
-    );
-    final visibleProvider = tester.widget<YaruSwitch>(
-      find.byKey(const ValueKey('settings-calendar-provider-visible')),
-    );
-    expect(visibleSchedule.value, isTrue);
-    expect(visibleSchedule.onChanged, isNotNull);
-    expect(hiddenSchedule.value, isFalse);
-    expect(hiddenSchedule.onChanged, isNull);
-    expect(hiddenProvider.value, isFalse);
-    expect(hiddenProvider.onChanged, isNotNull);
-    expect(visibleProvider.value, isTrue);
-    expect(visibleProvider.onChanged, isNotNull);
-    expect(find.text('Show in BusyMax'), findsNWidgets(2));
-    expect(find.text('Show in Google’s calendar list'), findsNWidgets(2));
+    for (final (id, hidden) in [('visible', false), ('hidden', true)]) {
+      await _expandCalendar(tester, id);
+      final local = tester.widget<YaruSwitch>(
+        find.byKey(ValueKey('settings-calendar-schedule-$id')),
+      );
+      final remote = tester.widget<YaruSwitch>(
+        find.byKey(ValueKey('settings-calendar-provider-$id')),
+      );
+      expect(local.value, !hidden);
+      expect(local.onChanged, hidden ? isNull : isNotNull);
+      expect(remote.value, !hidden);
+      expect(remote.onChanged, isNotNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
 
     final accountHeading = tester.widget<Text>(
       find.byKey(const ValueKey('settings-account-heading-google:g')),
@@ -2079,7 +2081,7 @@ void main() {
 
     const expectedTitles = <SettingsPage, String>{
       SettingsPage.system: 'System',
-      SettingsPage.accounts: 'Accounts',
+      SettingsPage.accounts: 'Accounts and Subscriptions',
       SettingsPage.schedule: 'Schedule',
       SettingsPage.notifications: 'Notifications',
       SettingsPage.privacy: 'Privacy',
@@ -2127,11 +2129,9 @@ void main() {
       fontWeight: FontWeight.bold,
     );
     for (final label in [
-      'Add account',
-      'Connected accounts',
-      'Independent contact accounts',
-      'Calendar import',
-      'Calendar subscriptions',
+      'Accounts',
+      'Contact Accounts',
+      'Subscribed Calendars',
     ]) {
       expect(tester.widget<Text>(find.text(label)).style, sectionStyle);
     }
@@ -2280,58 +2280,60 @@ void main() {
     );
   });
 
-  testWidgets(
-    'Linux Accounts overview retains verified history alongside a partial result',
-    (tester) async {
-      final database = AppDatabase.memoryForTests();
-      addTearDown(database.close);
-      await AccountsRepository(database: database).upsertSignedInAccount(
-        id: _googleAccount.id,
-        provider: _googleAccount.provider,
-        grantedScopes: 'calendar tasks',
-      );
-      await database
-          .into(database.domainSyncSchedules)
-          .insert(
-            DomainSyncSchedulesCompanion.insert(
-              accountId: _googleAccount.id,
-              domain: accountRefreshHistoryKey,
-              lastSuccessfulPullUtc: const Value('2026-06-01T12:00:00.000Z'),
-            ),
-          );
-      final container = _container(
-        selectedAccountId: _googleAccount.id,
-        authRepository: _FakeAuthRepository(),
-        accounts: const [_googleAccount],
-        databaseOverride: database,
-      );
-      addTearDown(container.dispose);
-      await _pumpSettings(tester, container, openSelectedAccount: false);
-      final verified = find.textContaining('Last refreshed');
-      expect(verified, findsOneWidget);
-      final verifiedLabel = tester.widget<Text>(verified).data!;
-      final prior = verifiedLabel.substring(
-        verifiedLabel.indexOf('Last refreshed'),
-      );
-      final request = (
-        scope: accountSyncScope(_googleAccount.id),
-        origin: SyncTrigger.manual,
-        strategy: SyncStrategy.ordinary,
-      );
-      await container
-          .read(accountSyncActivityProvider)
-          .request(
-            request,
-            (start) => start(
-              () async => SyncOutcome(request, SyncDisposition.partial),
-            ),
-          );
-      await tester.pumpAndSettle();
-      final partial = find.textContaining('Refresh partially completed');
-      expect(partial, findsOneWidget);
-      expect(tester.widget<Text>(partial).data, contains(prior));
-    },
-  );
+  testWidgets('Linux places verified refresh history in account details', (
+    tester,
+  ) async {
+    final database = AppDatabase.memoryForTests();
+    addTearDown(database.close);
+    await AccountsRepository(database: database).upsertSignedInAccount(
+      id: _googleAccount.id,
+      provider: _googleAccount.provider,
+      grantedScopes: 'calendar tasks',
+    );
+    await database
+        .into(database.domainSyncSchedules)
+        .insert(
+          DomainSyncSchedulesCompanion.insert(
+            accountId: _googleAccount.id,
+            domain: accountRefreshHistoryKey,
+            lastSuccessfulPullUtc: const Value('2026-06-01T12:00:00.000Z'),
+          ),
+        );
+    final container = _container(
+      selectedAccountId: _googleAccount.id,
+      authRepository: _FakeAuthRepository(),
+      accounts: const [_googleAccount],
+      databaseOverride: database,
+    );
+    addTearDown(container.dispose);
+    await _pumpSettings(tester, container, openSelectedAccount: false);
+    final verified = find.textContaining('Last refreshed');
+    expect(verified, findsNothing);
+    final request = (
+      scope: accountSyncScope(_googleAccount.id),
+      origin: SyncTrigger.manual,
+      strategy: SyncStrategy.ordinary,
+    );
+    await container
+        .read(accountSyncActivityProvider)
+        .request(
+          request,
+          (start) =>
+              start(() async => SyncOutcome(request, SyncDisposition.partial)),
+        );
+    await tester.pumpAndSettle();
+    final partial = find.textContaining('Refresh partially completed');
+    expect(partial, findsOneWidget);
+    final entry = find.byKey(const ValueKey('account-entry-google:g'));
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    final details = find.text('Synchronization details');
+    await tester.ensureVisible(details);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(verified, findsOneWidget);
+  });
 
   testWidgets('Settings Flutter header uses native geometry and title style', (
     tester,
@@ -2347,7 +2349,10 @@ void main() {
 
     final titleRoot = find.byKey(const ValueKey('settings-header-title'));
     final title = tester.widget<Text>(
-      find.descendant(of: titleRoot, matching: find.text('Accounts')),
+      find.descendant(
+        of: titleRoot,
+        matching: find.text('Accounts and Subscriptions'),
+      ),
     );
     final context = tester.element(titleRoot);
     final bodyStyle = Theme.of(context).textTheme.bodyMedium;
@@ -2578,7 +2583,7 @@ void main() {
       of: find.byType(BusyMaxDialogShell),
       matching: find.byType(TextField),
     );
-    expect(fields, findsNWidgets(3));
+    expect(fields, findsNWidgets(2));
     expect(
       tester.widget<TextField>(fields.first).decoration?.border,
       InputBorder.none,
@@ -2587,32 +2592,23 @@ void main() {
       tester.widget<TextField>(fields.first).controller!.text,
       'webcal://calendar.example.test/feed',
     );
-    expect(
-      find.textContaining('https://calendar.example.test'),
-      findsOneWidget,
-    );
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is Text && (widget.data ?? '').contains('/feed'),
-      ),
-      findsNothing,
-    );
-
+    final check = find.byKey(const ValueKey('validate-calendar-subscription'));
     await tester.enterText(fields.first, 'not a subscription URL');
     await tester.pump();
-    expect(
-      tester
-          .widget<ElevatedButton>(
-            find.byKey(const ValueKey('confirm-add-subscription')),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(tester.widget<ElevatedButton>(check).onPressed, isNull);
 
     await tester.enterText(fields.first, 'webcal://calendar.example.test/feed');
     await tester.enterText(fields.at(1), 'Team schedule');
-    await tester.enterText(fields.at(2), '#336699');
+    await tester.tap(find.text('Calendar color'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Color 2'));
     await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(transport.requests, hasLength(1));
+    expect(await database.select(database.webCalSubscriptions).get(), isEmpty);
     await tester.tap(find.byKey(const ValueKey('confirm-add-subscription')));
     await tester.pumpAndSettle();
     await flow;
@@ -2627,7 +2623,7 @@ void main() {
     expect(subscription.safeOrigin, 'https://calendar.example.test');
     expect(subscription.refreshMode, WebCalRefreshMode.automatic.storageValue);
     expect(source.summary, 'Team schedule');
-    expect(source.backgroundColor, '#336699');
+    expect(source.backgroundColor?.toLowerCase(), '#1c71d8');
   });
 
   testWidgets('subscription dialog cancellation performs no request', (
@@ -2881,8 +2877,8 @@ void main() {
 
     await _pumpSettings(tester, container, openSelectedAccount: false);
 
-    expect(find.text('Add Google account'), findsOneWidget);
-    expect(find.text('Add Microsoft account'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-add-account')), findsOneWidget);
+    expect(find.text('Add Microsoft account'), findsNothing);
   });
 
   testWidgets(
@@ -2973,8 +2969,10 @@ void main() {
 
       await tester.tap(find.text('Appointments'));
       await settle(tester);
-      expect((await row('events-only')).eventsSelected, isFalse);
+      expect((await row('events-only')).eventsSelected, isTrue);
       expect((await row('tasks-only')).tasksSelected, isTrue);
+      await toggle('events-only', 'events');
+      expect((await row('events-only')).eventsSelected, isFalse);
       final singleSettings = find.byKey(
         const ValueKey('dav-collection-settings-events-only'),
       );
@@ -2988,11 +2986,12 @@ void main() {
       expect((await row('events-only')).eventsSelected, isFalse);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      final mixed = find.byKey(
-        const ValueKey('dav-collection-expander-collection'),
-      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      final mixed = find.byKey(const ValueKey('dav-collection-collection'));
       await tester.ensureVisible(mixed);
-      await tester.tap(find.text('Work'));
+      await tester.tap(mixed);
       await tester.pumpAndSettle();
       expect((await row('collection')).eventsSelected, isTrue);
       expect((await row('collection')).tasksSelected, isTrue);
@@ -3001,12 +3000,12 @@ void main() {
       expect((await row('collection')).tasksSelected, isTrue);
       await toggle('collection', 'tasks');
       expect((await row('collection')).tasksSelected, isFalse);
-      // The button is its own activation target, even inside an expander.
-      final gear = find.byKey(
+
+      final advanced = find.byKey(
         const ValueKey('dav-collection-settings-collection'),
       );
-      await tester.ensureVisible(gear);
-      await tester.tap(gear);
+      await tester.ensureVisible(advanced);
+      await tester.tap(advanced);
       await settle(tester);
       expect(
         find.byKey(const ValueKey('nextcloud-collection-dialog')),
@@ -3028,7 +3027,6 @@ void main() {
       );
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      expect(tester.widget<YaruExpandable>(mixed).isExpanded, isTrue);
       expect((await row('collection')).eventsSelected, isFalse);
       expect((await row('collection')).tasksSelected, isFalse);
       expect((await row('other-collection')).eventsSelected, isTrue);
@@ -3080,47 +3078,15 @@ void main() {
         const ValueKey('dav-collection-personal-calendar'),
       );
       final taskList = find.byKey(const ValueKey('dav-collection-task-list'));
-      expect(
-        find.descendant(
-          of: calendar,
-          matching: find.byType(YaruSwitchListTile),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: taskList,
-          matching: find.byType(YaruSwitchListTile),
-        ),
-        findsOneWidget,
-      );
+      for (final row in [calendar, taskList]) {
+        expect(row, findsOneWidget);
+        expect(
+          find.descendant(of: row, matching: find.byType(YaruSwitch)),
+          findsNothing,
+        );
+      }
       expect(find.text('Personal'), findsOneWidget);
       expect(find.text('NCC Task List'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('dav-collection-settings-personal-calendar')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .getSemantics(
-              find.descendant(
-                of: find.byKey(
-                  const ValueKey('dav-collection-settings-personal-calendar'),
-                ),
-                matching: find.byType(IconButton),
-              ),
-            )
-            .tooltip,
-        contains('Personal'),
-      );
-      expect(
-        find.byKey(const ValueKey('dav-collection-settings-personal-calendar')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('dav-collection-settings-task-list')),
-        findsOneWidget,
-      );
       expect(find.textContaining('Task list · Read-only'), findsOneWidget);
       expect(find.textContaining('CalDavUnavailable'), findsNothing);
       expect(find.textContaining('Last synchronized:'), findsNothing);
@@ -3235,15 +3201,18 @@ void main() {
     expect(find.text('Team schedule'), findsOneWidget);
     expect(find.text('Events and tasks · Shared'), findsOneWidget);
     expect(
-      find.descendant(of: combined, matching: find.byType(YaruSwitchListTile)),
-      findsNWidgets(2),
+      find.descendant(of: combined, matching: find.byType(YaruSwitch)),
+      findsNothing,
     );
+    await tester.ensureVisible(combined);
+    await tester.tap(combined);
+    await tester.pumpAndSettle();
     expect(
-      find.descendant(of: combined, matching: find.text('Calendar events')),
+      find.byKey(const ValueKey('dav-events-toggle-combined')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: combined, matching: find.text('Tasks')),
+      find.byKey(const ValueKey('dav-tasks-toggle-combined')),
       findsOneWidget,
     );
   });
@@ -3265,7 +3234,7 @@ void main() {
       openSelectedAccount: false,
     );
 
-    expect(find.text('Add Google account'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-add-account')), findsOneWidget);
     expect(find.text('Theme'), findsNothing);
     expect(find.text('Appearance'), findsNothing);
     expect(find.text('Localization'), findsNothing);
@@ -3477,7 +3446,7 @@ void main() {
     );
     final diagnosticsContent = tester.getRect(find.text('Google Tasks API'));
     expect(diagnosticsContent.top - resyncSection.bottom, BusyMaxSpacing.lg);
-    expect(find.text('Accounts'), findsOneWidget);
+    expect(find.text('Accounts and Subscriptions'), findsOneWidget);
     expect(find.text('System'), findsOneWidget);
     expect(find.text('Add Google account'), findsNothing);
 
@@ -3604,7 +3573,7 @@ void main() {
 
     await _pumpSettings(tester, container, logicalSize: const Size(640, 700));
 
-    expect(find.text('Accounts'), findsWidgets);
+    expect(find.text('Accounts and Subscriptions'), findsWidgets);
     expect(find.text('Schedule'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('settings-page-selector')));
@@ -3728,39 +3697,40 @@ void main() {
     );
   });
 
-  testWidgets('Settings owns calendar import but not task-list creation', (
-    tester,
-  ) async {
-    final container = _container(
-      selectedAccountId: 'google:g',
-      authRepository: _FakeAuthRepository(),
-      accounts: const [_googleAccount, _microsoftAccount],
-      buildConfig: _configuredBuildConfig,
-    );
-    addTearDown(container.dispose);
+  testWidgets(
+    'Settings separates data import and task-list creation from account management',
+    (tester) async {
+      final container = _container(
+        selectedAccountId: 'google:g',
+        authRepository: _FakeAuthRepository(),
+        accounts: const [_googleAccount, _microsoftAccount],
+        buildConfig: _configuredBuildConfig,
+      );
+      addTearDown(container.dispose);
 
-    await _pumpSettings(tester, container, openSelectedAccount: false);
+      await _pumpSettings(tester, container, openSelectedAccount: false);
 
-    expect(find.text('New task list'), findsNothing);
-    expect(find.text('Calendar import'), findsOneWidget);
-    expect(
-      find.text(
-        'Select a file, review its events, then choose the writable calendar '
-        'that should receive them.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('import-ics-file')), findsOneWidget);
-    expect(find.text('Import .ics file'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('account-entry-google:g')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('account-entry-microsoft:m')),
-      findsOneWidget,
-    );
-  });
+      expect(find.text('New task list'), findsNothing);
+      expect(find.text('Calendar import'), findsNothing);
+      expect(
+        find.text(
+          'Select a file, review its events, then choose the writable calendar '
+          'that should receive them.',
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('import-ics-file')), findsNothing);
+      expect(find.text('Import .ics file'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('account-entry-google:g')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('account-entry-microsoft:m')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('Settings lists accounts without account switching controls', (
     tester,
@@ -3779,12 +3749,14 @@ void main() {
       find.byKey(const ValueKey('account-entry-google:g')),
       findsOneWidget,
     );
-    expect(find.text('Google User · google@example.com'), findsOneWidget);
+    expect(find.text('Google User'), findsOneWidget);
+    expect(find.text('google@example.com'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('account-entry-microsoft:m')),
       findsOneWidget,
     );
-    expect(find.text('Microsoft User · microsoft@example.com'), findsOneWidget);
+    expect(find.text('Microsoft User'), findsOneWidget);
+    expect(find.text('microsoft@example.com'), findsOneWidget);
     expect(find.text('Google Tasks'), findsNothing);
     expect(find.text('Microsoft To Do'), findsNothing);
     expect(find.text('Current account'), findsNothing);
@@ -3896,7 +3868,7 @@ void main() {
     ]);
     expect(container.read(selectedAccountIdProvider), isNull);
     expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.text('Add Google account'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-add-account')), findsOneWidget);
   });
 }
 
@@ -4149,18 +4121,15 @@ Future<void> _expandAccountAdvanced(WidgetTester tester, String id) async {
 }
 
 Future<void> _expandCalendar(WidgetTester tester, String id) async {
-  final expander = find.byKey(ValueKey('settings-calendar-expander-$id'));
-  final toggle = find.descendant(
-    of: expander,
-    matching: find.byWidgetPredicate(
-      (widget) => widget is YaruIconButton && widget.icon is AnimatedRotation,
-    ),
-  );
-  await Scrollable.ensureVisible(tester.element(toggle), alignment: .5);
+  final row = find.byKey(ValueKey('settings-calendar-row-$id'));
+  if (row.evaluate().isEmpty) {
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+  await Scrollable.ensureVisible(tester.element(row), alignment: .5);
   await tester.pumpAndSettle();
-  await tester.tap(toggle.hitTestable());
+  await tester.tap(row.hitTestable());
   await tester.pumpAndSettle();
-  expect(tester.widget<YaruExpandable>(expander).isExpanded, isTrue);
 }
 
 Future<void> _disposeDiagnosticsWidget(WidgetTester tester) async {
@@ -4563,7 +4532,7 @@ void registerContactsOverviewRegressions() {
           );
           expect(find.textContaining('synthetic inventory'), findsNothing);
           expect(
-            find.byKey(const ValueKey('add-carddav-contacts')),
+            find.byKey(const ValueKey('settings-add-contact-account')),
             findsOneWidget,
           );
           expect(

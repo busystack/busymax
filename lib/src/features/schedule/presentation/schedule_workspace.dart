@@ -82,6 +82,7 @@ import 'schedule_item_details_popover.dart';
 import 'schedule_item_exporter.dart';
 import 'schedule_item_selection.dart';
 import 'schedule_search_filters.dart';
+import '../../calendar/presentation/ical_import_flow.dart';
 import 'schedule_sidebar.dart';
 import 'schedule_task_details_overlay.dart';
 import 'schedule_task_route_controller.dart';
@@ -213,14 +214,11 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   var _sidebarTransitionGeneration = 0;
   var _searchActive = false;
   var _searchQuery = '';
-  bool? _sidebarBeforeSearch;
-  ScheduleSearchCriteria? _searchCriteria;
-  ScheduleSearchCriteria? _initialSearchCriteria;
+  ScheduleSearchCriteria? _structuredFilters;
   var _searchFirstWeekday = DateTime.monday;
   List<CalendarSourceEntity> _searchSources = const [];
   List<TaskListEntity> _searchTaskLists = const [];
   ScheduleSourceVisibility? _searchVisibility;
-  var _searchInventoryReady = false;
   final _searchController = TextEditingController();
   final _workspaceFocusNode = FocusNode();
   var _fallbackSearchFocusRequest = 0;
@@ -308,8 +306,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     final firstWeekday = _firstWeekday(context);
     if (_searchFirstWeekday == firstWeekday) return;
     _searchFirstWeekday = firstWeekday;
-    _searchCriteria = _searchCriteria?.copyWith(firstWeekday: firstWeekday);
-    _initialSearchCriteria = _initialSearchCriteria?.copyWith(
+    _structuredFilters = _structuredFilters?.copyWith(
       firstWeekday: firstWeekday,
     );
   }
@@ -330,11 +327,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    final replacements = ref.watch(taskListIdReplacementsProvider);
-    _searchCriteria = _searchCriteria?.remapTaskLists(replacements);
-    _initialSearchCriteria = _initialSearchCriteria?.remapTaskLists(
-      replacements,
-    );
     final settings = ref.watch(appSettingsControllerProvider);
     final journalSourcesState = ref.watch(scheduleJournalSourcesProvider);
     final journals = journalSourcesState.valueOrNull ?? const [];
@@ -352,7 +344,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         accountsState.isLoading && accountsState.valueOrNull == null;
     final accountsUnavailable =
         accountsState.hasError && accountsState.valueOrNull == null;
-    final accountIds = accounts.map((account) => account.id).toList();
     final sourcesSnapshot = ref.watch(scheduleCalendarSourcesProvider);
     final listsSnapshot = ref.watch(scheduleTaskListsProvider);
     final sourcesLoading =
@@ -374,26 +365,13 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     _searchSources = sources;
     _searchTaskLists = taskLists;
     _searchVisibility = visibility;
-    _searchInventoryReady =
-        accountsState.hasValue &&
-        (journalSourcesState.hasValue || journalSourcesState.hasError) &&
-        !accountsState.isLoading &&
-        !accountsState.hasError &&
-        sourcesSnapshot.hasValue &&
-        !sourcesSnapshot.isLoading &&
-        !sourcesSnapshot.hasError &&
-        listsSnapshot.hasValue &&
-        !listsSnapshot.isLoading &&
-        !listsSnapshot.hasError;
-    if (_searchActive && _searchCriteria == null) {
-      _initializeSearch();
-    }
     final firstWeekday = _firstWeekday(context);
     final revealed = _revealedNotificationTarget;
-    final searchCriteria = _searchCriteria;
-    final effectiveSearch = searchCriteria == null
-        ? null
-        : visibility.maskSearch(searchCriteria);
+    final criteria = (_structuredFilters ?? _defaultFilters()).copyWith(
+      referenceDate: _day(DateTime.now()),
+      contentTypes: _selectedTypes,
+    );
+    final effectiveCriteria = visibility.applyTo(criteria);
     final visibleSourceIds = {
       ...visibility.visibleCalendarSourceIds,
       if (revealed?.kind == ScheduleWorkspaceCommandKind.openCalendarEvent &&
@@ -447,14 +425,15 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     _latestCanCreateTask = canCreateTask;
     _latestCanCreateJournal = canCreateJournal;
 
-    final query = _scheduleQuery(
-      range: range,
-      searchActive: searchActive,
-      searchCriteria: effectiveSearch,
-      accountIds: accountIds.toSet(),
+    final normalCriteria = criteria.copyWith(
       sourceIds: visibleSourceIds,
       taskListKeys: queriedTaskListKeys,
       journalSourceIds: visibility.visibleJournalSourceIds,
+    );
+    final query = _scheduleQuery(
+      range: range,
+      searchActive: searchActive,
+      criteria: searchActive ? effectiveCriteria : normalCriteria,
     );
     final future = query == null
         ? null
@@ -479,7 +458,9 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                 taskListsUnavailable ||
                 (snapshot.hasError && !snapshot.hasData);
             final snapshotItems =
-                snapshot.data?.items ?? const <ScheduleItem>[];
+                searchActive && snapshot.connectionState != ConnectionState.done
+                ? const <ScheduleItem>[]
+                : snapshot.data?.items ?? const <ScheduleItem>[];
             // A notification may reveal its target temporarily so the
             // anchored detail can open without revealing its collection.
             final availableItems = widget.notificationDeadline != null
@@ -506,7 +487,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
             final displayRange = widget.notificationDeadline != null
                 ? ScheduleRange.day(widget.notificationDeadline!)
                 : searchActive
-                ? _searchCriteria?.range ?? _rangeForSearchResults(items, range)
+                ? effectiveCriteria.range ??
+                      _rangeForSearchResults(items, range)
                 : range;
             final displayMode = searchActive ? ScheduleViewMode.agenda : _mode;
             _consumePendingCommand(visibleSources, accounts, sources);
@@ -516,39 +498,24 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                   MediaQuery.sizeOf(context).width,
                 );
             Widget buildSidebar(bool visible) {
-              if (searchActive && _searchCriteria != null) {
-                return SizedBox(
-                  width: BusyMaxSizes.sidebarWidth,
-                  child: _searchFilterPanel(),
-                );
-              }
               return SizedBox(
                 width: BusyMaxSizes.sidebarWidth,
                 child: Consumer(
                   builder: (context, ref, _) {
-                    final page = visible && !searchActive
+                    final miniRange = effectiveCriteria.within(
+                      ScheduleRange.month(
+                        _selectedDate,
+                        firstWeekday: firstWeekday,
+                      ),
+                    );
+                    final page = visible && miniRange != null
                         ? ref.watch(
                             schedulePageProvider(
                               ScheduleQuery(
-                                ScheduleRange.month(
-                                  _selectedDate,
-                                  firstWeekday: firstWeekday,
-                                ),
-                                ScheduleFilters(
-                                  accountIds: accountIds.toSet(),
-                                  sourceIds:
-                                      visibility.visibleCalendarSourceIds,
-                                  taskListKeys: visibleTaskListKeys,
-                                  sourceFilterActive: true,
-                                  taskListFilterActive: true,
-                                  journalSourceFilterActive: true,
-                                  includeJournals: true,
-                                  journalSourceIds:
-                                      visibility.visibleJournalSourceIds,
-                                  includeCalendarEvents:
-                                      _scope != ScheduleScope.tasks,
-                                  includeTasks: _scope != ScheduleScope.events,
-                                  taskCompletion: ScheduleTaskCompletion.all,
+                                miniRange,
+                                effectiveCriteria.filters(
+                                  '',
+                                  searching: false,
                                   showNoDateTasks: false,
                                 ),
                               ),
@@ -564,12 +531,17 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                       firstWeekday: firstWeekday,
                       items: miniCalendarItems,
                       showEndBorder: false,
+                      filters: _filterPanel(),
+                      activeFilters: criteria.activeCount(_applicableTypes),
+
                       onDateSelected: _openDay,
                       onMonthSelected: _setMonth,
                       onYearSelected: _setYear,
                       onWeekSelected: _setWeek,
                       onAddAccount: () => unawaited(
-                        context.push<void>('/settings?page=accounts'),
+                        context.push<void>(
+                          '/settings?page=accounts&section=add',
+                        ),
                       ),
                     );
                   },
@@ -577,26 +549,18 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
               );
             }
 
-            final coverageFilters = searchActive && effectiveSearch != null
-                ? effectiveSearch.filters(_searchQuery)
-                : ScheduleFilters(
-                    accountIds: accountIds.toSet(),
-                    sourceIds: visibility.visibleCalendarSourceIds,
-                    sourceFilterActive: true,
-                    includeCalendarEvents: _scope != ScheduleScope.tasks,
-                  );
-            final coverageRange = searchActive
-                ? _searchCriteria?.range ?? range
-                : range;
+            final coverageFilters = query?.filters;
+            final coverageRange = query?.range;
             final cloudCoverage =
                 snapshot.hasData &&
                     !scheduleLoading &&
-                    coverageFilters.requiresCalendarCoverage
+                    coverageRange != null &&
+                    coverageFilters?.requiresCalendarCoverage == true
                 ? ref
                       .read(scheduleRepositoryProvider)
                       .cloudCoverageCompleteFor(
                         coverageRange,
-                        filters: coverageFilters,
+                        filters: coverageFilters!,
                       )
                 : true;
             final header = widget.notificationDeadline != null
@@ -642,7 +606,13 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                     ),
                     onRetryCoverage: () => ref
                         .read(scheduleRepositoryProvider)
-                        .retryCloudCoverage(coverageRange, coverageFilters),
+                        .retryCloudCoverage(
+                          coverageRange ?? range,
+                          coverageFilters ??
+                              const ScheduleFilters(
+                                includeCalendarEvents: false,
+                              ),
+                        ),
                     canShowSidebar: canShowSidebar,
                     sidebarVisible: canShowSidebar && !_sidebarCollapsed,
                     onToggleSidebar: () =>
@@ -654,9 +624,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                     searchFocusRequest: _fallbackSearchFocusRequest,
                     onSearchChanged: _setSearchQuery,
                     onClearSearch: _clearSearchQuery,
-                    onSearchFilters:
-                        searchActive && (!canShowSidebar || _sidebarCollapsed)
-                        ? _showSearchFilters
+                    onSearchFilters: (!canShowSidebar || _sidebarCollapsed)
+                        ? () => _showCompactSidebar(expandFilters: true)
                         : null,
                     onMenuSelected: _handleToolbarMenu,
                   );
@@ -769,7 +738,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                   canCreateTask:
                       widget.notificationDeadline == null && canCreateTask,
                   searchActive: searchActive,
-                  searchCriteria: effectiveSearch,
+                  searchCriteria: searchActive ? effectiveCriteria : null,
                   searchQuery: _searchQuery,
                   navigationIntent: _navigationIntent,
                   taskListMutationIntent: _mutations.current,
@@ -785,9 +754,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
                       widget.notificationDeadline == null &&
                       BusyMaxLayoutRules.showSidebar(constraints.maxWidth);
                   _latestCanShowSidebar = showSidebar;
-                  final sidebar = BusyMaxBinaryPresentation(
-                    alternateActive: searchActive && _searchCriteria != null,
-                    child: buildSidebar(showSidebar && !_sidebarCollapsed),
+                  final sidebar = buildSidebar(
+                    showSidebar && !_sidebarCollapsed,
                   );
                   final frame = LinuxPageFrame(
                     header: header,
@@ -863,6 +831,8 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     switch (action) {
       case ScheduleToolbarMenuAction.refresh:
         _handleHeaderAction(BusyMaxHeaderAction.refresh);
+      case ScheduleToolbarMenuAction.importIcs:
+        unawaited(showIcsImportFlow(context, ref));
       case ScheduleToolbarMenuAction.settings:
         _handleHeaderAction(BusyMaxHeaderAction.settings);
       case ScheduleToolbarMenuAction.keyboardShortcuts:
@@ -931,7 +901,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
         return;
       case BusyMaxHeaderAction.sidebarToggle:
         if (!_latestCanShowSidebar) {
-          if (_searchActive) unawaited(_showSearchFilters());
+          unawaited(_showCompactSidebar());
           return;
         }
         setState(() {
@@ -1042,66 +1012,61 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
     );
   }
 
-  void _initializeSearch() {
-    final visibility = _searchVisibility;
-    if (!_searchInventoryReady || visibility == null) return;
-    _initialSearchCriteria = ScheduleSearchCriteria(
-      type: switch (_scope) {
-        ScheduleScope.events => ScheduleSearchType.events,
-        ScheduleScope.tasks => ScheduleSearchType.tasks,
-        _ => ScheduleSearchType.all,
-      },
+  Set<ScheduleSearchType> get _applicableTypes => switch (_scope) {
+    ScheduleScope.events => const {ScheduleSearchType.events},
+    ScheduleScope.tasks => const {ScheduleSearchType.tasks},
+    _ => ScheduleSearchCriteria.allContentTypes,
+  };
+
+  Set<ScheduleSearchType> get _selectedTypes =>
+      (_structuredFilters?.contentTypes ??
+              ScheduleSearchCriteria.allContentTypes)
+          .intersection(_applicableTypes);
+
+  ScheduleSearchCriteria _defaultFilters() => ScheduleSearchCriteria(
+    referenceDate: _day(DateTime.now()),
+    firstWeekday: _firstWeekday(context),
+    sourceIds: const {},
+    taskListKeys: const {},
+  );
+
+  void _openSearch() => setState(() => _searchActive = true);
+
+  Widget _filterPanel({VoidCallback? refresh}) => ScheduleFilterControls(
+    value: (_structuredFilters ?? _defaultFilters()).copyWith(
       referenceDate: _day(DateTime.now()),
       firstWeekday: _firstWeekday(context),
-      sourceIds: visibility.visibleCalendarSourceIds,
-      taskListKeys: visibility.visibleTaskListKeys,
-      journalSourceIds: visibility.visibleJournalSourceIds,
-    ).remapTaskLists(ref.read(taskListIdReplacementsProvider));
-    _searchCriteria = _initialSearchCriteria;
-  }
+      contentTypes: _selectedTypes,
+    ),
+    applicableTypes: _applicableTypes,
+    searching: _searchActive,
+    onChanged: (value) {
+      setState(() {
+        _structuredFilters = value.copyWith(
+          contentTypes: {
+            ...value.contentTypes,
+            ...(_structuredFilters?.contentTypes ??
+                    ScheduleSearchCriteria.allContentTypes)
+                .difference(_applicableTypes),
+          },
+        );
+      });
+      refresh?.call();
+    },
+    onClear: () {
+      setState(() => _structuredFilters = null);
+      refresh?.call();
+    },
+  );
 
-  void _openSearch() {
-    setState(() {
-      _sidebarBeforeSearch = _sidebarCollapsed;
-      _searchActive = true;
-      _initializeSearch();
-    });
-  }
-
-  Widget _searchFilterPanel({VoidCallback? refresh, bool sidebar = true}) =>
-      ScheduleSearchFilters(
-        value: _searchCriteria!,
-        accounts: [
-          for (final account in _latestAccounts)
-            if (_searchVisibility?.hiddenAccountIds.contains(account.id) !=
-                true)
-              account,
-        ],
-        sources: _searchSources,
-        taskLists: _searchTaskLists,
-        journalSources: _journalSources,
-        sidebar: sidebar,
-        showEndBorder: false,
-        onChanged: (value) {
-          setState(
-            () => _searchCriteria = value.copyWith(
-              firstWeekday: _firstWeekday(context),
-            ),
-          );
-          refresh?.call();
-        },
-        onClear: () {
-          setState(
-            () => _searchCriteria = _initialSearchCriteria?.copyWith(
-              firstWeekday: _firstWeekday(context),
-            ),
-          );
-          refresh?.call();
-        },
+  Future<void> _showCompactSidebar({bool expandFilters = false}) async {
+    if (expandFilters) {
+      unawaited(
+        ref
+            .read(appSettingsControllerProvider.notifier)
+            .setScheduleFiltersExpanded(true),
       );
-
-  Future<void> _showSearchFilters() async {
-    if (_searchCriteria == null) return;
+    }
     final dismissWhenWide = !BusyMaxLayoutRules.showSidebar(
       MediaQuery.sizeOf(context).width,
     );
@@ -1122,10 +1087,35 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
             }
             return const SizedBox.shrink();
           }
+          final criteria = _structuredFilters ?? _defaultFilters();
           return BusyMaxDialogShell(
-            title: dialogContext.l10n.searchFilters,
+            title: dialogContext.l10n.showSidebar,
+            maxWidth: 360,
             children: [
-              _searchFilterPanel(sidebar: false, refresh: () => update(() {})),
+              SizedBox(
+                height: MediaQuery.sizeOf(dialogContext).height * .65,
+                child: ScheduleSidebar(
+                  selectedDate: _selectedDate,
+                  firstWeekday: _firstWeekday(dialogContext),
+                  items: const [],
+                  showEndBorder: false,
+                  showMiniCalendar: false,
+                  filters: _filterPanel(refresh: () => update(() {})),
+                  activeFilters: criteria.activeCount(_applicableTypes),
+                  onDateSelected: _openDay,
+                  onMonthSelected: _setMonth,
+                  onYearSelected: _setYear,
+                  onWeekSelected: _setWeek,
+                  onAddAccount: () {
+                    Navigator.of(dialogContext).pop();
+                    unawaited(
+                      this.context.push<void>(
+                        '/settings?page=accounts&section=add',
+                      ),
+                    );
+                  },
+                ),
+              ),
             ],
           );
         },
@@ -1136,11 +1126,7 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   ScheduleQuery? _scheduleQuery({
     required ScheduleRange range,
     required bool searchActive,
-    required ScheduleSearchCriteria? searchCriteria,
-    required Set<String> accountIds,
-    required Set<String> sourceIds,
-    required Set<ScheduleTaskListKey> taskListKeys,
-    required Set<String> journalSourceIds,
+    required ScheduleSearchCriteria criteria,
   }) {
     if (widget.notificationDeadline case final deadline?) {
       return ScheduleQuery(
@@ -1152,31 +1138,25 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       );
     }
     if (searchActive) {
-      return searchCriteria == null
-          ? null
-          : ScheduleQuery(
-              searchCriteria.range ?? range,
-              searchCriteria.filters(_searchQuery),
-            );
+      return ScheduleQuery(
+        criteria.range ?? range,
+        criteria.filters(_searchQuery),
+      );
     }
+    final filterRange = criteria.range;
+    final displayRange = criteria.within(range);
+    if (displayRange == null) return null;
     return ScheduleQuery(
-      range,
-      ScheduleFilters(
-        query: _searchQuery,
-        accountIds: accountIds,
-        sourceIds: sourceIds,
-        taskListKeys: taskListKeys,
-        sourceFilterActive: true,
-        taskListFilterActive: true,
-        journalSourceIds: journalSourceIds,
-        journalSourceFilterActive: true,
-        includeJournals: true,
-        includeCalendarEvents: _scope != ScheduleScope.tasks,
-        includeTasks: _scope != ScheduleScope.events,
-        taskCompletion: ScheduleTaskCompletion.all,
-        showNoDateTasks: _mode != ScheduleViewMode.agenda,
+      displayRange,
+      criteria.filters(
+        '',
+        searching: false,
+        showNoDateTasks:
+            filterRange == null && _mode != ScheduleViewMode.agenda,
       ),
-      agenda: _mode == ScheduleViewMode.agenda
+      agenda:
+          _mode == ScheduleViewMode.agenda &&
+              criteria.activeCount(_applicableTypes) == 0
           ? (overdue: _agendaOverdueTaskLimit, noDate: _agendaNoDateTaskLimit)
           : null,
     );
@@ -1370,10 +1350,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
   void _closeSearch() {
     setState(() {
       _searchActive = false;
-      _sidebarCollapsed = _sidebarBeforeSearch ?? _sidebarCollapsed;
-      _sidebarBeforeSearch = null;
-      _searchCriteria = null;
-      _initialSearchCriteria = null;
       _searchQuery = '';
       _searchController.clear();
     });
@@ -2556,10 +2532,6 @@ class _ScheduleWorkspaceState extends ConsumerState<ScheduleWorkspace> {
       _revealedNotificationTarget = command;
       _scope = ScheduleScope.all;
       _searchActive = false;
-      _sidebarCollapsed = _sidebarBeforeSearch ?? _sidebarCollapsed;
-      _sidebarBeforeSearch = null;
-      _searchCriteria = null;
-      _initialSearchCriteria = null;
       _searchQuery = '';
       _searchController.clear();
     });

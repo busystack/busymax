@@ -69,7 +69,7 @@ void main() {
       inventory.add([_account(BusyProvider.webCal)]);
       await tester.pumpAndSettle();
       expect(find.text('Add account'), findsOneWidget);
-      expect(find.text('Subscriptions'), findsOneWidget);
+      expect(find.text('Subscribed Calendars'), findsOneWidget);
       inventory.add([_account(BusyProvider.appleICloud)]);
       await tester.pumpAndSettle();
       expect(find.text('Add account'), findsNothing);

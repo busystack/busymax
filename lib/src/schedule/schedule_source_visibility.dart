@@ -44,10 +44,8 @@ class ScheduleSourceVisibility {
     required this.visibleTaskListKeys,
     required this.hasCalendarSources,
     required this.hasTaskLists,
-    this.accountHiddenCalendarIds = const {},
     this.hiddenAccountIds = const {},
     this.visibleJournalSourceIds = const {},
-    this.accountHiddenJournalIds = const {},
   });
 
   factory ScheduleSourceVisibility.fromSources({
@@ -77,10 +75,6 @@ class ScheduleSourceVisibility {
       },
       hasCalendarSources: calendarSources.any((source) => !source.isDeleted),
       hasTaskLists: taskLists.any((list) => !list.pendingDelete),
-      accountHiddenCalendarIds: {
-        for (final source in calendarSources)
-          if (hiddenAccountIds.contains(source.accountId)) source.id,
-      },
       hiddenAccountIds: hiddenAccountIds,
       visibleJournalSourceIds: {
         for (final source in journals)
@@ -94,12 +88,6 @@ class ScheduleSourceVisibility {
               !hiddenAccountIds.contains(source.accountId))
             source.id,
       },
-      accountHiddenJournalIds: {
-        for (final source in journals)
-          if (hiddenAccountIds.contains(source.accountId)) source.id,
-        for (final source in calendarSources)
-          if (hiddenAccountIds.contains(source.accountId)) source.id,
-      },
     );
   }
 
@@ -107,22 +95,17 @@ class ScheduleSourceVisibility {
   final Set<ScheduleTaskListKey> visibleTaskListKeys;
   final bool hasCalendarSources;
   final bool hasTaskLists;
-  final Set<String> accountHiddenCalendarIds;
   final Set<String> hiddenAccountIds;
   final Set<String> visibleJournalSourceIds;
-  final Set<String> accountHiddenJournalIds;
 
-  ScheduleSearchCriteria maskSearch(ScheduleSearchCriteria criteria) =>
-      hiddenAccountIds.isEmpty
-      ? criteria
-      : criteria.copyWith(
-          sourceIds: criteria.sourceIds.difference(accountHiddenCalendarIds),
-          journalSourceIds: criteria.journalSourceIds.difference(
-            accountHiddenJournalIds,
-          ),
-          taskListKeys: {
-            for (final key in criteria.taskListKeys)
-              if (!hiddenAccountIds.contains(key.accountId)) key,
-          },
-        );
+  ScheduleSearchCriteria applyTo(
+    ScheduleSearchCriteria criteria, {
+    ScheduleTaskListKey? taskList,
+  }) => criteria.copyWith(
+    sourceIds: visibleCalendarSourceIds,
+    taskListKeys: taskList == null
+        ? visibleTaskListKeys
+        : visibleTaskListKeys.intersection({taskList}),
+    journalSourceIds: visibleJournalSourceIds,
+  );
 }

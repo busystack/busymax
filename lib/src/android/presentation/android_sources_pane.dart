@@ -25,8 +25,10 @@ import '../../schedule/schedule_view_mode.dart';
 import '../../ui/common/schedule/mini_calendar.dart';
 import '../android_local_network_access.dart';
 import 'android_schedule_format.dart';
+import 'android_nextcloud_collection_screen.dart';
 import 'android_settings_screen.dart';
 import 'android_sync_feedback.dart';
+import 'android_subscription_flow.dart';
 
 class AndroidSourcesPane extends ConsumerStatefulWidget {
   const AndroidSourcesPane({
@@ -34,9 +36,11 @@ class AndroidSourcesPane extends ConsumerStatefulWidget {
     required this.selectedDate,
     required this.onNavigate,
     required this.onJournalAction,
+    this.filters,
     this.compact = false,
   });
   final bool compact;
+  final Widget? filters;
   final DateTime selectedDate;
   final void Function(DateTime, ScheduleViewMode) onNavigate;
   final Future<void> Function(JournalPaneAction, String?, String)
@@ -80,6 +84,9 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
     );
     final authAccounts = orderedAccounts
         .where((account) => !account.isSubscription)
+        .toList();
+    final subscriptionAccounts = orderedAccounts
+        .where((account) => account.isSubscription)
         .toList();
     final subscriptionsState = ref.watch(sidebarSubscriptionSourcesProvider);
     final subscriptions = settings.sidebarOrder.apply(
@@ -136,14 +143,18 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
                 BusyMaxSpacing.xLarge,
               ),
               children: [
+                ?widget.filters,
                 if (accounts.isLoading) const LinearProgressIndicator(),
                 if (accounts.hasError)
                   ListTile(title: Text(context.l10n.scheduleUnavailable)),
+                _sectionHeader(authAccounts),
                 for (final account in authAccounts)
                   _account(account, authAccounts),
-                if (subscriptions.isNotEmpty ||
-                    subscriptionsState.isLoading) ...[
-                  ListTile(title: Text(context.l10n.subscriptions)),
+                _sectionHeader(
+                  subscriptionAccounts,
+                  subscriptions: subscriptions,
+                ),
+                if (settings.subscribedCalendarsExpanded) ...[
                   if (subscriptionsState.isLoading)
                     const LinearProgressIndicator(),
                   for (final source in subscriptions)
@@ -151,6 +162,10 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
                       source,
                       SidebarOrderSection.subscriptions,
                       subscriptions.map((source) => source.id).toList(),
+                      address: subscriptionAccounts
+                          .where((account) => account.id == source.accountId)
+                          .map(scheduleAccountSecondaryLabel)
+                          .firstOrNull,
                     ),
                 ],
                 if (accounts.hasValue &&
@@ -170,6 +185,169 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
                   ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionHeader(
+    List<AccountEntity> accounts, {
+    List<CalendarSourceEntity>? subscriptions,
+  }) {
+    final l10n = context.l10n;
+    final settings = ref.watch(appSettingsControllerProvider);
+    final activity = ref.watch(accountSyncActivityProvider);
+    final subscription = subscriptions != null;
+    final expanded = settings.subscribedCalendarsExpanded;
+    final label = subscription ? l10n.subscribedCalendars : l10n.accounts;
+    final eligible = accounts.where(
+      (account) =>
+          account.isSyncEligible &&
+          !activity.busy(accountSyncScope(account.id)),
+    );
+    final selections =
+        subscriptions?.map(
+          (source) =>
+              source.selected &&
+              settings.isAccountVisibleInSchedule(source.accountId),
+        ) ??
+        accounts.map(
+          (account) => settings.isAccountVisibleInSchedule(account.id),
+        );
+    return ListTile(
+      leading: subscription
+          ? CircleAvatar(
+              radius: 10,
+              backgroundColor: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHighest,
+              child: Text(scheduleAccountProviderLetter(BusyProvider.webCal)),
+            )
+          : null,
+      title: Semantics(
+        header: true,
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ),
+      contentPadding: const EdgeInsetsDirectional.symmetric(horizontal: 8),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (subscription)
+            Semantics(
+              expanded: expanded,
+              child: IconButton(
+                tooltip: expanded
+                    ? MaterialLocalizations.of(context).expandedIconTapHint
+                    : MaterialLocalizations.of(context).collapsedIconTapHint,
+                icon: Icon(expanded ? Icons.expand_more : Icons.chevron_right),
+                onPressed: () => ref
+                    .read(appSettingsControllerProvider.notifier)
+                    .setSubscribedCalendarsExpanded(!expanded),
+              ),
+            ),
+          PopupMenuButton<String>(
+            key: ValueKey(
+              subscription
+                  ? 'android-subscriptions-options'
+                  : 'android-accounts-options',
+            ),
+            tooltip: l10n.options,
+            icon: const Icon(Icons.more_vert),
+            itemBuilder: (context) => [
+              _androidAccountMenuItem(
+                'add',
+                '${subscription ? l10n.subscribeToCalendar : l10n.addAccount}…',
+                const Icon(Icons.add),
+              ),
+              _androidAccountMenuItem(
+                'refresh',
+                l10n.refreshAll,
+                const Icon(Icons.refresh),
+                enabled: eligible.isNotEmpty,
+              ),
+              _androidAccountMenuItem(
+                'show',
+                l10n.showAllSources,
+                const Icon(Icons.visibility_outlined),
+                enabled: selections.any((selected) => !selected),
+              ),
+              _androidAccountMenuItem(
+                'hide',
+                l10n.hideAllSources,
+                const Icon(Icons.visibility_off_outlined),
+                enabled: selections.any((selected) => selected),
+              ),
+              _androidAccountMenuItem(
+                'settings',
+                l10n.settings,
+                const Icon(Icons.settings_outlined),
+              ),
+            ],
+            onSelected: (action) async {
+              switch (action) {
+                case 'add':
+                  if (subscription) {
+                    await showAndroidSubscriptionFlow(context, ref);
+                  } else {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const AndroidSettingsScreen(
+                          chooseAccountProvider: true,
+                        ),
+                      ),
+                    );
+                  }
+                case 'refresh':
+                  for (final account in eligible) {
+                    if (!mounted) return;
+                    if (account.provider.isDav &&
+                        !await ensureAndroidLocalNetworkAccess(
+                          context,
+                          account.authority,
+                        )) {
+                      continue;
+                    }
+                    if (!mounted) return;
+                    await refreshFromAndroid(
+                      context,
+                      ref,
+                      accountSyncScope(account.id),
+                    );
+                  }
+                case 'show' || 'hide':
+                  final visible = action == 'show';
+                  if (subscriptions != null) {
+                    await ref.read(setSubscriptionVisibilityProvider)(
+                      subscriptions.map(
+                        (source) =>
+                            (sourceId: source.id, accountId: source.accountId),
+                      ),
+                      visible: visible,
+                    );
+                  } else {
+                    await ref
+                        .read(appSettingsControllerProvider.notifier)
+                        .setAccountsVisibleInSchedule(
+                          accounts.map((account) => account.id),
+                          visible: visible,
+                        );
+                  }
+                case 'settings':
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => AndroidSettingsScreen(
+                        category: AndroidSettingsCategory.accounts,
+                        subscriptionsOnly: subscription,
+                      ),
+                    ),
+                  );
+              }
+            },
           ),
         ],
       ),
@@ -207,6 +385,18 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
       (source) => source.id,
       accountId: account.id,
     );
+    final mixed = mixedDavSidebarCollections(
+      collections:
+          (ref.watch(davCollectionsStreamProvider).valueOrNull ?? const [])
+              .where((collection) => collection.accountId == account.id),
+      calendars: sources,
+      taskLists: lists,
+      journals: journals,
+      settings: settings,
+    );
+    final calendarIds = sources.map((source) => source.id).toList();
+    final taskIds = lists.map((list) => list.id).toList();
+    final journalIds = journals.map((journal) => journal.id).toList();
     final disclosure = _accountDisclosures.putIfAbsent(
       account.id,
       ExpansibleController.new,
@@ -246,7 +436,14 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
     final tile = ExpansionTile(
       key: ValueKey(('schedule-account', account.id)),
       controller: disclosure,
-      initiallyExpanded: true,
+      initiallyExpanded: !settings.collapsedScheduleAccounts.contains(
+        account.id,
+      ),
+      onExpansionChanged: (expanded) => unawaited(
+        ref
+            .read(appSettingsControllerProvider.notifier)
+            .setAccountExpandedInSchedule(account.id, expanded),
+      ),
       maintainState: false,
       tilePadding: EdgeInsets.zero,
       leading: ScheduleSidebarVisibilityIcon(
@@ -471,52 +668,188 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
           ),
         if (account.calendarsEnabled &&
             sources.isEmpty &&
+            !mixed.values.any((group) => group.collection.supportsEvents) &&
             !sourcesState.isLoading &&
             !sourcesState.hasError)
           ListTile(title: Text(context.l10n.noCalendarsSynced)),
         for (final source in sources)
-          _calendarSource(
-            source,
-            SidebarOrderSection.calendars,
-            sources.map((s) => s.id).toList(),
-            accountId: account.id,
-          ),
-        for (final list in lists)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: _taskListVisibility(list),
-            title: Text(
-              list.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          if (mixed[source.davCollectionId] case final group?)
+            if (group.section == SidebarOrderSection.calendars)
+              _mixedCollection(account, group, calendarIds)
+            else
+              const SizedBox.shrink()
+          else
+            _calendarSource(
+              source,
+              SidebarOrderSection.calendars,
+              calendarIds,
+              accountId: account.id,
             ),
-            trailing: account.provider == BusyProvider.google
-                ? null
-                : _orderMenu(
-                    SidebarOrderSection.taskLists,
-                    list.id,
-                    lists.map((l) => l.id).toList(),
-                    account.id,
-                    (extra) => showAndroidTaskListActions(
-                      context,
-                      ref,
-                      list,
-                      accounts,
-                      extraActions: extra,
+        for (final list in lists)
+          if (mixed[list.davCollectionId] case final group?)
+            if (group.section == SidebarOrderSection.taskLists)
+              _mixedCollection(account, group, taskIds)
+            else
+              const SizedBox.shrink()
+          else
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: _taskListVisibility(list),
+              title: Text(
+                list.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: account.provider == BusyProvider.google
+                  ? null
+                  : _orderMenu(
+                      SidebarOrderSection.taskLists,
+                      list.id,
+                      taskIds,
+                      account.id,
+                      (extra) => showAndroidTaskListActions(
+                        context,
+                        ref,
+                        list,
+                        accounts,
+                        extraActions: extra,
+                      ),
                     ),
-                  ),
-          ),
+            ),
         for (final journal in journals)
-          _journalSource(
-            journal,
-            account,
-            journals.map((row) => row.id).toList(),
-          ),
+          if (mixed[journal.id] case final group?)
+            if (group.section == SidebarOrderSection.journals)
+              _mixedCollection(account, group, journalIds)
+            else
+              const SizedBox.shrink()
+          else
+            _journalSource(journal, account, journalIds),
+        for (final group in mixed.values)
+          if (group.section == SidebarOrderSection.journals &&
+              !journalIds.contains(group.itemId))
+            _mixedCollection(account, group, const []),
       ],
     );
     return ListTileTheme.merge(
       horizontalTitleGap: BusyMaxSpacing.small,
       child: tile,
+    );
+  }
+
+  Widget _mixedCollection(
+    AccountEntity account,
+    DavSidebarCollection group,
+    List<String> siblings,
+  ) {
+    final collection = group.collection;
+    final scope = davCollectionSyncScope(account.id, collection.id);
+    final settings = ref.watch(appSettingsControllerProvider);
+    final accountVisible = settings.isAccountVisibleInSchedule(account.id);
+    final visible = accountVisible && group.visible;
+    final l10n = context.l10n;
+    final color = ScheduleItemStyle.sourceColor(
+      collection.id,
+      collection.color,
+      Theme.of(context).brightness,
+    );
+    Future<void> openSettings() => account.provider == BusyProvider.nextcloud
+        ? Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => AndroidNextcloudCollectionScreen(
+                accountId: account.id,
+                collectionId: collection.id,
+              ),
+            ),
+          )
+        : showAndroidDavCollectionSelection(context, ref, collection.id);
+    return ListTile(
+      key: ValueKey(('schedule-collection', collection.id)),
+      contentPadding: EdgeInsets.zero,
+      leading: ScheduleSidebarVisibilityIcon(
+        scope: scope,
+        label: collection.name,
+        actionLabel: scheduleCollectionVisibilityAction(
+          context,
+          calendar: false,
+          accountVisible: accountVisible,
+          visible: visible,
+        ),
+        visible: visible,
+        color: color,
+        buttonBuilder: _androidSidebarVisibilityButton,
+        warningIcon: Icons.warning_amber_rounded,
+        ringSize: 24,
+        icon: Icon(Icons.folder_outlined, size: 18, color: color),
+        onPressed: accountVisible
+            ? () => unawaited(
+                ref.read(setDavSidebarVisibilityProvider)(collection, !visible),
+              )
+            : null,
+      ),
+      title: Text(
+        collection.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: _orderMenu(
+        group.section,
+        group.itemId,
+        siblings,
+        account.id,
+        (extraActions) => showModalBottomSheet<void>(
+          context: context,
+          builder: (sheetContext) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.refresh),
+                  title: Text(l10n.refreshCollection),
+                  enabled:
+                      account.isSyncEligible &&
+                      !ref.read(accountSyncActivityProvider).busy(scope),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    if (await ensureAndroidLocalNetworkAccess(
+                          context,
+                          account.authority,
+                        ) &&
+                        mounted) {
+                      await refreshFromAndroid(context, ref, scope);
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined),
+                  title: Text(l10n.nextcloudCollectionSettings),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    unawaited(openSettings());
+                  },
+                ),
+                if (collection.capabilities.canAttemptCreateEvent ||
+                    collection.capabilities.canAttemptCreateTask ||
+                    collection.capabilities.canAttemptCreateJournal)
+                  ListTile(
+                    leading: const Icon(Icons.file_open_outlined),
+                    title: Text('${l10n.importIcsFile}…'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      unawaited(
+                        showAndroidIcsImport(
+                          context,
+                          ref,
+                          destinationId: collection.id,
+                        ),
+                      );
+                    },
+                  ),
+                ...extraActions(sheetContext),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -629,8 +962,10 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
     SidebarOrderSection section,
     List<String> siblings, {
     String? accountId,
+    String? address,
   }) {
     final color = androidSourceColor(source, Theme.of(context).brightness);
+    final isSubscription = source.provider == BusyProvider.webCal;
     final accountVisible = ref
         .watch(appSettingsControllerProvider)
         .isAccountVisibleInSchedule(source.accountId);
@@ -641,11 +976,16 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
       leading: ScheduleSidebarVisibilityIcon(
         key: ValueKey(('calendar-visibility', source.id)),
         scope: calendarSyncScope(source.accountId, source.id),
-        label: source.summary,
+        label: [
+          source.summary,
+          ?address,
+          if (source.provider == BusyProvider.webCal)
+            context.l10n.readOnlySharedCollection,
+        ].join(', '),
         actionLabel: scheduleCollectionVisibilityAction(
           context,
           calendar: true,
-          accountVisible: accountVisible,
+          accountVisible: accountVisible || isSubscription,
           visible: visible,
         ),
         visible: visible,
@@ -654,15 +994,22 @@ class _AndroidSourcesPaneState extends ConsumerState<AndroidSourcesPane> {
         warningIcon: Icons.warning_amber_rounded,
         ringSize: 24,
         icon: Icon(Icons.calendar_today_outlined, color: color, size: 18),
-        onPressed: accountVisible
+        onPressed: accountVisible || isSubscription
             ? () => unawaited(
-                ref
-                    .read(calendarRepositoryProvider)
-                    .setSourceSelected(source.id, !visible),
+                isSubscription
+                    ? ref.read(setSubscriptionVisibilityProvider)([
+                        (sourceId: source.id, accountId: source.accountId),
+                      ], visible: !visible)
+                    : ref
+                          .read(calendarRepositoryProvider)
+                          .setSourceSelected(source.id, !visible),
               )
             : null,
       ),
       title: Text(source.summary, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: address == null
+          ? null
+          : Text(address, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing:
           source.provider == BusyProvider.google ||
               source.provider == BusyProvider.deviceCalendars

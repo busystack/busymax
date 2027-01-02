@@ -527,9 +527,14 @@ class AndroidScheduleDetails {
                                           ).format(item.start!),
                                         ),
                                 ),
-                              Text(
-                                '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? (journal == null ? item.accountId : item.provider.displayName)}',
-                              ),
+                              if (item.provider == BusyProvider.webCal) ...[
+                                if (item.sourceName case final name?)
+                                  Text(name),
+                                Text(context.l10n.readOnlySharedCollection),
+                              ] else
+                                Text(
+                                  '${item.sourceName ?? item.provider.displayName} · ${item.accountEmail ?? item.accountDisplayName ?? (journal == null ? item.accountId : item.provider.displayName)}',
+                                ),
                               DavSchedulePeopleDetails(
                                 item: item,
                                 layout: const AndroidJournalControls(),
@@ -677,14 +682,11 @@ class AndroidScheduleDetails {
                                   Text(
                                     '${context.l10n.categories}: ${item.categories.join(', ')}',
                                   ),
-                                if (calendarEventDescription(item)
-                                    .trim()
-                                    .isNotEmpty)
+                                if (scheduleEventDetailsDescription(item)
+                                    case final description?)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 12),
-                                    child: Text.rich(
-                                      scheduleEventDescriptionSpan(item),
-                                    ),
+                                    child: Text.rich(description),
                                   ),
                                 if (item.eventLinkUrl case final eventLink?)
                                   if (item.provider.isDav)

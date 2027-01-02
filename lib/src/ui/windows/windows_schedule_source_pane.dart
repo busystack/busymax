@@ -1,3 +1,7 @@
+import 'windows_calendar_color.dart';
+import 'windows_calendar_resource_settings.dart';
+import 'windows_calendar_activation_flows.dart';
+import 'windows_subscription_settings.dart';
 import '../../journal/presentation/journal_collection_actions.dart';
 import '../../features/sync/sync_request.dart';
 import 'windows_sync_feedback.dart';
@@ -18,6 +22,7 @@ import 'windows_dav_account_dialogs.dart';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
@@ -50,12 +55,14 @@ class WindowsScheduleSourcePane extends ConsumerStatefulWidget {
     required this.onCalendarVisibilityChanged,
     required this.onTaskListVisibilityChanged,
     required this.onSourcesChanged,
+    this.filters,
     this.onAddAccount,
     this.onAccountSettings,
     this.accountInventoryResolved = true,
     super.key,
   });
 
+  final Widget? filters;
   final DateTime selectedDate;
   final int firstWeekday;
   final List<AccountEntity> accounts;
@@ -165,9 +172,17 @@ class _WindowsScheduleSourcePaneState
     final authenticationIds = authenticationAccounts
         .map((account) => account.id)
         .toList();
-    final subscriptionIds = subscriptionAccounts
-        .map((account) => account.id)
-        .toList();
+    final subscriptions = order.apply(
+      SidebarOrderSection.subscriptions,
+      calendarSourcesShownInSidebar(widget.calendarSources).where(
+        (source) =>
+            source.provider == BusyProvider.webCal &&
+            subscriptionAccounts.any(
+              (account) => account.id == source.accountId,
+            ),
+      ),
+      (source) => source.id,
+    );
     return ColoredBox(
       color: FluentTheme.of(context).cardColor,
       child: Column(
@@ -209,6 +224,11 @@ class _WindowsScheduleSourcePaneState
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
+                ?widget.filters,
+                _sectionHeader(
+                  l10n.accounts,
+                  menu: _sectionOptions(authenticationAccounts),
+                ),
                 if (widget.accountInventoryResolved &&
                     authenticationAccounts.isEmpty)
                   Padding(
@@ -229,21 +249,7 @@ class _WindowsScheduleSourcePaneState
                       ),
                     ),
                   ),
-                for (final account in accounts) ...[
-                  if (account.isSubscription &&
-                      account.id == subscriptionIds.first)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        14,
-                        10,
-                        8,
-                        4,
-                      ),
-                      child: Text(
-                        l10n.subscriptions,
-                        style: FluentTheme.of(context).typography.bodyStrong,
-                      ),
-                    ),
+                for (final account in authenticationAccounts) ...[
                   _AccountHeader(
                     online:
                         (ref.watch(networkAvailabilityProvider).valueOrNull ??
@@ -268,9 +274,7 @@ class _WindowsScheduleSourcePaneState
                       context,
                       SidebarOrderSection.accounts,
                       account.id,
-                      account.isSubscription
-                          ? subscriptionIds
-                          : authenticationIds,
+                      authenticationIds,
                     ),
                     capabilities: AccountCollectionCreationCapabilities.resolve(
                       account: account,
@@ -283,83 +287,27 @@ class _WindowsScheduleSourcePaneState
                     onCreateCalendar: () => unawaited(_createCalendar(account)),
                     onCreateTaskList: () => unawaited(_createTaskList(account)),
                   ),
-                  for (final source in _calendarsFor(account.id))
-                    _VisibilityRow(
-                      key: ValueKey((
-                        'schedule-calendar',
-                        account.id,
-                        source.id,
-                      )),
-                      icon: BusyMaxGlyph.calendar,
-                      scope: calendarSyncScope(source.accountId, source.id),
-                      iconColor: _calendarSourceColor(source),
-                      title: source.summary,
-                      selected: widget.selectedCalendarSourceIds.contains(
-                        source.id,
-                      ),
-                      accountVisible: settings.isAccountVisibleInSchedule(
-                        account.id,
-                      ),
-                      onChanged: (value) =>
-                          widget.onCalendarVisibilityChanged(source, value),
-                      menuItems: _calendarMenuItems(context, source),
-                    ),
-                  for (final list in _taskListsFor(account.id))
-                    _VisibilityRow(
-                      key: ValueKey((
-                        'schedule-task-list',
-                        account.id,
-                        list.id,
-                      )),
-                      icon: BusyMaxGlyph.task,
-                      scope: taskListSyncScope(list.accountId, list.id),
-                      title: list.title,
-                      selected: settings.isTaskListVisibleInSchedule(
-                        list.accountId,
-                        list.id,
-                      ),
-                      accountVisible: settings.isAccountVisibleInSchedule(
-                        account.id,
-                      ),
-                      onChanged: (value) =>
-                          widget.onTaskListVisibilityChanged(list, value),
-                      menuItems: _taskListMenuItems(context, account, list),
-                    ),
-                  for (final journal in _journalsFor(account.id))
-                    _VisibilityRow(
-                      key: ValueKey((
-                        'schedule-journal',
-                        account.id,
-                        journal.id,
-                      )),
-                      icon: BusyMaxGlyph.journal,
-                      iconColor: ScheduleItemStyle.sourceColor(
-                        journal.id,
-                        journal.color,
-                        FluentTheme.of(context).brightness,
-                      ),
-                      scope: davCollectionSyncScope(
-                        journal.accountId,
-                        journal.id,
-                      ),
-                      title: journal.displayName,
-                      selected: journal.journalsSelected,
-                      accountVisible: settings.isAccountVisibleInSchedule(
-                        account.id,
-                      ),
-                      onChanged: (visible) => unawaited(
-                        ref
-                            .read(davSettingsRepositoryProvider)
-                            .setJournalsSelected(journal.id, visible),
-                      ),
-                      menuItems: _journalMenuItems(
-                        context,
-                        account,
-                        journal,
-                        _journalsFor(account.id).map((row) => row.id).toList(),
-                      ),
-                    ),
+                  if (!settings.collapsedScheduleAccounts.contains(account.id))
+                    ..._accountResources(account),
                 ],
+                _sectionHeader(
+                  l10n.subscribedCalendars,
+                  subscription: true,
+                  expanded: settings.subscribedCalendarsExpanded,
+                  menu: _sectionOptions(
+                    subscriptionAccounts,
+                    subscriptions: subscriptions,
+                  ),
+                ),
+                if (settings.subscribedCalendarsExpanded)
+                  for (final source in subscriptions)
+                    _subscriptionRow(
+                      source,
+                      subscriptions,
+                      subscriptionAccounts.firstWhere(
+                        (account) => account.id == source.accountId,
+                      ),
+                    ),
                 if (accounts.isNotEmpty &&
                     widget.calendarSources.isEmpty &&
                     widget.taskLists.isEmpty &&
@@ -375,6 +323,359 @@ class _WindowsScheduleSourcePaneState
           ),
         ],
       ),
+    );
+  }
+
+  Widget _sectionHeader(
+    String title, {
+    required List<MenuFlyoutItem> menu,
+    bool subscription = false,
+    bool? expanded,
+  }) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 4),
+    child: Row(
+      children: [
+        if (subscription) ...[
+          Text(
+            scheduleAccountProviderLetter(BusyProvider.webCal),
+            style: FluentTheme.of(context).typography.bodyStrong,
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: FluentTheme.of(context).typography.bodyStrong,
+            ),
+          ),
+        ),
+        if (expanded case final open?)
+          Semantics(
+            expanded: open,
+            child: IconButton(
+              icon: Icon(
+                open ? FluentIcons.chevron_down : FluentIcons.chevron_right,
+              ),
+              onPressed: () => ref
+                  .read(appSettingsControllerProvider.notifier)
+                  .setSubscribedCalendarsExpanded(!open),
+            ),
+          ),
+        _windowsSidebarOptions(context, menu),
+      ],
+    ),
+  );
+
+  List<MenuFlyoutItem> _sectionOptions(
+    List<AccountEntity> accounts, {
+    List<CalendarSourceEntity>? subscriptions,
+  }) {
+    final isSubscriptionSection = subscriptions != null;
+    final l10n = AppLocalizations.of(context);
+    final settings = ref.watch(appSettingsControllerProvider);
+    final activity = ref.watch(accountSyncActivityProvider);
+    final scopes = [
+      for (final account in accounts)
+        if (account.isSyncEligible &&
+            !activity.busy(accountSyncScope(account.id)))
+          accountSyncScope(account.id),
+    ];
+    final visibility =
+        subscriptions?.map(
+          (source) =>
+              source.selected &&
+              settings.isAccountVisibleInSchedule(source.accountId),
+        ) ??
+        accounts.map(
+          (account) => settings.isAccountVisibleInSchedule(account.id),
+        );
+    Future<void> toggle(bool visible) async {
+      if (subscriptions != null) {
+        await ref.read(setSubscriptionVisibilityProvider)(
+          subscriptions.map(
+            (source) => (sourceId: source.id, accountId: source.accountId),
+          ),
+          visible: visible,
+        );
+      } else {
+        await ref
+            .read(appSettingsControllerProvider.notifier)
+            .setAccountsVisibleInSchedule(
+              accounts.map((account) => account.id),
+              visible: visible,
+            );
+      }
+    }
+
+    return [
+      MenuFlyoutItem(
+        leading: const Icon(FluentIcons.add),
+        text: Text(
+          '${isSubscriptionSection ? l10n.subscribeToCalendar : l10n.addAccount}…',
+        ),
+        onPressed: isSubscriptionSection
+            ? () => showWindowsWebCalSubscriptionFlow(context, ref)
+            : widget.onAddAccount,
+      ),
+      MenuFlyoutItem(
+        leading: const Icon(FluentIcons.refresh),
+        text: Text(l10n.refreshAll),
+        onPressed: scopes.isEmpty
+            ? null
+            : () async {
+                for (final scope in scopes) {
+                  if (!mounted) return;
+                  await refreshWindowsScope(
+                    context,
+                    ref,
+                    scope,
+                    inspectFailure: false,
+                  );
+                }
+              },
+      ),
+      MenuFlyoutItem(
+        text: Text(l10n.showAllSources),
+        onPressed: visibility.any((selected) => !selected)
+            ? () => toggle(true)
+            : null,
+      ),
+      MenuFlyoutItem(
+        text: Text(l10n.hideAllSources),
+        onPressed: visibility.any((selected) => selected)
+            ? () => toggle(false)
+            : null,
+      ),
+      MenuFlyoutItem(
+        leading: const Icon(FluentIcons.settings),
+        text: Text(l10n.settings),
+        onPressed: () => context.push<void>(
+          isSubscriptionSection
+              ? '/settings?page=subscriptions'
+              : '/settings?page=accounts',
+        ),
+      ),
+    ];
+  }
+
+  Widget _subscriptionRow(
+    CalendarSourceEntity source,
+    List<CalendarSourceEntity> subscriptions,
+    AccountEntity account,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final scope = calendarSyncScope(source.accountId, source.id);
+    return _VisibilityRow(
+      key: ValueKey(('subscription-source', source.id)),
+      icon: BusyMaxGlyph.calendar,
+      iconColor: _calendarSourceColor(source),
+      scope: scope,
+      title: source.summary,
+      subtitle: scheduleAccountSecondaryLabel(account),
+      semanticStatus: l10n.readOnlySharedCollection,
+      selected:
+          source.selected &&
+          ref
+              .watch(appSettingsControllerProvider)
+              .isAccountVisibleInSchedule(source.accountId),
+      accountVisible: true,
+      onChanged: (value) => ref.read(setSubscriptionVisibilityProvider)([
+        (sourceId: source.id, accountId: source.accountId),
+      ], visible: value),
+      menuItems: [
+        MenuFlyoutItem(
+          leading: const Icon(FluentIcons.refresh),
+          text: Text(l10n.refreshCalendar),
+          onPressed: ref.watch(accountSyncActivityProvider).busy(scope)
+              ? null
+              : () => refreshWindowsScope(context, ref, scope),
+        ),
+        ..._movementItems(
+          context,
+          SidebarOrderSection.subscriptions,
+          source.id,
+          subscriptions.map((source) => source.id).toList(),
+        ),
+        MenuFlyoutItem(
+          leading: const Icon(FluentIcons.save_as),
+          text: Text(l10n.exportIcsFile),
+          onPressed: () => exportWindowsSubscription(
+            context,
+            ref,
+            source.providerCalendarId,
+          ),
+        ),
+        MenuFlyoutItem(
+          text: Text(l10n.settings),
+          onPressed: () => showWindowsSubscriptionSettings(
+            context,
+            source.providerCalendarId,
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _accountResources(AccountEntity account) {
+    final settings = ref.watch(appSettingsControllerProvider);
+    final calendars = _calendarsFor(account.id);
+    final tasks = _taskListsFor(account.id);
+    final journals = _journalsFor(account.id);
+    final mixed = mixedDavSidebarCollections(
+      collections:
+          (ref.watch(davCollectionsStreamProvider).valueOrNull ?? const [])
+              .where((collection) => collection.accountId == account.id),
+      calendars: calendars,
+      taskLists: tasks,
+      journals: journals,
+      settings: settings,
+    );
+    final calendarIds = calendars.map((source) => source.id).toList();
+    final taskIds = tasks.map((list) => list.id).toList();
+    final journalIds = journals.map((journal) => journal.id).toList();
+    return [
+      for (final source in calendars)
+        if (mixed[source.davCollectionId] case final group?)
+          if (group.section == SidebarOrderSection.calendars)
+            _mixedCollection(account, group, calendarIds)
+          else
+            const SizedBox.shrink()
+        else
+          _VisibilityRow(
+            key: ValueKey(('schedule-calendar', account.id, source.id)),
+            icon: BusyMaxGlyph.calendar,
+            scope: calendarSyncScope(source.accountId, source.id),
+            iconColor: _calendarSourceColor(source),
+            title: source.summary,
+            selected: widget.selectedCalendarSourceIds.contains(source.id),
+            accountVisible: settings.isAccountVisibleInSchedule(account.id),
+            onChanged: (value) =>
+                widget.onCalendarVisibilityChanged(source, value),
+            menuItems: _calendarMenuItems(context, source),
+          ),
+      for (final list in tasks)
+        if (mixed[list.davCollectionId] case final group?)
+          if (group.section == SidebarOrderSection.taskLists)
+            _mixedCollection(account, group, taskIds)
+          else
+            const SizedBox.shrink()
+        else
+          _VisibilityRow(
+            key: ValueKey(('schedule-task-list', account.id, list.id)),
+            icon: BusyMaxGlyph.task,
+            scope: taskListSyncScope(list.accountId, list.id),
+            title: list.title,
+            selected: settings.isTaskListVisibleInSchedule(
+              list.accountId,
+              list.id,
+            ),
+            accountVisible: settings.isAccountVisibleInSchedule(account.id),
+            onChanged: (value) =>
+                widget.onTaskListVisibilityChanged(list, value),
+            menuItems: _taskListMenuItems(context, account, list),
+          ),
+      for (final journal in journals)
+        if (mixed[journal.id] case final group?)
+          if (group.section == SidebarOrderSection.journals)
+            _mixedCollection(account, group, journalIds)
+          else
+            const SizedBox.shrink()
+        else
+          _VisibilityRow(
+            key: ValueKey(('schedule-journal', account.id, journal.id)),
+            icon: BusyMaxGlyph.journal,
+            iconColor: ScheduleItemStyle.sourceColor(
+              journal.id,
+              journal.color,
+              FluentTheme.of(context).brightness,
+            ),
+            scope: davCollectionSyncScope(journal.accountId, journal.id),
+            title: journal.displayName,
+            selected: journal.journalsSelected,
+            accountVisible: settings.isAccountVisibleInSchedule(account.id),
+            onChanged: (visible) => unawaited(
+              ref
+                  .read(davSettingsRepositoryProvider)
+                  .setJournalsSelected(journal.id, visible),
+            ),
+            menuItems: _journalMenuItems(context, account, journal, journalIds),
+          ),
+      for (final group in mixed.values)
+        if (group.section == SidebarOrderSection.journals &&
+            !journalIds.contains(group.itemId))
+          _mixedCollection(account, group, const []),
+    ];
+  }
+
+  Widget _mixedCollection(
+    AccountEntity account,
+    DavSidebarCollection group,
+    List<String> siblings,
+  ) {
+    final collection = group.collection;
+    final scope = davCollectionSyncScope(account.id, collection.id);
+    final settings = ref.watch(appSettingsControllerProvider);
+    final l10n = AppLocalizations.of(context);
+    return _VisibilityRow(
+      key: ValueKey(('schedule-collection', collection.id)),
+      icon: BusyMaxGlyph.calendar,
+      iconColor: ScheduleItemStyle.sourceColor(
+        collection.id,
+        collection.color,
+        FluentTheme.of(context).brightness,
+      ),
+      scope: scope,
+      title: collection.name,
+      selected: group.visible,
+      accountVisible: settings.isAccountVisibleInSchedule(account.id),
+      onChanged: (visible) => unawaited(
+        ref.read(setDavSidebarVisibilityProvider)(collection, visible),
+      ),
+      menuItems: [
+        MenuFlyoutItem(
+          leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.refresh)),
+          text: Text(l10n.refreshCollection),
+          onPressed:
+              account.isSyncEligible &&
+                  !ref.watch(accountSyncActivityProvider).busy(scope)
+              ? () => unawaited(refreshWindowsScope(context, ref, scope))
+              : null,
+        ),
+        if (collection.capabilities.canAttemptCreateEvent ||
+            collection.capabilities.canAttemptCreateTask ||
+            collection.capabilities.canAttemptCreateJournal)
+          MenuFlyoutItem(
+            leading: const Icon(FluentIcons.open_file),
+            text: Text('${l10n.importIcsFile}…'),
+            onPressed: () => showWindowsIcsImportFlow(
+              context,
+              ref,
+              destinationId: collection.id,
+            ),
+          ),
+        ..._movementItems(
+          context,
+          group.section,
+          group.itemId,
+          siblings,
+          accountId: account.id,
+        ),
+        MenuFlyoutItem(
+          leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.settings)),
+          text: Text(l10n.nextcloudCollectionSettings),
+          onPressed: () => unawaited(
+            account.provider == BusyProvider.nextcloud
+                ? showWindowsNextcloudCollectionDialog(
+                    context,
+                    accountId: account.id,
+                    collectionId: collection.id,
+                  )
+                : showWindowsCalDavCollectionDialog(context, collection.id),
+          ),
+        ),
+      ],
     );
   }
 
@@ -451,6 +752,13 @@ class _WindowsScheduleSourcePaneState
             ? null
             : () => unawaited(refreshWindowsScope(context, ref, scope)),
       ),
+      if (source.capabilities.canCreateEvents)
+        MenuFlyoutItem(
+          leading: const Icon(FluentIcons.open_file),
+          text: Text('${l10n.importIcsFile}…'),
+          onPressed: () =>
+              showWindowsIcsImportFlow(context, ref, destinationId: source.id),
+        ),
       if ((source.provider == BusyProvider.nextcloud ||
               source.provider == BusyProvider.caldav) &&
           source.davCollectionId != null)
@@ -468,6 +776,12 @@ class _WindowsScheduleSourcePaneState
                     collectionId: source.davCollectionId!,
                   ),
           ),
+        ),
+      if (!source.provider.isDav)
+        MenuFlyoutItem(
+          leading: Icon(windowsBusyMaxGlyph(BusyMaxGlyph.settings)),
+          text: Text(l10n.settings),
+          onPressed: () => showWindowsCalendarSettings(context, source),
         ),
       ..._movementItems(
         context,
@@ -646,10 +960,12 @@ class _WindowsScheduleSourcePaneState
   );
 
   Future<void> _changeCalendarColor(CalendarSourceEntity source) async {
-    final choice = await _selectCollectionColor(
+    final choice = await showWindowsCalendarColor(
+      context,
       source.provider,
       AppLocalizations.of(context).calendarColor,
       (choice) => _isCurrentCalendarColor(source, choice),
+      currentColor: source.backgroundColor,
     );
     if (choice == null || !mounted) return;
     await _runCalendarMutation(
@@ -657,50 +973,6 @@ class _WindowsScheduleSourcePaneState
       () => ref
           .read(calendarRepositoryProvider)
           .setSourceColor(source.id, choice),
-    );
-  }
-
-  Future<CalendarColorChoice?> _selectCollectionColor(
-    BusyProvider provider,
-    String title,
-    bool Function(CalendarColorChoice) selected,
-  ) {
-    final choices = calendarColorChoices(provider);
-    return showDialog<CalendarColorChoice>(
-      context: context,
-      builder: (dialogContext) => ContentDialog(
-        title: Text(title),
-        constraints: const BoxConstraints(maxWidth: 420, maxHeight: 600),
-        content: ListView(
-          shrinkWrap: true,
-          children: [
-            for (var index = 0; index < choices.length; index += 1)
-              ListTile(
-                leading: Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: _colorFromHex(choices[index].backgroundColor),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                title: Text(
-                  AppLocalizations.of(context).calendarColorOption(index + 1),
-                ),
-                trailing: selected(choices[index])
-                    ? Icon(windowsBusyMaxGlyph(BusyMaxGlyph.check))
-                    : null,
-                onPressed: () => Navigator.pop(dialogContext, choices[index]),
-              ),
-          ],
-        ),
-        actions: [
-          Button(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalizations.of(context).cancel),
-          ),
-        ],
-      ),
     );
   }
 
@@ -958,12 +1230,14 @@ class _WindowsScheduleSourcePaneState
         onPressed: !canManage
             ? null
             : () async {
-                final color = await _selectCollectionColor(
+                final color = await showWindowsCalendarColor(
+                  context,
                   source!.provider,
                   l10n.journalColor,
                   (choice) =>
                       choice.backgroundColor.toLowerCase() ==
                       journal.color?.toLowerCase(),
+                  currentColor: journal.color,
                 );
                 if (!context.mounted || color == null) return;
                 await run(
@@ -1103,6 +1377,10 @@ class _AccountHeader extends ConsumerWidget {
         capabilities.supportsTaskListCreation ||
         (capabilities.supportsJournalCreation);
     final visible = visibility != ScheduleAccountVisibility.hidden;
+    final expanded = !ref
+        .watch(appSettingsControllerProvider)
+        .collapsedScheduleAccounts
+        .contains(account.id);
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         BusyMaxDimensions.sidebarRowInset,
@@ -1161,7 +1439,7 @@ class _AccountHeader extends ConsumerWidget {
                   account.displayLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.typography.body,
+                  style: theme.typography.bodyStrong,
                 ),
                 if (secondaryLabel != null)
                   Text(
@@ -1178,6 +1456,21 @@ class _AccountHeader extends ConsumerWidget {
                     style: theme.typography.caption?.copyWith(color: color),
                   ),
               ],
+            ),
+          ),
+          Semantics(
+            expanded: expanded,
+            child: IconButton(
+              key: ValueKey(('account-collapse', account.id)),
+              icon: Icon(
+                expanded ? FluentIcons.chevron_down : FluentIcons.chevron_right,
+                size: 16,
+              ),
+              onPressed: () => unawaited(
+                ref
+                    .read(appSettingsControllerProvider.notifier)
+                    .setAccountExpandedInSchedule(account.id, !expanded),
+              ),
             ),
           ),
           _windowsSidebarOptions(context, [
@@ -1287,12 +1580,15 @@ class _VisibilityRow extends StatelessWidget {
     required this.onChanged,
     required this.menuItems,
     this.iconColor,
+    this.subtitle,
+    this.semanticStatus,
   });
 
   final BusyMaxGlyph icon;
   final SyncScope scope;
   final Color? iconColor;
   final String title;
+  final String? subtitle, semanticStatus;
   final bool selected;
   final bool accountVisible;
   final ValueChanged<bool> onChanged;
@@ -1312,7 +1608,7 @@ class _VisibilityRow extends StatelessWidget {
         children: [
           ScheduleSidebarVisibilityIcon(
             scope: scope,
-            label: title,
+            label: [title, ?subtitle, ?semanticStatus].join(', '),
             actionLabel: scheduleCollectionVisibilityAction(
               context,
               calendar: icon == BusyMaxGlyph.calendar,
@@ -1328,7 +1624,24 @@ class _VisibilityRow extends StatelessWidget {
           ),
           const SizedBox(width: BusyMaxSpacing.small),
           Expanded(
-            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: FluentTheme.of(context).typography.caption?.copyWith(
+                      color: FluentTheme.of(context)
+                          .resources
+                          .textFillColorSecondary,
+                    ),
+                  ),
+              ],
+            ),
           ),
           _windowsSidebarOptions(context, menuItems),
         ],

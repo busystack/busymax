@@ -198,13 +198,14 @@ bool IsValidIcsPath(const std::string& value) {
 }
 
 bool StartsWithWebcal(const std::string& value) {
-  if (value.size() < 9) return false;
-  std::string scheme = value.substr(0, 9);
+  const auto separator = value.find("://");
+  if (separator != 6 && separator != 7) return false;
+  auto scheme = value.substr(0, separator);
   std::transform(scheme.begin(), scheme.end(), scheme.begin(),
                  [](unsigned char character) {
                    return static_cast<char>(std::tolower(character));
                  });
-  return scheme == "webcal://";
+  return scheme == "webcal" || scheme == "webcals";
 }
 
 bool IsValidWebcalUri(const std::string& value) {
@@ -225,7 +226,7 @@ bool IsValidWebcalUri(const std::string& value) {
       index += 2;
     }
   }
-  constexpr size_t kSchemeLength = 9;
+  const size_t kSchemeLength = value.find("://") + 3;
   const size_t authority_end = value.find_first_of("/?", kSchemeLength);
   const std::string authority = value.substr(
       kSchemeLength, authority_end == std::string::npos

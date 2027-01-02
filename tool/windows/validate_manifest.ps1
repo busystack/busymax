@@ -116,7 +116,7 @@ $extensions = @($manifest.SelectNodes(
   '/f:Package/f:Applications/f:Application/f:Extensions/*', $manager))
 $extensionCategories = @($extensions | ForEach-Object { $_.Category })
 $expectedExtensionCategories = @(
-  'windows.fileTypeAssociation', 'windows.protocol', 'windows.startupTask',
+  'windows.fileTypeAssociation', 'windows.protocol', 'windows.protocol', 'windows.startupTask',
   'windows.toastNotificationActivation', 'windows.comServer'
 )
 if ($extensions.Count -ne $expectedExtensionCategories.Count -or
@@ -131,8 +131,9 @@ if ($extensions.Count -ne $expectedExtensionCategories.Count -or
 $registeredFileTypes = @($manifest.SelectNodes('//uap:SupportedFileTypes/uap:FileType', $manager))
 $registeredProtocols = @($manifest.SelectNodes('//uap:Protocol', $manager))
 if ($registeredFileTypes.Count -ne 1 -or $registeredFileTypes[0].InnerText -cne '.ics' -or
-    $registeredProtocols.Count -ne 1 -or $registeredProtocols[0].Name -cne 'webcal') {
-  throw 'BusyMax may register only the .ics file type and webcal protocol.'
+    $registeredProtocols.Count -ne 2 -or
+    'webcal' -cnotin $registeredProtocols.Name -or 'webcals' -cnotin $registeredProtocols.Name) {
+  throw 'BusyMax may register only the .ics file type and webcal/webcals protocols.'
 }
 $startupExtension = $startup.ParentNode
 $startupArguments = $startupExtension.GetAttribute(

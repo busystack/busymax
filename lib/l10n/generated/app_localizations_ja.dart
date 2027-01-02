@@ -3118,7 +3118,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get searchFiltersAction => 'フィルター';
 
   @override
-  String get searchNoSources => '検索元が選択されていません';
+  String get searchNoSources => '表示されているソースはありません';
 
   @override
   String get searchClearText => 'テキストを消去';
@@ -4308,4 +4308,44 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode では OAuth の確認、External としての公開、テストユーザーの登録は不要です。External のテストに適用される 7 日間の有効期限もありません。Data Access に確認の警告が表示されたら、選択したプロジェクトを確認し、Google Auth Platform → Audience でユーザータイプが Personal であることを確認します。';
+
+  @override
+  String get accountsAndSubscriptions => 'アカウントと購読';
+
+  @override
+  String get contactAccountsHeading => '連絡先アカウント';
+
+  @override
+  String get addContactAccount => '連絡先アカウントを追加';
+
+  @override
+  String get subscribedCalendars => '購読中のカレンダー';
+
+  @override
+  String get subscribeToCalendar => 'カレンダーを購読';
+
+  @override
+  String get calendarLink => 'カレンダーのリンク';
+
+  @override
+  String get showAllSources => 'すべて表示';
+
+  @override
+  String get hideAllSources => 'すべて非表示';
+
+  @override
+  String get generalSection => '一般';
+
+  @override
+  String get exportIcsFile => '.ics ファイルをエクスポート…';
+
+  @override
+  String get checkCalendarLink => 'リンクを確認';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      '購読中のカレンダーは自動で更新されます。内容は読み取り専用です。';
+
+  @override
+  String get calendarColorCustom => 'カスタム色…';
 }

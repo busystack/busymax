@@ -118,6 +118,25 @@ class NativeDialogService {
 
   final MethodChannel _channel;
 
+  Future<String?> pickColor({
+    required String title,
+    String? initialColor,
+  }) async {
+    try {
+      final color = await _channel.invokeMethod<String>('pickColor', {
+        'title': title,
+        'initialColor': initialColor,
+      });
+      return color != null && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(color)
+          ? color
+          : null;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   Future<NativeTimeZoneSelectionResult> selectTimeZone({
     required String title,
     required String searchPlaceholder,

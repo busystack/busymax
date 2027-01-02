@@ -11,14 +11,15 @@ import '../../l10n/sync_outcome_description.dart';
 Future<void> refreshWindowsScope(
   BuildContext context,
   WidgetRef ref,
-  SyncScope scope,
-) async {
+  SyncScope scope, {
+  bool inspectFailure = true,
+}) async {
   final activity = ref.read(accountSyncActivityProvider);
   if (activity.busy(scope)) return;
   final runner = ref.read(manualSyncRunnerProvider);
   final prior = activity.outcome(scope);
   final error = prior?.error ?? activity.resourceFailure(scope);
-  if (prior != null || error != null) {
+  if (inspectFailure && (prior != null || error != null)) {
     final l10n = AppLocalizations.of(context);
     final feedback = error == null
         ? null

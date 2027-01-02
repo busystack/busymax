@@ -913,7 +913,7 @@ void main() {
   });
 
   testWidgets(
-    'all-time task search includes hidden lists and restores the workspace',
+    'all-time task search follows task list visibility and restores the workspace',
     (tester) async {
       final settings = AppSettings.defaults().copyWith(
         androidScheduleViewMode: ScheduleViewMode.month,
@@ -923,7 +923,24 @@ void main() {
       addTearDown(harness.dispose);
       expect(find.text('Hidden task'), findsNothing);
       await _openAndroidScheduleScreen(tester);
+      expect(find.text('Hidden task'), findsNothing);
+      final visibility = harness.container.read(
+        appSettingsControllerProvider.notifier,
+      );
+      await visibility.setTaskListVisibleInSchedule(
+        accountId: 'google:populated',
+        taskListId: 'hidden-list',
+        visible: true,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Hidden task'), findsOneWidget);
+      await visibility.setTaskListVisibleInSchedule(
+        accountId: 'google:populated',
+        taskListId: 'hidden-list',
+        visible: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Hidden task'), findsNothing);
       await tester.tap(find.byTooltip('Filters'));
       await tester.pumpAndSettle();
       final filters = tester.widget<AndroidScheduleSearchFilters>(
@@ -931,28 +948,7 @@ void main() {
       );
       expect(filters.value.type, ScheduleSearchType.tasks);
       expect(filters.value.date, ScheduleSearchDate.any);
-      expect(
-        filters.value.taskListKeys,
-        contains(
-          const ScheduleTaskListKey(
-            accountId: 'google:populated',
-            taskListId: 'hidden-list',
-          ),
-        ),
-      );
-      filters.onChanged(filters.value.copyWith(taskListKeys: {}));
-      await tester.pumpAndSettle();
-      expect(
-        harness.container
-            .read(appSettingsControllerProvider)
-            .taskListScheduleVisibility,
-        settings.taskListScheduleVisibility,
-      );
-      tester
-          .widget<AndroidScheduleSearchFilters>(
-            find.byType(AndroidScheduleSearchFilters),
-          )
-          .onClear();
+      filters.onClear();
       await tester.pumpAndSettle();
       expect(
         tester
@@ -960,10 +956,14 @@ void main() {
               find.byType(AndroidScheduleSearchFilters),
             )
             .value
-            .taskListKeys,
-        filters.value.taskListKeys
-            .where((key) => key.taskListId != 'hidden-list')
-            .toSet(),
+            .contentTypes,
+        ScheduleSearchCriteria.allContentTypes,
+      );
+      expect(
+        harness.container
+            .read(appSettingsControllerProvider)
+            .taskListScheduleVisibility,
+        settings.taskListScheduleVisibility,
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -2760,6 +2760,10 @@ void main() {
     await _openAndroidSettings(tester);
     await tester.pumpAndSettle();
 
+    final addAccount = find.text('Add account');
+    await _scrollUntilBuilt(tester, addAccount);
+    await tester.tap(addAccount);
+    await tester.pumpAndSettle();
     final nextcloud = find.text('Add Nextcloud account');
     await _scrollUntilBuilt(tester, nextcloud);
     await tester.tap(nextcloud);
@@ -2784,6 +2788,8 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pumpAndSettle();
 
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     tester
         .state<NavigatorState>(find.byType(Navigator).first)
@@ -9200,7 +9206,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Rename'), findsNothing);
       expect(find.text('Calendar color'), findsNothing);
-      await tester.tap(find.text('Remove from my calendars'));
+      final remove = find.text('Remove from my calendars');
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
       await tester.pumpAndSettle();
       expect(find.textContaining('will not be deleted'), findsOneWidget);
       await tester.tap(find.text('Cancel').last);
@@ -9218,7 +9226,8 @@ void main() {
       );
       await tester.tap(find.text('Owner calendar').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Remove from my calendars'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove').last);
       await tester.pumpAndSettle();
@@ -10534,7 +10543,8 @@ Future<void> _openAndroidScheduleScreen(WidgetTester tester) async {
     await tester.pumpAndSettle();
   }
   if (find.byType(AndroidScheduleSearchFilters).evaluate().isEmpty) {
-    await tester.tap(find.byIcon(Icons.view_sidebar_outlined));
+    final l10n = tester.element(find.byType(AppBar).first).l10n;
+    await tester.tap(find.byTooltip(l10n.searchFiltersAction));
     await tester.pumpAndSettle();
   }
   final filters = tester.widget<AndroidScheduleSearchFilters>(
@@ -10546,10 +10556,6 @@ Future<void> _openAndroidScheduleScreen(WidgetTester tester) async {
     filters.value.copyWith(
       type: ScheduleSearchType.tasks,
       date: ScheduleSearchDate.any,
-      taskListKeys: {
-        for (final list in filters.taskLists)
-          ScheduleTaskListKey(accountId: list.accountId, taskListId: list.id),
-      },
     ),
   );
   await tester.pumpAndSettle();

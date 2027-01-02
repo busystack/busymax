@@ -1,37 +1,25 @@
-import '../../db/app_database.dart' show DavCollection;
-
 import 'package:busymax/src/ui/common/flutter_material.dart';
 import 'package:intl/intl.dart';
 
 import '../../l10n/l10n.dart';
 import '../../schedule/schedule_search_criteria.dart';
 import '../../schedule/schedule_filters.dart';
-import '../../features/accounts/data/accounts_repository.dart';
-import '../../features/calendar/data/calendar_repository.dart';
-import '../../features/task_lists/data/task_lists_repository.dart';
 import '../../features/schedule/presentation/schedule_search_labels.dart';
 import 'android_date_picker.dart';
 
-/// Material search controls for the Android bottom sheet.
-/// This widget only emits immutable criteria; it never writes source settings.
 class AndroidScheduleSearchFilters extends StatelessWidget {
   const AndroidScheduleSearchFilters({
     super.key,
     required this.value,
     required this.onChanged,
     required this.onClear,
-    required this.accounts,
-    required this.sources,
-    required this.taskLists,
-    this.journalSources = const [],
+    this.embedded = false,
+    required this.searching,
   });
   final ScheduleSearchCriteria value;
   final ValueChanged<ScheduleSearchCriteria> onChanged;
   final VoidCallback onClear;
-  final List<AccountEntity> accounts;
-  final List<CalendarSourceEntity> sources;
-  final List<TaskListEntity> taskLists;
-  final List<DavCollection> journalSources;
+  final bool embedded, searching;
 
   @override
   Widget build(BuildContext context) {
@@ -39,21 +27,27 @@ class AndroidScheduleSearchFilters extends StatelessWidget {
     return ListView(
       key: const ValueKey('schedule-search-filters'),
       padding: const EdgeInsetsDirectional.all(16),
+      shrinkWrap: embedded,
+      primary: false,
+      physics: embedded ? const NeverScrollableScrollPhysics() : null,
       children: [
-        Text(l.searchFilters, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 16),
-        _select(
-          l.searchType,
-          value.type,
-          ScheduleSearchType.values,
-          (v) => searchTypeLabel(l, v),
-          (v) => onChanged(value.copyWith(type: v)),
-        ),
+        if (!embedded) Text(l.searchFiltersAction),
+        Text(l.searchType),
+        for (final type in ScheduleSearchCriteria.allContentTypes)
+          CheckboxListTile(
+            title: Text(searchTypeLabel(l, type)),
+            contentPadding: EdgeInsets.zero,
+            value: value.contentTypes.contains(type),
+            onChanged: (selected) =>
+                onChanged(value.toggleContentType(type, selected == true)),
+          ),
         _select(
           l.searchDate,
           value.date,
           ScheduleSearchDate.values,
-          (v) => searchDateLabel(l, v),
+          (v) => !searching && v == ScheduleSearchDate.any
+              ? l.all
+              : searchDateLabel(l, v),
           (v) => onChanged(value.copyWith(date: v)),
         ),
         if (value.date == ScheduleSearchDate.custom) ...[
@@ -98,119 +92,8 @@ class AndroidScheduleSearchFilters extends StatelessWidget {
             value.location,
             (v) => onChanged(value.copyWith(location: v)),
           ),
-        Text(l.searchSources, style: Theme.of(context).textTheme.titleSmall),
-        for (final account in accounts.where(
-          (account) =>
-              value.includesEvents &&
-                  sources.any(
-                    (source) =>
-                        source.accountId == account.id && !source.isDeleted,
-                  ) ||
-              value.includesTasks &&
-                  taskLists.any(
-                    (list) =>
-                        list.accountId == account.id && !list.pendingDelete,
-                  ) ||
-              value.includesJournals &&
-                  (journalSources.any(
-                        (source) => source.accountId == account.id,
-                      ) ||
-                      account.isSubscription),
-        )) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.only(top: 12, bottom: 4),
-            child: Text(
-              account.selectorLabel,
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
-          if (value.includesEvents)
-            for (final source in sources.where(
-              (s) => s.accountId == account.id && !s.isDeleted,
-            ))
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(source.summary),
-                secondary: const Icon(Icons.calendar_month_outlined, size: 18),
-                value: value.sourceIds.contains(source.id),
-                onChanged: (selected) {
-                  final ids = {...value.sourceIds};
-                  if (selected == true) {
-                    ids.add(source.id);
-                  } else {
-                    ids.remove(source.id);
-                  }
-                  onChanged(value.copyWith(sourceIds: ids));
-                },
-              ),
-          if (value.includesTasks)
-            for (final list in taskLists.where(
-              (s) => s.accountId == account.id && !s.pendingDelete,
-            ))
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(list.title),
-                secondary: const Icon(Icons.checklist, size: 18),
-                value: value.taskListKeys.contains(
-                  ScheduleTaskListKey(
-                    accountId: list.accountId,
-                    taskListId: list.id,
-                  ),
-                ),
-                onChanged: (selected) {
-                  final keys = {...value.taskListKeys};
-                  final key = ScheduleTaskListKey(
-                    accountId: list.accountId,
-                    taskListId: list.id,
-                  );
-                  if (selected == true) {
-                    keys.add(key);
-                  } else {
-                    keys.remove(key);
-                  }
-                  onChanged(value.copyWith(taskListKeys: keys));
-                },
-              ),
-          if (value.includesJournals)
-            for (final (id, label) in [
-              for (final source in journalSources.where(
-                (source) => source.accountId == account.id,
-              ))
-                (source.id, source.displayName),
-              for (final source in sources.where(
-                (source) =>
-                    source.accountId == account.id &&
-                    account.isSubscription &&
-                    !source.isDeleted,
-              ))
-                (source.id, source.summary),
-            ])
-              CheckboxListTile(
-                key: ValueKey(('android-search-journal', id)),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(label),
-                secondary: const Icon(Icons.book_outlined, size: 18),
-                value: value.journalSourceIds.contains(id),
-                onChanged: (selected) => onChanged(
-                  value.copyWith(
-                    journalSourceIds: {
-                      ...value.journalSourceIds.where((entry) => entry != id),
-                      if (selected == true) id,
-                    },
-                  ),
-                ),
-              ),
-        ],
-        if (!value.hasSources)
-          Padding(
-            padding: const EdgeInsetsDirectional.symmetric(vertical: 12),
-            child: Text(l.searchNoSources),
-          ),
-        const SizedBox(height: 12),
-        TextButton(onPressed: onClear, child: Text(l.searchClearFilters)),
+        if (value.activeCount(ScheduleSearchCriteria.allContentTypes) > 0)
+          TextButton(onPressed: onClear, child: Text(l.searchClearFilters)),
       ],
     );
   }

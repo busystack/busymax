@@ -259,56 +259,65 @@ final class DavSettingsRepository {
     return _fromRow(collection, account, service, cursor);
   }
 
-  Future<void> setEventsSelected(String collectionId, bool selected) async {
-    final collection = await _requiredCollection(collectionId);
-    if (!collection.eventProjectionEnabled) return;
-    await _database.transaction(() async {
+  Future<void> setEventsSelected(String collectionId, bool selected) =>
+      _setContentVisibility(collectionId, events: selected);
+
+  Future<void> setTasksSelected(String collectionId, bool selected) =>
+      _setContentVisibility(collectionId, tasks: selected);
+
+  Future<void> setJournalsSelected(String collectionId, bool selected) =>
+      _setContentVisibility(collectionId, journals: selected);
+
+  Future<void> setAllContentSelected(String collectionId, bool selected) =>
+      _setContentVisibility(
+        collectionId,
+        events: selected,
+        tasks: selected,
+        journals: selected,
+      );
+
+  Future<void> _setContentVisibility(
+    String collectionId, {
+    bool? events,
+    bool? tasks,
+    bool? journals,
+  }) async {
+    final accountId = await _database.transaction(() async {
+      final collection = await _requiredCollection(collectionId);
+      final eventSelection = collection.eventProjectionEnabled ? events : null;
+      final taskSelection = collection.taskProjectionEnabled ? tasks : null;
+      final journalSelection = collection.journalProjectionEnabled
+          ? journals
+          : null;
+      if (eventSelection == null &&
+          taskSelection == null &&
+          journalSelection == null) {
+        return null;
+      }
+      final now = DateTime.now();
       await (_database.update(
         _database.davCollections,
       )..where((row) => row.id.equals(collectionId))).write(
         DavCollectionsCompanion(
-          eventsSelected: Value(selected),
-          updatedAtUtc: Value(DateTime.now().toUtc().toIso8601String()),
+          eventsSelected: Value.absentIfNull(eventSelection),
+          tasksSelected: Value.absentIfNull(taskSelection),
+          journalsSelected: Value.absentIfNull(journalSelection),
+          updatedAtUtc: Value(now.toUtc().toIso8601String()),
         ),
       );
-      await (_database.update(
-        _database.calendarSources,
-      )..where((row) => row.davCollectionId.equals(collectionId))).write(
-        CalendarSourcesCompanion(
-          selected: Value(selected),
-          updatedAtLocal: Value(DateTime.now().millisecondsSinceEpoch),
-        ),
-      );
+      if (eventSelection != null) {
+        await (_database.update(
+          _database.calendarSources,
+        )..where((row) => row.davCollectionId.equals(collectionId))).write(
+          CalendarSourcesCompanion(
+            selected: Value(eventSelection),
+            updatedAtLocal: Value(now.millisecondsSinceEpoch),
+          ),
+        );
+      }
+      return collection.accountId;
     });
-    await _onVisibilityChanged?.call(collection.accountId);
-  }
-
-  Future<void> setTasksSelected(String collectionId, bool selected) async {
-    final collection = await _requiredCollection(collectionId);
-    if (!collection.taskProjectionEnabled) return;
-    await (_database.update(
-      _database.davCollections,
-    )..where((row) => row.id.equals(collectionId))).write(
-      DavCollectionsCompanion(
-        tasksSelected: Value(selected),
-        updatedAtUtc: Value(DateTime.now().toUtc().toIso8601String()),
-      ),
-    );
-    await _onVisibilityChanged?.call(collection.accountId);
-  }
-
-  Future<void> setJournalsSelected(String collectionId, bool selected) async {
-    final collection = await _requiredCollection(collectionId);
-    if (!collection.journalProjectionEnabled) return;
-    await (_database.update(
-      _database.davCollections,
-    )..where((row) => row.id.equals(collectionId))).write(
-      DavCollectionsCompanion(
-        journalsSelected: Value(selected),
-        updatedAtUtc: Value(DateTime.now().toUtc().toIso8601String()),
-      ),
-    );
-    await _onVisibilityChanged?.call(collection.accountId);
+    if (accountId != null) await _onVisibilityChanged?.call(accountId);
   }
 
   Future<void> setJournalsEnabled(String accountId, bool enabled) async {

@@ -36,7 +36,7 @@ NormalizedWebCalUri normalizeWebCalUri(String input) {
   final parsed = Uri.tryParse(trimmed);
   if (parsed == null) throw const WebCalUriException('WebCalUriMalformed');
   final scheme = parsed.scheme.toLowerCase();
-  if (scheme != 'https' && scheme != 'webcal') {
+  if (scheme != 'https' && scheme != 'webcal' && scheme != 'webcals') {
     throw const WebCalUriException('WebCalUriSchemeNotAllowed');
   }
   if (parsed.host.isEmpty || parsed.userInfo.isNotEmpty || parsed.hasFragment) {

@@ -1816,7 +1816,7 @@
   "searchSources": "Źródła",
   "searchClearFilters": "Resetuj filtry",
   "searchFiltersAction": "Filtry",
-  "searchNoSources": "Nie wybrano źródeł wyszukiwania",
+  "searchNoSources": "Brak widocznych źródeł",
   "searchClearText": "Wyczyść tekst",
   "windowMinimize": "Minimalizuj",
   "windowMaximize": "Maksymalizuj",
@@ -2209,5 +2209,18 @@
   "registrationGoogleConnectServices": "W BusyMax zaimportuj dane logowania Google OAuth z JSON. Wybierz kalendarz, zadania lub obie usługi i zatwierdź połączenie w przeglądarce. Kontakty tylko do odczytu włącz oddzielnie w ustawieniach konta.",
   "registrationGoogleAlternativeConfigurations": "Inne konfiguracje",
   "registrationPersonalAccounts": "Aby połączyć kilka kont Google, na każdym koncie utwórz oddzielny projekt Personal i plik Desktop OAuth JSON. W BusyMax dodaj każde konto Google, zaimportuj jego plik i zaloguj się jako twórca projektu.",
-  "registrationPersonalExemptions": "Personal mode nie wymaga weryfikacji OAuth, publikacji External ani rejestracji użytkowników testowych. Siedmiodniowe wygaśnięcie dla testów External nie obowiązuje. Jeśli Data Access pokazuje ostrzeżenie o weryfikacji, sprawdź wybrany projekt i potwierdź typ Personal w Google Auth Platform → Audience."
+  "registrationPersonalExemptions": "Personal mode nie wymaga weryfikacji OAuth, publikacji External ani rejestracji użytkowników testowych. Siedmiodniowe wygaśnięcie dla testów External nie obowiązuje. Jeśli Data Access pokazuje ostrzeżenie o weryfikacji, sprawdź wybrany projekt i potwierdź typ Personal w Google Auth Platform → Audience.",
+  "accountsAndSubscriptions": "Konta i subskrypcje",
+  "contactAccountsHeading": "Konta kontaktów",
+  "addContactAccount": "Dodaj konto kontaktów",
+  "subscribedCalendars": "Subskrybowane kalendarze",
+  "subscribeToCalendar": "Subskrybuj kalendarz",
+  "calendarLink": "Link do kalendarza",
+  "showAllSources": "Pokaż wszystkie",
+  "hideAllSources": "Ukryj wszystkie",
+  "generalSection": "Ogólne",
+  "exportIcsFile": "Eksportuj plik .ics…",
+  "checkCalendarLink": "Sprawdź link",
+  "subscriptionAutomaticReadOnly": "Subskrybowane kalendarze są aktualizowane automatycznie. Ich zawartość jest tylko do odczytu.",
+  "calendarColorCustom": "Kolor niestandardowy…"
 }

@@ -19,6 +19,7 @@ import '../../../schedule/schedule_view_mode.dart';
 
 enum ScheduleToolbarMenuAction {
   refresh,
+  importIcs,
   settings,
   keyboardShortcuts,
   reportIssue,
@@ -310,7 +311,7 @@ class ScheduleToolbar extends StatelessWidget {
                       ? onRefresh
                       : null,
                 ),
-              if (searchActive && onSearchFilters != null)
+              if (onSearchFilters != null)
                 BusyMaxLinuxHeaderIconButton(
                   key: const ValueKey('schedule-search-filter-button'),
                   tooltip: context.l10n.searchFiltersAction,
@@ -388,6 +389,13 @@ class BusyMaxMainMenuButton extends StatelessWidget {
             icon: YaruIcons.refresh,
             nativeIconName: 'view-refresh-symbolic',
             enabled: canRefresh,
+          ),
+        if (!settingsSelected)
+          BusyMaxMenuEntry(
+            value: ScheduleToolbarMenuAction.importIcs,
+            label: '${context.l10n.importIcsFile}…',
+            icon: YaruIcons.document_open,
+            nativeIconName: 'document-open-symbolic',
           ),
         BusyMaxMenuEntry(
           value: ScheduleToolbarMenuAction.settings,

@@ -82,6 +82,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             reconnectAccountId: state.uri.queryParameters['reconnect'],
             notificationAccountId: state.uri.queryParameters['account'],
             accountDetailId: state.uri.queryParameters['accountDetail'],
+            accountSection: state.uri.queryParameters['section'],
+            subscriptionDetailId: state.uri.queryParameters['subscription'],
             initialPage: settingsPageFromRouteValue(
               state.uri.queryParameters['page'],
             ),

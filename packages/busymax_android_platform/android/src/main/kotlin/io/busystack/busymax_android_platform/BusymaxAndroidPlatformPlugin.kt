@@ -270,7 +270,7 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     private val engineId = UUID.randomUUID().toString()
     @Volatile private var detached = false
     private val msalClients = MicrosoftRegistrationClients<IMultipleAccountPublicClientApplication>()
-    private var initialActivation: Map<String, Any?>? = null
+    private val pendingCalendarActivations = ArrayDeque<Map<String, Any?>>()
 
     private val settingsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -531,9 +531,7 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
                 result.success(null)
             }
             "takeInitialActivation" -> {
-                val activation = initialActivation
-                initialActivation = null
-                result.success(activation)
+                result.success(pendingCalendarActivations.removeFirstOrNull())
             }
             else -> result.notImplemented()
         }
@@ -1015,12 +1013,27 @@ class BusymaxAndroidPlatformPlugin : FlutterPlugin,
     private fun captureActivation(intent: Intent?): Boolean {
         if (intent == null) return false
         val activation = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data?.let { mapOf("kind" to "document", "uri" to it.toString(), "mimeType" to intent.type) }
-            Intent.ACTION_SEND -> sharedStreamUri(intent)?.let { mapOf("kind" to "document", "uri" to it.toString(), "mimeType" to intent.type) }
+            Intent.ACTION_VIEW -> intent.data?.let { uri ->
+                when (uri.scheme?.lowercase()) {
+                    "webcal", "webcals" -> uri.toString().takeIf { it.length <= 8192 }
+                        ?.let { mapOf("kind" to "webCal", "uri" to it) }
+                    "content" -> mapOf("kind" to "document", "uri" to uri.toString(), "mimeType" to intent.type)
+                    else -> null
+                }
+            }
+            Intent.ACTION_SEND -> sharedStreamUri(intent)?.takeIf { it.scheme == "content" }
+                ?.let { mapOf("kind" to "document", "uri" to it.toString(), "mimeType" to intent.type) }
             else -> null
         } ?: return false
         intent.action = null
-        initialActivation = activation; eventSink?.success(activation); return true
+        val sink = eventSink
+        if (sink == null) {
+            if (pendingCalendarActivations.size >= 32) return false
+            pendingCalendarActivations.addLast(activation)
+        } else {
+            sink.success(activation)
+        }
+        return true
     }
 
     private fun sharedStreamUri(intent: Intent): Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

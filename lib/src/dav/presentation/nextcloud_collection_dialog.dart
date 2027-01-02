@@ -16,6 +16,10 @@ import '../nextcloud/nextcloud_trash_session.dart';
 import '../nextcloud/nextcloud_federation_controller.dart';
 import '../../dav/xml/dav_xml.dart';
 import '../../l10n/l10n.dart';
+import '../../features/settings/presentation/resource_settings_page.dart';
+import '../../features/settings/presentation/collection_settings_status.dart';
+import '../../features/calendar/presentation/calendar_color_dialog.dart';
+import '../../providers/busy_provider.dart';
 import '../../l10n/nextcloud_collection_error_description.dart';
 import '../../ui/common/schedule/native_collection_export.dart';
 import 'nextcloud_scheduling_dialog.dart';
@@ -25,10 +29,9 @@ Future<void> showLinuxNextcloudCollectionDialog(
   required String accountId,
   required String collectionId,
   Future<void> Function(BuildContext)? onImportJournal,
-}) => showBusyMaxModalDialog<void>(
+}) => openResourceSettings(
   context,
-  barrierDismissible: false,
-  builder: (dialogContext) => LinuxNextcloudCollectionDialog(
+  (_) => LinuxNextcloudCollectionDialog(
     accountId: accountId,
     collectionId: collectionId,
     onImportJournal: onImportJournal,
@@ -201,12 +204,11 @@ class _LinuxNextcloudCollectionDialogState
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) unawaited(_close());
       },
-      child: BusyMaxDialogShell(
+      child: ResourceSettingsPage(
         key: const ValueKey('nextcloud-collection-dialog'),
-        title: l10n.nextcloudCollectionSettings,
-        maxWidth: 680,
+        title: stored?.displayName ?? l10n.collectionSettings,
         header: BusyMaxEditorHeader(
-          title: l10n.nextcloudCollectionSettings,
+          title: stored?.displayName ?? l10n.collectionSettings,
           cancelLabel: l10n.close,
           saveLabel: l10n.save,
           onCancel: _close,
@@ -238,7 +240,7 @@ class _LinuxNextcloudCollectionDialogState
             ),
           if (state != null) ...[
             BusyMaxGroupedList(
-              title: l10n.metadata,
+              title: l10n.generalSection,
               filled: true,
               children: [
                 YaruListTile.square(
@@ -258,13 +260,35 @@ class _LinuxNextcloudCollectionDialogState
                   const DavPropertyName(davNamespace, 'displayname'),
                   l10n.title,
                 ),
-                _field(
-                  const DavPropertyName(appleIcalNamespace, 'calendar-color'),
-                  journalOnly ? l10n.journalColor : l10n.calendarColor,
-                ),
-                _field(
-                  const DavPropertyName(appleIcalNamespace, 'calendar-order'),
-                  l10n.nextcloudServerOrder,
+                BusyMaxActionRow(
+                  title: journalOnly ? l10n.journalColor : l10n.calendarColor,
+                  leading: DavCollectionIndicator(
+                    color:
+                        model.values[const DavPropertyName(
+                          appleIcalNamespace,
+                          'calendar-color',
+                        )],
+                  ),
+                  onTap: !model.busy && state.collection.canWriteMetadata
+                      ? () async {
+                          const property = DavPropertyName(
+                            appleIcalNamespace,
+                            'calendar-color',
+                          );
+                          final color = await showCalendarColorDialog(
+                            context,
+                            provider: BusyProvider.nextcloud,
+                            currentBackgroundColor: model.values[property],
+                            currentColorId: null,
+                            title: journalOnly
+                                ? l10n.journalColor
+                                : l10n.calendarColor,
+                          );
+                          if (mounted && color != null) {
+                            model.change(property, color.backgroundColor);
+                          }
+                        }
+                      : null,
                 ),
                 _field(
                   const DavPropertyName(
@@ -277,10 +301,19 @@ class _LinuxNextcloudCollectionDialogState
                   header: Text(l10n.advancedSection),
                   expandIconSemanticLabel: l10n.advancedSection,
                   isExpanded: model.fieldErrors.keys.any(
-                    (p) => p.localName == 'calendar-timezone',
+                    (p) =>
+                        p.localName == 'calendar-timezone' ||
+                        p.localName == 'calendar-order',
                   ),
                   child: Column(
                     children: [
+                      _field(
+                        const DavPropertyName(
+                          appleIcalNamespace,
+                          'calendar-order',
+                        ),
+                        l10n.nextcloudServerOrder,
+                      ),
                       if (state.collection.collection.ownerHref
                           case final owner?)
                         YaruListTile.square(

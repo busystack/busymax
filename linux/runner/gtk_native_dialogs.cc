@@ -2,6 +2,7 @@
 
 #include <handy.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -788,6 +789,39 @@ static void handle_native_time_zone_selection(FlMethodCall* method_call,
       screen, GTK_STYLE_PROVIDER(grouped_list_provider));
 }
 
+static void handle_pick_color(FlMethodCall* method_call,
+                              FlValue* args,
+                              GtkWindow* parent) {
+  const gchar* title = fl_lookup_string_arg(args, "title");
+  const gchar* initial = fl_lookup_string_arg(args, "initialColor");
+  GtkWidget* dialog = gtk_color_chooser_dialog_new(title, parent);
+  g_object_ref_sink(dialog);
+  gtk_window_set_modal(GTK_WINDOW(dialog), TRUE);
+  gtk_window_set_destroy_with_parent(GTK_WINDOW(dialog), TRUE);
+  style_native_dialog(dialog);
+  GtkColorChooser* chooser = GTK_COLOR_CHOOSER(dialog);
+  gtk_color_chooser_set_use_alpha(chooser, FALSE);
+  g_object_set(dialog, "show-editor", TRUE, nullptr);
+  GdkRGBA color;
+  if (initial != nullptr && gdk_rgba_parse(&color, initial)) {
+    gtk_color_chooser_set_rgba(chooser, &color);
+  }
+
+  if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_OK) {
+    gtk_color_chooser_get_rgba(chooser, &color);
+    gchar hex[8];
+    g_snprintf(hex, sizeof(hex), "#%02X%02X%02X",
+               static_cast<unsigned>(std::lround(color.red * 255)),
+               static_cast<unsigned>(std::lround(color.green * 255)),
+               static_cast<unsigned>(std::lround(color.blue * 255)));
+    respond_string(method_call, hex);
+  } else {
+    respond_string(method_call, nullptr);
+  }
+  gtk_widget_destroy(dialog);
+  g_object_unref(dialog);
+}
+
 struct NativeDialogHandlerData {
   GtkWindow* window;
 };
@@ -815,6 +849,8 @@ static void native_dialog_method_call_cb(FlMethodChannel* channel,
   if (strcmp(method, "selectTimeZone") == 0) {
     handle_native_time_zone_selection(
         method_call, fl_method_call_get_args(method_call), parent);
+  } else if (strcmp(method, "pickColor") == 0) {
+    handle_pick_color(method_call, fl_method_call_get_args(method_call), parent);
   } else {
     fl_method_call_respond_not_implemented(method_call, nullptr);
   }

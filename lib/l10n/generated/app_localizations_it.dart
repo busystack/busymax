@@ -3215,7 +3215,7 @@ class AppLocalizationsIt extends AppLocalizations {
   String get searchFiltersAction => 'Filtri';
 
   @override
-  String get searchNoSources => 'Nessuna origine di ricerca selezionata';
+  String get searchNoSources => 'Nessuna fonte visibile';
 
   @override
   String get searchClearText => 'Cancella testo';
@@ -4458,4 +4458,44 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode non richiede verifica OAuth, pubblicazione External né registrazione di utenti di prova. La scadenza di sette giorni dei test External non si applica. Se Data Access mostra un avviso di verifica, controlla il progetto selezionato e conferma il tipo Personal in Google Auth Platform → Audience.';
+
+  @override
+  String get accountsAndSubscriptions => 'Account e abbonamenti';
+
+  @override
+  String get contactAccountsHeading => 'Account dei contatti';
+
+  @override
+  String get addContactAccount => 'Aggiungi account dei contatti';
+
+  @override
+  String get subscribedCalendars => 'Calendari sottoscritti';
+
+  @override
+  String get subscribeToCalendar => 'Iscriviti a un calendario';
+
+  @override
+  String get calendarLink => 'Link del calendario';
+
+  @override
+  String get showAllSources => 'Mostra tutti';
+
+  @override
+  String get hideAllSources => 'Nascondi tutti';
+
+  @override
+  String get generalSection => 'Generale';
+
+  @override
+  String get exportIcsFile => 'Esporta file .ics…';
+
+  @override
+  String get checkCalendarLink => 'Verifica collegamento';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'I calendari sottoscritti si aggiornano automaticamente. I loro contenuti sono di sola lettura.';
+
+  @override
+  String get calendarColorCustom => 'Colore personalizzato…';
 }

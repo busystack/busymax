@@ -1135,7 +1135,7 @@
   "searchSources": "Lähteet",
   "searchClearFilters": "Nollaa suodattimet",
   "searchFiltersAction": "Suodattimet",
-  "searchNoSources": "Hakulähteitä ei ole valittu",
+  "searchNoSources": "Ei näkyviä lähteitä",
   "searchClearText": "Tyhjennä teksti",
   "windowMinimize": "Pienennä",
   "windowMaximize": "Suurenna",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "Tuo JSON BusyMaxissa Google OAuth -tunnistetietoina. Valitse Kalenteri, Tehtävät tai molemmat ja hyväksy yhteys selaimessa. Ota vain luku -yhteystiedot käyttöön erikseen tilin asetuksissa.",
   "registrationGoogleAlternativeConfigurations": "Vaihtoehtoiset asetukset",
   "registrationPersonalAccounts": "Jos haluat liittää useita Google-tilejä, luo jokaisella tilillä erillinen Personal-projekti ja työpöydän OAuth-JSON. Lisää kukin tili BusyMaxiin, tuo oikea tiedosto ja kirjaudu projektin luoneella tilillä.",
-  "registrationPersonalExemptions": "Personal mode ei vaadi OAuth-vahvistusta, External-julkaisua eikä testikäyttäjien rekisteröintiä. External-testauksen seitsemän päivän vanheneminen ei koske sitä. Jos Data Access näyttää vahvistusvaroituksen, tarkista valittu projekti ja varmista kohdassa Google Auth Platform → Audience, että käyttäjätyyppi on Personal."
+  "registrationPersonalExemptions": "Personal mode ei vaadi OAuth-vahvistusta, External-julkaisua eikä testikäyttäjien rekisteröintiä. External-testauksen seitsemän päivän vanheneminen ei koske sitä. Jos Data Access näyttää vahvistusvaroituksen, tarkista valittu projekti ja varmista kohdassa Google Auth Platform → Audience, että käyttäjätyyppi on Personal.",
+  "accountsAndSubscriptions": "Tilit ja tilaukset",
+  "contactAccountsHeading": "Yhteystietotilit",
+  "addContactAccount": "Lisää yhteystietotili",
+  "subscribedCalendars": "Tilatut kalenterit",
+  "subscribeToCalendar": "Tilaa kalenteri",
+  "calendarLink": "Kalenterilinkki",
+  "showAllSources": "Näytä kaikki",
+  "hideAllSources": "Piilota kaikki",
+  "generalSection": "Yleiset",
+  "exportIcsFile": "Vie .ics-tiedosto…",
+  "checkCalendarLink": "Tarkista linkki",
+  "subscriptionAutomaticReadOnly": "Tilatut kalenterit päivittyvät automaattisesti. Niiden sisältö on vain luettavissa.",
+  "calendarColorCustom": "Mukautettu väri…"
 }

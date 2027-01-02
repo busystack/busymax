@@ -1135,7 +1135,7 @@
   "searchSources": "検索元",
   "searchClearFilters": "フィルターをリセット",
   "searchFiltersAction": "フィルター",
-  "searchNoSources": "検索元が選択されていません",
+  "searchNoSources": "表示されているソースはありません",
   "searchClearText": "テキストを消去",
   "windowMinimize": "最小化",
   "windowMaximize": "最大化",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "BusyMax で Google OAuth 認証情報をインポートし、JSON を選びます。カレンダー、タスク、または両方を選んで接続し、ブラウザーで許可します。読み取り専用連絡先はアカウント設定で別に有効にします。",
   "registrationGoogleAlternativeConfigurations": "代替の設定方法",
   "registrationPersonalAccounts": "複数の Google アカウントを接続するには、各アカウントで別々の Personal プロジェクトと Desktop OAuth JSON を作成します。BusyMax で Google アカウントを追加し、それぞれのファイルを読み込んでプロジェクトを作成したアカウントでログインします。",
-  "registrationPersonalExemptions": "Personal mode では OAuth の確認、External としての公開、テストユーザーの登録は不要です。External のテストに適用される 7 日間の有効期限もありません。Data Access に確認の警告が表示されたら、選択したプロジェクトを確認し、Google Auth Platform → Audience でユーザータイプが Personal であることを確認します。"
+  "registrationPersonalExemptions": "Personal mode では OAuth の確認、External としての公開、テストユーザーの登録は不要です。External のテストに適用される 7 日間の有効期限もありません。Data Access に確認の警告が表示されたら、選択したプロジェクトを確認し、Google Auth Platform → Audience でユーザータイプが Personal であることを確認します。",
+  "accountsAndSubscriptions": "アカウントと購読",
+  "contactAccountsHeading": "連絡先アカウント",
+  "addContactAccount": "連絡先アカウントを追加",
+  "subscribedCalendars": "購読中のカレンダー",
+  "subscribeToCalendar": "カレンダーを購読",
+  "calendarLink": "カレンダーのリンク",
+  "showAllSources": "すべて表示",
+  "hideAllSources": "すべて非表示",
+  "generalSection": "一般",
+  "exportIcsFile": ".ics ファイルをエクスポート…",
+  "checkCalendarLink": "リンクを確認",
+  "subscriptionAutomaticReadOnly": "購読中のカレンダーは自動で更新されます。内容は読み取り専用です。",
+  "calendarColorCustom": "カスタム色…"
 }

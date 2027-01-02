@@ -60,6 +60,14 @@
             <uap:DisplayName>Web calendar subscription</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
+        <uap:Extension
+          Category="windows.protocol"
+          Executable="busymax.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <uap:Protocol Name="webcals">
+            <uap:DisplayName>Web calendar subscription</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
         <desktop:Extension
           Category="windows.startupTask"
           Executable="busymax.exe"

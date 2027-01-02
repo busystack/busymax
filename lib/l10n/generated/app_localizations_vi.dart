@@ -3192,7 +3192,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get searchFiltersAction => 'Bộ lọc';
 
   @override
-  String get searchNoSources => 'Chưa chọn nguồn tìm kiếm';
+  String get searchNoSources => 'Không có nguồn nào hiển thị';
 
   @override
   String get searchClearText => 'Xóa văn bản';
@@ -4415,4 +4415,44 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode không cần xác minh OAuth, xuất bản External hoặc đăng ký người dùng thử. Thời hạn bảy ngày của External Testing không áp dụng. Nếu Data Access hiển thị cảnh báo xác minh, kiểm tra dự án đang chọn rồi xác nhận loại người dùng Personal trong Google Auth Platform → Audience.';
+
+  @override
+  String get accountsAndSubscriptions => 'Tài khoản và đăng ký';
+
+  @override
+  String get contactAccountsHeading => 'Tài khoản danh bạ';
+
+  @override
+  String get addContactAccount => 'Thêm tài khoản danh bạ';
+
+  @override
+  String get subscribedCalendars => 'Lịch đã đăng ký';
+
+  @override
+  String get subscribeToCalendar => 'Đăng ký lịch';
+
+  @override
+  String get calendarLink => 'Liên kết lịch';
+
+  @override
+  String get showAllSources => 'Hiện tất cả';
+
+  @override
+  String get hideAllSources => 'Ẩn tất cả';
+
+  @override
+  String get generalSection => 'Chung';
+
+  @override
+  String get exportIcsFile => 'Xuất tệp .ics…';
+
+  @override
+  String get checkCalendarLink => 'Kiểm tra liên kết';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Các lịch đã đăng ký tự động cập nhật. Nội dung của lịch chỉ đọc.';
+
+  @override
+  String get calendarColorCustom => 'Màu tùy chỉnh…';
 }

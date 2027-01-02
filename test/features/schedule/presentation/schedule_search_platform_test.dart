@@ -4,13 +4,11 @@ import 'package:busymax/l10n/generated/app_localizations.dart';
 import 'package:busymax/src/android/presentation/android_schedule_screen.dart';
 import 'package:busymax/src/app/app_bootstrap.dart';
 import 'package:busymax/src/app/busymax_design.dart';
-import 'package:busymax/src/app/linux/linux_header_style.dart';
 import 'package:busymax/src/calendar_providers/calendar_sync_dto.dart';
 import 'package:busymax/src/db/app_database.dart';
 import 'package:busymax/src/features/accounts/data/accounts_repository.dart';
 import 'package:busymax/src/features/calendar/data/calendar_repository.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_agenda_view.dart';
-import 'package:busymax/src/features/schedule/presentation/schedule_month_view.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_search_filters.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_sidebar.dart';
 import 'package:busymax/src/features/schedule/presentation/schedule_workspace.dart';
@@ -34,7 +32,6 @@ import 'package:drift/drift.dart' hide Column, isNull, isNotNull;
 import 'package:fluent_ui/fluent_ui.dart' as fluent;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:busymax/src/ui/common/flutter_material.dart';
-import 'package:yaru/yaru.dart';
 import 'package:busymax/src/android/presentation/android_schedule_search_filters.dart';
 import 'package:busymax/src/features/connectivity/network_connectivity_service.dart';
 import 'package:flutter/services.dart';
@@ -79,8 +76,8 @@ void main() {
         } else {
           await _searchShortcut(tester);
           if (platform == 'linux') {
-            final panel = tester.widget<ScheduleSearchFilters>(
-              find.byType(ScheduleSearchFilters),
+            final panel = tester.widget<ScheduleFilterControls>(
+              find.byType(ScheduleFilterControls),
             );
             panel.onChanged(
               panel.value.copyWith(
@@ -160,26 +157,27 @@ void main() {
               )
               .onChanged!(oldKey);
         } else {
+          await fixture.container
+              .read(appSettingsControllerProvider.notifier)
+              .setTaskListVisibleInSchedule(
+                accountId: 'account',
+                taskListId: 'list',
+                visible: false,
+              );
           await _searchShortcut(tester);
           if (platform == 'linux') {
-            final panel = tester.widget<ScheduleSearchFilters>(
-              find.byType(ScheduleSearchFilters),
+            final panel = tester.widget<ScheduleFilterControls>(
+              find.byType(ScheduleFilterControls),
             );
             panel.onChanged(
-              panel.value.copyWith(
-                type: ScheduleSearchType.tasks,
-                taskListKeys: {oldKey},
-              ),
+              panel.value.copyWith(type: ScheduleSearchType.tasks),
             );
           } else {
             final panel = tester.widget<WindowsScheduleSearchPane>(
               find.byType(WindowsScheduleSearchPane),
             );
             panel.onChanged(
-              panel.value.copyWith(
-                type: ScheduleSearchType.tasks,
-                taskListKeys: {oldKey},
-              ),
+              panel.value.copyWith(type: ScheduleSearchType.tasks),
             );
           }
         }
@@ -208,32 +206,13 @@ void main() {
                 .value,
             serverKey,
           );
-        } else if (platform == 'linux') {
-          final panel = tester.widget<ScheduleSearchFilters>(
-            find.byType(ScheduleSearchFilters),
-          );
-          expect(panel.value.taskListKeys, {serverKey});
-          panel.onClear();
-          await tester.pumpAndSettle();
-          final reset = tester
-              .widget<ScheduleSearchFilters>(find.byType(ScheduleSearchFilters))
-              .value;
-          expect(reset.taskListKeys, contains(serverKey));
-          expect(reset.taskListKeys, isNot(contains(oldKey)));
         } else {
-          final panel = tester.widget<WindowsScheduleSearchPane>(
-            find.byType(WindowsScheduleSearchPane),
+          expect(
+            fixture.container
+                .read(appSettingsControllerProvider)
+                .isTaskListVisibleInSchedule('account', 'list'),
+            isFalse,
           );
-          expect(panel.value.taskListKeys, {serverKey});
-          panel.onClear();
-          await tester.pumpAndSettle();
-          final reset = tester
-              .widget<WindowsScheduleSearchPane>(
-                find.byType(WindowsScheduleSearchPane),
-              )
-              .value;
-          expect(reset.taskListKeys, contains(serverKey));
-          expect(reset.taskListKeys, isNot(contains(oldKey)));
         }
         expect(tester.takeException(), isNull);
       },
@@ -261,13 +240,14 @@ void main() {
       await tester.pump();
       inventory.complete();
       await tester.pumpAndSettle();
-      final panel = tester.widget<ScheduleSearchFilters>(
-        find.byType(ScheduleSearchFilters),
+      final panel = tester.widget<ScheduleFilterControls>(
+        find.byType(ScheduleFilterControls),
       );
       final source = await fixture.db
           .select(fixture.db.calendarSources)
           .getSingle();
-      expect(panel.value.sourceIds, {source.id});
+      expect(panel.value.sourceIds, isEmpty);
+      expect(source.selected, isTrue);
       expect(find.text('Far future review'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -301,12 +281,7 @@ void main() {
                 )
                 .value
                 .taskListKeys,
-            {
-              const ScheduleTaskListKey(
-                accountId: 'account',
-                taskListId: 'list',
-              ),
-            },
+            isEmpty,
           );
         } else {
           expect(find.byType(WindowsScheduleSearchPane), findsNothing);
@@ -338,7 +313,7 @@ void main() {
     expect(find.byType(WindowsScheduleSearchPane), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(WindowsScheduleSearchPane), findsNothing);
+    expect(find.byKey(const ValueKey('windows-search-results')), findsNothing);
     await _searchShortcut(tester);
     expect(find.byType(WindowsScheduleSearchPane), findsOneWidget);
   });
@@ -539,208 +514,79 @@ void main() {
 
   for (final platform in ['linux', 'windows']) {
     testWidgets(
-      '$platform search swaps sidebar, lists all local matches, keeps temporary sources and restores Month',
+      '$platform Search keeps the source pane and follows live visibility',
       (tester) async {
         final fixture = await _mount(tester, platform);
         await tester.pumpAndSettle();
-        final normal = platform == 'linux'
+        final sidebar = platform == 'linux'
             ? find.byType(ScheduleSidebar)
             : find.byType(WindowsScheduleSourcePane);
-        expect(normal, findsOneWidget);
+        final sidebarState = tester.element(sidebar);
         await _searchShortcut(tester);
-        expect(normal, findsNothing);
-        final panelFinder = platform == 'linux'
-            ? find.byType(ScheduleSearchFilters)
-            : find.byType(WindowsScheduleSearchPane);
-        expect(panelFinder, findsOneWidget);
-        final list = find.byKey(
-          ValueKey(
-            platform == 'linux'
-                ? 'schedule-search-results'
-                : 'windows-search-results',
-          ),
-        );
-        expect(list, findsOneWidget);
+        expect(tester.element(sidebar), same(sidebarState));
         expect(find.text('Far future review'), findsOneWidget);
-        expect(find.text('No due task'), findsOneWidget);
-        expect(
-          find.text(DateFormat.yMMMMEEEEd('en').format(DateTime(2040, 2, 15))),
-          findsOneWidget,
-        );
-        if (platform == 'linux') {
-          expect(find.byType(BusyMaxSidebarSurface), findsOneWidget);
-          expect(
-            find.byKey(const ValueKey('linux-native-search-filter-spacer')),
-            findsNothing,
-          );
-          expect(
-            tester
-                .widget<ScheduleAgendaView>(find.byType(ScheduleAgendaView))
-                .searchCriteria,
-            isNotNull,
-          );
-        }
-        ScheduleSearchCriteria criteria() => platform == 'linux'
-            ? tester.widget<ScheduleSearchFilters>(panelFinder).value
-            : tester.widget<WindowsScheduleSearchPane>(panelFinder).value;
-        void change(ScheduleSearchCriteria value) {
-          if (platform == 'linux') {
-            tester.widget<ScheduleSearchFilters>(panelFinder).onChanged(value);
-          } else {
-            tester
-                .widget<WindowsScheduleSearchPane>(panelFinder)
-                .onChanged(value);
-          }
-        }
-
-        final initial = criteria();
-        change(
-          criteria().copyWith(
-            type: ScheduleSearchType.tasks,
-            taskCompletion: ScheduleTaskCompletion.open,
-            taskDueState: ScheduleTaskDueState.overdue,
-          ),
-        );
-        await tester.pumpAndSettle();
         expect(find.text('Overdue task'), findsOneWidget);
-        expect(find.text('Completed task'), findsNothing);
-        expect(find.text('No due task'), findsNothing);
-        expect(find.text('Far future review'), findsNothing);
-        // Exercise the actual source switch, then verify repository/settings
-        // stayed intact.
-        final checkbox = platform == 'linux'
-            ? find
-                  .descendant(
-                    of: panelFinder,
-                    matching: find.byType(YaruSwitchListTile),
-                  )
-                  .first
-            : find
-                  .descendant(
-                    of: panelFinder,
-                    matching: find.byType(fluent.Checkbox),
-                  )
-                  .first;
-        await tester.ensureVisible(checkbox);
-        await tester.tap(checkbox);
-        await tester.pumpAndSettle();
-        expect(criteria().taskListKeys, isEmpty);
-        expect(find.text('Overdue task'), findsNothing);
-        expect(
-          fixture.container
-              .read(appSettingsControllerProvider)
-              .isTaskListVisibleInSchedule('account', 'list'),
-          isTrue,
-        );
-        expect(
-          (await fixture.db.select(fixture.db.calendarSources).getSingle())
-              .selected,
-          isTrue,
-        );
-        if (platform == 'linux') {
-          tester.widget<ScheduleSearchFilters>(panelFinder).onClear();
-        } else {
-          tester.widget<WindowsScheduleSearchPane>(panelFinder).onClear();
-        }
-        await tester.pumpAndSettle();
-        expect(criteria(), initial);
-        final calendarToggle = platform == 'linux'
-            ? find
-                  .descendant(
-                    of: panelFinder,
-                    matching: find.byType(YaruSwitchListTile),
-                  )
-                  .first
-            : find
-                  .descendant(
-                    of: panelFinder,
-                    matching: find.byType(fluent.Checkbox),
-                  )
-                  .first;
-        await tester.ensureVisible(calendarToggle);
-        await tester.tap(calendarToggle);
-        await tester.pumpAndSettle();
-        expect(criteria().sourceIds, isEmpty);
-        expect(
-          (await fixture.db.select(fixture.db.calendarSources).getSingle())
-              .selected,
-          isTrue,
-        );
-        expect(find.text('Far future review'), findsNothing);
-        await tester.tap(calendarToggle);
-        await tester.pumpAndSettle();
 
+        final source = await fixture.db
+            .select(fixture.db.calendarSources)
+            .getSingle();
+        final repository = fixture.container.read(calendarRepositoryProvider);
+        final settings = fixture.container.read(
+          appSettingsControllerProvider.notifier,
+        );
+        await repository.setSourceSelected(source.id, false);
+        await settings.setTaskListVisibleInSchedule(
+          accountId: 'account',
+          taskListId: 'list',
+          visible: false,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Far future review'), findsNothing);
+        expect(find.text('Overdue task'), findsNothing);
+
+        final panel = platform == 'linux'
+            ? find.byType(ScheduleFilterControls)
+            : find.byType(WindowsScheduleSearchPane);
+        final (criteria, change, clear) = switch (tester.widget(panel)) {
+          ScheduleFilterControls(
+            :final value,
+            :final onChanged,
+            :final onClear,
+          ) =>
+            (value, onChanged, onClear),
+          WindowsScheduleSearchPane(
+            :final value,
+            :final onChanged,
+            :final onClear,
+          ) =>
+            (value, onChanged, onClear),
+          _ => throw StateError('Structured filters unavailable'),
+        };
         change(
-          criteria().copyWith(
+          criteria.copyWith(
             type: ScheduleSearchType.events,
             person: 'alex@example.com',
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Far future review'), findsOneWidget);
-        change(
-          criteria().copyWith(
-            date: ScheduleSearchDate.custom,
-            customStart: DateTime(2040, 2, 15),
-            customEnd: DateTime(2040, 2, 15),
-            location: 'office',
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Far future review'), findsOneWidget);
-        change(
-          criteria().copyWith(
-            customStart: DateTime(2040, 2, 16),
-            customEnd: DateTime(2040, 2, 16),
-          ),
-        );
-        await tester.pumpAndSettle();
         expect(find.text('Far future review'), findsNothing);
-        change(criteria().copyWith(date: ScheduleSearchDate.any));
+        await repository.setSourceSelected(source.id, true);
         await tester.pumpAndSettle();
-        // Clearing only the entry retains Person and the temporary scope.
-        final entry = platform == 'linux'
-            ? find.descendant(
-                of: find.byType(BusyMaxLinuxHeaderSearchField),
-                matching: find.byType(TextField),
-              )
-            : find
-                  .descendant(
-                    of: find.byType(fluent.TextBox),
-                    matching: find.byType(EditableText),
-                  )
-                  .last;
-        await tester.enterText(entry, 'unmatched');
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.pumpAndSettle();
-        expect(find.text('Far future review'), findsNothing);
-        await tester.enterText(entry, '');
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.pumpAndSettle();
-        expect(criteria().person, 'alex@example.com');
         expect(find.text('Far future review'), findsOneWidget);
-        await tester.tap(find.text('Far future review'));
-        await tester.pumpAndSettle();
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await tester.pumpAndSettle();
-        expect(panelFinder, findsOneWidget);
-        expect(criteria().person, 'alex@example.com');
 
+        clear();
+        await tester.pumpAndSettle();
+        expect(find.text('Far future review'), findsOneWidget);
+        expect(find.text('Overdue task'), findsNothing);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
-        expect(normal, findsOneWidget);
-        expect(panelFinder, findsNothing);
-        expect(
-          platform == 'linux'
-              ? find.byType(ScheduleMonthView)
-              : find.byType(WindowsScheduleMonthView),
-          findsOneWidget,
-        );
+        expect(tester.element(sidebar), same(sidebarState));
+        expect(panel, findsOneWidget);
         expect(
           fixture.container
               .read(appSettingsControllerProvider)
-              .scheduleViewMode,
-          ScheduleViewMode.month,
+              .isTaskListVisibleInSchedule('account', 'list'),
+          isFalse,
         );
         expect(tester.takeException(), isNull);
       },
@@ -753,36 +599,49 @@ void main() {
         await _searchShortcut(tester);
         expect(
           platform == 'linux'
-              ? find.byType(ScheduleSearchFilters).hitTestable()
+              ? find.byType(ScheduleFilterControls).hitTestable()
               : find.byType(WindowsScheduleSearchPane).hitTestable(),
           findsNothing,
         );
         await tester.sendKeyEvent(LogicalKeyboardKey.f9);
         await tester.pumpAndSettle();
+        final dialogFilters = find.descendant(
+          of: find.byType(fluent.ContentDialog),
+          matching: find.byType(WindowsScheduleSearchPane),
+        );
+        if (platform == 'windows' && dialogFilters.evaluate().isEmpty) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(fluent.ContentDialog),
+              matching: find.widgetWithText(fluent.Button, 'Filters'),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(
           platform == 'linux'
-              ? find.byType(ScheduleSearchFilters).hitTestable()
-              : find.byType(WindowsScheduleSearchPane).hitTestable(),
+              ? find.byType(ScheduleFilterControls).hitTestable()
+              : dialogFilters,
           findsOneWidget,
         );
         if (platform == 'linux') {
           final visibleFilters = find
-              .byType(ScheduleSearchFilters)
+              .byType(ScheduleFilterControls)
               .hitTestable();
           expect(find.byType(BusyMaxDialogShell), findsOneWidget);
           expect(
             find.byType(BusyMaxSidebarSurface).hitTestable(),
-            findsNothing,
+            findsOneWidget,
           );
           expect(
-            tester.widget<ScheduleSearchFilters>(visibleFilters).sidebar,
-            isFalse,
+            tester.widget<ScheduleFilterControls>(visibleFilters).searching,
+            isTrue,
           );
           Navigator.of(tester.element(visibleFilters)).pop();
           await tester.pumpAndSettle();
           expect(find.byType(BusyMaxDialogShell), findsNothing);
           expect(
-            find.byType(ScheduleSearchFilters).hitTestable(),
+            find.byType(ScheduleFilterControls).hitTestable(),
             findsNothing,
           );
           expect(
@@ -796,7 +655,7 @@ void main() {
           tester.view.physicalSize = const Size(1280, 900);
           await tester.pumpAndSettle();
           expect(find.byType(BusyMaxDialogShell), findsNothing);
-          expect(find.byType(ScheduleSearchFilters), findsOneWidget);
+          expect(find.byType(ScheduleFilterControls), findsOneWidget);
           expect(
             find.byType(BusyMaxSidebarSurface).hitTestable(),
             findsOneWidget,
@@ -811,7 +670,7 @@ void main() {
     );
   }
   testWidgets(
-    'Android tune switches from ordinary sources to temporary search filters and empty query lists results',
+    'Android uses live visibility in Search and keeps ordinary source controls',
     (tester) async {
       final fixture = await _mount(tester, 'android', width: 480);
       await tester.pumpAndSettle();
@@ -837,51 +696,19 @@ void main() {
       await tester.pumpAndSettle();
       final panel = find.byType(AndroidScheduleSearchFilters);
       expect(panel, findsOneWidget);
-      var widget = tester.widget<AndroidScheduleSearchFilters>(panel);
-      final calendarToggle = find
-          .descendant(of: panel, matching: find.byType(CheckboxListTile))
-          .first;
-      await tester.ensureVisible(calendarToggle);
-      await tester.tap(calendarToggle);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<AndroidScheduleSearchFilters>(panel).value.sourceIds,
-        isEmpty,
-      );
-      expect(
-        (await fixture.db.select(fixture.db.calendarSources).getSingle())
-            .selected,
-        isTrue,
-      );
-      await tester.tap(calendarToggle);
-      await tester.pumpAndSettle();
-      widget = tester.widget<AndroidScheduleSearchFilters>(panel);
-
+      final widget = tester.widget<AndroidScheduleSearchFilters>(panel);
+      final source = await fixture.db
+          .select(fixture.db.calendarSources)
+          .getSingle();
+      await fixture.container
+          .read(calendarRepositoryProvider)
+          .setSourceSelected(source.id, false);
       widget.onChanged(
         widget.value.copyWith(
           type: ScheduleSearchType.tasks,
           taskDueState: ScheduleTaskDueState.noDueDate,
         ),
       );
-      await tester.pumpAndSettle();
-      widget = tester.widget<AndroidScheduleSearchFilters>(panel);
-      final checkbox = find
-          .descendant(of: panel, matching: find.byType(CheckboxListTile))
-          .first;
-      await tester.ensureVisible(checkbox);
-      await tester.tap(checkbox);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<AndroidScheduleSearchFilters>(panel).value.taskListKeys,
-        isEmpty,
-      );
-      expect(
-        fixture.container
-            .read(appSettingsControllerProvider)
-            .isTaskListVisibleInSchedule('account', 'list'),
-        isTrue,
-      );
-      await tester.tap(checkbox);
       await tester.pumpAndSettle();
       Navigator.of(tester.element(panel)).pop();
       await tester.pumpAndSettle();
@@ -906,7 +733,7 @@ void main() {
       expect(
         (await fixture.db.select(fixture.db.calendarSources).getSingle())
             .selected,
-        isTrue,
+        isFalse,
       );
       expect(tester.takeException(), isNull);
     },
@@ -1180,6 +1007,7 @@ Future<({AppDatabase db, ProviderContainer container})> _mount(
       initialAppSettingsProvider.overrideWithValue(
         AppSettings.defaults().copyWith(
           scheduleViewMode: scheduleMode,
+          scheduleFiltersExpanded: platform != 'android',
           androidScheduleViewMode: ScheduleViewMode.month,
         ),
       ),

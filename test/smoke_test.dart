@@ -48,7 +48,7 @@ void main() {
     expect(find.text('Add Nextcloud account'), findsOneWidget);
     expect(find.textContaining('GOOGLE_OAUTH_CLIENT_ID'), findsNothing);
     expect(find.textContaining('discontinued'), findsNothing);
-    expect(find.text('Add calendar subscription'), findsOneWidget);
+    expect(find.text('Subscribe to Calendar…'), findsNothing);
     expect(find.textContaining('sync task.'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));

@@ -3223,7 +3223,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get searchFiltersAction => 'Suodattimet';
 
   @override
-  String get searchNoSources => 'Hakulähteitä ei ole valittu';
+  String get searchNoSources => 'Ei näkyviä lähteitä';
 
   @override
   String get searchClearText => 'Tyhjennä teksti';
@@ -4459,4 +4459,44 @@ class AppLocalizationsFi extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode ei vaadi OAuth-vahvistusta, External-julkaisua eikä testikäyttäjien rekisteröintiä. External-testauksen seitsemän päivän vanheneminen ei koske sitä. Jos Data Access näyttää vahvistusvaroituksen, tarkista valittu projekti ja varmista kohdassa Google Auth Platform → Audience, että käyttäjätyyppi on Personal.';
+
+  @override
+  String get accountsAndSubscriptions => 'Tilit ja tilaukset';
+
+  @override
+  String get contactAccountsHeading => 'Yhteystietotilit';
+
+  @override
+  String get addContactAccount => 'Lisää yhteystietotili';
+
+  @override
+  String get subscribedCalendars => 'Tilatut kalenterit';
+
+  @override
+  String get subscribeToCalendar => 'Tilaa kalenteri';
+
+  @override
+  String get calendarLink => 'Kalenterilinkki';
+
+  @override
+  String get showAllSources => 'Näytä kaikki';
+
+  @override
+  String get hideAllSources => 'Piilota kaikki';
+
+  @override
+  String get generalSection => 'Yleiset';
+
+  @override
+  String get exportIcsFile => 'Vie .ics-tiedosto…';
+
+  @override
+  String get checkCalendarLink => 'Tarkista linkki';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Tilatut kalenterit päivittyvät automaattisesti. Niiden sisältö on vain luettavissa.';
+
+  @override
+  String get calendarColorCustom => 'Mukautettu väri…';
 }

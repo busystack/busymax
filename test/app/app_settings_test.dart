@@ -4,6 +4,25 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'sidebar disclosures round trip and load older profiles with defaults',
+    () {
+      final previous = AppSettings.fromJson(const {});
+      expect(previous.scheduleFiltersExpanded, isFalse);
+      expect(previous.subscribedCalendarsExpanded, isTrue);
+      expect(previous.collapsedScheduleAccounts, isEmpty);
+      final selected = previous.copyWith(
+        scheduleFiltersExpanded: true,
+        subscribedCalendarsExpanded: false,
+        collapsedScheduleAccounts: {'account'},
+      );
+      final restored = AppSettings.fromJson(selected.toJson());
+      expect(restored.scheduleFiltersExpanded, isTrue);
+      expect(restored.subscribedCalendarsExpanded, isFalse);
+      expect(restored.collapsedScheduleAccounts, {'account'});
+    },
+  );
+
   test('creation destinations persist and prefer selected over Last used', () {
     const first = CreationDestination(accountId: 'a', id: 'shared');
     const second = CreationDestination(accountId: 'b', id: 'shared');

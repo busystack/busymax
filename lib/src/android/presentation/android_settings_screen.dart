@@ -1,3 +1,5 @@
+import '../../schedule/schedule_sidebar_sources.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -46,7 +48,6 @@ import '../../schedule/schedule_provider_links.dart';
 import '../../schedule/schedule_task_list_actions.dart';
 import '../../ui/common/nextcloud_certificate_review.dart';
 import '../../webcal/webcal_subscription_service.dart';
-import '../../webcal/webcal_uri.dart';
 import '../android_local_network_access.dart';
 import '../android_notifications.dart';
 import 'android_account_setup.dart';
@@ -54,14 +55,16 @@ import 'android_cloud_calendar_sharing_content.dart';
 import 'android_contacts_settings.dart';
 import 'android_dav_collection_export.dart';
 import 'android_diagnostics_screen.dart';
-import 'android_ics_import.dart';
 import 'android_journal_dialog.dart';
+import 'android_ics_import.dart';
 import 'android_nextcloud_certificate_dialog.dart';
 import 'android_nextcloud_collection_screen.dart';
 import 'android_nextcloud_scheduling_screen.dart';
 import 'android_nextcloud_sharing_screen.dart';
 import 'android_registration_setup_dialog.dart';
 import 'android_sync_feedback.dart';
+import 'android_subscription_flow.dart';
+import 'android_calendar_color.dart';
 
 export '../android_local_network_access.dart'
     show isAndroidLocalNetworkHost, requiresAndroidLocalNetworkAccess;
@@ -88,7 +91,7 @@ String androidSettingsCategoryLabel(
   AndroidSettingsCategory category,
 ) => switch (category) {
   AndroidSettingsCategory.system => context.l10n.settingsSystem,
-  AndroidSettingsCategory.accounts => context.l10n.accounts,
+  AndroidSettingsCategory.accounts => context.l10n.accountsAndSubscriptions,
   AndroidSettingsCategory.schedule => context.l10n.scheduleSection,
   AndroidSettingsCategory.notifications => context.l10n.notifications,
   AndroidSettingsCategory.privacy => context.l10n.privacy,
@@ -208,11 +211,17 @@ class AndroidSettingsScreen extends ConsumerStatefulWidget {
     this.notificationAccountId,
     this.accountDetailId,
     this.notificationConflicts = false,
+    this.chooseAccountProvider = false,
+    this.subscriptionId,
+    this.subscriptionsOnly = false,
   });
   final AndroidSettingsCategory? category;
   final String? notificationAccountId;
   final String? accountDetailId;
   final bool notificationConflicts;
+  final bool chooseAccountProvider;
+  final String? subscriptionId;
+  final bool subscriptionsOnly;
 
   @override
   ConsumerState<AndroidSettingsScreen> createState() =>
@@ -242,6 +251,187 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    if (widget.chooseAccountProvider) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.addAccount)),
+        body: ListView(
+          children: [
+            _AccountButtons(
+              connecting: _connecting,
+              onConnect: (provider) => unawaited(_connect(provider)),
+            ),
+            if (_connecting != null)
+              ListTile(
+                title: Text(l10n.cancelAccountConnection),
+                onTap: () {
+                  _authorizationCancellation?.cancel();
+                  setState(() => _connecting = null);
+                },
+              ),
+          ],
+        ),
+      );
+    }
+    if (widget.subscriptionsOnly) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.accountsAndSubscriptions)),
+        body: ListView(
+          children: [
+            _subscriptionsOverview(
+              ref.watch(webCalSubscriptionsProvider).valueOrNull ?? const [],
+            ),
+          ],
+        ),
+      );
+    }
+    if (widget.subscriptionId case final id?) {
+      final subscription = ref
+          .watch(webCalSubscriptionsProvider)
+          .valueOrNull
+          ?.where((item) => item.id == id)
+          .firstOrNull;
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(subscription?.name ?? l10n.subscribedCalendars),
+        ),
+        body: subscription == null
+            ? const SizedBox.shrink()
+            : ListView(
+                children: [
+                  _Section(
+                    title: l10n.generalSection,
+                    children: [
+                      ListTile(
+                        title: Text(l10n.subscriptionName),
+                        subtitle: Text(subscription.name),
+                        onTap: () =>
+                            _subscriptionAction(subscription, 'rename'),
+                      ),
+                      ListTile(
+                        title: Text(l10n.calendarColor),
+                        leading: Icon(
+                          Icons.circle,
+                          color: _subscriptionColor(subscription),
+                        ),
+                        onTap: () => _subscriptionAction(subscription, 'color'),
+                      ),
+                      if (subscription.description case final description?)
+                        ListTile(
+                          title: Text(l10n.description),
+                          subtitle: Text(description),
+                        ),
+                      SwitchListTile(
+                        title: Text(l10n.showInBusyMax),
+                        value:
+                            subscription.selected &&
+                            ref
+                                .watch(appSettingsControllerProvider)
+                                .isAccountVisibleInSchedule(
+                                  subscription.accountId,
+                                ),
+                        onChanged: (selected) =>
+                            ref.read(setSubscriptionVisibilityProvider)([
+                              (
+                                sourceId: subscription.calendarSourceId,
+                                accountId: subscription.accountId,
+                              ),
+                            ], visible: selected),
+                      ),
+                      ListTile(
+                        title: Text(l10n.subscriptionReadOnly),
+                        subtitle: Text(
+                          Uri.tryParse(subscription.safeOrigin)?.host ?? '',
+                        ),
+                      ),
+                      ListTile(
+                        title: Text(l10n.calendarLink),
+                        leading: const Icon(Icons.link),
+                        onTap: () async {
+                          final link = await ref
+                              .read(webCalSubscriptionServiceProvider)
+                              .subscriptionLink(id);
+                          if (!context.mounted || link == null) return;
+                          await showDialog<void>(
+                            context: context,
+                            builder: (dialog) => AlertDialog(
+                              title: Text(l10n.calendarLink),
+                              content: SelectableText(link),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialog),
+                                  child: Text(l10n.close),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  _Section(
+                    title: l10n.accountSyncDetails,
+                    children: [
+                      ListTile(
+                        title: Text(
+                          subscription.lastSuccessfulSyncAtUtc == null
+                              ? l10n.syncNoRecord
+                              : l10n.subscriptionLastRefresh(
+                                  DateFormat.yMd(l10n.localeName)
+                                      .add_jm()
+                                      .format(
+                                        subscription.lastSuccessfulSyncAtUtc!
+                                            .toLocal(),
+                                      ),
+                                ),
+                        ),
+                        subtitle: Text(
+                          l10n.subscriptionNextRefresh(
+                            DateFormat.yMd(l10n.localeName).add_jm().format(
+                              subscription.nextRefreshAtUtc.toLocal(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (subscription.lastFailureCode case final failure?)
+                        ListTile(
+                          title: Text(l10n.subscriptionStatusIssue(failure)),
+                        ),
+                      ListTile(
+                        title: Text(l10n.refreshCalendar),
+                        onTap: () =>
+                            _subscriptionAction(subscription, 'refresh'),
+                      ),
+                      ListTile(
+                        title: Text(l10n.subscriptionRefreshMode),
+                        onTap: () =>
+                            _subscriptionAction(subscription, 'frequency'),
+                      ),
+                    ],
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.file_download_outlined),
+                    title: Text(l10n.exportIcsFile),
+                    onTap: () => exportAndroidSubscription(context, ref, id),
+                  ),
+                  ListTile(
+                    title: Text(l10n.unsubscribe),
+                    onTap: () async {
+                      await _subscriptionAction(subscription, 'remove');
+                      if (!context.mounted) return;
+                      final remaining = await ref
+                          .read(webCalSubscriptionServiceProvider)
+                          .listSubscriptions();
+                      if (context.mounted &&
+                          !remaining.any((item) => item.id == id)) {
+                        Navigator.of(context).pop();
+                      }
+                    },
+                  ),
+                ],
+              ),
+      );
+    }
     final allAccounts = ref.watch(accountManagementStreamProvider);
     final accounts = (allAccounts.valueOrNull ?? const <AccountEntity>[])
         .where(
@@ -387,37 +577,6 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
                         ),
                       ],
                       AndroidSettingsCategory.accounts: [
-                        if (widget.notificationAccountId == null)
-                          ListTile(
-                            title: Text(context.l10n.refreshAll),
-                            leading: const SyncActivityIcon(
-                              scope: allSyncScope,
-                              refresh: Icon(Icons.refresh),
-                              warning: Icon(Icons.warning_amber_rounded),
-                              child: Icon(Icons.refresh),
-                            ),
-                            onTap: () => unawaited(_syncAll()),
-                          ),
-                        _Section(
-                          title: context.l10n.addAccount,
-                          children: [
-                            if (_connecting != null)
-                              ListTile(
-                                title: Text(
-                                  context.l10n.cancelAccountConnection,
-                                ),
-                                onTap: () {
-                                  _authorizationCancellation?.cancel();
-                                  setState(() => _connecting = null);
-                                },
-                              ),
-                            _AccountButtons(
-                              connecting: _connecting,
-                              onConnect: (provider) =>
-                                  unawaited(_connect(provider)),
-                            ),
-                          ],
-                        ),
                         _Section(
                           title: context.l10n.accounts,
                           children: [
@@ -450,101 +609,22 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
                                   ),
                                 ),
                               ),
+                            ListTile(
+                              leading: const Icon(Icons.add),
+                              title: Text(context.l10n.addAccount),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => const AndroidSettingsScreen(
+                                    chooseAccountProvider: true,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                         const AndroidContactsSettings(),
-                        _Section(
-                          title: context.l10n.importIcsFile,
-                          children: [
-                            ListTile(
-                              leading: const Icon(Icons.file_open_outlined),
-                              title: Text(context.l10n.importIcsFile),
-                              subtitle: Text(
-                                context.l10n.calendarImportDescription,
-                              ),
-                              onTap: () =>
-                                  unawaited(showAndroidIcsImport(context, ref)),
-                            ),
-                          ],
-                        ),
-                        _Section(
-                          title: context.l10n.calendarSubscriptions,
-                          children: [
-                            ListTile(
-                              leading: const Icon(Icons.add_link),
-                              title: Text(context.l10n.addCalendarSubscription),
-                              subtitle: Text(
-                                context.l10n.calendarSubscriptionsDescription,
-                              ),
-                              onTap: () => unawaited(_addSubscription()),
-                            ),
-                            for (final subscription in subscriptions)
-                              ListTile(
-                                leading: Icon(
-                                  Icons.public,
-                                  color: _subscriptionColor(subscription),
-                                ),
-                                title: Text(subscription.name),
-                                subtitle: Text(
-                                  [
-                                    context.l10n.subscriptionSafeOrigin(
-                                      subscription.safeOrigin,
-                                    ),
-                                    context.l10n.subscriptionReadOnly,
-                                    subscription.lastSuccessfulSyncAtUtc == null
-                                        ? context.l10n.syncNoRecord
-                                        : context.l10n.subscriptionLastRefresh(
-                                            DateFormat.yMd().add_Hm().format(
-                                              subscription
-                                                  .lastSuccessfulSyncAtUtc!
-                                                  .toLocal(),
-                                            ),
-                                          ),
-                                    context.l10n.subscriptionNextRefresh(
-                                      DateFormat.yMd().add_Hm().format(
-                                        subscription.nextRefreshAtUtc.toLocal(),
-                                      ),
-                                    ),
-                                    if (subscription.lastFailureCode != null)
-                                      context.l10n.subscriptionStatusIssue(
-                                        subscription.lastFailureCode!,
-                                      ),
-                                  ].join('\n'),
-                                ),
-                                trailing: PopupMenuButton<String>(
-                                  onSelected: (value) => unawaited(
-                                    _subscriptionAction(subscription, value),
-                                  ),
-                                  itemBuilder: (context) => [
-                                    PopupMenuItem(
-                                      value: 'refresh',
-                                      child: Text(context.l10n.refreshNow),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'color',
-                                      child: Text(
-                                        context.l10n.subscriptionColor,
-                                      ),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'frequency',
-                                      child: Text(
-                                        context.l10n.subscriptionRefreshMode,
-                                      ),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'rename',
-                                      child: Text(context.l10n.rename),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'remove',
-                                      child: Text(context.l10n.unsubscribe),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+                        _subscriptionsOverview(subscriptions),
                       ],
                       AndroidSettingsCategory.schedule: [
                         _Section(
@@ -2013,151 +2093,41 @@ class _AndroidSettingsScreenState extends ConsumerState<AndroidSettingsScreen> {
     }
   }
 
-  Future<void> _addSubscription() async {
-    final url = TextEditingController(),
-        name = TextEditingController(),
-        color = TextEditingController();
-    var mode = WebCalRefreshMode.automatic;
-    String? error;
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) {
-            String? origin;
-            try {
-              origin = normalizeWebCalUri(url.text).safeOrigin.toString();
-            } on FormatException {
-              /* Validate on submission. */
-            }
-            return AlertDialog(
-              title: Text(context.l10n.addCalendarSubscription),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: url,
-                      keyboardType: TextInputType.url,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.subscriptionUrl,
-                        helperText: context.l10n.subscriptionUrlHelp,
-                      ),
-                      onChanged: (_) => setDialogState(() => error = null),
-                    ),
-                    if (origin != null)
-                      Text(context.l10n.subscriptionSafeOrigin(origin)),
-                    TextField(
-                      controller: name,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.subscriptionName,
-                      ),
-                    ),
-                    TextField(
-                      controller: color,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.subscriptionColor,
-                        helperText: context.l10n.subscriptionColorHelp,
-                      ),
-                    ),
-                    DropdownButtonFormField<WebCalRefreshMode>(
-                      initialValue: mode,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.subscriptionRefreshMode,
-                      ),
-                      items: [
-                        for (final value in WebCalRefreshMode.values)
-                          DropdownMenuItem(
-                            value: value,
-                            child: Text(switch (value) {
-                              WebCalRefreshMode.automatic =>
-                                context.l10n.subscriptionAutomatic,
-                              WebCalRefreshMode.hourly =>
-                                context.l10n.subscriptionHourly,
-                              WebCalRefreshMode.sixHours =>
-                                context.l10n.subscriptionSixHours,
-                              WebCalRefreshMode.daily =>
-                                context.l10n.subscriptionDaily,
-                            }),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          mode = value;
-                        }
-                      },
-                    ),
-                    if (error != null)
-                      Text(
-                        error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                  ],
+  Widget _subscriptionsOverview(List<WebCalSubscriptionEntity> subscriptions) =>
+      _Section(
+        title: context.l10n.subscribedCalendars,
+        children: [
+          for (final subscription in subscriptions)
+            ListTile(
+              leading: Icon(
+                Icons.event,
+                color: _subscriptionColor(subscription),
+              ),
+              title: Text(subscription.name),
+              subtitle: Text(
+                [
+                  Uri.tryParse(subscription.safeOrigin)?.host ?? '',
+                  if (subscription.lastFailureCode != null)
+                    context.l10n.accountSyncProblem,
+                ].join(' · '),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      AndroidSettingsScreen(subscriptionId: subscription.id),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(context.l10n.cancel),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    try {
-                      normalizeWebCalUri(url.text);
-                    } on FormatException {
-                      setDialogState(
-                        () => error = context.l10n.subscriptionUrlInvalid,
-                      );
-                      return;
-                    }
-                    if (color.text.trim().isNotEmpty &&
-                        !RegExp(r'^#[0-9a-fA-F]{6}$')
-                            .hasMatch(color.text.trim())) {
-                      setDialogState(
-                        () => error = context.l10n.subscriptionColorInvalid,
-                      );
-                      return;
-                    }
-                    try {
-                      await ref
-                          .read(webCalSubscriptionServiceProvider)
-                          .addSubscription(
-                            subscriptionUrl: url.text,
-                            localName: name.text,
-                            color: color.text.trim().isEmpty
-                                ? null
-                                : color.text.trim(),
-                            refreshMode: mode,
-                          );
-                      if (dialogContext.mounted) {
-                        Navigator.pop(dialogContext);
-                      }
-                    } on Object catch (failure) {
-                      if (context.mounted) {
-                        setDialogState(
-                          () => error = context.l10n
-                              .subscriptionOperationFailed('$failure'),
-                        );
-                      }
-                    }
-                  },
-                  child: Text(context.l10n.addSubscriptionAction),
-                ),
-              ],
-            );
-          },
-        ),
+            ),
+          ListTile(
+            leading: const Icon(Icons.add_link),
+            title: Text('${context.l10n.subscribeToCalendar}…'),
+            onTap: () => unawaited(_addSubscription()),
+          ),
+        ],
       );
-    } finally {
-      url.dispose();
-      name.dispose();
-      color.dispose();
-    }
-  }
+
+  Future<void> _addSubscription() => showAndroidSubscriptionFlow(context, ref);
 
   Future<void> _subscriptionAction(
     WebCalSubscriptionEntity subscription,
@@ -2562,35 +2532,30 @@ class _AccountButtons extends StatelessWidget {
   final ValueChanged<BusyProvider> onConnect;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(12),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _button(
-          context,
-          BusyProvider.nextcloud,
-          context.l10n.addNextcloudAccount,
-        ),
-        _button(context, BusyProvider.caldav, context.l10n.addCalDavAccount),
-        _button(
-          context,
-          BusyProvider.deviceCalendars,
-          context.l10n.deviceCalendars,
-        ),
-        _button(
-          context,
-          BusyProvider.microsoft,
-          context.l10n.addMicrosoftAccount,
-        ),
-        _button(
-          context,
-          BusyProvider.appleICloud,
-          context.l10n.addAppleICloudAccount,
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      _button(
+        context,
+        BusyProvider.nextcloud,
+        context.l10n.addNextcloudAccount,
+      ),
+      _button(context, BusyProvider.caldav, context.l10n.addCalDavAccount),
+      _button(
+        context,
+        BusyProvider.deviceCalendars,
+        context.l10n.deviceCalendars,
+      ),
+      _button(
+        context,
+        BusyProvider.microsoft,
+        context.l10n.addMicrosoftAccount,
+      ),
+      _button(
+        context,
+        BusyProvider.appleICloud,
+        context.l10n.addAppleICloudAccount,
+      ),
+    ],
   );
 
   Widget _button(BuildContext context, BusyProvider provider, String label) =>
@@ -2602,17 +2567,18 @@ class _AccountButtons extends StatelessWidget {
         },
         builder: (context, snapshot) {
           final available = snapshot.data ?? false;
-          return OutlinedButton.icon(
-            onPressed: connecting == null && available
+          return ListTile(
+            onTap: connecting == null && available
                 ? () => onConnect(provider)
                 : null,
-            icon: connecting == provider
+            leading: connecting == provider
                 ? const SizedBox.square(
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : Icon(_providerIcon(provider)),
-            label: Text(label),
+            title: Text(label),
+            trailing: const Icon(Icons.chevron_right),
           );
         },
       );
@@ -2646,9 +2612,6 @@ IconData _providerIcon(BusyProvider provider) => switch (provider) {
   BusyProvider.webCal => Icons.public,
   BusyProvider.caldav => Icons.calendar_month_outlined,
 };
-
-Color _colorFromHex(String value) =>
-    Color(0xff000000 | int.parse(value.replaceFirst('#', ''), radix: 16));
 
 String _scheduleMinuteLabel(BuildContext context, int value) => value == 1440
     ? '24:00'

@@ -1135,7 +1135,7 @@
   "searchSources": "Источники",
   "searchClearFilters": "Сбросить фильтры",
   "searchFiltersAction": "Фильтры",
-  "searchNoSources": "Источники поиска не выбраны",
+  "searchNoSources": "Нет видимых источников",
   "searchClearText": "Очистить текст",
   "windowMinimize": "Свернуть",
   "windowMaximize": "Развернуть",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "В BusyMax импортируйте JSON с данными Google OAuth. Выберите календарь, задачи или оба сервиса, подключитесь и подтвердите доступ в браузере. Чтение контактов включается отдельно в настройках аккаунта.",
   "registrationGoogleAlternativeConfigurations": "Другие варианты настройки",
   "registrationPersonalAccounts": "Чтобы подключить несколько аккаунтов Google, в каждом из них создайте отдельный проект Personal и файл Desktop OAuth JSON. Добавьте каждый аккаунт Google в BusyMax, импортируйте его файл и войдите с аккаунтом создателя проекта.",
-  "registrationPersonalExemptions": "Для Personal mode не нужны проверка OAuth, публикация External и регистрация тестовых пользователей. Семидневный срок действия для External Testing не применяется. Если в Data Access видно предупреждение о проверке, проверьте выбранный проект и тип Personal в Google Auth Platform → Audience."
+  "registrationPersonalExemptions": "Для Personal mode не нужны проверка OAuth, публикация External и регистрация тестовых пользователей. Семидневный срок действия для External Testing не применяется. Если в Data Access видно предупреждение о проверке, проверьте выбранный проект и тип Personal в Google Auth Platform → Audience.",
+  "accountsAndSubscriptions": "Учётные записи и подписки",
+  "contactAccountsHeading": "Учётные записи контактов",
+  "addContactAccount": "Добавить учётную запись контактов",
+  "subscribedCalendars": "Календари по подписке",
+  "subscribeToCalendar": "Подписаться на календарь",
+  "calendarLink": "Ссылка на календарь",
+  "showAllSources": "Показать все",
+  "hideAllSources": "Скрыть все",
+  "generalSection": "Основные",
+  "exportIcsFile": "Экспортировать файл .ics…",
+  "checkCalendarLink": "Проверить ссылку",
+  "subscriptionAutomaticReadOnly": "Календари по подписке обновляются автоматически. Их содержимое доступно только для чтения.",
+  "calendarColorCustom": "Другой цвет…"
 }

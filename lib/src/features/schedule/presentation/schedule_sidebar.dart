@@ -3,6 +3,10 @@ import '../../../schedule/schedule_task_list_actions.dart';
 import '../../../schedule/schedule_provider_links.dart';
 export '../../../schedule/schedule_provider_links.dart';
 import '../../sync/sync_request.dart';
+import '../../settings/presentation/calendar_subscription_settings.dart';
+import '../../settings/presentation/dav_settings_cards.dart';
+import '../../settings/presentation/settings_navigation_row.dart';
+import '../../settings/presentation/task_list_settings_page.dart';
 import '../../sync/linux_sync_feedback.dart';
 import '../../../platform/gtk_animation_settings_service.dart';
 import '../../../l10n/oauth_error_description.dart';
@@ -45,6 +49,7 @@ import '../../accounts/domain/account_collection_creation_capabilities.dart';
 import '../../calendar/data/calendar_repository.dart';
 import '../../connectivity/network_connectivity_service.dart';
 import '../../calendar/presentation/calendar_color_dialog.dart';
+import '../../calendar/presentation/ical_import_flow.dart';
 import '../../sync/sync_auth_error.dart';
 import '../../task_lists/data/task_lists_repository.dart';
 
@@ -65,7 +70,10 @@ class ScheduleSidebar extends ConsumerWidget {
     required this.onYearSelected,
     required this.onWeekSelected,
     this.showEndBorder = true,
+    this.showMiniCalendar = true,
     this.onAddAccount,
+    this.filters,
+    this.activeFilters = 0,
   });
 
   final DateTime selectedDate;
@@ -76,11 +84,15 @@ class ScheduleSidebar extends ConsumerWidget {
   final ValueChanged<DateTime> onYearSelected;
   final ValueChanged<DateTime> onWeekSelected;
   final bool showEndBorder;
+  final bool showMiniCalendar;
   final VoidCallback? onAddAccount;
+  final Widget? filters;
+  final int activeFilters;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(sidebarOrderRegistrationProvider);
+    final settings = ref.watch(appSettingsControllerProvider);
     final inventory = ref.watch(accountsStreamProvider);
     final showAddAccount =
         inventory.hasValue &&
@@ -104,16 +116,18 @@ class ScheduleSidebar extends ConsumerWidget {
       showEndBorder: showEndBorder,
       child: Column(
         children: [
-          MiniCalendar(
-            selectedDate: selectedDate,
-            firstWeekday: firstWeekday,
-            items: items,
-            onSelected: onDateSelected,
-            onMonthSelected: onMonthSelected,
-            onYearSelected: onYearSelected,
-            onWeekSelected: onWeekSelected,
-          ),
-          const Divider(height: 1),
+          if (showMiniCalendar) ...[
+            MiniCalendar(
+              selectedDate: selectedDate,
+              firstWeekday: firstWeekday,
+              items: items,
+              onSelected: onDateSelected,
+              onMonthSelected: onMonthSelected,
+              onYearSelected: onYearSelected,
+              onWeekSelected: onWeekSelected,
+            ),
+            const Divider(height: 1),
+          ],
           Expanded(
             child: ScrollbarTheme(
               // Keep the expanded Yaru scrollbar inside the row margin.
@@ -123,6 +137,32 @@ class ScheduleSidebar extends ConsumerWidget {
                   vertical: BusyMaxSpacing.sm,
                 ),
                 children: [
+                  if (filters != null) ...[
+                    _SidebarSectionHeader(
+                      title: activeFilters == 0
+                          ? context.l10n.searchFiltersAction
+                          : '${context.l10n.searchFiltersAction} · ${MaterialLocalizations.of(context).formatDecimal(activeFilters)}',
+                      expanded: settings.scheduleFiltersExpanded,
+                      onToggle: () => unawaited(
+                        ref
+                            .read(appSettingsControllerProvider.notifier)
+                            .setScheduleFiltersExpanded(
+                              !settings.scheduleFiltersExpanded,
+                            ),
+                      ),
+                    ),
+                    if (settings.scheduleFiltersExpanded) filters!,
+                    const SizedBox(height: BusyMaxSpacing.md),
+                  ],
+                  _SidebarSectionHeader(
+                    title: context.l10n.accounts,
+                    options: _SidebarSectionOptions(
+                      accounts: accounts
+                          .where((account) => !account.isSubscription)
+                          .toList(),
+                      onAdd: onAddAccount,
+                    ),
+                  ),
                   if (showAddAccount)
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -148,18 +188,21 @@ class ScheduleSidebar extends ConsumerWidget {
                   for (final account in accounts.where(
                     (account) => !account.isSubscription,
                   ))
-                    _AccountSourcesGroup(
-                      key: ValueKey(('schedule-account', account.id)),
-                      account: account,
-                      siblingIds: siblingIds,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: BusyMaxSpacing.sm),
+                      child: _AccountSourcesGroup(
+                        key: ValueKey(('schedule-account', account.id)),
+                        account: account,
+                        siblingIds: siblingIds,
+                      ),
                     ),
-                  if (accounts.any((account) => account.isSubscription))
-                    _SubscriptionSourcesGroup(
-                      accounts: [
-                        for (final account in accounts)
-                          if (account.isSubscription) account,
-                      ],
-                    ),
+                  const SizedBox(height: BusyMaxSpacing.md),
+                  _SubscriptionSourcesGroup(
+                    accounts: [
+                      for (final account in accounts)
+                        if (account.isSubscription) account,
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -236,6 +279,10 @@ class _SourceRow extends ConsumerWidget {
                   collectionId: source.davCollectionId!,
                 ),
               );
+            case 'import':
+              unawaited(
+                showIcsImportFlow(context, ref, destinationId: source.id),
+              );
             case 'rename':
               unawaited(_renameCalendar(context, ref, source));
             case 'delete':
@@ -249,6 +296,12 @@ class _SourceRow extends ConsumerWidget {
               value: 'collection-settings',
               label: context.l10n.nextcloudCollectionSettings,
               icon: Icons.settings_outlined,
+            ),
+          if (capabilities.canCreateEvents)
+            BusyMaxMenuEntry(
+              value: 'import',
+              label: '${context.l10n.importIcsFile}…',
+              icon: YaruIcons.document_open,
             ),
           ..._movementEntries(context, source.id, siblingIds),
           BusyMaxMenuEntry(
@@ -518,15 +571,17 @@ class _CompactSourceRow extends StatelessWidget {
     required this.title,
     required this.trailing,
     this.leading,
+    this.subtitle,
+    this.semanticStatus,
   });
 
   final String title;
+  final String? subtitle, semanticStatus;
   final Widget? leading;
   final Widget trailing;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(
         minHeight: BusyMaxSizes.sidebarRowHeight,
@@ -542,11 +597,10 @@ class _CompactSourceRow extends StatelessWidget {
               const SizedBox(width: BusyMaxSpacing.sm),
             ],
             Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge,
+              child: Semantics(
+                label: [title, ?subtitle, ?semanticStatus].join(', '),
+                excludeSemantics: true,
+                child: _SidebarIdentity(title: title, subtitle: subtitle),
               ),
             ),
             const SizedBox(width: BusyMaxSpacing.xs),
@@ -575,12 +629,13 @@ Widget _sidebarVisibilityButton(
 
 Widget _sidebarOptionsTrigger(
   BuildContext context,
-  BusyMaxMenuTriggerDetails trigger,
-) => trigger.anchor(
+  BusyMaxMenuTriggerDetails trigger, {
+  String? label,
+}) => trigger.anchor(
   child: Semantics(
     expanded: trigger.isOpen,
     child: BusyMaxHeaderIconButton(
-      tooltip: context.l10n.options,
+      tooltip: label ?? context.l10n.options,
       iconSize: BusyMaxSizes.sidebarActionIcon,
       fixedSize: const Size.square(BusyMaxSizes.sidebarActionButton),
       icon: const Icon(YaruIcons.view_more),
@@ -610,15 +665,20 @@ class _AccountSourcesGroup extends ConsumerStatefulWidget {
 
 class _AccountSourcesGroupState extends ConsumerState<_AccountSourcesGroup>
     with SingleTickerProviderStateMixin {
-  var _expanded = true;
+  late var _expanded = _initiallyExpanded;
   var _creatingCalendar = false;
   var _creatingTaskList = false;
   late final AnimationController _expansion = AnimationController(
     vsync: this,
     animationBehavior: AnimationBehavior.preserve,
-    value: 1,
+    value: _expanded ? 1 : 0,
   );
   bool _disableAnimations = false;
+
+  bool get _initiallyExpanded => !ref
+      .read(appSettingsControllerProvider)
+      .collapsedScheduleAccounts
+      .contains(widget.account.id);
 
   @override
   void didChangeDependencies() {
@@ -634,8 +694,8 @@ class _AccountSourcesGroupState extends ConsumerState<_AccountSourcesGroup>
   void didUpdateWidget(covariant _AccountSourcesGroup oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.account.id != widget.account.id) {
-      _expanded = true;
-      _expansion.value = 1;
+      _expanded = _initiallyExpanded;
+      _expansion.value = _expanded ? 1 : 0;
     }
   }
 
@@ -714,52 +774,109 @@ class _AccountSourcesGroupState extends ConsumerState<_AccountSourcesGroup>
             widget.siblingIds.length - 1,
       ),
     ];
+    final settings = ref.watch(appSettingsControllerProvider);
+    final sources = !account.calendarsEnabled
+        ? const <CalendarSourceEntity>[]
+        : settings.sidebarOrder.apply(
+            SidebarOrderSection.calendars,
+            calendarSourcesShownInSidebar(
+              ref
+                      .watch(sidebarCalendarSourcesProvider(account.id))
+                      .valueOrNull ??
+                  const [],
+            ),
+            (source) => source.id,
+            accountId: account.id,
+          );
+    final lists = settings.sidebarOrder.apply(
+      SidebarOrderSection.taskLists,
+      (ref.watch(scheduleTaskListsForAccountProvider(account.id)).valueOrNull ??
+              const <TaskListEntity>[])
+          .where((list) => !list.pendingDelete),
+      (list) => list.id,
+      accountId: account.id,
+    );
+    final mixed = mixedDavSidebarCollections(
+      collections:
+          (ref.watch(davCollectionsStreamProvider).valueOrNull ?? const [])
+              .where((collection) => collection.accountId == account.id),
+      calendars: sources,
+      taskLists: lists,
+      journals: journals,
+      settings: settings,
+    );
+    final calendarIds = sources.map((source) => source.id).toList();
+    final taskIds = lists.map((list) => list.id).toList();
+    final journalIds = journals.map((journal) => journal.id).toList();
+    Widget mixedRow(DavSidebarCollection group, List<String> siblings) =>
+        _MixedDavCollectionRow(
+          key: ValueKey(('schedule-collection', group.collection.id)),
+          account: account,
+          group: group,
+          siblings: siblings,
+        );
     final children = Column(
       children: [
-        _AccountCalendarSources(account: account),
-        Builder(
-          builder: (context) {
-            final lists = ref
-                .watch(appSettingsControllerProvider)
-                .sidebarOrder
-                .apply(
-                  SidebarOrderSection.taskLists,
-                  ref
-                          .watch(
-                            scheduleTaskListsForAccountProvider(account.id),
-                          )
-                          .valueOrNull ??
-                      const <TaskListEntity>[],
-                  (list) => list.id,
-                  accountId: account.id,
-                );
-            if (lists.isEmpty) {
-              return BusyMaxActionRow(title: context.l10n.noTaskListsSynced);
-            }
-            return Column(
-              children: [
-                for (final list in lists)
-                  _TaskListScheduleRow(
-                    key: ValueKey((
-                      'schedule-task-list',
-                      list.accountId,
-                      list.id,
-                    )),
-                    account: account,
-                    list: list,
-                    siblingIds: lists.map((list) => list.id).toList(),
-                  ),
-              ],
-            );
-          },
-        ),
-        for (final journal in journals)
-          _JournalScheduleSourceRow(
-            key: ValueKey(('schedule-journal', journal.id)),
-            source: journal,
-            account: account,
-            siblingIds: journals.map((source) => source.id).toList(),
+        if (!account.calendarsEnabled)
+          BusyMaxActionRow(
+            title: context.l10n.calendars,
+            leading: const Icon(YaruIcons.calendar),
+            subtitle: context.l10n.off,
+          )
+        else if (sources.isEmpty &&
+            !mixed.values.any((group) => group.collection.supportsEvents))
+          BusyMaxActionRow(
+            title: context.l10n.noCalendarsSynced,
+            leading: const Icon(YaruIcons.calendar),
           ),
+        for (final source in sources)
+          if (mixed[source.davCollectionId] case final group?)
+            if (group.section == SidebarOrderSection.calendars &&
+                group.itemId == source.id)
+              mixedRow(group, calendarIds)
+            else
+              const SizedBox.shrink()
+          else
+            _SourceRow(
+              key: ValueKey(('schedule-calendar', source.accountId, source.id)),
+              account: account,
+              source: source,
+              siblingIds: calendarIds,
+            ),
+        if (lists.isEmpty &&
+            !mixed.values.any((group) => group.collection.supportsTasks))
+          BusyMaxActionRow(title: context.l10n.noTaskListsSynced),
+        for (final list in lists)
+          if (mixed[list.davCollectionId] case final group?)
+            if (group.section == SidebarOrderSection.taskLists &&
+                group.itemId == list.id)
+              mixedRow(group, taskIds)
+            else
+              const SizedBox.shrink()
+          else
+            _TaskListScheduleRow(
+              key: ValueKey(('schedule-task-list', list.accountId, list.id)),
+              account: account,
+              list: list,
+              siblingIds: taskIds,
+            ),
+        for (final journal in journals)
+          if (mixed[journal.id] case final group?)
+            if (group.section == SidebarOrderSection.journals)
+              mixedRow(group, journalIds)
+            else
+              const SizedBox.shrink()
+          else
+            _JournalScheduleSourceRow(
+              key: ValueKey(('schedule-journal', journal.id)),
+              source: journal,
+              account: account,
+              siblingIds: journalIds,
+            ),
+        for (final group in mixed.values)
+          if (group.section == SidebarOrderSection.journals &&
+              !journalIds.contains(group.itemId))
+            mixedRow(group, const []),
       ],
     );
     return AnimatedBuilder(
@@ -799,6 +916,11 @@ class _AccountSourcesGroupState extends ConsumerState<_AccountSourcesGroup>
 
   void _toggleExpanded() {
     setState(() => _expanded = !_expanded);
+    unawaited(
+      ref
+          .read(appSettingsControllerProvider.notifier)
+          .setAccountExpandedInSchedule(widget.account.id, _expanded),
+    );
     final target = _expanded ? 1.0 : 0.0;
     if (_disableAnimations) {
       _expansion.value = target;
@@ -875,6 +997,249 @@ class _AccountSourcesGroupState extends ConsumerState<_AccountSourcesGroup>
   }
 }
 
+class _SidebarIdentity extends StatelessWidget {
+  const _SidebarIdentity({
+    required this.title,
+    this.subtitle,
+    this.heading = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool heading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: BusyMaxSpacing.xxs,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: heading ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+        if (subtitle != null)
+          Text(
+            subtitle!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SidebarSectionHeader extends StatelessWidget {
+  const _SidebarSectionHeader({
+    required this.title,
+    this.leading,
+    this.expanded,
+    this.onToggle,
+    this.options,
+  });
+
+  final String title;
+  final Widget? leading, options;
+  final bool? expanded;
+  final VoidCallback? onToggle;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.symmetric(
+      horizontal: BusyMaxSpacing.sm,
+    ),
+    child: Row(
+      children: [
+        if (leading != null) ...[
+          const SizedBox(width: BusyMaxSpacing.sm),
+          ExcludeSemantics(child: leading!),
+        ],
+        Expanded(
+          child: InkWell(
+            onTap: onToggle,
+            excludeFromSemantics: true,
+            canRequestFocus: false,
+            child: Semantics(
+              container: true,
+              header: true,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: BusyMaxSpacing.sm,
+                ),
+                child: _SidebarIdentity(title: title, heading: true),
+              ),
+            ),
+          ),
+        ),
+        if (expanded case final bool open)
+          Semantics(
+            expanded: open,
+            child: BusyMaxHeaderIconButton(
+              tooltip: open
+                  ? MaterialLocalizations.of(context).expandedIconTapHint
+                  : MaterialLocalizations.of(context).collapsedIconTapHint,
+              icon: Icon(
+                open
+                    ? Icons.keyboard_arrow_down
+                    : BusyMaxGlyphs.collapsedFor(Directionality.of(context)),
+              ),
+              fixedSize: const Size.square(BusyMaxSizes.sidebarActionButton),
+              onPressed: onToggle,
+            ),
+          ),
+        if (options != null) options!,
+      ],
+    ),
+  );
+}
+
+enum _SectionAction { add, refresh, show, hide, settings }
+
+class _SidebarSectionOptions extends ConsumerWidget {
+  const _SidebarSectionOptions({
+    required this.accounts,
+    this.subscriptions = false,
+    this.subscriptionSources = const [],
+    this.onAdd,
+  });
+
+  final List<AccountEntity> accounts;
+  final bool subscriptions;
+  final List<CalendarSourceEntity> subscriptionSources;
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final settings = ref.watch(appSettingsControllerProvider);
+    final activity = ref.watch(accountSyncActivityProvider);
+    final eligible = accounts.where(
+      (account) =>
+          account.isSyncEligible &&
+          !activity.busy(accountSyncScope(account.id)),
+    );
+    final anyVisible = subscriptions
+        ? subscriptionSources.any(
+            (source) =>
+                source.selected &&
+                settings.isAccountVisibleInSchedule(source.accountId),
+          )
+        : accounts.any(
+            (account) => settings.isAccountVisibleInSchedule(account.id),
+          );
+    final anyHidden = subscriptions
+        ? subscriptionSources.any(
+            (source) =>
+                !source.selected ||
+                !settings.isAccountVisibleInSchedule(source.accountId),
+          )
+        : accounts.any(
+            (account) => !settings.isAccountVisibleInSchedule(account.id),
+          );
+    final section = subscriptions ? l10n.subscribedCalendars : l10n.accounts;
+    final optionsLabel = '$section · ${l10n.options}';
+    return BusyMaxMenuButton<_SectionAction>(
+      key: ValueKey(
+        subscriptions
+            ? 'subscription-section-options'
+            : 'account-section-options',
+      ),
+      tooltip: optionsLabel,
+      triggerBuilder: (context, trigger) =>
+          _sidebarOptionsTrigger(context, trigger, label: optionsLabel),
+      onSelected: (action) async {
+        switch (action) {
+          case _SectionAction.add:
+            if (subscriptions) {
+              await showAddCalendarSubscriptionFlow(context, ref);
+            } else {
+              onAdd?.call();
+            }
+          case _SectionAction.refresh:
+            for (final account in eligible) {
+              if (!context.mounted) break;
+              await refreshFromLinux(
+                context,
+                ref,
+                accountSyncScope(account.id),
+                inspectFailure: false,
+              );
+            }
+          case _SectionAction.show:
+          case _SectionAction.hide:
+            final visible = action == _SectionAction.show;
+            if (subscriptions) {
+              await ref.read(setSubscriptionVisibilityProvider)(
+                subscriptionSources.map(
+                  (source) =>
+                      (sourceId: source.id, accountId: source.accountId),
+                ),
+                visible: visible,
+              );
+            } else {
+              await ref
+                  .read(appSettingsControllerProvider.notifier)
+                  .setAccountsVisibleInSchedule(
+                    accounts.map((account) => account.id),
+                    visible: visible,
+                  );
+            }
+          case _SectionAction.settings:
+            if (context.mounted) {
+              await context.push<void>(
+                subscriptions
+                    ? '/settings?page=accounts&section=subscriptions'
+                    : '/settings?page=accounts',
+              );
+            }
+        }
+      },
+      entries: [
+        BusyMaxMenuEntry(
+          value: _SectionAction.add,
+          label:
+              '${subscriptions ? l10n.subscribeToCalendar : l10n.addAccount}…',
+          icon: YaruIcons.plus,
+          enabled: subscriptions || onAdd != null,
+        ),
+        BusyMaxMenuEntry(
+          value: _SectionAction.refresh,
+          label: l10n.refreshAll,
+          icon: YaruIcons.refresh,
+          enabled: eligible.isNotEmpty,
+        ),
+        BusyMaxMenuEntry(
+          value: _SectionAction.show,
+          label: l10n.showAllSources,
+          icon: YaruIcons.eye,
+          enabled: anyHidden,
+        ),
+        BusyMaxMenuEntry(
+          value: _SectionAction.hide,
+          label: l10n.hideAllSources,
+          icon: Icons.visibility_off_outlined,
+          enabled: anyVisible,
+        ),
+        BusyMaxMenuEntry(
+          value: _SectionAction.settings,
+          label: l10n.settings,
+          icon: YaruIcons.settings,
+          separatorBefore: true,
+        ),
+      ],
+    );
+  }
+}
+
 class _SubscriptionSourcesGroup extends ConsumerWidget {
   const _SubscriptionSourcesGroup({required this.accounts});
 
@@ -891,31 +1256,42 @@ class _SubscriptionSourcesGroup extends ConsumerWidget {
               const <CalendarSourceEntity>[],
           (source) => source.id,
         );
+    final settings = ref.watch(appSettingsControllerProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: BusyMaxSpacing.md,
-            top: BusyMaxSpacing.md,
-            end: BusyMaxSpacing.md,
-            bottom: BusyMaxSpacing.xs,
+        _SidebarSectionHeader(
+          title: context.l10n.subscribedCalendars,
+          leading: const AccountProviderIndicator(
+            provider: BusyProvider.webCal,
           ),
-          child: Text(
-            context.l10n.subscriptions,
-            style: Theme.of(context).textTheme.labelLarge,
+          expanded: settings.subscribedCalendarsExpanded,
+          onToggle: () => unawaited(
+            ref
+                .read(appSettingsControllerProvider.notifier)
+                .setSubscribedCalendarsExpanded(
+                  !settings.subscribedCalendarsExpanded,
+                ),
+          ),
+          options: _SidebarSectionOptions(
+            accounts: accounts,
+            subscriptions: true,
+            subscriptionSources: sources,
           ),
         ),
-        Column(
-          children: [
-            for (final source in sources)
+        if (settings.subscribedCalendarsExpanded)
+          for (final source in sources)
+            if (accounts.any((account) => account.id == source.accountId))
               _SubscriptionSourceRow(
                 key: ValueKey(('subscription-source', source.id)),
                 source: source,
+                address: scheduleAccountSecondaryLabel(
+                  accounts.firstWhere(
+                    (account) => account.id == source.accountId,
+                  ),
+                ),
                 siblingIds: sources.map((source) => source.id).toList(),
               ),
-          ],
-        ),
       ],
     );
   }
@@ -926,7 +1302,10 @@ class _SubscriptionSourceRow extends ConsumerWidget {
     super.key,
     required this.source,
     required this.siblingIds,
+    required this.address,
   });
+
+  final String? address;
 
   final CalendarSourceEntity source;
   final List<String> siblingIds;
@@ -934,7 +1313,9 @@ class _SubscriptionSourceRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return _CompactSourceRow(
-      title: '${source.summary} · ${context.l10n.readOnlySharedCollection}',
+      title: source.summary,
+      subtitle: address,
+      semanticStatus: context.l10n.readOnlySharedCollection,
       leading: _CalendarScheduleVisibilityIcon(
         source: source,
         colorHex: source.backgroundColor,
@@ -966,6 +1347,26 @@ class _SubscriptionSourceRow extends ConsumerWidget {
               unawaited(_renameSubscriptionSource(context, ref, source));
             case 'color':
               unawaited(_colorSubscriptionSource(context, ref, source));
+            case 'export':
+              unawaited(
+                exportCalendarSubscription(
+                  context,
+                  ref,
+                  source.providerCalendarId,
+                ),
+              );
+            case 'settings':
+              unawaited(
+                context.push<void>(
+                  Uri(
+                    path: '/settings',
+                    queryParameters: {
+                      'page': 'accounts',
+                      'subscription': source.providerCalendarId,
+                    },
+                  ).toString(),
+                ),
+              );
             case 'unsubscribe':
               unawaited(_unsubscribeSource(context, ref, source));
           }
@@ -986,6 +1387,16 @@ class _SubscriptionSourceRow extends ConsumerWidget {
             value: 'color',
             label: context.l10n.calendarColor,
             icon: Icons.palette_outlined,
+          ),
+          BusyMaxMenuEntry(
+            value: 'export',
+            label: context.l10n.exportIcsFile,
+            icon: Icons.file_download_outlined,
+          ),
+          BusyMaxMenuEntry(
+            value: 'settings',
+            label: context.l10n.settings,
+            icon: YaruIcons.settings,
           ),
           BusyMaxMenuEntry(
             value: 'unsubscribe',
@@ -1072,7 +1483,7 @@ class _AccountHeaderRow extends ConsumerWidget {
                 ref.watch(gtkAnimationsEnabledProvider).valueOrNull != false,
             buttonBuilder: _sidebarVisibilityButton,
             warningIcon: YaruIcons.warning,
-            icon: _AccountProviderIndicator(
+            icon: AccountProviderIndicator(
               key: ValueKey(('account-provider-indicator', account.id)),
               provider: account.provider,
             ),
@@ -1096,20 +1507,11 @@ class _AccountHeaderRow extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      account.displayLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge,
+                    _SidebarIdentity(
+                      title: account.displayLabel,
+                      subtitle: hasSecondaryLabel ? secondaryLabel : null,
+                      heading: true,
                     ),
-                    if (hasSecondaryLabel)
-                      Text(
-                        secondaryLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: colorScheme.onSurfaceVariant),
-                      ),
                     if (pending > 0)
                       Text(
                         '${context.l10n.nextcloudFederationInvitations} ($pending)',
@@ -1208,38 +1610,6 @@ class _AccountHeaderRow extends ConsumerWidget {
   }
 }
 
-class _AccountProviderIndicator extends StatelessWidget {
-  const _AccountProviderIndicator({super.key, required this.provider});
-
-  static const double _diameter = 16;
-
-  final BusyProvider provider;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox.square(
-      dimension: _diameter,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: theme.colorScheme.surfaceContainerHighest,
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        child: Center(
-          child: Text(
-            scheduleAccountProviderLetter(provider),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 String _accountProviderName(BuildContext context, BusyProvider provider) =>
     switch (provider) {
       BusyProvider.google => context.l10n.googleProvider,
@@ -1251,48 +1621,112 @@ String _accountProviderName(BuildContext context, BusyProvider provider) =>
       BusyProvider.caldav => 'CalDAV',
     };
 
-class _AccountCalendarSources extends ConsumerWidget {
-  const _AccountCalendarSources({required this.account});
+class _MixedDavCollectionRow extends ConsumerWidget {
+  const _MixedDavCollectionRow({
+    super.key,
+    required this.account,
+    required this.group,
+    required this.siblings,
+  });
 
   final AccountEntity account;
+  final DavSidebarCollection group;
+  final List<String> siblings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!account.calendarsEnabled) {
-      return BusyMaxActionRow(
-        title: context.l10n.calendars,
-        leading: const Icon(YaruIcons.calendar),
-        subtitle: context.l10n.off,
-      );
-    }
-
-    final sources = ref
+    final l10n = context.l10n;
+    final collection = group.collection;
+    final scope = davCollectionSyncScope(collection.accountId, collection.id);
+    final visibleAccount = ref
         .watch(appSettingsControllerProvider)
-        .sidebarOrder
-        .apply(
-          SidebarOrderSection.calendars,
-          calendarSourcesShownInSidebar(
-            ref.watch(sidebarCalendarSourcesProvider(account.id)).valueOrNull ??
-                const <CalendarSourceEntity>[],
+        .isAccountVisibleInSchedule(account.id);
+    final color =
+        _colorFromHex(collection.color) ??
+        Theme.of(context).colorScheme.onSurfaceVariant;
+    final types = [
+      if (collection.supportsEvents) l10n.calendarEvents,
+      if (collection.supportsTasks) l10n.tasks,
+      if (collection.supportsJournals) l10n.journals,
+    ].join(', ');
+    return _CompactSourceRow(
+      title: collection.name,
+      semanticStatus: [
+        types,
+        if (collection.readOnly) l10n.readOnlySharedCollection,
+      ].join(', '),
+      leading: ScheduleSidebarVisibilityIcon(
+        scope: scope,
+        label: '${collection.name}, $types',
+        actionLabel: scheduleCollectionVisibilityAction(
+          context,
+          calendar: true,
+          accountVisible: visibleAccount,
+          visible: group.visible,
+        ),
+        visible: visibleAccount && group.visible,
+        color: color,
+        buttonBuilder: _sidebarVisibilityButton,
+        warningIcon: YaruIcons.warning,
+        icon: Icon(YaruIcons.calendar, color: color),
+        onPressed: visibleAccount
+            ? () => ref.read(setDavSidebarVisibilityProvider)(
+                collection,
+                !group.visible,
+              )
+            : null,
+      ),
+      trailing: BusyMaxMenuButton<String>(
+        key: ValueKey(('mixed-collection-options', collection.id)),
+        tooltip: l10n.options,
+        triggerBuilder: _sidebarOptionsTrigger,
+        onSelected: (action) {
+          switch (action) {
+            case 'refresh':
+              unawaited(refreshFromLinux(context, ref, scope));
+            case 'settings':
+              unawaited(openLinuxDavResourceSettings(context, collection));
+            case 'import':
+              unawaited(
+                showIcsImportFlow(context, ref, destinationId: collection.id),
+              );
+            case 'move-up' || 'move-down':
+              _moveSidebarItem(
+                ref,
+                group.section,
+                group.itemId,
+                action,
+                siblings,
+                accountId: account.id,
+              );
+          }
+        },
+        entries: [
+          BusyMaxMenuEntry(
+            value: 'refresh',
+            label: l10n.refreshCollection,
+            icon: YaruIcons.refresh,
+            enabled:
+                account.isSyncEligible &&
+                !ref.watch(accountSyncActivityProvider).busy(scope),
           ),
-          (source) => source.id,
-          accountId: account.id,
-        );
-    return Column(
-      children: [
-        if (sources.isEmpty)
-          BusyMaxActionRow(
-            title: context.l10n.noCalendarsSynced,
-            leading: const Icon(YaruIcons.calendar),
+          if (collection.capabilities.canAttemptCreateEvent ||
+              collection.capabilities.canAttemptCreateTask ||
+              collection.capabilities.canAttemptCreateJournal)
+            BusyMaxMenuEntry(
+              value: 'import',
+              label: '${l10n.importIcsFile}…',
+              icon: YaruIcons.document_open,
+            ),
+          if (siblings.isNotEmpty)
+            ..._movementEntries(context, group.itemId, siblings),
+          BusyMaxMenuEntry(
+            value: 'settings',
+            label: l10n.settings,
+            icon: YaruIcons.settings,
           ),
-        for (final source in sources)
-          _SourceRow(
-            key: ValueKey(('schedule-calendar', source.accountId, source.id)),
-            account: account,
-            source: source,
-            siblingIds: sources.map((source) => source.id).toList(),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1308,6 +1742,7 @@ class _CalendarScheduleVisibilityIcon extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isSubscription = source.provider == BusyProvider.webCal;
     final accountVisible = ref
         .watch(appSettingsControllerProvider)
         .isAccountVisibleInSchedule(source.accountId);
@@ -1315,7 +1750,9 @@ class _CalendarScheduleVisibilityIcon extends ConsumerWidget {
         accountVisible &&
         source.selected &&
         isScheduleCalendarAvailable(source);
-    final actionable = accountVisible && isScheduleCalendarAvailable(source);
+    final actionable =
+        (accountVisible || isSubscription) &&
+        isScheduleCalendarAvailable(source);
     final color =
         _colorFromHex(colorHex) ??
         ScheduleItemStyle.deterministicSourceColor(
@@ -1329,7 +1766,7 @@ class _CalendarScheduleVisibilityIcon extends ConsumerWidget {
       actionLabel: scheduleCollectionVisibilityAction(
         context,
         calendar: true,
-        accountVisible: accountVisible,
+        accountVisible: accountVisible || isSubscription,
         visible: visible,
       ),
       visible: visible,
@@ -1340,9 +1777,13 @@ class _CalendarScheduleVisibilityIcon extends ConsumerWidget {
       icon: Icon(YaruIcons.calendar, size: 16, color: color),
       onPressed: actionable
           ? () => unawaited(
-              ref
-                  .read(calendarRepositoryProvider)
-                  .setSourceSelected(source.id, !visible),
+              isSubscription
+                  ? ref.read(setSubscriptionVisibilityProvider)([
+                      (sourceId: source.id, accountId: source.accountId),
+                    ], visible: !visible)
+                  : ref
+                        .read(calendarRepositoryProvider)
+                        .setSourceSelected(source.id, !visible),
             )
           : null,
     );
@@ -1452,6 +1893,8 @@ class _TaskListScheduleRow extends ConsumerWidget {
                 siblingIds,
                 accountId: account.id,
               );
+            case 'resource-settings':
+              unawaited(openLinuxTaskListSettings(context, list));
             case 'refresh':
               unawaited(
                 refreshFromLinux(
@@ -1488,6 +1931,12 @@ class _TaskListScheduleRow extends ConsumerWidget {
               value: 'collection-settings',
               label: context.l10n.nextcloudCollectionSettings,
               icon: Icons.settings_outlined,
+            ),
+          if (list.davCollectionId == null)
+            BusyMaxMenuEntry(
+              value: 'resource-settings',
+              label: context.l10n.settings,
+              icon: YaruIcons.settings,
             ),
           BusyMaxMenuEntry(
             value: 'refresh',
@@ -2086,13 +2535,11 @@ Future<void> _colorSubscriptionSource(
   WidgetRef ref,
   CalendarSourceEntity source,
 ) async {
-  final color = await showBusyMaxTextPrompt(
+  final color = await showCalendarColorDialog(
     context,
-    title: context.l10n.calendarColor,
-    label: context.l10n.subscriptionColor,
-    actionLabel: context.l10n.save,
-    initialValue: source.backgroundColor,
-    message: context.l10n.subscriptionColorHelp,
+    provider: BusyProvider.webCal,
+    currentBackgroundColor: source.backgroundColor,
+    currentColorId: null,
   );
   if (color == null || !context.mounted) return;
   try {
@@ -2100,7 +2547,7 @@ Future<void> _colorSubscriptionSource(
     if (subscription == null) return;
     await ref
         .read(webCalSubscriptionServiceProvider)
-        .changeSubscriptionColor(subscription.id, color);
+        .changeSubscriptionColor(subscription.id, color.backgroundColor);
   } on Object catch (error) {
     if (context.mounted) _showWebCalError(context, error);
   }

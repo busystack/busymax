@@ -113,11 +113,8 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
   var _selectedDate = DateTime.now();
   var _query = '';
   bool _searchActive = false;
-  bool? _sourcePaneBeforeSearch;
   ScheduleSearchCriteria? _searchCriteria;
-  ScheduleSearchCriteria? _initialSearchCriteria;
   var _firstWeekday = DateTime.monday;
-  ScheduleSourceVisibility? _latestVisibility;
   late ScheduleViewMode _mode;
   var _agendaDays = 30;
   var _agendaTaskLimit = 100;
@@ -174,8 +171,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
             _searchController.clear();
             _query = '';
             _searchActive = false;
-            _searchCriteria = null;
-            _initialSearchCriteria = null;
             _searchFocusNode.unfocus();
             _openDay(command.date ?? DateTime.now());
             _pendingCommand = command;
@@ -202,9 +197,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     if (_firstWeekday == firstWeekday) return;
     _firstWeekday = firstWeekday;
     _searchCriteria = _searchCriteria?.copyWith(firstWeekday: firstWeekday);
-    _initialSearchCriteria = _initialSearchCriteria?.copyWith(
-      firstWeekday: firstWeekday,
-    );
   }
 
   Future<void> _revealPendingCommand() async {
@@ -268,11 +260,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
 
   @override
   Widget build(BuildContext context) {
-    final replacements = ref.watch(taskListIdReplacementsProvider);
-    _searchCriteria = _searchCriteria?.remapTaskLists(replacements);
-    _initialSearchCriteria = _initialSearchCriteria?.remapTaskLists(
-      replacements,
-    );
     final accountsState = ref.watch(accountsStreamProvider);
     _accountInventoryResolved =
         !accountsState.isLoading && !accountsState.hasError;
@@ -313,7 +300,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
       return const ScaffoldPage(content: Center(child: ProgressRing()));
     }
     if (taskLists == null) {
-      _latestVisibility = null;
       return ScaffoldPage(content: _scheduleLoadError(context));
     }
     final settings = ref.watch(appSettingsControllerProvider);
@@ -342,8 +328,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     required ScheduleSourceVisibility visibility,
     bool taskListsUnavailable = false,
   }) {
-    _latestVisibility = visibility;
-    if (_searchActive && _searchCriteria == null) _initializeSearch();
     final settings = ref.read(appSettingsControllerProvider);
     final allCalendars = writableCalendarSources(sources);
     final creationJournal =
@@ -417,29 +401,25 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     final presentationFirstWeekday = _firstWeekday;
     final presentationNavigationIntent = _navigationIntent;
     final presentationMutationIntent = _mutations.current;
-    final searchCriteria = _searchCriteria;
+    final criteria = _searchCriteria ?? _defaultFilters();
+    final effectiveSearch = visibility.applyTo(criteria);
     final searchQuery = _query;
     final coverageRange = _searchActive
-        ? searchCriteria?.range ?? range
-        : range;
-    final effectiveSearch = searchCriteria == null
-        ? null
-        : visibility.maskSearch(searchCriteria);
-    final coverageFilters = _searchActive && effectiveSearch != null
-        ? effectiveSearch.filters(searchQuery)
-        : ScheduleFilters(
-            accountIds: {for (final account in accounts) account.id},
-            sourceIds: visibility.visibleCalendarSourceIds,
-            sourceFilterActive: true,
-          );
+        ? criteria.range
+        : criteria.within(range);
+    final coverageFilters = effectiveSearch.filters(
+      _searchActive ? searchQuery : '',
+      searching: _searchActive,
+    );
     final repository = ref.watch(scheduleRepositoryProvider);
-    final coverageComplete = coverageFilters.requiresCalendarCoverage
+    final coverageComplete =
+        coverageRange != null && coverageFilters.requiresCalendarCoverage
         ? repository.cloudCoverageCompleteFor(
             coverageRange,
             filters: coverageFilters,
           )
         : true;
-    final presentation = _searchActive && effectiveSearch != null
+    final presentation = _searchActive
         ? _buildSearchPresentation(
             future: ref.watch(
               schedulePageProvider(
@@ -481,27 +461,26 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
           constraints.maxWidth,
         );
         final showSourcePane = canShowSourcePane && !_sourcePaneCollapsed;
-        final sourcePane = _searchActive && _searchCriteria != null
-            ? _searchPane(accounts, sources, taskLists)
-            : WindowsScheduleSourcePane(
-                firstWeekday: _firstWeekday,
-                selectedDate: _selectedDate,
-                accounts: accounts,
-                accountInventoryResolved: _accountInventoryResolved,
-                calendarSources: sources,
-                taskLists: taskLists,
-                selectedCalendarSourceIds: {
-                  for (final source in sources)
-                    if (source.selected) source.id,
-                },
-                onDateSelected: _openDay,
-                onCalendarVisibilityChanged: _setCalendarVisible,
-                onTaskListVisibilityChanged: _setTaskListVisible,
-                onAccountSettings: _openAccountSettings,
-                onAddAccount: () =>
-                    unawaited(context.push<void>('/settings?page=accounts')),
-                onSourcesChanged: _reload,
-              );
+        final sourcePane = WindowsScheduleSourcePane(
+          filters: _filtersSection(ref),
+          firstWeekday: _firstWeekday,
+          selectedDate: _selectedDate,
+          accounts: accounts,
+          accountInventoryResolved: _accountInventoryResolved,
+          calendarSources: sources,
+          taskLists: taskLists,
+          selectedCalendarSourceIds: {
+            for (final source in sources)
+              if (source.selected) source.id,
+          },
+          onDateSelected: _openDay,
+          onCalendarVisibilityChanged: _setCalendarVisible,
+          onTaskListVisibilityChanged: _setTaskListVisible,
+          onAccountSettings: _openAccountSettings,
+          onAddAccount: () =>
+              unawaited(context.push<void>('/settings?page=accounts')),
+          onSourcesChanged: _reload,
+        );
         return CallbackShortcuts(
           bindings: {
             BusyMaxShortcutActivators.search: _focusSearch,
@@ -606,7 +585,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                           onPressed: () => unawaited(
                             _showCoverage(
                               () => repository.retryCloudCoverage(
-                                coverageRange,
+                                coverageRange!,
                                 coverageFilters,
                               ),
                             ),
@@ -764,10 +743,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                       children: [
                         SizedBox(
                           width: BusyMaxDimensions.sourcePaneWidth,
-                          child: BusyMaxBinaryPresentation(
-                            alternateActive: _searchActive,
-                            child: sourcePane,
-                          ),
+                          child: sourcePane,
                         ),
                         const Divider(direction: Axis.vertical, size: 1),
                       ],
@@ -905,7 +881,7 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     required Set<String> hiddenAccountIds,
     required TaskListMutationIntent? mutationIntent,
   }) => FutureBuilder<ScheduleAgendaPage>(
-    key: const ValueKey('windows-search-presentation'),
+    key: ValueKey((criteria, query)),
     future: future,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done &&
@@ -1174,27 +1150,19 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     if (mounted) _reload();
   }
 
-  void _initializeSearch() {
-    final visibility = _latestVisibility;
-    if (visibility == null) return;
+  ScheduleSearchCriteria _defaultFilters() {
     final now = DateTime.now();
-    _initialSearchCriteria = ScheduleSearchCriteria(
+    return ScheduleSearchCriteria(
       referenceDate: DateTime(now.year, now.month, now.day),
       firstWeekday: _firstWeekday,
-      sourceIds: visibility.visibleCalendarSourceIds,
-      taskListKeys: visibility.visibleTaskListKeys,
-      journalSourceIds: visibility.visibleJournalSourceIds,
-    ).remapTaskLists(ref.read(taskListIdReplacementsProvider));
-    _searchCriteria = _initialSearchCriteria;
+      sourceIds: const {},
+      taskListKeys: const {},
+    );
   }
 
   void _activateSearch() {
     if (_searchActive) return;
-    setState(() {
-      _sourcePaneBeforeSearch = _sourcePaneCollapsed;
-      _searchActive = true;
-      _initializeSearch();
-    });
+    setState(() => _searchActive = true);
   }
 
   void _searchFocusChanged() {
@@ -1206,43 +1174,58 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     _searchFocusNode.requestFocus();
   }
 
-  Widget _searchPane(
-    List<AccountEntity> accounts,
-    List<CalendarSourceEntity> sources,
-    List<TaskListEntity> taskLists, {
-    VoidCallback? refresh,
-    int? firstWeekday,
-  }) {
-    final currentFirstWeekday = firstWeekday ?? _firstWeekday;
-    final settings = ref.read(appSettingsControllerProvider);
-    return WindowsScheduleSearchPane(
-      value: _searchCriteria!.copyWith(firstWeekday: currentFirstWeekday),
-      accounts: [
-        for (final account in accounts)
-          if (settings.isAccountVisibleInSchedule(account.id)) account,
+  Widget _filtersSection(WidgetRef settingsRef, {VoidCallback? refresh}) {
+    final l10n = AppLocalizations.of(context);
+    final expanded = settingsRef
+        .watch(appSettingsControllerProvider)
+        .scheduleFiltersExpanded;
+    final count = (_searchCriteria ?? _defaultFilters()).activeCount(
+      ScheduleSearchCriteria.allContentTypes,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Button(
+            onPressed: () => settingsRef
+                .read(appSettingsControllerProvider.notifier)
+                .setScheduleFiltersExpanded(!expanded),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    count == 0
+                        ? l10n.searchFiltersAction
+                        : '${l10n.searchFiltersAction} · ${NumberFormat.decimalPattern(l10n.localeName).format(count)}',
+                  ),
+                ),
+                Icon(
+                  expanded ? FluentIcons.chevron_up : FluentIcons.chevron_down,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (expanded) _searchPane(embedded: true, refresh: refresh),
       ],
-      sources: sources,
-      taskLists: taskLists,
-      journalSources:
-          ref.read(scheduleJournalSourcesProvider).valueOrNull ?? const [],
-      onChanged: (value) {
-        setState(
-          () => _searchCriteria = value.copyWith(
-            firstWeekday: currentFirstWeekday,
-          ),
-        );
-        refresh?.call();
-      },
-      onClear: () {
-        setState(
-          () => _searchCriteria = _initialSearchCriteria?.copyWith(
-            firstWeekday: currentFirstWeekday,
-          ),
-        );
-        refresh?.call();
-      },
     );
   }
+
+  Widget _searchPane({VoidCallback? refresh, bool embedded = false}) =>
+      WindowsScheduleSearchPane(
+        value: _searchCriteria ?? _defaultFilters(),
+        searching: _searchActive,
+        embedded: embedded,
+        onChanged: (value) {
+          setState(() => _searchCriteria = value);
+          refresh?.call();
+        },
+        onClear: () {
+          setState(() => _searchCriteria = null);
+          refresh?.call();
+        },
+      );
 
   void _dismissSearch() {
     if (!_searchActive) return;
@@ -1250,10 +1233,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     _searchController.clear();
     setState(() {
       _searchActive = false;
-      _sourcePaneCollapsed = _sourcePaneBeforeSearch ?? _sourcePaneCollapsed;
-      _sourcePaneBeforeSearch = null;
-      _searchCriteria = null;
-      _initialSearchCriteria = null;
       _query = '';
     });
     _searchFocusNode.unfocus();
@@ -1279,27 +1258,26 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     required ScheduleViewMode mode,
     required int agendaTaskLimit,
   }) {
-    final filters = ScheduleFilters(
-      query: '',
-      accountIds: {for (final account in accounts) account.id},
-      sourceIds: visibility.visibleCalendarSourceIds,
-      taskListKeys: visibility.visibleTaskListKeys,
-      journalSourceIds: visibility.visibleJournalSourceIds,
-      sourceFilterActive: true,
-      taskListFilterActive: true,
-      journalSourceFilterActive: true,
-      includeJournals: true,
-      includeCalendarEvents: true,
-      includeTasks: true,
-      taskCompletion: ScheduleTaskCompletion.all,
-      showNoDateTasks: mode == ScheduleViewMode.agenda,
+    final criteria = visibility.applyTo(_searchCriteria ?? _defaultFilters());
+    final effectiveRange = criteria.within(range);
+    if (effectiveRange == null) return Future.value(const []);
+    final filters = criteria.filters(
+      '',
+      searching: false,
+      showNoDateTasks:
+          mode == ScheduleViewMode.agenda && criteria.range == null,
     );
     return ref.watch(
       _windowsScheduleItemsProvider(
         ScheduleQuery(
-          range,
+          effectiveRange,
           filters,
-          agenda: mode == ScheduleViewMode.agenda
+          agenda:
+              mode == ScheduleViewMode.agenda &&
+                  criteria.activeCount(
+                        ScheduleSearchCriteria.allContentTypes,
+                      ) ==
+                      0
               ? (overdue: agendaTaskLimit, noDate: agendaTaskLimit)
               : null,
         ),
@@ -1422,38 +1400,6 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
     required List<CalendarSourceEntity> sources,
     required List<TaskListEntity> taskLists,
   }) {
-    if (_searchActive && _searchCriteria != null) {
-      return showDialog<void>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, update) {
-            final firstWeekday = BusyMaxWeekPreferencesScope.firstWeekdayOf(
-              context,
-            );
-            return ContentDialog(
-              title: Text(AppLocalizations.of(context).searchFilters),
-              content: SizedBox(
-                width: 360,
-                height: math.min(MediaQuery.sizeOf(context).height - 180, 620),
-                child: _searchPane(
-                  accounts,
-                  sources,
-                  taskLists,
-                  firstWeekday: firstWeekday,
-                  refresh: () => update(() {}),
-                ),
-              ),
-              actions: [
-                Button(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(AppLocalizations.of(context).close),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-    }
     final selectedCalendars = {
       for (final source in sources)
         if (source.selected) source.id,
@@ -1467,6 +1413,10 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
             width: 520,
             height: math.min(MediaQuery.sizeOf(context).height - 180, 620),
             child: WindowsScheduleSourcePane(
+              filters: Consumer(
+                builder: (_, ref, _) =>
+                    _filtersSection(ref, refresh: () => setDialogState(() {})),
+              ),
               firstWeekday: BusyMaxWeekPreferencesScope.firstWeekdayOf(context),
               selectedDate: _selectedDate,
               accounts: accounts,
@@ -1565,11 +1515,14 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                   [
                     time,
                     ?(journal?.sourceName ?? item.sourceName),
-                    ?(journal == null
-                        ? item.accountDisplayName
-                        : item.accountDisplayName ??
-                              item.accountEmail ??
-                              item.provider.displayName),
+                    if (item.provider == BusyProvider.webCal)
+                      l10n.readOnlySharedCollection
+                    else
+                      ?(journal == null
+                          ? item.accountDisplayName
+                          : item.accountDisplayName ??
+                                item.accountEmail ??
+                                item.provider.displayName),
                     if (journal != null) ...[
                       ?journal.status(dialogContext),
                       ...journal.descriptions,
@@ -1590,9 +1543,10 @@ class _WindowsSchedulePageState extends ConsumerState<WindowsSchedulePage> {
                   controls: const WindowsJournalControls(),
                   journal: journal?.people,
                 ),
-                if (item is CalendarScheduleItem &&
-                    calendarEventDescription(item).trim().isNotEmpty)
-                  Text.rich(scheduleEventDescriptionSpan(item)),
+                if (item is CalendarScheduleItem)
+                  if (scheduleEventDetailsDescription(item)
+                      case final description?)
+                    Text.rich(description),
                 if (journal != null && item is JournalScheduleItem) ...[
                   if (journal.url case final url?) _associatedUrl(url),
                   if (attachments == null)

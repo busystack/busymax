@@ -3225,7 +3225,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchFiltersAction => 'Filters';
 
   @override
-  String get searchNoSources => 'No search sources selected';
+  String get searchNoSources => 'No sources are visible';
 
   @override
   String get searchClearText => 'Clear text';
@@ -4448,4 +4448,44 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode requires no OAuth verification, External publishing or test-user registration. The seven-day External Testing expiration does not apply. If Data Access shows a verification warning, check the project selector, then open Google Auth Platform → Audience and confirm the user type is Personal.';
+
+  @override
+  String get accountsAndSubscriptions => 'Accounts and Subscriptions';
+
+  @override
+  String get contactAccountsHeading => 'Contact Accounts';
+
+  @override
+  String get addContactAccount => 'Add Contact Account';
+
+  @override
+  String get subscribedCalendars => 'Subscribed Calendars';
+
+  @override
+  String get subscribeToCalendar => 'Subscribe to Calendar';
+
+  @override
+  String get calendarLink => 'Calendar link';
+
+  @override
+  String get showAllSources => 'Show all';
+
+  @override
+  String get hideAllSources => 'Hide all';
+
+  @override
+  String get generalSection => 'General';
+
+  @override
+  String get exportIcsFile => 'Export .ics file…';
+
+  @override
+  String get checkCalendarLink => 'Check link';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Subscribed calendars update automatically. Their contents are read-only.';
+
+  @override
+  String get calendarColorCustom => 'Custom color…';
 }

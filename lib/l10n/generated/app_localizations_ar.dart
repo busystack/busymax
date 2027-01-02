@@ -3255,7 +3255,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get searchFiltersAction => 'عوامل التصفية';
 
   @override
-  String get searchNoSources => 'لم يتم تحديد مصادر للبحث';
+  String get searchNoSources => 'لا توجد مصادر ظاهرة';
 
   @override
   String get searchClearText => 'مسح النص';
@@ -4471,4 +4471,44 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'لا يتطلب Personal mode التحقق من OAuth أو نشر External أو تسجيل مستخدمين تجريبيين. لا تنطبق مهلة السبعة أيام الخاصة باختبار External. إذا عرض Data Access تحذير التحقق، فتحقق من المشروع المحدد ثم افتح Google Auth Platform → Audience وتأكد من أن نوع المستخدم Personal.';
+
+  @override
+  String get accountsAndSubscriptions => 'الحسابات والاشتراكات';
+
+  @override
+  String get contactAccountsHeading => 'حسابات جهات الاتصال';
+
+  @override
+  String get addContactAccount => 'أضف حساب جهات اتصال';
+
+  @override
+  String get subscribedCalendars => 'التقاويم المُشترك بها';
+
+  @override
+  String get subscribeToCalendar => 'اشترك في تقويم';
+
+  @override
+  String get calendarLink => 'رابط التقويم';
+
+  @override
+  String get showAllSources => 'أظهر الكل';
+
+  @override
+  String get hideAllSources => 'أخفِ الكل';
+
+  @override
+  String get generalSection => 'عام';
+
+  @override
+  String get exportIcsFile => 'صدّر ملف ‎.ics…';
+
+  @override
+  String get checkCalendarLink => 'تحقّق من الرابط';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'تُحدّث التقاويم المُشترك بها تلقائيًا. محتوياتها للقراءة فقط.';
+
+  @override
+  String get calendarColorCustom => 'لون مخصّص…';
 }

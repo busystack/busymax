@@ -79,14 +79,12 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
   bool _searching = false;
   bool _sidebarVisible = true;
   bool _persistentSourcesAvailable = false;
-  bool _searchFiltersVisible = true;
   bool _allTaskLists = false;
   TaskListEntity? _creationTaskList;
   String _query = '';
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   ScheduleSearchCriteria? _searchCriteria;
-  ScheduleSearchCriteria? _initialSearchCriteria;
   var _searchFirstWeekday = DateTime.monday;
   var _searchRequestGeneration = 0;
   var _navigationGeneration = 0;
@@ -119,9 +117,6 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     }
     _searchFirstWeekday = firstWeekday;
     _searchCriteria = _searchCriteria?.copyWith(firstWeekday: firstWeekday);
-    _initialSearchCriteria = _initialSearchCriteria?.copyWith(
-      firstWeekday: firstWeekday,
-    );
   }
 
   @override
@@ -147,26 +142,15 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
 
   @override
   Widget build(BuildContext context) {
-    final replacements = ref.watch(taskListIdReplacementsProvider);
-    _searchCriteria = _searchCriteria?.remapTaskLists(replacements);
-    _initialSearchCriteria = _initialSearchCriteria?.remapTaskLists(
-      replacements,
-    );
     final settings = ref.watch(appSettingsControllerProvider);
-    if (_allTaskLists && _searchCriteria != null) {
-      final lists = ref.watch(scheduleTaskListsProvider).valueOrNull;
-      if (lists != null) {
-        _searchCriteria = _searchCriteria!.copyWith(
-          taskListKeys: {
-            for (final list in lists)
-              ScheduleTaskListKey(
-                accountId: list.accountId,
-                taskListId: list.id,
-              ),
-          },
-        );
-      }
-    }
+    final filters = _filters;
+    final taskList = switch (_creationTaskList) {
+      final list? => ScheduleTaskListKey(
+        accountId: list.accountId,
+        taskListId: list.id,
+      ),
+      null => null,
+    };
     ref.listen(androidWorkspaceRequestProvider, (_, request) {
       if (request != null) {
         unawaited(_openWorkspaceRequest(request));
@@ -178,7 +162,9 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         anchor: DateTime(_anchor.year, _anchor.month, _anchor.day),
         mode: mode,
         query: _query,
-        search: _searching ? _searchCriteria : null,
+        filters: filters,
+        searching: _searching,
+        taskList: taskList,
         firstWeekday: androidFirstWeekday(context),
         agendaDays: _agendaDays,
         overdueLimit: _overdueLimit,
@@ -222,13 +208,14 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         items = items.copyWithPrevious(AsyncData(_cachedAgendaPage!.items));
       }
     }
-    final searchCriteria = _searchCriteria;
-    if (_searching && searchCriteria != null) {
-      if (_cachedSearchCriteria != searchCriteria ||
+    final effectiveSearch = visibility.applyTo(filters, taskList: taskList);
+    if (_searching) {
+      if (_cachedSearchCriteria != effectiveSearch ||
           _cachedSearchQuery != _query) {
         _cachedSearchItems = null;
-        _cachedSearchCriteria = searchCriteria;
+        _cachedSearchCriteria = effectiveSearch;
         _cachedSearchQuery = _query;
+        if (items.isLoading) items = const AsyncLoading();
       }
       if (items.hasValue) {
         _cachedSearchItems = items.requireValue;
@@ -244,36 +231,30 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
         ],
       );
     }
-    final effectiveSearch = searchCriteria == null
-        ? null
-        : visibility.maskSearch(searchCriteria);
-    final displayedRange =
-        searchCriteria?.range ??
-        (mode == ScheduleViewMode.agenda
-            ? ScheduleRange.days(DateTime.now(), count: _agendaDays)
-            : androidRangeFor(
-                DateTime(_anchor.year, _anchor.month, _anchor.day),
-                mode,
-                firstWeekday: androidFirstWeekday(context),
-              ));
-    final coverageFilters = _searching && effectiveSearch != null
-        ? effectiveSearch.filters(_query)
-        : ScheduleFilters(
-            sourceIds: visibility.visibleCalendarSourceIds,
-            sourceFilterActive: true,
+    final displayedRange = mode == ScheduleViewMode.agenda
+        ? ScheduleRange.days(DateTime.now(), count: _agendaDays)
+        : androidRangeFor(
+            DateTime(_anchor.year, _anchor.month, _anchor.day),
+            mode,
+            firstWeekday: androidFirstWeekday(context),
           );
+    final coverageRange = _searching
+        ? filters.range
+        : filters.within(displayedRange);
+    final coverageFilters = effectiveSearch.filters(
+      _searching ? _query : '',
+      searching: _searching,
+    );
     final bool? coverageComplete =
         _notificationDate == null &&
             items.hasValue &&
+            coverageRange != null &&
             coverageFilters.requiresCalendarCoverage
         ? ref
               .read(scheduleRepositoryProvider)
-              .cloudCoverageCompleteFor(
-                displayedRange,
-                filters: coverageFilters,
-              )
+              .cloudCoverageCompleteFor(coverageRange, filters: coverageFilters)
         : true;
-    final presentation = _searching && effectiveSearch != null
+    final presentation = _searching
         ? _buildSearchPresentation(
             items: items,
             criteria: effectiveSearch,
@@ -286,7 +267,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             agendaPage: page.valueOrNull ?? _cachedAgendaPage,
             coverageComplete: coverageComplete,
           );
-    final coverageWarning = coverageComplete == false
+    final coverageWarning = coverageComplete == false && coverageRange != null
         ? IconButton(
             key: const ValueKey('schedule-coverage-warning'),
             tooltip: context.l10n.scheduleCoverageWarning,
@@ -296,7 +277,7 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                 context,
                 () => ref
                     .read(scheduleRepositoryProvider)
-                    .retryCloudCoverage(displayedRange, coverageFilters),
+                    .retryCloudCoverage(coverageRange, coverageFilters),
                 openSettings: () => unawaited(
                   Navigator.of(context).push<void>(
                     MaterialPageRoute(
@@ -320,21 +301,11 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
       child: Scaffold(
         appBar: AppBar(
           leading: IconButton(
-            tooltip: _searching
-                ? context.l10n.searchFiltersAction
-                : context.l10n.collectionSettings,
+            tooltip: context.l10n.collectionSettings,
             icon: const Icon(Icons.view_sidebar_outlined),
             onPressed: () {
               if (_persistentSourcesAvailable) {
-                setState(() {
-                  if (_searching) {
-                    _searchFiltersVisible = !_searchFiltersVisible;
-                  } else {
-                    _sidebarVisible = !_sidebarVisible;
-                  }
-                });
-              } else if (_searching) {
-                _showSearchFilters();
+                setState(() => _sidebarVisible = !_sidebarVisible);
               } else {
                 _showSources(context);
               }
@@ -412,6 +383,12 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                 ),
                 onPressed: () => unawaited(_refreshWorkspace()),
               ),
+            if (_searching)
+              IconButton(
+                tooltip: context.l10n.searchFiltersAction,
+                icon: const Icon(Icons.tune),
+                onPressed: _showFilters,
+              ),
             PopupMenuButton<String>(
               key: const ValueKey('android-workspace-menu'),
               tooltip: context.l10n.options,
@@ -427,6 +404,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                 switch (value) {
                   case 'refresh':
                     await _refreshWorkspace();
+                  case 'import-ics':
+                    await showAndroidIcsImport(context, ref);
                   case 'settings':
                     if (context.mounted) {
                       await Navigator.of(context).push<void>(
@@ -462,6 +441,10 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
                     child: Text(context.l10n.refreshAll),
                   ),
                 PopupMenuItem(
+                  value: 'import-ics',
+                  child: Text('${context.l10n.importIcsFile}…'),
+                ),
+                PopupMenuItem(
                   value: 'settings',
                   child: Text(context.l10n.settings),
                 ),
@@ -486,17 +469,11 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             _persistentSourcesAvailable =
                 constraints.maxWidth >= 980 &&
                 constraints.maxHeight >=
-                    (_searching
-                        ? 240
-                        : miniCalendarPreferredHeight(context, 320) + 220);
+                    miniCalendarPreferredHeight(context, 320) + 220;
             return Row(
               children: [
-                if (_persistentSourcesAvailable &&
-                    (_searching ? _searchFiltersVisible : _sidebarVisible)) ...[
-                  SizedBox(
-                    width: 320,
-                    child: _searching ? _searchFilterPanel() : _sourcesPane(),
-                  ),
+                if (_persistentSourcesAvailable && _sidebarVisible) ...[
+                  SizedBox(width: 320, child: _sourcesPane()),
                   const VerticalDivider(width: 1),
                 ],
                 Expanded(
@@ -705,7 +682,9 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
             child: _Message(
               icon: Icons.error_outline,
               title:
-                  criteria.type == ScheduleSearchType.tasks ||
+                  (!criteria.includesEvents &&
+                          criteria.includesTasks &&
+                          !criteria.includesJournals) ||
                       ref.watch(scheduleTaskListsProvider).hasError
                   ? context.l10n.collectionsLoadFailed
                   : context.l10n.scheduleUnavailable,
@@ -779,36 +758,10 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
 
   Future<void> _browseTasks({TaskListEntity? list}) async {
     await _openSearch(focus: false);
-    if (!mounted || _searchCriteria == null) {
-      return;
-    }
-    List<TaskListEntity> lists;
-    try {
-      lists = await ref.read(scheduleTaskListsProvider.future);
-    } on Object {
-      lists = ref.read(scheduleTaskListsProvider).valueOrNull ?? const [];
-    }
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     setState(() {
       _allTaskLists = list == null;
       _creationTaskList = list;
-      _searchCriteria = _searchCriteria!.copyWith(
-        type: ScheduleSearchType.tasks,
-        date: ScheduleSearchDate.any,
-        taskListKeys: {
-          for (final candidate in lists)
-            if (list == null ||
-                (candidate.accountId == list.accountId &&
-                    candidate.id == list.id))
-              ScheduleTaskListKey(
-                accountId: candidate.accountId,
-                taskListId: candidate.id,
-              ),
-        },
-      );
-      _initialSearchCriteria = _searchCriteria;
     });
     _searchFocusNode.unfocus();
   }
@@ -897,41 +850,8 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
 
   Future<void> _openSearch({bool focus = true}) async {
     final generation = ++_searchRequestGeneration;
-    List<CalendarSourceEntity> sources;
-    List<TaskListEntity> lists;
-    try {
-      sources = await ref.read(calendarSourcesStreamProvider.future);
-    } on Object {
-      sources = ref.read(calendarSourcesStreamProvider).valueOrNull ?? const [];
-    }
-    try {
-      lists = await ref.read(scheduleTaskListsProvider.future);
-    } on Object {
-      lists = ref.read(scheduleTaskListsProvider).valueOrNull ?? const [];
-    }
-    if (!mounted || generation != _searchRequestGeneration) {
-      return;
-    }
-    final visibility = ScheduleSourceVisibility.fromSources(
-      calendarSources: sources,
-      taskLists: lists,
-      journals:
-          ref.read(scheduleJournalSourcesProvider).valueOrNull ?? const [],
-      settings: ref.read(appSettingsControllerProvider),
-    );
-    final now = DateTime.now();
     setState(() {
-      if (!_searching) {
-        _searchAnchor = _anchor;
-      }
-      _initialSearchCriteria = ScheduleSearchCriteria(
-        referenceDate: DateTime(now.year, now.month, now.day),
-        firstWeekday: androidFirstWeekday(context),
-        sourceIds: visibility.visibleCalendarSourceIds,
-        taskListKeys: visibility.visibleTaskListKeys,
-        journalSourceIds: visibility.visibleJournalSourceIds,
-      ).remapTaskLists(ref.read(taskListIdReplacementsProvider));
-      _searchCriteria = _initialSearchCriteria;
+      if (!_searching) _searchAnchor = _anchor;
       _searching = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -956,8 +876,6 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
       _notificationDate = null;
       _allTaskLists = false;
       _creationTaskList = null;
-      _searchCriteria = null;
-      _initialSearchCriteria = null;
       _query = '';
       _searchController.clear();
     });
@@ -965,29 +883,68 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
 
   Future<void> _refreshWorkspace() => refreshAndroidAccounts(context, ref);
 
-  Widget _searchFilterPanel() => AndroidScheduleSearchFilters(
-    value: _searchCriteria!,
-    accounts: _searchAccounts(
-      ref.watch(accountsStreamProvider).valueOrNull ?? const [],
-    ),
-    sources: ref.watch(calendarSourcesStreamProvider).valueOrNull ?? const [],
-    taskLists: ref.watch(scheduleTaskListsProvider).valueOrNull ?? const [],
-    journalSources:
-        ref.watch(scheduleJournalSourcesProvider).valueOrNull ?? const [],
-    onChanged: (value) => setState(() {
-      _notificationDate = null;
-      _allTaskLists = false;
-      _searchCriteria = value;
-    }),
-    onClear: () => setState(() => _searchCriteria = _initialSearchCriteria),
-  );
+  ScheduleSearchCriteria get _filters {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final criteria =
+        _searchCriteria ??
+        ScheduleSearchCriteria(
+          referenceDate: today,
+          firstWeekday: androidFirstWeekday(context),
+          sourceIds: const {},
+          taskListKeys: const {},
+        );
+    if (_allTaskLists || _creationTaskList != null) {
+      return criteria.copyWith(type: ScheduleSearchType.tasks);
+    }
+    return criteria.copyWith(referenceDate: today);
+  }
 
-  List<AccountEntity> _searchAccounts(List<AccountEntity> accounts) {
-    final settings = ref.read(appSettingsControllerProvider);
-    return [
-      for (final account in accounts)
-        if (settings.isAccountVisibleInSchedule(account.id)) account,
-    ];
+  Widget _searchFilterPanel({bool embedded = false, VoidCallback? refresh}) =>
+      AndroidScheduleSearchFilters(
+        value: _filters,
+        searching: _searching,
+        embedded: embedded,
+        onChanged: (value) {
+          setState(() {
+            _notificationDate = null;
+            _allTaskLists = false;
+            _creationTaskList = null;
+            _searchCriteria = value.copyWith(
+              firstWeekday: androidFirstWeekday(context),
+            );
+          });
+          refresh?.call();
+        },
+        onClear: () {
+          setState(() => _searchCriteria = null);
+          refresh?.call();
+        },
+      );
+
+  Widget _filtersSection({VoidCallback? refresh}) {
+    final expanded = ref
+        .watch(appSettingsControllerProvider)
+        .scheduleFiltersExpanded;
+    final count = _filters.activeCount(ScheduleSearchCriteria.allContentTypes);
+    return Column(
+      children: [
+        ListTile(
+          title: Text(
+            count == 0
+                ? context.l10n.searchFiltersAction
+                : '${context.l10n.searchFiltersAction} · ${MaterialLocalizations.of(context).formatDecimal(count)}',
+          ),
+          trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+          onTap: () async {
+            await ref
+                .read(appSettingsControllerProvider.notifier)
+                .setScheduleFiltersExpanded(!expanded);
+            refresh?.call();
+          },
+        ),
+        if (expanded) _searchFilterPanel(embedded: true, refresh: refresh),
+      ],
+    );
   }
 
   Widget _navigationRow(
@@ -1101,66 +1058,26 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     });
   }
 
-  Future<void> _showSearchFilters() async {
-    if (_searchCriteria == null) {
-      return;
-    }
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) {
-          final firstWeekday = androidFirstWeekday(context);
-          return SafeArea(
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: SizedBox(
-                height: MediaQuery.sizeOf(context).height * .8,
-                child: AndroidScheduleSearchFilters(
-                  value: _searchCriteria!.copyWith(firstWeekday: firstWeekday),
-                  accounts: _searchAccounts(
-                    ref.read(accountsStreamProvider).valueOrNull ?? const [],
-                  ),
-                  sources:
-                      ref.read(calendarSourcesStreamProvider).valueOrNull ??
-                      const [],
-                  taskLists:
-                      ref.read(scheduleTaskListsProvider).valueOrNull ??
-                      const [],
-                  journalSources:
-                      ref.read(scheduleJournalSourcesProvider).valueOrNull ??
-                      const [],
-                  onChanged: (value) {
-                    setState(() {
-                      _notificationDate = null;
-                      _allTaskLists = false;
-                      _searchCriteria = value.copyWith(
-                        firstWeekday: androidFirstWeekday(context),
-                      );
-                    });
-                    update(() {});
-                  },
-                  onClear: () {
-                    setState(
-                      () => _searchCriteria = _initialSearchCriteria?.copyWith(
-                        firstWeekday: androidFirstWeekday(context),
-                      ),
-                    );
-                    update(() {});
-                  },
-                ),
-              ),
-            ),
-          );
-        },
+  Future<void> _showFilters() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(sheet).height * .8,
+        child: StatefulBuilder(
+          builder: (context, update) =>
+              _searchFilterPanel(refresh: () => update(() {})),
+        ),
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _sourcesPane({bool dismissOnNavigate = false}) => AndroidSourcesPane(
+  Widget _sourcesPane({
+    bool dismissOnNavigate = false,
+    VoidCallback? refresh,
+  }) => AndroidSourcesPane(
+    filters: _filtersSection(refresh: refresh),
     compact: dismissOnNavigate,
     selectedDate: _anchor,
     onJournalAction: (action, sourceId, accountId) async {
@@ -1205,11 +1122,21 @@ class _AndroidScheduleScreenState extends ConsumerState<AndroidScheduleScreen>
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (_) => SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .88,
-        child: _sourcesPane(dismissOnNavigate: true),
-      ),
+    builder: (_) => Consumer(
+      builder: (context, ref, child) {
+        ref.watch(appSettingsControllerProvider);
+        return StatefulBuilder(
+          builder: (context, update) => SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * .88,
+              child: _sourcesPane(
+                dismissOnNavigate: true,
+                refresh: () => update(() {}),
+              ),
+            ),
+          ),
+        );
+      },
     ),
   );
 

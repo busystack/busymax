@@ -3074,7 +3074,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchFiltersAction => '筛选';
 
   @override
-  String get searchNoSources => '未选择搜索来源';
+  String get searchNoSources => '没有可见来源';
 
   @override
   String get searchClearText => '清除文字';
@@ -4228,6 +4228,45 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode 无需 OAuth 验证、External 发布或注册测试用户。External Testing 的七天有效期不适用。如果 Data Access 显示验证警告，请先核对所选项目，然后在 Google Auth Platform → Audience 确认用户类型为 Personal。';
+
+  @override
+  String get accountsAndSubscriptions => '账号与订阅';
+
+  @override
+  String get contactAccountsHeading => '联系人账号';
+
+  @override
+  String get addContactAccount => '添加联系人账号';
+
+  @override
+  String get subscribedCalendars => '已订阅日历';
+
+  @override
+  String get subscribeToCalendar => '订阅日历';
+
+  @override
+  String get calendarLink => '日历链接';
+
+  @override
+  String get showAllSources => '全部显示';
+
+  @override
+  String get hideAllSources => '全部隐藏';
+
+  @override
+  String get generalSection => '常规';
+
+  @override
+  String get exportIcsFile => '导出 .ics 文件…';
+
+  @override
+  String get checkCalendarLink => '检查链接';
+
+  @override
+  String get subscriptionAutomaticReadOnly => '已订阅日历会自动更新，其内容为只读。';
+
+  @override
+  String get calendarColorCustom => '自定义颜色…';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -7293,7 +7332,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get searchFiltersAction => '筛选';
 
   @override
-  String get searchNoSources => '未选择搜索来源';
+  String get searchNoSources => '没有可见来源';
 
   @override
   String get searchClearText => '清除文字';
@@ -8447,6 +8486,45 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode 无需 OAuth 验证、External 发布或注册测试用户。External Testing 的七天有效期不适用。如果 Data Access 显示验证警告，请先核对所选项目，然后在 Google Auth Platform → Audience 确认用户类型为 Personal。';
+
+  @override
+  String get accountsAndSubscriptions => '账号与订阅';
+
+  @override
+  String get contactAccountsHeading => '联系人账号';
+
+  @override
+  String get addContactAccount => '添加联系人账号';
+
+  @override
+  String get subscribedCalendars => '已订阅日历';
+
+  @override
+  String get subscribeToCalendar => '订阅日历';
+
+  @override
+  String get calendarLink => '日历链接';
+
+  @override
+  String get showAllSources => '全部显示';
+
+  @override
+  String get hideAllSources => '全部隐藏';
+
+  @override
+  String get generalSection => '常规';
+
+  @override
+  String get exportIcsFile => '导出 .ics 文件…';
+
+  @override
+  String get checkCalendarLink => '检查链接';
+
+  @override
+  String get subscriptionAutomaticReadOnly => '已订阅日历会自动更新，其内容为只读。';
+
+  @override
+  String get calendarColorCustom => '自定义颜色…';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -11513,7 +11591,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get searchFiltersAction => '篩選';
 
   @override
-  String get searchNoSources => '未選取搜尋來源';
+  String get searchNoSources => '沒有可見來源';
 
   @override
   String get searchClearText => '清除文字';
@@ -12667,4 +12745,43 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode 無須 OAuth 驗證、External 發布或註冊測試使用者。External Testing 的七天到期限制不適用。如果 Data Access 顯示驗證警告，請核對所選專案，再於 Google Auth Platform → Audience 確認使用者類型為 Personal。';
+
+  @override
+  String get accountsAndSubscriptions => '帳號與訂閱';
+
+  @override
+  String get contactAccountsHeading => '聯絡人帳號';
+
+  @override
+  String get addContactAccount => '新增聯絡人帳號';
+
+  @override
+  String get subscribedCalendars => '已訂閱的行事曆';
+
+  @override
+  String get subscribeToCalendar => '訂閱行事曆';
+
+  @override
+  String get calendarLink => '行事曆連結';
+
+  @override
+  String get showAllSources => '顯示全部';
+
+  @override
+  String get hideAllSources => '隱藏全部';
+
+  @override
+  String get generalSection => '一般';
+
+  @override
+  String get exportIcsFile => '匯出 .ics 檔案…';
+
+  @override
+  String get checkCalendarLink => '檢查連結';
+
+  @override
+  String get subscriptionAutomaticReadOnly => '已訂閱的行事曆會自動更新，內容為唯讀。';
+
+  @override
+  String get calendarColorCustom => '自訂色彩…';
 }

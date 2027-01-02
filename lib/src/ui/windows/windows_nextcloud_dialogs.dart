@@ -1,6 +1,9 @@
 import '../../dav/storage/dav_collection_capabilities.dart';
+import '../../calendar_providers/calendar_colors.dart';
+import '../../providers/busy_provider.dart';
 import '../../journal/presentation/journal_pane.dart';
 import 'windows_journal_page.dart';
+import 'windows_calendar_color.dart';
 
 import 'dart:async';
 
@@ -148,6 +151,41 @@ class _WindowsNextcloudCollectionDialogState
     );
   }
 
+  Widget _color(String label) {
+    const property = DavPropertyName(appleIcalNamespace, 'calendar-color');
+    final currentColor = model.values[property];
+    return ListTile(
+      leading: Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: windowsCalendarSwatch(currentColor),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: FluentTheme.of(context).resources.controlStrokeColorDefault,
+          ),
+        ),
+      ),
+      title: Text(label),
+      onPressed: !model.busy && model.state!.collection.canWriteMetadata
+          ? () async {
+              final choice = await showWindowsCalendarColor(
+                context,
+                BusyProvider.nextcloud,
+                label,
+                (choice) =>
+                    calendarColorRgb(choice.backgroundColor) ==
+                    calendarColorRgb(currentColor),
+                currentColor: currentColor,
+              );
+              if (mounted && choice != null) {
+                model.change(property, choice.backgroundColor);
+              }
+            }
+          : null,
+    );
+  }
+
   Widget _check(
     DavPropertyName property,
     String label,
@@ -247,10 +285,7 @@ class _WindowsNextcloudCollectionDialogState
                     const DavPropertyName(davNamespace, 'displayname'),
                     l10n.title,
                   ),
-                  _field(
-                    const DavPropertyName(appleIcalNamespace, 'calendar-color'),
-                    journalOnly ? l10n.journalColor : l10n.calendarColor,
-                  ),
+                  _color(journalOnly ? l10n.journalColor : l10n.calendarColor),
                   _field(
                     const DavPropertyName(appleIcalNamespace, 'calendar-order'),
                     l10n.nextcloudServerOrder,

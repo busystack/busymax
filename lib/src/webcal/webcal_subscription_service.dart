@@ -19,6 +19,7 @@ import '../ical/ical_event_projection.dart';
 import '../ical/ical_ingestion.dart';
 import '../providers/busy_provider.dart';
 import 'webcal_http_client.dart';
+import 'webcal_metadata.dart';
 import 'webcal_uri.dart';
 
 const webCalParserVersion = 1;
@@ -57,12 +58,16 @@ final class WebCalSubscriptionEntity {
     required this.lastFailureCode,
     required this.lastFailureHttpStatus,
     required this.consecutiveFailureCount,
+    this.description,
+    this.selected = true,
   });
 
   final String id;
   final String accountId;
   final String calendarSourceId;
   final String name;
+  final String? description;
+  final bool selected;
   final String? color;
   final String safeOrigin;
   final WebCalRefreshMode refreshMode;
@@ -81,6 +86,22 @@ final class WebCalSubscriptionException implements Exception {
 
   @override
   String toString() => 'WebCalSubscriptionException($code)';
+}
+
+final class WebCalSubscriptionPreview {
+  WebCalSubscriptionPreview._(
+    this._endpoint,
+    this._response,
+    this._candidate,
+    this._languageTag,
+  );
+
+  final NormalizedWebCalUri _endpoint;
+  final WebCalHttpResponse _response;
+  final _PreparedCandidate _candidate;
+  final String _languageTag;
+
+  WebCalMetadata get metadata => _candidate.metadata;
 }
 
 typedef WebCalCheckActivity = Future<SyncDisposition> Function(
@@ -156,11 +177,9 @@ final class WebCalSubscriptionService {
     ];
   }
 
-  Future<String> addSubscription({
-    required String subscriptionUrl,
-    String? localName,
-    String? color,
-    WebCalRefreshMode refreshMode = WebCalRefreshMode.automatic,
+  Future<WebCalSubscriptionPreview> previewSubscription(
+    String subscriptionUrl, {
+    String languageTag = '',
   }) async {
     final normalized = normalizeWebCalUri(subscriptionUrl);
     final duplicate =
@@ -174,16 +193,61 @@ final class WebCalSubscriptionService {
     final response = await _httpTransport.get(normalized.uri);
     final candidate = _prepareAcceptedResponse(
       response,
+      endpoint: normalized,
+      languageTag: languageTag,
       secretValues: {
         normalized.credentialUri,
         normalized.uri.toString(),
         response.finalUri.toString(),
       },
     );
+    return WebCalSubscriptionPreview._(
+      normalized,
+      response,
+      candidate,
+      languageTag,
+    );
+  }
+
+  Future<String> addSubscription({
+    required String subscriptionUrl,
+    String? localName,
+    String? color,
+    WebCalRefreshMode refreshMode = WebCalRefreshMode.automatic,
+    String languageTag = '',
+  }) async => confirmSubscription(
+    await previewSubscription(subscriptionUrl, languageTag: languageTag),
+    localName: localName,
+    color: color,
+    refreshMode: refreshMode,
+  );
+
+  Future<String> confirmSubscription(
+    WebCalSubscriptionPreview preview, {
+    String? localName,
+    String? color,
+    WebCalRefreshMode refreshMode = WebCalRefreshMode.automatic,
+  }) async {
+    final normalized = preview._endpoint;
+    final response = preview._response;
+    final candidate = preview._candidate;
+    final nameOverride = localName?.trim().isNotEmpty == true
+        ? _subscriptionName(localName!)
+        : null;
+    final colorOverride = _normalizedColor(color);
+    final resolvedColor = colorOverride ?? candidate.metadata.color;
+    final metadataState = {
+      'transport': 'webcal',
+      'nameOverride': nameOverride != null,
+      'colorOverride': colorOverride != null,
+      'languageTag': preview._languageTag,
+      if (candidate.metadata.publisherHost case final host?)
+        'publisherHost': host,
+    };
     final subscriptionId = _idFactory();
     final accountId = 'webcal-account-$subscriptionId';
     final sourceId = 'webcal-calendar-$subscriptionId';
-    final name = _subscriptionName(localName);
+    final name = nameOverride ?? candidate.metadata.name;
     final now = _nowUtc();
     final targetFingerprint = webCalUriFingerprint(response.finalUri);
     final secret = WebCalSecretRecord(
@@ -193,6 +257,16 @@ final class WebCalSubscriptionService {
     await _secretStore.saveCredential(accountId, secret);
     try {
       await _database.transaction(() async {
+        final existing =
+            await (_database.select(_database.webCalSubscriptions)..where(
+                  (row) => row.feedFingerprint.equals(normalized.fingerprint),
+                ))
+                .getSingleOrNull();
+        if (existing != null) {
+          throw const WebCalSubscriptionException(
+            'WebCalDuplicateSubscription',
+          );
+        }
         await _database
             .into(_database.accounts)
             .insert(
@@ -227,9 +301,10 @@ final class WebCalSubscriptionService {
                 selected: const Value(true),
                 hidden: const Value(false),
                 readOnly: const Value(true),
-                backgroundColor: Value(_normalizedColor(color)),
+                backgroundColor: Value(resolvedColor),
+                description: Value(candidate.metadata.description),
                 accessRole: const Value('reader'),
-                rawJson: Value(jsonEncode(const {'transport': 'webcal'})),
+                rawJson: Value(jsonEncode(metadataState)),
                 createdAtLocal: now.millisecondsSinceEpoch,
                 updatedAtLocal: now.millisecondsSinceEpoch,
               ),
@@ -280,7 +355,7 @@ final class WebCalSubscriptionService {
           subscriptionId: subscriptionId,
           accountId: accountId,
           sourceId: sourceId,
-          color: _normalizedColor(color),
+          color: resolvedColor,
           projections: candidate.projections,
           now: now,
         );
@@ -476,8 +551,12 @@ final class WebCalSubscriptionService {
         }
         return SyncDisposition.completed;
       }
+      final source = await _source(subscription);
+      final metadataState = _metadataState(source);
       final candidate = _prepareAcceptedResponse(
         response,
+        endpoint: normalizeWebCalUri(secret.normalizedSubscriptionUri),
+        languageTag: metadataState['languageTag'] as String? ?? '',
         secretValues: {
           secret.normalizedSubscriptionUri,
           subscriptionUri.toString(),
@@ -485,19 +564,36 @@ final class WebCalSubscriptionService {
           response.finalUri.toString(),
         },
       );
-      final source =
-          await (_database.select(_database.calendarSources)
-                ..where((row) => row.id.equals(subscription.calendarSourceId)))
-              .getSingle();
+      final name = metadataState['nameOverride'] == false
+          ? candidate.metadata.name
+          : source.summary;
+      final color = metadataState['colorOverride'] == false
+          ? candidate.metadata.color
+          : source.backgroundColor;
+      metadataState.remove('publisherHost');
+      if (candidate.metadata.publisherHost case final host?) {
+        metadataState['publisherHost'] = host;
+      }
       final nextSecret = secret.copyWithValidatorTarget(response.finalUri);
       await _secretStore.saveCredential(subscription.accountId, nextSecret);
       try {
         await _database.transaction(() async {
+          await (_database.update(
+            _database.calendarSources,
+          )..where((row) => row.id.equals(source.id))).write(
+            CalendarSourcesCompanion(
+              summary: Value(name),
+              backgroundColor: Value(color),
+              description: Value(candidate.metadata.description),
+              rawJson: Value(jsonEncode(metadataState)),
+              updatedAtLocal: Value(now.millisecondsSinceEpoch),
+            ),
+          );
           await _replaceEvents(
             subscriptionId: subscription.id,
             accountId: subscription.accountId,
             sourceId: subscription.calendarSourceId,
-            color: source.backgroundColor,
+            color: color,
             projections: candidate.projections,
             now: now,
           );
@@ -555,6 +651,7 @@ final class WebCalSubscriptionService {
           )..where((row) => row.id.equals(subscription.accountId))).write(
             AccountsCompanion(
               authState: const Value(accountAuthStateSignedIn),
+              displayName: Value(name),
               updatedAtUtc: Value(now.toIso8601String()),
             ),
           );
@@ -571,6 +668,48 @@ final class WebCalSubscriptionService {
     }
   }
 
+  Future<CalendarSource> _source(WebCalSubscription subscription) =>
+      (_database.select(_database.calendarSources)
+            ..where((row) => row.id.equals(subscription.calendarSourceId)))
+          .getSingle();
+
+  Map<String, dynamic> _metadataState(CalendarSource source) {
+    final raw = source.rawJson;
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) return decoded;
+      } on FormatException {
+        // Older or externally restored rows may lack metadata provenance.
+      }
+    }
+    return {'transport': 'webcal'};
+  }
+
+  Future<String> exportSnapshot(String subscriptionId) async =>
+      (await _subscription(subscriptionId)).snapshotIcsBody;
+
+  Future<String?> subscriptionLink(String subscriptionId) async {
+    final subscription = await _subscription(subscriptionId);
+    final secret = await _secretStore.readCredential(subscription.accountId);
+    return secret is WebCalSecretRecord
+        ? secret.normalizedSubscriptionUri
+        : null;
+  }
+
+  Future<void> setVisibilityForSubscriptions(
+    Iterable<String> sourceIds, {
+    required bool visible,
+  }) async {
+    if (sourceIds.isEmpty) return;
+    await (_database.update(_database.calendarSources)..where(
+          (row) =>
+              row.id.isIn(sourceIds) &
+              row.provider.equals(BusyProvider.webCal.storageValue),
+        ))
+        .write(CalendarSourcesCompanion(selected: Value(visible)));
+  }
+
   Future<void> renameSubscription(String subscriptionId, String name) {
     final trimmed = _subscriptionName(name);
     return _serializeSubscriptionOperation(
@@ -584,6 +723,8 @@ final class WebCalSubscriptionService {
     String trimmed,
   ) async {
     final subscription = await _subscription(subscriptionId);
+    final metadataState = _metadataState(await _source(subscription))
+      ..['nameOverride'] = true;
     final now = _nowUtc();
     await _database.transaction(() async {
       await (_database.update(
@@ -599,6 +740,7 @@ final class WebCalSubscriptionService {
       )..where((row) => row.id.equals(subscription.calendarSourceId))).write(
         CalendarSourcesCompanion(
           summary: Value(trimmed),
+          rawJson: Value(jsonEncode(metadataState)),
           updatedAtLocal: Value(now.millisecondsSinceEpoch),
         ),
       );
@@ -618,6 +760,8 @@ final class WebCalSubscriptionService {
     String? normalized,
   ) async {
     final subscription = await _subscription(subscriptionId);
+    final metadataState = _metadataState(await _source(subscription))
+      ..['colorOverride'] = true;
     final now = _nowUtc().millisecondsSinceEpoch;
     await _database.transaction(() async {
       await (_database.update(
@@ -625,6 +769,7 @@ final class WebCalSubscriptionService {
       )..where((row) => row.id.equals(subscription.calendarSourceId))).write(
         CalendarSourcesCompanion(
           backgroundColor: Value(normalized),
+          rawJson: Value(jsonEncode(metadataState)),
           updatedAtLocal: Value(now),
         ),
       );
@@ -875,6 +1020,8 @@ final class WebCalSubscriptionService {
   _PreparedCandidate _prepareAcceptedResponse(
     WebCalHttpResponse response, {
     required Iterable<String> secretValues,
+    required NormalizedWebCalUri endpoint,
+    required String languageTag,
   }) {
     if (response.finalUri.scheme != 'https' ||
         response.finalUri.host.isEmpty ||
@@ -893,15 +1040,6 @@ final class WebCalSubscriptionService {
         .first
         .trim()
         .toLowerCase();
-    if (contentType == 'text/html' ||
-        contentType == 'application/json' ||
-        (contentType != null &&
-            contentType.isNotEmpty &&
-            contentType != 'text/calendar' &&
-            contentType != 'text/plain' &&
-            contentType != 'application/octet-stream')) {
-      throw const WebCalSubscriptionException('WebCalContentTypeRejected');
-    }
     final body = response.body!;
     final leading = utf8
         .decode(
@@ -914,7 +1052,11 @@ final class WebCalSubscriptionService {
         leading.startsWith('<html') ||
         leading.startsWith('{') ||
         leading.startsWith('[')) {
-      throw const WebCalSubscriptionException('WebCalContentRejected');
+      throw WebCalSubscriptionException(
+        contentType == 'text/html' || contentType == 'application/json'
+            ? 'WebCalContentTypeRejected'
+            : 'WebCalContentRejected',
+      );
     }
     final originalIngestion = IcalIngestion.parseBytes(
       body,
@@ -929,6 +1071,13 @@ final class WebCalSubscriptionService {
       range: _projectionRange(_nowUtc()),
     );
     return _PreparedCandidate(
+      metadata: WebCalMetadata.fromCalendar(
+        projection.ingestion.document,
+        languageTag: languageTag,
+        endpoint: endpoint,
+        original: originalIngestion.document,
+      ),
+
       ingestion: projection.ingestion,
       projections: projection.projections,
       snapshot: snapshot,
@@ -1090,6 +1239,8 @@ WebCalSubscriptionEntity _entity(
   accountId: subscription.accountId,
   calendarSourceId: subscription.calendarSourceId,
   name: source.summary,
+  description: source.description,
+  selected: source.selected,
   color: source.backgroundColor,
   safeOrigin: subscription.safeOrigin,
   refreshMode: WebCalRefreshModeStorage.parse(subscription.refreshMode),
@@ -1104,6 +1255,7 @@ WebCalSubscriptionEntity _entity(
 
 final class _PreparedCandidate {
   const _PreparedCandidate({
+    required this.metadata,
     required this.ingestion,
     required this.projections,
     required this.snapshot,
@@ -1113,6 +1265,7 @@ final class _PreparedCandidate {
     required this.projectionRangeEndUtc,
   });
 
+  final WebCalMetadata metadata;
   final IcalIngestionResult ingestion;
   final List<ProjectedIcalEvent> projections;
   final String snapshot;
@@ -1156,9 +1309,11 @@ final class _PreparedProjection {
   );
 }
 
-String _subscriptionName(String? value) {
-  final trimmed = value?.trim() ?? '';
-  if (trimmed.isEmpty) return 'Calendar subscription';
+String _subscriptionName(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    throw const WebCalSubscriptionException('WebCalNameRequired');
+  }
   if (trimmed.length > 200) {
     throw const WebCalSubscriptionException('WebCalNameTooLong');
   }
@@ -1194,7 +1349,9 @@ DateTime _nextRefresh(
   };
   final server = serverSeconds == null
       ? Duration.zero
-      : Duration(seconds: serverSeconds);
+      : Duration(
+          seconds: math.min(serverSeconds, const Duration(days: 7).inSeconds),
+        );
   final effective = [
     const Duration(hours: 1),
     selected,

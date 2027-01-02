@@ -257,11 +257,10 @@ String _snippet(String field, List<String> terms) {
 }
 
 String scheduleSearchSourceLabel(ScheduleItem item) {
+  final source = item.sourceName ?? item.provider.displayName;
+  if (item.provider == BusyProvider.webCal) return source;
   final account = item.accountEmail?.trim().isNotEmpty == true
       ? item.accountEmail
       : item.accountDisplayName;
-  return [
-    item.sourceName ?? item.provider.displayName,
-    account ?? item.accountId,
-  ].join(' · ');
+  return '$source · ${account ?? item.accountId}';
 }

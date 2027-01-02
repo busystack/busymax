@@ -4,6 +4,7 @@ import '../../../app/busymax_dialogs.dart';
 import '../../../app/busymax_design.dart';
 import '../../../calendar_providers/calendar_colors.dart';
 import '../../../l10n/l10n.dart';
+import '../../../platform/native_dialog_service.dart';
 import '../../../providers/busy_provider.dart';
 
 Future<CalendarColorChoice?> showCalendarColorDialog(
@@ -44,29 +45,58 @@ class _CalendarColorDialog extends StatefulWidget {
 
 class _CalendarColorDialogState extends State<_CalendarColorDialog> {
   late final List<CalendarColorChoice> _choices;
+  bool _choosingCustom = false;
   CalendarColorChoice? _selected;
 
   @override
   void initState() {
     super.initState();
     _choices = calendarColorChoices(widget.provider);
+    final currentHex = widget.currentBackgroundColor;
     final current = _findChoice(
-      (choice) =>
-          _sameHex(choice.backgroundColor, widget.currentBackgroundColor),
+      (choice) => _sameHex(choice.backgroundColor, currentHex),
     );
+    final custom =
+        current == null &&
+            _supportsCustom &&
+            currentHex != null &&
+            RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(currentHex)
+        ? CalendarColorChoice(
+            providerValue: currentHex,
+            backgroundColor: currentHex,
+          )
+        : null;
     _selected = switch (widget.provider) {
-      BusyProvider.google => current,
+      BusyProvider.google || BusyProvider.webCal => current ?? custom,
       BusyProvider.nextcloud ||
-      BusyProvider.caldav when widget.title != null => current,
+      BusyProvider.caldav when widget.title != null => current ?? custom,
       BusyProvider.microsoft => _findChoice(
         (choice) => choice.providerValue == widget.currentColorId,
       ),
       BusyProvider.appleICloud ||
       BusyProvider.nextcloud ||
       BusyProvider.caldav ||
-      BusyProvider.deviceCalendars ||
-      BusyProvider.webCal => null,
+      BusyProvider.deviceCalendars => null,
     };
+  }
+
+  bool get _supportsCustom => supportsCustomCalendarColor(widget.provider);
+
+  Future<void> _pickCustom() async {
+    setState(() => _choosingCustom = true);
+    final color = await const NativeDialogService().pickColor(
+      title: widget.title ?? context.l10n.calendarColor,
+      initialColor: _selected?.backgroundColor ?? widget.currentBackgroundColor,
+    );
+    if (!mounted) return;
+    setState(() {
+      _choosingCustom = false;
+      if (color != null) {
+        _selected =
+            _findChoice((choice) => _sameHex(choice.backgroundColor, color)) ??
+            CalendarColorChoice(providerValue: color, backgroundColor: color);
+      }
+    });
   }
 
   CalendarColorChoice? _findChoice(
@@ -80,6 +110,11 @@ class _CalendarColorDialogState extends State<_CalendarColorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final current = _selected;
+    final choices = [
+      ..._choices,
+      if (current != null && !_choices.contains(current)) current,
+    ];
     return BusyMaxDialogShell(
       title: widget.title ?? context.l10n.calendarColor,
       maxWidth: 360,
@@ -101,15 +136,21 @@ class _CalendarColorDialogState extends State<_CalendarColorDialog> {
           spacing: BusyMaxSpacing.sm,
           runSpacing: BusyMaxSpacing.sm,
           children: [
-            for (var index = 0; index < _choices.length; index += 1)
+            for (var index = 0; index < choices.length; index += 1)
               _CalendarColorSwatch(
-                choice: _choices[index],
+                choice: choices[index],
                 label: context.l10n.calendarColorOption(index + 1),
-                selected: _selected == _choices[index],
-                onSelected: () => setState(() => _selected = _choices[index]),
+                selected: _selected == choices[index],
+                onSelected: () => setState(() => _selected = choices[index]),
               ),
           ],
         ),
+        if (_supportsCustom)
+          BusyMaxActionRow(
+            title: context.l10n.calendarColorCustom,
+            leading: const Icon(Icons.colorize_outlined),
+            onTap: _choosingCustom ? null : _pickCustom,
+          ),
       ],
     );
   }

@@ -41,20 +41,33 @@ void main() {
       final title = find.widgetWithText(TextFormField, 'Title');
       await pumpUntil(() => title.evaluate().isNotEmpty);
       await tester.enterText(title, 'Unsaved collection name');
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Calendar color'),
-        '#102030',
+      final colorRow = find.widgetWithText(ListTile, 'Calendar color');
+      await tester.ensureVisible(colorRow);
+      await tester.tap(colorRow);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Color 2'));
+      await tester.pumpAndSettle();
+      final swatch = find.descendant(
+        of: colorRow,
+        matching: find.byType(CircleAvatar),
       );
       fixture.failedProperty = 'calendar-color';
       await tester.tap(find.widgetWithText(TextButton, 'Save'));
+      await pumpUntil(
+        () => fixture.requests.any((request) => request.method == 'PROPPATCH'),
+      );
+      await tester.drag(find.byType(ListView).first, const Offset(0, 400));
       await pumpUntil(() => find.text('Retry').evaluate().isNotEmpty);
       expect(find.text('Unsaved collection name'), findsOneWidget);
-      expect(find.text('#102030'), findsOneWidget);
+      expect(
+        tester.widget<CircleAvatar>(swatch).backgroundColor,
+        const Color(0xff1c71d8),
+      );
       final firstWrite = fixture.requests.singleWhere(
         (request) => request.method == 'PROPPATCH',
       );
       expect(firstWrite.body, contains('Unsaved collection name'));
-      expect(firstWrite.body, contains('#102030'));
+      expect(firstWrite.body, contains('#1c71d8'));
 
       fixture.failedProperty = null;
       await tester.tap(find.widgetWithText(TextButton, 'Retry'));
@@ -69,7 +82,10 @@ void main() {
       expect(writes, hasLength(2));
       expect(writes.last.body, firstWrite.body);
       expect(fixture.displayName, 'Unsaved collection name');
-      expect(find.text('#102030'), findsOneWidget);
+      expect(
+        tester.widget<CircleAvatar>(swatch).backgroundColor,
+        const Color(0xff1c71d8),
+      );
       expect(
         tester
             .widget<TextButton>(find.widgetWithText(TextButton, 'Save'))

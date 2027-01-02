@@ -19,6 +19,7 @@ import '../../../dav/presentation/nextcloud_collection_dialog.dart';
 import '../../../dav/storage/dav_settings_repository.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/registration_description.dart';
+import '../../../schedule/schedule_sidebar_sources.dart';
 import '../../../ui/common/nextcloud_certificate_review.dart';
 import '../../../ui/linux/nextcloud_certificate_dialog.dart';
 import '../../../webcal/webcal_subscription_service.dart';
@@ -26,9 +27,6 @@ import '../../accounts/data/accounts_repository.dart';
 import '../../accounts/domain/account_connection_state.dart';
 import '../../calendar/data/calendar_repository.dart';
 import '../../calendar/data/cloud_calendar_sharing_service.dart';
-import '../../sync/linux_sync_feedback.dart';
-import '../../sync/sync_activity_icon.dart';
-import '../../sync/sync_request.dart';
 import '../../task_lists/data/task_lists_repository.dart';
 import 'account_collection_creation_feedback.dart';
 import 'account_settings_feedback.dart';
@@ -40,6 +38,15 @@ import 'collection_settings_status.dart';
 import 'contact_settings_cards.dart';
 import 'dav_settings_cards.dart';
 import 'settings_layout.dart';
+import 'settings_navigation_row.dart';
+import 'task_list_settings_page.dart';
+
+enum AccountSettingsView {
+  overview,
+  providers,
+  contactProviders,
+  subscriptions,
+}
 
 class AccountManagementSection extends ConsumerWidget {
   const AccountManagementSection({
@@ -84,10 +91,11 @@ class AccountManagementSection extends ConsumerWidget {
     required this.onCalendarProviderVisibilityChanged,
     required this.davConflicts,
     required this.onRefreshCollections,
-    required this.onEventsSelected,
-    required this.onTasksSelected,
     required this.onResolveConflict,
-    required this.onImportIcs,
+    required this.view,
+    required this.onOpenView,
+    required this.selectedSubscriptionId,
+    required this.onOpenSubscription,
     required this.subscriptions,
     required this.busySubscriptionIds,
     required this.onAddSubscription,
@@ -135,16 +143,15 @@ class AccountManagementSection extends ConsumerWidget {
   onCalendarProviderVisibilityChanged;
   final List<DavConflictEntity> davConflicts;
   final void Function(AccountEntity account) onRefreshCollections;
-  final void Function(DavCollectionSettingsEntity collection, bool selected)
-  onEventsSelected;
-  final void Function(DavCollectionSettingsEntity collection, bool selected)
-  onTasksSelected;
   final void Function(
     DavConflictEntity conflict,
     DavConflictResolution resolution,
   )
   onResolveConflict;
-  final VoidCallback onImportIcs;
+  final AccountSettingsView view;
+  final ValueChanged<AccountSettingsView> onOpenView;
+  final String? selectedSubscriptionId;
+  final ValueChanged<String> onOpenSubscription;
   final List<WebCalSubscriptionEntity> subscriptions;
   final Set<String> busySubscriptionIds;
   final VoidCallback onAddSubscription;
@@ -191,7 +198,128 @@ class AccountManagementSection extends ConsumerWidget {
     final l10n = context.l10n;
     final connecting = connectingProvider != null;
     final overview =
-        selectedAccountId == null && selectedContactAccountId == null;
+        selectedAccountId == null &&
+        selectedContactAccountId == null &&
+        selectedSubscriptionId == null &&
+        view == AccountSettingsView.overview;
+    final subscription = subscriptions
+        .where((item) => item.id == selectedSubscriptionId)
+        .firstOrNull;
+    if (selectedSubscriptionId != null ||
+        view == AccountSettingsView.subscriptions) {
+      return SettingsPageLayout(
+        children: [
+          if (subscription != null)
+            CalendarSubscriptionDetails(
+              subscription: subscription,
+              busy: busySubscriptionIds.contains(subscription.id),
+              onRefresh: () => onRefreshSubscription(subscription),
+              onRename: () => onRenameSubscription(subscription),
+              onChangeColor: () => onChangeSubscriptionColor(subscription),
+              onUnsubscribe: () => onUnsubscribe(subscription),
+            )
+          else
+            CalendarSubscriptionsCard(
+              subscriptions: subscriptions,
+              onAdd: onAddSubscription,
+              onOpen: onOpenSubscription,
+            ),
+        ],
+      );
+    }
+
+    if (view == AccountSettingsView.providers ||
+        view == AccountSettingsView.contactProviders) {
+      final contacts = view == AccountSettingsView.contactProviders;
+      final providers = contacts
+          ? [
+              (
+                BusyProvider.caldav,
+                l10n.contactsAddCardDav,
+                onAddCardDavContacts,
+                null,
+                'add-carddav-contacts',
+              ),
+              (
+                BusyProvider.nextcloud,
+                connectingProvider == BusyProvider.nextcloud
+                    ? l10n.waitingForNextcloud
+                    : l10n.addNextcloudAccount,
+                onAddNextcloudContacts,
+                null,
+                'add-nextcloud-contacts',
+              ),
+            ]
+          : [
+              (
+                BusyProvider.google,
+                connectingProvider == BusyProvider.google
+                    ? l10n.waitingForGoogleSignIn
+                    : l10n.addGoogleAccount,
+                googleConfigured ? onAddGoogle : null,
+                googleConfigured ? null : l10n.providerNotConfigured,
+                'add-account-google',
+              ),
+              (
+                BusyProvider.microsoft,
+                connectingProvider == BusyProvider.microsoft
+                    ? l10n.waitingForMicrosoftSignIn
+                    : l10n.addMicrosoftAccount,
+                microsoftConfigured ? onAddMicrosoft : null,
+                microsoftConfigured ? null : l10n.providerNotConfigured,
+                'add-account-microsoft',
+              ),
+              (
+                BusyProvider.nextcloud,
+                connectingProvider == BusyProvider.nextcloud
+                    ? l10n.waitingForNextcloud
+                    : l10n.addNextcloudAccount,
+                onAddNextcloud,
+                null,
+                'add-account-nextcloud',
+              ),
+              (
+                BusyProvider.appleICloud,
+                connectingProvider == BusyProvider.appleICloud
+                    ? l10n.waitingForAppleICloud
+                    : l10n.addAppleICloudAccount,
+                onAddApple,
+                null,
+                'add-account-icloud',
+              ),
+              (
+                BusyProvider.caldav,
+                l10n.addCalDavAccount,
+                onAddCalDav,
+                null,
+                'add-account-caldav',
+              ),
+            ];
+      return SettingsPageLayout(
+        children: [
+          BusyMaxGroupedList(
+            filled: true,
+            children: [
+              for (final (provider, name, action, subtitle, key) in providers)
+                SettingsNavigationRow(
+                  key: ValueKey(key),
+                  title: name,
+                  subtitle: subtitle,
+                  leading: AccountProviderIndicator(provider: provider),
+                  onOpen: connecting ? null : action,
+                ),
+              if (connecting)
+                BusyMaxActionRow(
+                  title: l10n.cancelAccountConnection,
+                  leading: const Icon(YaruIcons.window_close),
+                  onTap: onCancelConnection,
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
     return SettingsPageLayout(
       children: [
         if (!overview && connecting)
@@ -206,88 +334,27 @@ class AccountManagementSection extends ConsumerWidget {
             ],
           ),
         if (overview) ...[
+          _AccountsLoadState(state: ref.watch(accountManagementStreamProvider)),
           BusyMaxGroupedList(
-            title: l10n.addAccount,
+            title: l10n.accounts,
             filled: true,
             children: [
-              BusyMaxActionRow(
-                key: const ValueKey('add-account-nextcloud'),
-                focusNode: entryFocusNode('add-account'),
-                title: connectingProvider == BusyProvider.nextcloud
-                    ? l10n.waitingForNextcloud
-                    : l10n.addNextcloudAccount,
-                leading: const Icon(YaruIcons.plus),
-                onTap: connecting ? null : onAddNextcloud,
-              ),
-              BusyMaxActionRow(
-                key: const ValueKey('add-account-caldav'),
-                title: l10n.addCalDavAccount,
-                leading: const Icon(YaruIcons.plus),
-                onTap: connecting ? null : onAddCalDav,
-              ),
-              BusyMaxActionRow(
-                title: connectingProvider == BusyProvider.google
-                    ? l10n.waitingForGoogleSignIn
-                    : l10n.addGoogleAccount,
-                subtitle: googleConfigured ? null : l10n.providerNotConfigured,
-                leading: const Icon(YaruIcons.plus),
-                onTap: connecting || !googleConfigured ? null : onAddGoogle,
-              ),
-              BusyMaxActionRow(
-                title: connectingProvider == BusyProvider.microsoft
-                    ? l10n.waitingForMicrosoftSignIn
-                    : l10n.addMicrosoftAccount,
-                subtitle: microsoftConfigured
-                    ? null
-                    : l10n.providerNotConfigured,
-                leading: const Icon(YaruIcons.plus),
-                onTap: connecting || !microsoftConfigured
-                    ? null
-                    : onAddMicrosoft,
-              ),
-              BusyMaxActionRow(
-                title: connectingProvider == BusyProvider.appleICloud
-                    ? l10n.waitingForAppleICloud
-                    : l10n.addAppleICloudAccount,
-                leading: const Icon(YaruIcons.plus),
-                onTap: connecting ? null : onAddApple,
-              ),
-              if (connecting)
-                BusyMaxActionRow(
-                  title: l10n.cancelAccountConnection,
-                  leading: const Icon(YaruIcons.window_close),
-                  onTap: onCancelConnection,
+              for (final account in accounts)
+                _AccountOverviewRow(
+                  key: ValueKey('account-entry-${account.id}'),
+                  account: account,
+                  focusNode: entryFocusNode('account:${account.id}'),
+                  onOpen: () => onOpenAccount(account.id),
                 ),
+              SettingsNavigationRow(
+                key: const ValueKey('settings-add-account'),
+                title: l10n.addAccount,
+                leading: const Icon(YaruIcons.plus),
+                focusNode: entryFocusNode('add-account'),
+                onOpen: () => onOpenView(AccountSettingsView.providers),
+              ),
             ],
           ),
-          _AccountsLoadState(state: ref.watch(accountManagementStreamProvider)),
-          if (accounts.isNotEmpty || subscriptions.isNotEmpty)
-            BusyMaxGroupedList(
-              title: l10n.connectedAccounts,
-              filled: true,
-              children: [
-                BusyMaxActionRow(
-                  title: l10n.refreshAll,
-                  leading: const SyncActivityIcon(
-                    scope: allSyncScope,
-                    refresh: Icon(YaruIcons.refresh),
-                    warning: Icon(YaruIcons.warning),
-                    child: Icon(YaruIcons.refresh),
-                  ),
-                  onTap:
-                      ref.watch(accountSyncActivityProvider).busy(allSyncScope)
-                      ? null
-                      : () => refreshFromLinux(context, ref, allSyncScope),
-                ),
-                for (final account in accounts)
-                  _AccountOverviewRow(
-                    key: ValueKey('account-entry-${account.id}'),
-                    account: account,
-                    focusNode: entryFocusNode('account:${account.id}'),
-                    onOpen: () => onOpenAccount(account.id),
-                  ),
-              ],
-            ),
         ],
         if (selectedAccountId != null &&
             !accounts.any((a) => a.id == selectedAccountId))
@@ -347,22 +414,11 @@ class AccountManagementSection extends ConsumerWidget {
                         in ref.watch(scheduleTaskListsProvider).valueOrNull ??
                             const <TaskListEntity>[])
                       if (list.accountId == account.id)
-                        BusyMaxActionRow(
+                        SettingsNavigationRow(
                           title: list.title,
-                          trailing: YaruIconButton(
-                            tooltip: l10n.refreshList,
-                            icon: SyncActivityIcon(
-                              scope: taskListSyncScope(account.id, list.id),
-                              refresh: const Icon(YaruIcons.refresh),
-                              warning: const Icon(YaruIcons.warning),
-                              child: const Icon(YaruIcons.refresh),
-                            ),
-                            onPressed: () => refreshFromLinux(
-                              context,
-                              ref,
-                              taskListSyncScope(account.id, list.id),
-                            ),
-                          ),
+                          leading: const Icon(YaruIcons.task_list),
+                          onOpen: () =>
+                              openLinuxTaskListSettings(context, list),
                         ),
                   ],
                 ),
@@ -377,8 +433,6 @@ class AccountManagementSection extends ConsumerWidget {
                               collection.supportsJournals))
                         collection,
                   ],
-                  onEventsSelected: onEventsSelected,
-                  onTasksSelected: onTasksSelected,
                 ),
               if (davConflicts.any(
                 (conflict) => conflict.accountId == account.id,
@@ -579,23 +633,17 @@ class AccountManagementSection extends ConsumerWidget {
             independentIds: ref.watch(independentContactAccountIdsProvider),
             sources: contactSources,
             busyAccountIds: busyContactAccountIds,
-            onAddCardDav: onAddCardDavContacts,
-            onAddNextcloud: onAddNextcloudContacts,
+            onAdd: () => onOpenView(AccountSettingsView.contactProviders),
             onRemove: onRemoveContactsOnly,
             onRetry: onRetryContacts,
             onReconnect: onReconnectContacts,
             onSourceEnabled: onSourceEnabled,
           ),
-        if (overview) CalendarImportCard(onImport: onImportIcs),
         if (overview)
           CalendarSubscriptionsCard(
             subscriptions: subscriptions,
-            busySubscriptionIds: busySubscriptionIds,
             onAdd: onAddSubscription,
-            onRefresh: onRefreshSubscription,
-            onRename: onRenameSubscription,
-            onChangeColor: onChangeSubscriptionColor,
-            onUnsubscribe: onUnsubscribe,
+            onOpen: onOpenSubscription,
           ),
       ],
     );
@@ -635,32 +683,16 @@ class _AccountOverviewRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(accountSyncStatusProvider(account));
-    final status = sync.label(context);
-    return BusyMaxActionRow(
+    return SettingsNavigationRow(
       focusNode: focusNode,
-      title: accountIdentityLabel(context, account),
-      titleWidget: Text(accountIdentityLabel(context, account)),
-      subtitle: '${accountProviderLabel(context, account.provider)} · $status',
-      subtitleWidget: Text(
-        '${accountProviderLabel(context, account.provider)} · $status',
-      ),
-      leading: Icon(
-        sync.needsAttention ||
-                (account.provider.isDav &&
-                    ref
-                        .watch(
-                          accountCollectionCreationFailuresProvider(account.id),
-                        )
-                        .isNotEmpty)
-            ? YaruIcons.warning
-            : YaruIcons.user,
-      ),
-      trailing: Icon(
-        Directionality.of(context) == TextDirection.rtl
-            ? YaruIcons.pan_start
-            : YaruIcons.pan_end,
-      ),
-      onTap: onOpen,
+      title: account.displayLabel,
+      subtitle: [
+        scheduleAccountSecondaryLabel(account) ??
+            accountProviderLabel(context, account.provider),
+        if (sync.needsAttention) sync.label(context),
+      ].join(' · '),
+      leading: AccountProviderIndicator(provider: account.provider),
+      onOpen: onOpen,
     );
   }
 }

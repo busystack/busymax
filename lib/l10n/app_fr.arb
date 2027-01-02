@@ -1198,7 +1198,7 @@
   "searchSources": "Sources de recherche",
   "searchClearFilters": "Réinitialiser les filtres",
   "searchFiltersAction": "Filtres",
-  "searchNoSources": "Aucune source de recherche sélectionnée",
+  "searchNoSources": "Aucune source visible",
   "searchClearText": "Effacer le texte",
   "windowMinimize": "Réduire",
   "windowMaximize": "Agrandir",
@@ -1591,5 +1591,18 @@
   "registrationGoogleConnectServices": "Dans BusyMax, importez le JSON des identifiants Google OAuth. Sélectionnez Calendrier, Tâches ou les deux, puis connectez-vous et approuvez les accès dans le navigateur. Activez les contacts en lecture seule séparément dans les paramètres du compte.",
   "registrationGoogleAlternativeConfigurations": "Autres configurations",
   "registrationPersonalAccounts": "Pour connecter plusieurs comptes Google, créez un projet Personal et un JSON OAuth de type Desktop distincts depuis chaque compte. Dans BusyMax, ajoutez chaque compte Google, importez son fichier et connectez-vous avec le compte qui a créé le projet.",
-  "registrationPersonalExemptions": "Personal mode ne nécessite ni validation OAuth, ni publication External, ni inscription d’utilisateurs de test. L’expiration de sept jours des tests External ne s’applique pas. Si Data Access affiche un avertissement de validation, vérifiez le projet sélectionné et confirmez le type Personal dans Google Auth Platform → Audience."
+  "registrationPersonalExemptions": "Personal mode ne nécessite ni validation OAuth, ni publication External, ni inscription d’utilisateurs de test. L’expiration de sept jours des tests External ne s’applique pas. Si Data Access affiche un avertissement de validation, vérifiez le projet sélectionné et confirmez le type Personal dans Google Auth Platform → Audience.",
+  "accountsAndSubscriptions": "Comptes et abonnements",
+  "contactAccountsHeading": "Comptes de contacts",
+  "addContactAccount": "Ajouter un compte de contacts",
+  "subscribedCalendars": "Agendas suivis",
+  "subscribeToCalendar": "S’abonner à un agenda",
+  "calendarLink": "Lien de l’agenda",
+  "showAllSources": "Tout afficher",
+  "hideAllSources": "Tout masquer",
+  "generalSection": "Général",
+  "exportIcsFile": "Exporter un fichier .ics…",
+  "checkCalendarLink": "Vérifier le lien",
+  "subscriptionAutomaticReadOnly": "Les agendas suivis se mettent à jour automatiquement. Leur contenu est en lecture seule.",
+  "calendarColorCustom": "Couleur personnalisée…"
 }

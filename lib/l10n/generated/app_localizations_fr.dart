@@ -3201,7 +3201,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get searchFiltersAction => 'Filtres';
 
   @override
-  String get searchNoSources => 'Aucune source de recherche sélectionnée';
+  String get searchNoSources => 'Aucune source visible';
 
   @override
   String get searchClearText => 'Effacer le texte';
@@ -4459,4 +4459,44 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode ne nécessite ni validation OAuth, ni publication External, ni inscription d’utilisateurs de test. L’expiration de sept jours des tests External ne s’applique pas. Si Data Access affiche un avertissement de validation, vérifiez le projet sélectionné et confirmez le type Personal dans Google Auth Platform → Audience.';
+
+  @override
+  String get accountsAndSubscriptions => 'Comptes et abonnements';
+
+  @override
+  String get contactAccountsHeading => 'Comptes de contacts';
+
+  @override
+  String get addContactAccount => 'Ajouter un compte de contacts';
+
+  @override
+  String get subscribedCalendars => 'Agendas suivis';
+
+  @override
+  String get subscribeToCalendar => 'S’abonner à un agenda';
+
+  @override
+  String get calendarLink => 'Lien de l’agenda';
+
+  @override
+  String get showAllSources => 'Tout afficher';
+
+  @override
+  String get hideAllSources => 'Tout masquer';
+
+  @override
+  String get generalSection => 'Général';
+
+  @override
+  String get exportIcsFile => 'Exporter un fichier .ics…';
+
+  @override
+  String get checkCalendarLink => 'Vérifier le lien';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Les agendas suivis se mettent à jour automatiquement. Leur contenu est en lecture seule.';
+
+  @override
+  String get calendarColorCustom => 'Couleur personnalisée…';
 }

@@ -1128,7 +1128,7 @@
   "searchSources": "来源",
   "searchClearFilters": "重置筛选条件",
   "searchFiltersAction": "筛选",
-  "searchNoSources": "未选择搜索来源",
+  "searchNoSources": "没有可见来源",
   "searchClearText": "清除文字",
   "windowMinimize": "最小化",
   "windowMaximize": "最大化",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "在 BusyMax 中导入 Google OAuth 凭据并选择 JSON。选择日历、任务或两者，然后连接并在浏览器中授权。只读联系人需在账户设置中单独启用。",
   "registrationGoogleAlternativeConfigurations": "其他配置方式",
   "registrationPersonalAccounts": "要连接多个 Google 账号，请分别登录每个账号，创建独立的 Personal 项目和 Desktop OAuth JSON。在 BusyMax 中使用添加 Google 账号导入每个文件，并用相应的项目创建者账号登录。",
-  "registrationPersonalExemptions": "Personal mode 无需 OAuth 验证、External 发布或注册测试用户。External Testing 的七天有效期不适用。如果 Data Access 显示验证警告，请先核对所选项目，然后在 Google Auth Platform → Audience 确认用户类型为 Personal。"
+  "registrationPersonalExemptions": "Personal mode 无需 OAuth 验证、External 发布或注册测试用户。External Testing 的七天有效期不适用。如果 Data Access 显示验证警告，请先核对所选项目，然后在 Google Auth Platform → Audience 确认用户类型为 Personal。",
+  "accountsAndSubscriptions": "账号与订阅",
+  "contactAccountsHeading": "联系人账号",
+  "addContactAccount": "添加联系人账号",
+  "subscribedCalendars": "已订阅日历",
+  "subscribeToCalendar": "订阅日历",
+  "calendarLink": "日历链接",
+  "showAllSources": "全部显示",
+  "hideAllSources": "全部隐藏",
+  "generalSection": "常规",
+  "exportIcsFile": "导出 .ics 文件…",
+  "checkCalendarLink": "检查链接",
+  "subscriptionAutomaticReadOnly": "已订阅日历会自动更新，其内容为只读。",
+  "calendarColorCustom": "自定义颜色…"
 }

@@ -61,8 +61,8 @@ void main() {
       sourceIds: {'individual', 'newly-discovered', 'other'},
       taskListKeys: {inboxA, inboxB},
     );
-    expect(masked.maskSearch(criteria).sourceIds, {'other'});
-    expect(masked.maskSearch(criteria).taskListKeys, {inboxB});
+    expect(masked.applyTo(criteria).sourceIds, {'other'});
+    expect(masked.applyTo(criteria).taskListKeys, {inboxB});
     final restored = ScheduleSourceVisibility.fromSources(
       calendarSources: calendars,
       taskLists: lists,
@@ -74,7 +74,12 @@ void main() {
       'other',
     });
     expect(restored.visibleTaskListKeys, {inboxA, inboxB});
-    expect(restored.maskSearch(criteria), criteria);
+    expect(restored.applyTo(criteria).sourceIds, {
+      'existing',
+      'newly-discovered',
+      'other',
+    });
+    expect(restored.applyTo(criteria).taskListKeys, {inboxA, inboxB});
   });
 
   test('equal task-list IDs retain per-account schedule visibility', () {

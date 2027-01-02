@@ -1847,7 +1847,7 @@
   "searchSources": "Sources",
   "searchClearFilters": "Clear filters",
   "searchFiltersAction": "Filters",
-  "searchNoSources": "No search sources selected",
+  "searchNoSources": "No sources are visible",
   "searchClearText": "Clear text",
   "openSharedCalendar": "Open shared primary calendar",
   "manageCalendarSharing": "Manage calendar sharing",
@@ -2323,5 +2323,18 @@
   "registrationGoogleConnectServices": "Back in BusyMax, choose Import Google OAuth credentials and select the JSON. Choose Calendar, Tasks or both, then Connect and approve those services in your browser. Enable read-only Contacts separately in account settings.",
   "registrationGoogleAlternativeConfigurations": "Alternative setups",
   "registrationPersonalAccounts": "To connect multiple Google accounts, create a separate Personal project and Desktop OAuth JSON while signed into each Google account. In BusyMax, use Add Google account to import each file and sign in as that project's creator.",
-  "registrationPersonalExemptions": "Personal mode requires no OAuth verification, External publishing or test-user registration. The seven-day External Testing expiration does not apply. If Data Access shows a verification warning, check the project selector, then open Google Auth Platform → Audience and confirm the user type is Personal."
+  "registrationPersonalExemptions": "Personal mode requires no OAuth verification, External publishing or test-user registration. The seven-day External Testing expiration does not apply. If Data Access shows a verification warning, check the project selector, then open Google Auth Platform → Audience and confirm the user type is Personal.",
+  "accountsAndSubscriptions": "Accounts and Subscriptions",
+  "contactAccountsHeading": "Contact Accounts",
+  "addContactAccount": "Add Contact Account",
+  "subscribedCalendars": "Subscribed Calendars",
+  "subscribeToCalendar": "Subscribe to Calendar",
+  "calendarLink": "Calendar link",
+  "showAllSources": "Show all",
+  "hideAllSources": "Hide all",
+  "generalSection": "General",
+  "exportIcsFile": "Export .ics file…",
+  "checkCalendarLink": "Check link",
+  "subscriptionAutomaticReadOnly": "Subscribed calendars update automatically. Their contents are read-only.",
+  "calendarColorCustom": "Custom color…"
 }

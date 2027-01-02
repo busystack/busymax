@@ -3227,7 +3227,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get searchFiltersAction => 'فیلترها';
 
   @override
-  String get searchNoSources => 'هیچ منبع جستجویی انتخاب نشده است';
+  String get searchNoSources => 'هیچ منبعی قابل مشاهده نیست';
 
   @override
   String get searchClearText => 'پاک کردن متن';
@@ -4457,4 +4457,44 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode به تأیید OAuth، انتشار External یا ثبت کاربران آزمایشی نیاز ندارد. انقضای هفت‌روزهٔ External Testing اعمال نمی‌شود. اگر Data Access هشدار تأیید نشان داد، پروژهٔ انتخاب‌شده را بررسی کنید و در Google Auth Platform → Audience مطمئن شوید نوع کاربر Personal است.';
+
+  @override
+  String get accountsAndSubscriptions => 'حساب‌ها و اشتراک‌ها';
+
+  @override
+  String get contactAccountsHeading => 'حساب‌های مخاطبان';
+
+  @override
+  String get addContactAccount => 'افزودن حساب مخاطبان';
+
+  @override
+  String get subscribedCalendars => 'تقویم‌های مشترک‌شده';
+
+  @override
+  String get subscribeToCalendar => 'اشتراک تقویم';
+
+  @override
+  String get calendarLink => 'پیوند تقویم';
+
+  @override
+  String get showAllSources => 'نمایش همه';
+
+  @override
+  String get hideAllSources => 'پنهان کردن همه';
+
+  @override
+  String get generalSection => 'عمومی';
+
+  @override
+  String get exportIcsFile => 'برون‌بری پروندهٔ ‎.ics…';
+
+  @override
+  String get checkCalendarLink => 'بررسی پیوند';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'تقویم‌های مشترک‌شده خودکار به‌روز می‌شوند. محتوای آن‌ها فقط خواندنی است.';
+
+  @override
+  String get calendarColorCustom => 'رنگ سفارشی…';
 }

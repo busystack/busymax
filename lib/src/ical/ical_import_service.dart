@@ -127,7 +127,9 @@ final class IcalImportService {
     );
   }
 
-  Future<List<CalendarSourceEntity>> writableDestinations() async {
+  Future<List<CalendarSourceEntity>> writableDestinations({
+    String? destinationId,
+  }) async {
     final rows =
         await (_database.select(_database.calendarSources)..where(
               (row) =>
@@ -167,19 +169,24 @@ final class IcalImportService {
     final accounts = await (_database.select(
       _database.accounts,
     )..where((r) => r.provider.isIn(const ['nextcloud', 'caldav']))).get();
-    return [
+    bool canImportNative(DavCollection collection) {
+      final capabilities = collectionCapabilitiesFromStored(collection);
+      return capabilities.canAttemptCreateTask ||
+          capabilities.canAttemptCreateJournal;
+    }
+
+    final destinations = [
       ...sources.where(
         (s) =>
             s.capabilities.canCreateEvents ||
             (s.davCollectionId != null &&
                 native[s.davCollectionId] != null &&
-                collectionCapabilitiesFromStored(native[s.davCollectionId]!)
-                    .canAttemptCreateTask),
+                canImportNative(native[s.davCollectionId]!)),
       ),
       for (final collection in collections)
         if (accounts.any((a) => a.id == collection.accountId) &&
             !sources.any((s) => s.davCollectionId == collection.id) &&
-            collectionCapabilitiesFromStored(collection).canAttemptCreateTask)
+            canImportNative(collection))
           CalendarSourceEntity(
             id: 'dav-import-${collection.id}',
             accountId: collection.accountId,
@@ -198,6 +205,14 @@ final class IcalImportService {
             davEffectivePermissions: davSourcePermissionProjection(collection),
           ),
     ];
+    if (destinationId == null) return destinations;
+    return destinations
+        .where(
+          (source) =>
+              source.id == destinationId ||
+              source.davCollectionId == destinationId,
+        )
+        .toList(growable: false);
   }
 
   Future<IcalImportReport> importPreview({

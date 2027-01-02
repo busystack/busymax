@@ -1,3 +1,5 @@
+import 'settings_navigation_row.dart';
+
 import 'dart:async';
 
 import 'package:busymax/src/core/auth/oauth_models.dart';
@@ -269,8 +271,7 @@ class ContactsOnlySettingsCard extends ConsumerWidget {
     required this.independentIds,
     required this.sources,
     required this.busyAccountIds,
-    required this.onAddCardDav,
-    required this.onAddNextcloud,
+    required this.onAdd,
     required this.onRemove,
     required this.onSourceEnabled,
     required this.onRetry,
@@ -283,7 +284,7 @@ class ContactsOnlySettingsCard extends ConsumerWidget {
   final AsyncValue<Set<String>> independentIds;
   final List<BusyMaxContactSourceSetting> sources;
   final Set<String> busyAccountIds;
-  final VoidCallback onAddCardDav, onAddNextcloud;
+  final VoidCallback onAdd;
   final void Function(ContactAccount) onRemove, onRetry, onReconnect;
   final Future<void> Function(String, bool) onSourceEnabled;
 
@@ -484,22 +485,10 @@ class ContactsOnlySettingsCard extends ConsumerWidget {
       );
     }
     return BusyMaxGroupedList(
-      title: l10n.contactsIndependentAccounts,
+      title: l10n.contactAccountsHeading,
       description: l10n.contactsOnlyDescription,
       filled: true,
       children: [
-        BusyMaxActionRow(
-          key: const ValueKey('add-carddav-contacts'),
-          title: l10n.contactsAddCardDav,
-          leading: const Icon(YaruIcons.plus),
-          onTap: onAddCardDav,
-        ),
-        BusyMaxActionRow(
-          key: const ValueKey('add-nextcloud-contacts'),
-          title: l10n.contactsAddNextcloud,
-          leading: const Icon(YaruIcons.plus),
-          onTap: onAddNextcloud,
-        ),
         if (inventoryLoading)
           BusyMaxActionRow(
             key: const ValueKey('contacts-inventory-loading'),
@@ -514,6 +503,12 @@ class ContactsOnlySettingsCard extends ConsumerWidget {
             focusNode: entryFocusNode('contacts:${account.id}'),
             onOpen: () => onOpenAccount(account.id),
           ),
+        SettingsNavigationRow(
+          key: const ValueKey('settings-add-contact-account'),
+          title: l10n.addContactAccount,
+          leading: const Icon(YaruIcons.plus),
+          onOpen: onAdd,
+        ),
       ],
     );
   }

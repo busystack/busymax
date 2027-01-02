@@ -4,9 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app_settings.dart';
 import '../app/providers/account_providers.dart';
+import '../app/providers/dav_providers.dart';
+import '../dav/storage/dav_settings_repository.dart';
+import '../features/task_lists/data/task_lists_repository.dart';
 import '../app/providers/repository_providers.dart';
 import '../app/providers/runtime_providers.dart';
 import '../app/providers/schedule_providers.dart';
+import '../app/providers/webcal_providers.dart';
 import '../db/app_database.dart' show DavCollection;
 import '../features/accounts/data/accounts_repository.dart';
 import '../features/calendar/data/calendar_repository.dart';
@@ -28,7 +32,9 @@ String? scheduleAccountSecondaryLabel(AccountEntity account) {
   if (secondaryLabel != null && secondaryLabel.isNotEmpty) {
     return secondaryLabel;
   }
-  if (account.provider != BusyProvider.nextcloud) return null;
+  if (account.provider != BusyProvider.nextcloud && !account.isSubscription) {
+    return null;
+  }
 
   final authority = Uri.tryParse(account.authority);
   if (authority == null || authority.host.isEmpty) return null;
@@ -59,6 +65,127 @@ final sidebarSubscriptionSourcesProvider =
           if (account.isSubscription) account.id,
       ]);
     });
+
+typedef SubscriptionVisibilityChange = Future<void> Function(
+  Iterable<({String sourceId, String accountId})> subscriptions, {
+  required bool visible,
+});
+
+final setSubscriptionVisibilityProvider =
+    Provider<SubscriptionVisibilityChange>((ref) {
+      final service = ref.watch(webCalSubscriptionServiceProvider);
+      final settings = ref.watch(appSettingsControllerProvider.notifier);
+      return (subscriptions, {required visible}) async {
+        final sources = subscriptions.toList(growable: false);
+        await service.setVisibilityForSubscriptions(
+          sources.map((source) => source.sourceId),
+          visible: visible,
+        );
+        if (visible) {
+          // Earlier desktop builds allowed an account-level hide for WebCal.
+          // An explicit Show action clears that legacy gate.
+          await settings.setAccountsVisibleInSchedule(
+            sources.map((source) => source.accountId),
+            visible: true,
+          );
+        }
+      };
+    });
+
+/// The first projection supplies the existing sidebar position. The collection
+/// ID stays canonical even if a projection is disabled.
+typedef DavSidebarCollection = ({
+  DavCollectionSettingsEntity collection,
+  SidebarOrderSection section,
+  String itemId,
+  bool visible,
+});
+
+Map<String, DavSidebarCollection> mixedDavSidebarCollections({
+  required Iterable<DavCollectionSettingsEntity> collections,
+  required Iterable<CalendarSourceEntity> calendars,
+  required Iterable<TaskListEntity> taskLists,
+  required Iterable<DavCollection> journals,
+  required AppSettings settings,
+}) => {
+  for (final collection in collections)
+    if ([
+          collection.supportsEvents,
+          collection.supportsTasks,
+          collection.supportsJournals,
+        ].where((supported) => supported).length >
+        1)
+      collection.id: _mixedDavSidebarCollection(
+        collection,
+        calendars,
+        taskLists,
+        journals,
+        settings,
+      ),
+};
+
+DavSidebarCollection _mixedDavSidebarCollection(
+  DavCollectionSettingsEntity collection,
+  Iterable<CalendarSourceEntity> calendars,
+  Iterable<TaskListEntity> taskLists,
+  Iterable<DavCollection> journals,
+  AppSettings settings,
+) {
+  final calendar = calendars
+      .where((source) => source.davCollectionId == collection.id)
+      .firstOrNull;
+  final tasks = taskLists
+      .where((list) => list.davCollectionId == collection.id)
+      .firstOrNull;
+  final journal = journals
+      .where((source) => source.id == collection.id)
+      .firstOrNull;
+  final (section, itemId) = switch ((calendar, tasks)) {
+    (final calendar?, _) => (SidebarOrderSection.calendars, calendar.id),
+    (_, final tasks?) => (SidebarOrderSection.taskLists, tasks.id),
+    _ => (SidebarOrderSection.journals, collection.id),
+  };
+  return (
+    collection: collection,
+    section: section,
+    itemId: itemId,
+    visible:
+        calendar?.selected == true ||
+        (tasks != null &&
+            settings.isTaskListVisibleInSchedule(tasks.accountId, tasks.id)) ||
+        journal?.journalsSelected == true,
+  );
+}
+
+typedef DavSidebarVisibilityChange = Future<void> Function(
+  DavCollectionSettingsEntity collection,
+  bool visible,
+);
+
+final setDavSidebarVisibilityProvider = Provider<DavSidebarVisibilityChange>((
+  ref,
+) {
+  final dav = ref.watch(davSettingsRepositoryProvider);
+  final settings = ref.watch(appSettingsControllerProvider.notifier);
+  final database = ref.watch(databaseProvider);
+  return (collection, visible) async {
+    await dav.setAllContentSelected(collection.id, visible);
+    if (visible && collection.supportsTasks) {
+      final lists = await database.taskListsDao.listTaskLists(
+        collection.accountId,
+      );
+      for (final list in lists) {
+        if (list.davCollectionId == collection.id) {
+          await settings.setTaskListVisibleInSchedule(
+            accountId: list.accountId,
+            taskListId: list.id,
+            visible: true,
+          );
+        }
+      }
+    }
+  };
+});
 
 /// Calendar sources that belong in a desktop schedule sidebar.
 ///

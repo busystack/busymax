@@ -3172,7 +3172,7 @@ class AppLocalizationsEt extends AppLocalizations {
   String get searchFiltersAction => 'Filtrid';
 
   @override
-  String get searchNoSources => 'Otsinguallikaid pole valitud';
+  String get searchNoSources => 'Ühtegi allikat pole näha';
 
   @override
   String get searchClearText => 'Tühjenda tekst';
@@ -4405,4 +4405,44 @@ class AppLocalizationsEt extends AppLocalizations {
   @override
   String get registrationPersonalExemptions =>
       'Personal mode ei vaja OAuthi kinnitamist, External-avaldamist ega testkasutajate registreerimist. External-testimise seitsmepäevane aegumine ei kehti. Kui Data Access kuvab kinnitamishoiatuse, kontrolli projektivalikut ja veendu lehel Google Auth Platform → Audience, et kasutajatüüp on Personal.';
+
+  @override
+  String get accountsAndSubscriptions => 'Kontod ja tellimused';
+
+  @override
+  String get contactAccountsHeading => 'Kontaktikontod';
+
+  @override
+  String get addContactAccount => 'Lisa kontaktikonto';
+
+  @override
+  String get subscribedCalendars => 'Tellitud kalendrid';
+
+  @override
+  String get subscribeToCalendar => 'Telli kalender';
+
+  @override
+  String get calendarLink => 'Kalendri link';
+
+  @override
+  String get showAllSources => 'Näita kõiki';
+
+  @override
+  String get hideAllSources => 'Peida kõik';
+
+  @override
+  String get generalSection => 'Üldine';
+
+  @override
+  String get exportIcsFile => 'Ekspordi .ics-fail…';
+
+  @override
+  String get checkCalendarLink => 'Kontrolli linki';
+
+  @override
+  String get subscriptionAutomaticReadOnly =>
+      'Tellitud kalendreid uuendatakse automaatselt. Nende sisu on kirjutuskaitstud.';
+
+  @override
+  String get calendarColorCustom => 'Kohandatud värv…';
 }

@@ -1135,7 +1135,7 @@
   "searchSources": "Nguồn",
   "searchClearFilters": "Đặt lại bộ lọc",
   "searchFiltersAction": "Bộ lọc",
-  "searchNoSources": "Chưa chọn nguồn tìm kiếm",
+  "searchNoSources": "Không có nguồn nào hiển thị",
   "searchClearText": "Xóa văn bản",
   "windowMinimize": "Thu nhỏ",
   "windowMaximize": "Phóng to",
@@ -1528,5 +1528,18 @@
   "registrationGoogleConnectServices": "Trong BusyMax, nhập thông tin xác thực Google OAuth từ JSON. Chọn Lịch, Công việc hoặc cả hai rồi kết nối và chấp thuận trong trình duyệt. Bật danh bạ chỉ đọc riêng trong phần cài đặt tài khoản.",
   "registrationGoogleAlternativeConfigurations": "Cách thiết lập khác",
   "registrationPersonalAccounts": "Để kết nối nhiều tài khoản Google, đăng nhập từng tài khoản để tạo một dự án Personal và tệp Desktop OAuth JSON riêng. Trong BusyMax, thêm từng tài khoản, nhập đúng tệp và đăng nhập bằng tài khoản đã tạo dự án.",
-  "registrationPersonalExemptions": "Personal mode không cần xác minh OAuth, xuất bản External hoặc đăng ký người dùng thử. Thời hạn bảy ngày của External Testing không áp dụng. Nếu Data Access hiển thị cảnh báo xác minh, kiểm tra dự án đang chọn rồi xác nhận loại người dùng Personal trong Google Auth Platform → Audience."
+  "registrationPersonalExemptions": "Personal mode không cần xác minh OAuth, xuất bản External hoặc đăng ký người dùng thử. Thời hạn bảy ngày của External Testing không áp dụng. Nếu Data Access hiển thị cảnh báo xác minh, kiểm tra dự án đang chọn rồi xác nhận loại người dùng Personal trong Google Auth Platform → Audience.",
+  "accountsAndSubscriptions": "Tài khoản và đăng ký",
+  "contactAccountsHeading": "Tài khoản danh bạ",
+  "addContactAccount": "Thêm tài khoản danh bạ",
+  "subscribedCalendars": "Lịch đã đăng ký",
+  "subscribeToCalendar": "Đăng ký lịch",
+  "calendarLink": "Liên kết lịch",
+  "showAllSources": "Hiện tất cả",
+  "hideAllSources": "Ẩn tất cả",
+  "generalSection": "Chung",
+  "exportIcsFile": "Xuất tệp .ics…",
+  "checkCalendarLink": "Kiểm tra liên kết",
+  "subscriptionAutomaticReadOnly": "Các lịch đã đăng ký tự động cập nhật. Nội dung của lịch chỉ đọc.",
+  "calendarColorCustom": "Màu tùy chỉnh…"
 }

@@ -290,14 +290,17 @@ class _AndroidSourceActions {
           ),
         );
       } else if (action == 'color') {
-        final color = await _textPrompt(
-          title: l10n.subscriptionColor,
-          label: l10n.subscriptionColor,
-          helper: l10n.subscriptionColorHelp,
-          initialValue: subscription.color,
+        final color = await showAndroidCalendarColor(
+          context,
+          BusyProvider.webCal,
+          l10n.calendarColor,
+          subscription.color,
         );
         if (color != null) {
-          await service.changeSubscriptionColor(subscription.id, color);
+          await service.changeSubscriptionColor(
+            subscription.id,
+            color.backgroundColor,
+          );
         }
       } else if (action == 'frequency') {
         if (!context.mounted) {
@@ -386,13 +389,16 @@ class _AndroidSourceActions {
               ...?extraActions?.call(context),
               ListTile(
                 title: Text(subscription.name),
-                subtitle: Text(subscription.safeOrigin),
+                subtitle: Text(
+                  Uri.tryParse(subscription.safeOrigin)?.host ?? '',
+                ),
               ),
               for (final action in [
                 'refresh',
                 'rename',
                 'color',
-                'frequency',
+                'export',
+                'settings',
                 'remove',
               ])
                 ListTile(
@@ -400,7 +406,8 @@ class _AndroidSourceActions {
                     'refresh' => context.l10n.refreshCalendar,
                     'rename' => context.l10n.rename,
                     'color' => context.l10n.subscriptionColor,
-                    'frequency' => context.l10n.subscriptionRefreshMode,
+                    'export' => context.l10n.exportIcsFile,
+                    'settings' => context.l10n.settings,
                     _ => context.l10n.unsubscribe,
                   }),
                   onTap: () => Navigator.pop(context, action),
@@ -410,8 +417,19 @@ class _AndroidSourceActions {
         ),
       ),
     );
-    if (action != null && context.mounted) {
-      await _subscriptionAction(subscription, action);
+    if (!context.mounted) return;
+    switch (action) {
+      case 'settings':
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                AndroidSettingsScreen(subscriptionId: subscription.id),
+          ),
+        );
+      case 'export':
+        await exportAndroidSubscription(context, ref, subscription.id);
+      case final action?:
+        await _subscriptionAction(subscription, action);
     }
   }
 
@@ -479,6 +497,13 @@ class _AndroidSourceActions {
                   leading: const Icon(Icons.edit_outlined),
                   title: Text(context.l10n.rename),
                   onTap: () => Navigator.pop(context, 'rename'),
+                ),
+              if (source.capabilities.canCreateEvents &&
+                  source.provider != BusyProvider.deviceCalendars)
+                ListTile(
+                  leading: const Icon(Icons.file_open_outlined),
+                  title: Text('${context.l10n.importIcsFile}…'),
+                  onTap: () => Navigator.pop(context, 'import-ics'),
                 ),
               if (source.capabilities.canChangeCalendarColor)
                 ListTile(
@@ -554,6 +579,9 @@ class _AndroidSourceActions {
             openRecovery: () => _openRefreshRecovery(source.accountId),
           );
         }
+      } else if (action == 'import-ics') {
+        if (!context.mounted) return;
+        await showAndroidIcsImport(context, ref, destinationId: source.id);
       } else if (action == 'open') {
         final account = await ref
             .read(accountsRepositoryProvider)
@@ -1041,7 +1069,9 @@ class _AndroidSourceActions {
           openRecovery: () => _openRefreshRecovery(account.id),
         );
       case 'color':
-        final color = await _selectCollectionColor(
+        if (!context.mounted) return;
+        final color = await showAndroidCalendarColor(
+          context,
           collection.provider,
           l10n.journalColor,
           collection.color,
@@ -1093,46 +1123,12 @@ class _AndroidSourceActions {
 
   Future<CalendarColorChoice?> _selectCalendarColor(
     CalendarSourceEntity source,
-  ) => _selectCollectionColor(
+  ) => showAndroidCalendarColor(
+    context,
     source.provider,
     context.l10n.calendarColor,
     source.backgroundColor,
   );
-
-  Future<CalendarColorChoice?> _selectCollectionColor(
-    BusyProvider provider,
-    String title,
-    String? currentColor,
-  ) {
-    final choices = calendarColorChoices(provider);
-    return showModalBottomSheet<CalendarColorChoice>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(title: Text(title)),
-            for (var index = 0; index < choices.length; index++)
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: _colorFromHex(
-                    choices[index].backgroundColor,
-                  ),
-                ),
-                title: Text(context.l10n.calendarColorOption(index + 1)),
-                trailing:
-                    choices[index].backgroundColor.toLowerCase() ==
-                        currentColor?.toLowerCase()
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(sheetContext, choices[index]),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 
   void _requestQueuedCalendarSync(CalendarSourceEntity source) {
     if (source.provider != BusyProvider.microsoft) {

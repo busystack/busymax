@@ -22,6 +22,8 @@ import '../../sync/sync_activity_icon.dart';
 import '../../sync/sync_request.dart';
 import 'account_settings_feedback.dart';
 import 'collection_settings_status.dart';
+import 'resource_settings_page.dart';
+import 'settings_navigation_row.dart';
 
 class CalendarSettingsCard extends ConsumerWidget {
   const CalendarSettingsCard({
@@ -42,13 +44,9 @@ class CalendarSettingsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final state = ref.watch(calendarSourcesStreamProvider);
-    final showsProviderVisibility = sources.any(
-      (source) => source.provider == BusyProvider.google,
-    );
     return BusyMaxGroupedList(
       title: l10n.calendars,
       filled: true,
-      description: showsProviderVisibility ? l10n.googleVisibilityHelp : null,
       children: sources.isEmpty
           ? [
               BusyMaxActionRow(
@@ -75,11 +73,23 @@ class CalendarSettingsCard extends ConsumerWidget {
                   leading: const YaruCircularProgressIndicator(),
                 ),
               for (final source in sources)
-                _CalendarSettingsRow(
+                SettingsNavigationRow(
                   key: ValueKey('settings-calendar-row-${source.id}'),
-                  source: source,
-                  onSelected: onSelected,
-                  onProviderVisibilityChanged: onProviderVisibilityChanged,
+                  title: source.summary,
+                  subtitle: source.readOnly
+                      ? l10n.readOnlySharedCollection
+                      : null,
+                  leading: DavCollectionIndicator(
+                    color: source.backgroundColor,
+                  ),
+                  onOpen: () => openResourceSettings(
+                    context,
+                    (_) => _CalendarSettingsRow(
+                      source: source,
+                      onSelected: onSelected,
+                      onProviderVisibilityChanged: onProviderVisibilityChanged,
+                    ),
+                  ),
                 ),
             ],
     );
@@ -88,7 +98,6 @@ class CalendarSettingsCard extends ConsumerWidget {
 
 class _CalendarSettingsRow extends ConsumerStatefulWidget {
   const _CalendarSettingsRow({
-    super.key,
     required this.source,
     required this.onSelected,
     required this.onProviderVisibilityChanged,
@@ -102,21 +111,30 @@ class _CalendarSettingsRow extends ConsumerStatefulWidget {
 }
 
 class _CalendarSettingsRowState extends ConsumerState<_CalendarSettingsRow> {
-  bool _expanded = false;
   @override
   Widget build(BuildContext context) {
-    final source = widget.source;
+    final sources = ref.watch(calendarSourcesStreamProvider);
+    final source = sources.valueOrNull
+        ?.where((entry) => entry.id == widget.source.id)
+        .firstOrNull;
+    if (source == null && sources.hasValue) {
+      return ResourceSettingsPage(
+        title: widget.source.summary,
+        children: [Text(context.l10n.collectionsUnavailable)],
+      );
+    }
+    final current = source ?? widget.source;
     final l10n = context.l10n;
-    final google = source.provider == BusyProvider.google;
+    final google = current.provider == BusyProvider.google;
     final operationState = google
-        ? ref.watch(calendarVisibilityOperationProvider(source.id))
+        ? ref.watch(calendarVisibilityOperationProvider(current.id))
         : null;
     final pending = operationState?.valueOrNull;
     final failed =
         pending != null &&
         (pending.lastErrorCode != null ||
             !const ['pending', 'in_progress'].contains(pending.state));
-    var confirmedHidden = source.hidden;
+    var confirmedHidden = current.hidden;
     if (failed) {
       final request = jsonDecode(pending.requestJson) as Map;
       final previous = request[calendarPatchPreviousValuesKey];
@@ -127,140 +145,114 @@ class _CalendarSettingsRowState extends ConsumerState<_CalendarSettingsRow> {
     }
     final shared =
         MicrosoftSharedPrimaryCalendarAddress.parse(
-              source.providerCalendarId,
+              current.providerCalendarId,
             ) !=
             null ||
-        source.dataOwner != null &&
-            source.authenticatedAccountEmail != null &&
-            source.dataOwner!.toLowerCase() !=
-                source.authenticatedAccountEmail!.toLowerCase();
+        current.dataOwner != null &&
+            current.authenticatedAccountEmail != null &&
+            current.dataOwner!.toLowerCase() !=
+                current.authenticatedAccountEmail!.toLowerCase();
     final details = [
       if (shared) l10n.sharedCollection,
-      if (source.readOnly) l10n.readOnlySharedCollection,
-      if (source.accessRole == 'unavailable') l10n.sharedCalendarUnavailable,
+      if (current.readOnly) l10n.readOnlySharedCollection,
+      if (current.accessRole == 'unavailable') l10n.sharedCalendarUnavailable,
     ].join(' · ');
-    final localValue = source.selected && !source.hidden;
-    void selectLocal(bool value) => widget.onSelected(source, value);
+    final localValue = current.selected && !current.hidden;
+    void selectLocal(bool value) => widget.onSelected(current, value);
     Widget localVisibilityControl() => Semantics(
-      label: '${l10n.showInBusyMax} · ${source.summary}',
+      label: '${l10n.showInBusyMax} · ${current.summary}',
       child: BusyMaxYaruFocusBorder(
         builder: (context, focusNode) => YaruSwitch(
-          key: ValueKey('settings-calendar-schedule-${source.id}'),
+          key: ValueKey('settings-calendar-schedule-${current.id}'),
           value: localValue,
           focusNode: focusNode,
           hasFocusBorder: false,
-          onChanged: source.hidden ? null : selectLocal,
+          onChanged: current.hidden ? null : selectLocal,
         ),
       ),
     );
-    final refresh = YaruIconButton(
-      tooltip: l10n.refreshCalendar,
-      icon: SyncActivityIcon(
-        scope: calendarSyncScope(source.accountId, source.id),
-        refresh: const Icon(YaruIcons.refresh),
-        warning: const Icon(YaruIcons.warning),
-        child: const Icon(YaruIcons.refresh),
-      ),
-      onPressed: () => refreshFromLinux(
-        context,
-        ref,
-        calendarSyncScope(source.accountId, source.id),
-      ),
-    );
-    final localRow = BusyMaxActionRow(
-      title: google ? l10n.showInBusyMax : source.summary,
-      titleWidget: Text(google ? l10n.showInBusyMax : source.summary),
-      subtitle: google || details.isEmpty ? null : details,
-      subtitleWidget: google || details.isEmpty ? null : Text(details),
-      leading: google
-          ? null
-          : DavCollectionIndicator(
-              color: source.backgroundColor,
-              scope: calendarSyncScope(source.accountId, source.id),
-            ),
-      onTap: source.hidden ? null : () => selectLocal(!localValue),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          localVisibilityControl(),
-          refresh,
-          if (source.provider == BusyProvider.microsoft &&
-              source.capabilities.removalMode ==
-                  CalendarRemovalMode.removeFromList)
-            YaruIconButton(
-              key: ValueKey('settings-calendar-remove-${source.id}'),
-              tooltip: '${l10n.removeFromMyCalendars} · ${source.summary}',
-              icon: const Icon(YaruIcons.trash),
-              onPressed: () => _removeSharedCalendar(context),
-            ),
-        ],
-      ),
-    );
-    if (!google) return localRow;
     final busyVisibility =
-        operationState!.isLoading && !operationState.hasValue;
-    final visibilityLoadFailed = operationState.hasError;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+        operationState?.isLoading == true && operationState?.hasValue != true;
+    final visibilityLoadFailed = operationState?.hasError == true;
+    final scope = calendarSyncScope(current.accountId, current.id);
+    return ResourceSettingsPage(
+      title: current.summary,
       children: [
-        Semantics(
-          expanded: _expanded,
-          child: YaruExpandable(
-            key: ValueKey('settings-calendar-expander-${source.id}'),
-            isExpanded: _expanded,
-            onChange: (value) => setState(() => _expanded = value),
-            expandIconSemanticLabel: source.summary,
-            header: BusyMaxActionRow(
-              title: source.summary,
-              titleWidget: Text(source.summary),
-              subtitle: details.isEmpty ? null : details,
-              subtitleWidget: details.isEmpty ? null : Text(details),
-              leading: DavCollectionIndicator(
-                color: source.backgroundColor,
-                scope: calendarSyncScope(source.accountId, source.id),
-              ),
+        BusyMaxGroupedList(
+          filled: true,
+          description: details.isEmpty ? null : details,
+          children: [
+            BusyMaxActionRow(
+              title: l10n.showInBusyMax,
+              onTap: current.hidden ? null : () => selectLocal(!localValue),
+              trailing: localVisibilityControl(),
             ),
-            child: Column(
-              children: [
-                localRow,
-                BusyMaxActionRow(
-                  title: l10n.showInGoogleCalendarList,
-                  titleWidget: Text(l10n.showInGoogleCalendarList),
-                  subtitle: source.primaryCalendar
-                      ? l10n.primaryCalendarVisibilityExplanation
-                      : null,
-                  subtitleWidget: source.primaryCalendar
-                      ? Text(l10n.primaryCalendarVisibilityExplanation)
-                      : null,
-                  trailing: Semantics(
-                    label:
-                        '${l10n.showInGoogleCalendarList} · ${source.summary}',
-                    child: BusyMaxYaruFocusBorder(
-                      builder: (context, focusNode) => YaruSwitch(
-                        key: ValueKey(
-                          'settings-calendar-provider-${source.id}',
-                        ),
-                        value: !confirmedHidden,
-                        focusNode: focusNode,
-                        hasFocusBorder: false,
-                        onChanged:
-                            source.capabilities.canChangeProviderVisibility &&
-                                !failed &&
-                                !busyVisibility &&
-                                !visibilityLoadFailed
-                            ? (visible) => widget.onProviderVisibilityChanged(
-                                source,
-                                visible,
-                              )
-                            : null,
-                      ),
+            if (google)
+              BusyMaxActionRow(
+                title: l10n.showInGoogleCalendarList,
+                titleWidget: Text(l10n.showInGoogleCalendarList),
+                subtitle: current.primaryCalendar
+                    ? l10n.primaryCalendarVisibilityExplanation
+                    : null,
+                subtitleWidget: current.primaryCalendar
+                    ? Text(l10n.primaryCalendarVisibilityExplanation)
+                    : null,
+                trailing: Semantics(
+                  label:
+                      '${l10n.showInGoogleCalendarList} · ${current.summary}',
+                  child: BusyMaxYaruFocusBorder(
+                    builder: (context, focusNode) => YaruSwitch(
+                      key: ValueKey('settings-calendar-provider-${current.id}'),
+                      value: !confirmedHidden,
+                      focusNode: focusNode,
+                      hasFocusBorder: false,
+                      onChanged:
+                          current.capabilities.canChangeProviderVisibility &&
+                              !failed &&
+                              !busyVisibility &&
+                              !visibilityLoadFailed
+                          ? (visible) => widget.onProviderVisibilityChanged(
+                              current,
+                              visible,
+                            )
+                          : null,
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+          ],
         ),
+        BusyMaxGroupedList(
+          title: l10n.accountSyncDetails,
+          filled: true,
+          children: [
+            BusyMaxActionRow(
+              title: l10n.refreshCalendar,
+              leading: SyncActivityIcon(
+                scope: scope,
+                refresh: const Icon(YaruIcons.refresh),
+                warning: const Icon(YaruIcons.warning),
+                child: const Icon(YaruIcons.refresh),
+              ),
+              onTap: ref.watch(accountSyncActivityProvider).busy(scope)
+                  ? null
+                  : () => refreshFromLinux(context, ref, scope),
+            ),
+          ],
+        ),
+        if (current.capabilities.removalMode ==
+            CalendarRemovalMode.removeFromList)
+          BusyMaxGroupedList(
+            filled: true,
+            children: [
+              BusyMaxActionRow(
+                key: ValueKey('settings-calendar-remove-${current.id}'),
+                title: l10n.removeFromMyCalendars,
+                leading: const Icon(YaruIcons.trash),
+                onTap: () => _removeSharedCalendar(context),
+              ),
+            ],
+          ),
         if (busyVisibility)
           BusyMaxActionRow(
             title: l10n.collectionsLoading,
@@ -271,7 +263,7 @@ class _CalendarSettingsRowState extends ConsumerState<_CalendarSettingsRow> {
             title: l10n.accountSyncProblem,
             trailing: BusyMaxPushButton.standard(
               onPressed: () => ref.invalidate(
-                calendarVisibilityOperationProvider(source.id),
+                calendarVisibilityOperationProvider(current.id),
               ),
               child: Text(l10n.retry),
             ),
@@ -296,7 +288,7 @@ class _CalendarSettingsRowState extends ConsumerState<_CalendarSettingsRow> {
                 if (failed)
                   _CalendarVisibilityRecoveryActions(
                     key: ValueKey('visibility-recovery-${pending.id}'),
-                    source: source,
+                    source: current,
                     operation: pending,
                   ),
               ],

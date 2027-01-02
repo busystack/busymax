@@ -45,7 +45,7 @@ void main() {
     ]);
     expect(
       elements('Protocol').map((element) => element.getAttribute('Name')),
-      ['webcal'],
+      ['webcal', 'webcals'],
     );
 
     final startup = elements('StartupTask').single;

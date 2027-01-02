@@ -83,6 +83,40 @@ class _WindowsContactsSettingsState
     }
   }
 
+  Future<void> _chooseProvider() async {
+    final l10n = context.l10n;
+    final provider = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ContentDialog(
+        title: Text(l10n.addContactAccount),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(FluentIcons.cloud),
+              title: Text(l10n.nextcloudProvider),
+              onPressed: () => Navigator.pop(dialogContext, true),
+            ),
+            ListTile(
+              leading: const Icon(FluentIcons.contact),
+              title: Text(l10n.contactsAddCardDav),
+              onPressed: () => Navigator.pop(dialogContext, false),
+            ),
+          ],
+        ),
+        actions: [
+          Button(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(l10n.cancel),
+          ),
+        ],
+      ),
+    );
+    if (mounted && provider != null) {
+      await _run(() => _add(provider));
+    }
+  }
+
   Future<void> _reconnect(ContactAccount account) async {
     final controller = ref.read(busyMaxContactsControllerProvider);
     final parent = await controller.store.linkedBusyMaxAccount(account.id);
@@ -117,7 +151,7 @@ class _WindowsContactsSettingsState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(context.l10n.contactsTitle),
+            Text(context.l10n.contactAccountsHeading),
             if (accounts.isEmpty) Text(context.l10n.contactsLinkedDescription),
             for (final parent in parents.where(
               (p) => [
@@ -139,13 +173,6 @@ class _WindowsContactsSettingsState
                     : controller.enableLinkedContacts(parent.id),
               ),
             ],
-            Wrap(
-              spacing: 8,
-              children: [
-                _action(context.l10n.contactsAddCardDav, () => _add(false)),
-                _action(context.l10n.contactsAddNextcloud, () => _add(true)),
-              ],
-            ),
             for (final account in accounts) ...[
               Text(
                 '${account.displayName} · ${context.l10n.contactsReadOnlyUse} · ${account.enabled ? context.l10n.contactsSuggestionsEnabled : context.l10n.off}',
@@ -213,6 +240,12 @@ class _WindowsContactsSettingsState
                         ),
                       ),
               ),
+            ListTile(
+              leading: const Icon(FluentIcons.add),
+              title: Text(context.l10n.addContactAccount),
+              trailing: const Icon(FluentIcons.chevron_right),
+              onPressed: _pending ? null : _chooseProvider,
+            ),
             if (_pending) const ProgressRing(),
             if (_error != null) Text(_error!),
           ],

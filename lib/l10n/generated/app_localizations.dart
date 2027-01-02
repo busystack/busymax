@@ -5308,7 +5308,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchNoSources.
   ///
   /// In en, this message translates to:
-  /// **'No search sources selected'**
+  /// **'No sources are visible'**
   String get searchNoSources;
 
   /// No description provided for @searchClearText.
@@ -7440,6 +7440,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Personal mode requires no OAuth verification, External publishing or test-user registration. The seven-day External Testing expiration does not apply. If Data Access shows a verification warning, check the project selector, then open Google Auth Platform → Audience and confirm the user type is Personal.'**
   String get registrationPersonalExemptions;
+
+  /// No description provided for @accountsAndSubscriptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts and Subscriptions'**
+  String get accountsAndSubscriptions;
+
+  /// No description provided for @contactAccountsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact Accounts'**
+  String get contactAccountsHeading;
+
+  /// No description provided for @addContactAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Contact Account'**
+  String get addContactAccount;
+
+  /// No description provided for @subscribedCalendars.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed Calendars'**
+  String get subscribedCalendars;
+
+  /// No description provided for @subscribeToCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe to Calendar'**
+  String get subscribeToCalendar;
+
+  /// No description provided for @calendarLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar link'**
+  String get calendarLink;
+
+  /// No description provided for @showAllSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get showAllSources;
+
+  /// No description provided for @hideAllSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide all'**
+  String get hideAllSources;
+
+  /// No description provided for @generalSection.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get generalSection;
+
+  /// No description provided for @exportIcsFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Export .ics file…'**
+  String get exportIcsFile;
+
+  /// No description provided for @checkCalendarLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Check link'**
+  String get checkCalendarLink;
+
+  /// No description provided for @subscriptionAutomaticReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed calendars update automatically. Their contents are read-only.'**
+  String get subscriptionAutomaticReadOnly;
+
+  /// No description provided for @calendarColorCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom color…'**
+  String get calendarColorCustom;
 }
 
 class _AppLocalizationsDelegate

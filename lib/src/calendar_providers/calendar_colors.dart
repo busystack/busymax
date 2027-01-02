@@ -43,12 +43,24 @@ List<CalendarColorChoice> calendarColorChoices(BusyProvider provider) {
   return switch (provider) {
     BusyProvider.google ||
     BusyProvider.nextcloud ||
-    BusyProvider.caldav => googleCalendarColorChoices,
+    BusyProvider.caldav ||
+    BusyProvider.webCal => googleCalendarColorChoices,
     BusyProvider.microsoft => microsoftCalendarColorChoices,
-    BusyProvider.appleICloud ||
-    BusyProvider.deviceCalendars ||
-    BusyProvider.webCal => const [],
+    BusyProvider.appleICloud || BusyProvider.deviceCalendars => const [],
   };
+}
+
+bool supportsCustomCalendarColor(BusyProvider provider) => const {
+  BusyProvider.webCal,
+  BusyProvider.nextcloud,
+  BusyProvider.caldav,
+}.contains(provider);
+
+int? calendarColorRgb(String? hex) {
+  if (hex == null) return null;
+  final value = hex.trim().replaceFirst('#', '');
+  if (value.length != 6 && value.length != 8) return null;
+  return int.tryParse(value.substring(0, 6), radix: 16);
 }
 
 String calendarColorForegroundHex(String backgroundColor) {

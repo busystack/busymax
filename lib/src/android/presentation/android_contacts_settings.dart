@@ -145,6 +145,34 @@ class _AndroidContactsSettingsState
     }
   }
 
+  Future<void> _chooseProvider() async {
+    final l10n = context.l10n;
+    final provider = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (pickerContext) => Scaffold(
+          appBar: AppBar(title: Text(l10n.addContactAccount)),
+          body: ListView(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.cloud_outlined),
+                title: Text(l10n.nextcloudProvider),
+                onTap: () => Navigator.pop(pickerContext, true),
+              ),
+              ListTile(
+                leading: const Icon(Icons.contacts_outlined),
+                title: Text(l10n.contactsAddCardDav),
+                onTap: () => Navigator.pop(pickerContext, false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && provider != null) {
+      await _run(() => _add(provider));
+    }
+  }
+
   Future<void> _reconnect(ContactAccount account) async {
     final controller = ref.read(busyMaxContactsControllerProvider);
     if (!await _ensureAccountAccess(account) || !mounted) {
@@ -220,7 +248,7 @@ class _AndroidContactsSettingsState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(title: Text(context.l10n.contactsTitle)),
+            ListTile(title: Text(context.l10n.contactAccountsHeading)),
             if (accountsState.isLoading || ids.isLoading)
               const LinearProgressIndicator(),
             for (final account
@@ -254,12 +282,11 @@ class _AndroidContactsSettingsState
                     ),
                   ),
                 ),
-            Wrap(
-              spacing: 8,
-              children: [
-                _action(context.l10n.contactsAddCardDav, () => _add(false)),
-                _action(context.l10n.contactsAddNextcloud, () => _add(true)),
-              ],
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: Text(context.l10n.addContactAccount),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _pending ? null : _chooseProvider,
             ),
             if (_error != null) Text(_error!),
           ],

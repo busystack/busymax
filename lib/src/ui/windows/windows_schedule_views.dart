@@ -16,6 +16,7 @@ import '../../schedule/schedule_projection.dart';
 import '../common/schedule/schedule_item_style.dart';
 import '../../schedule/schedule_range.dart';
 import '../../schedule/schedule_search_criteria.dart';
+import '../../schedule/schedule_search_match.dart';
 import '../../schedule/schedule_view_mode.dart';
 import '../../schedule/task_list_mutation_intent.dart';
 import '../common/busymax_glyph.dart';
@@ -684,11 +685,7 @@ class _CompactScheduleItem extends StatelessWidget {
         : BusyMaxTimeFormatScope.of(context).format(start);
     final label = time == null ? item.title : '$time ${item.title}';
     return Tooltip(
-      message: [
-        label,
-        item.accountEmail ?? item.accountDisplayName,
-        item.sourceName,
-      ].whereType<String>().join(' · '),
+      message: '$label · ${scheduleSearchSourceLabel(item)}',
       child: Padding(
         padding: const EdgeInsets.only(bottom: 3),
         child: Button(

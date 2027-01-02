@@ -103,10 +103,8 @@ void main() {
         initialLocation: '/settings?page=accounts',
         connections: fixture,
       );
-      await tester.ensureVisible(
-        find.text('Add ${provider.displayName} account'),
-      );
-      await tester.tap(find.text('Add ${provider.displayName} account'));
+      await _openWindowsAccountPicker(tester);
+      await tester.tap(find.text(provider.displayName));
       await _pumpConnectionPage(tester);
       expect(find.text('Recommended'), findsNothing);
       expect(
@@ -337,8 +335,29 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byType(ContentDialog), findsOneWidget);
           }
-          expect(find.text('Add account').hitTestable(), findsOneWidget);
-          await tester.tap(find.text('Add account').hitTestable());
+          final addAccountKey = find.byKey(
+            const ValueKey('schedule-add-account'),
+          );
+          final addAccount = width < 1000
+              ? find.descendant(
+                  of: find.byType(ContentDialog),
+                  matching: addAccountKey,
+                )
+              : addAccountKey;
+          if (width < 1000) {
+            await tester.scrollUntilVisible(
+              addAccount,
+              160,
+              scrollable: find
+                  .descendant(
+                    of: find.byType(ContentDialog),
+                    matching: find.byType(Scrollable),
+                  )
+                  .last,
+            );
+          }
+          await tester.ensureVisible(addAccount);
+          await tester.tap(addAccount.hitTestable());
           await tester.pumpAndSettle();
           expect(find.byType(ContentDialog), findsNothing);
           expect(find.byType(WindowsSettingsPage), findsOneWidget);
@@ -348,42 +367,21 @@ void main() {
           expect(uri.path, '/settings');
           expect(uri.queryParameters['page'], 'accounts');
           expect(windowsAppRouter.canPop(), isTrue);
-          for (final title in [
-            'Add Nextcloud account',
-            'Add Google account',
-            'Add Microsoft account',
-            'Add Apple iCloud Calendar account',
-          ]) {
-            expect(find.text(title).hitTestable(), findsOneWidget);
-            final row = tester.widget<ListTile>(
-              find.ancestor(
-                of: find.text(title),
-                matching: find.byType(ListTile),
-              ),
-            );
-            expect(row.onPressed, isNotNull);
-            if (title == 'Add Nextcloud account') {
-              expect(row.focusNode!.hasFocus, isTrue);
-            }
-          }
-          expect(
-            tester.getTopLeft(find.text('Add Nextcloud account')).dy,
-            lessThan(tester.getTopLeft(find.text('Add Google account')).dy),
-          );
           // Cancel each local setup dialog before any credentials or authorization.
           for (final title in [
-            'Add Nextcloud account',
-            'Add Google account',
-            'Add Microsoft account',
-            'Add Apple iCloud Calendar account',
+            'Nextcloud',
+            'Google',
+            'Microsoft',
+            'Apple iCloud Calendar',
           ]) {
+            await _openWindowsAccountPicker(tester);
             await tester.ensureVisible(find.text(title));
             await tester.tap(find.text(title));
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 300));
             expect(tester.takeException(), isNull, reason: 'Opening $title');
             expect(find.byType(ContentDialog), findsOneWidget);
-            if (title == 'Add Nextcloud account') {
+            if (title == 'Nextcloud') {
               expect(find.text('Set up Nextcloud'), findsOneWidget);
               expect(find.text('Connect Nextcloud'), findsNothing);
             }
@@ -392,11 +390,11 @@ void main() {
             expect(find.byType(WindowsSettingsPage), findsOneWidget);
           }
           await tester.scrollUntilVisible(
-            find.text('Add calendar subscription'),
+            find.text('Subscribe to Calendar…'),
             200,
             scrollable: find.byType(Scrollable).first,
           );
-          await tester.tap(find.text('Add calendar subscription'));
+          await tester.tap(find.text('Subscribe to Calendar…'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: 'Subscription dialog');
           expect(find.byType(ContentDialog), findsOneWidget);
@@ -571,13 +569,7 @@ void main() {
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      final row = find.ancestor(
-        of: find.text('Last subscription'),
-        matching: find.byType(ListTile),
-      );
-      await tester.tap(
-        find.descendant(of: row, matching: find.byType(DropDownButton)),
-      );
+      await tester.tap(find.text('Last subscription'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Unsubscribe').last);
       await tester.pumpAndSettle();
@@ -617,6 +609,14 @@ void main() {
     expect(windowsAppRouter.state.uri.toString(), '/settings?page=accounts');
     expect(windowsAppRouter.canPop(), isFalse);
   });
+}
+
+Future<void> _openWindowsAccountPicker(WidgetTester tester) async {
+  final add = find.text('Add account').hitTestable();
+  await tester.ensureVisible(add);
+  await tester.tap(add);
+  await tester.pumpAndSettle();
+  expect(find.byType(ContentDialog), findsOneWidget);
 }
 
 // Settings shows a progress ring while it owns setup. Let modal animations and
